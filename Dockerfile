@@ -23,7 +23,7 @@ RUN VERSION="$(cat /src/VERSION)" \
     -ldflags "-X github.com/yexca/kikoto/backend/internal/buildinfo.Version=${VERSION}" \
     -o /out/kikoto ./cmd/kikoto
 
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 # Debian packages float within the digest-pinned release so each build takes
 # current security updates; the published image SBOM records exact versions.
