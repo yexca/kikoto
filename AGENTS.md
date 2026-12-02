@@ -5,6 +5,8 @@ works: a Go backend, a React frontend, and Android and iOS shells.
 
 ## Where To Read Next
 
+If `AGENTS.local.md` exists, read it first.
+
 Before changing files under a path, read its guide, then open only the doc
 pages it names.
 

@@ -19,6 +19,9 @@ config/*
 
 demo/
 
+# Local-only agent notes.
+/AGENTS.local.md
+
 # Local-only values for the sensitive-change scan.
 .privacy-blocklist
 
