@@ -780,6 +780,51 @@ test("canceling staged tags writes nothing and exact names reuse autocomplete en
   expect(writes).toBe(0);
 });
 
+test("an untouched editor closes outside, and one with typed text stays open and pulses", async ({ page }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.getAttribute("role") === "dialog") {
+        document.documentElement.dataset.dialogPulses = String(
+          Number(document.documentElement.dataset.dialogPulses ?? 0) + 1,
+        );
+      }
+      return animate.apply(this, args);
+    };
+  });
+  await metadataWorkEditor(page);
+  await page.goto("/metadata");
+  const open = () => page.getByRole("button", { name: `Edit metadata for ${work.primaryCode}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit metadata", exact: true });
+  const pulses = () => page.evaluate(() => Number(document.documentElement.dataset.dialogPulses ?? 0));
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await open();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toHaveCount(0);
+  expect(await pulses()).toBe(0);
+
+  await open();
+  await dialog.getByRole("tab", { name: /^Tags/ }).click();
+  const addTag = dialog.getByLabel("Add tag", { exact: true });
+  // Text not yet added is no draft, but closing would still lose it.
+  await addTag.fill("Synthetic draft tag");
+  const suggestion = dialog.getByRole("option", { name: "Create tag: Synthetic draft tag", exact: true });
+  await expect(suggestion).toBeVisible();
+  // The suggestion list takes the first Escape.
+  await page.keyboard.press("Escape");
+  await expect(suggestion).toHaveCount(0);
+  expect(await pulses()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(pulses).toBe(1);
+  await page.mouse.click(2, 2);
+  await expect.poll(pulses).toBe(2);
+  await expect(addTag).toHaveValue("Synthetic draft tag");
+  await expect(addTag).toBeFocused();
+});
+
 test("@desktop shared tag dialog edits names and reviews reversible merges", async ({ page }) => {
   await mockApplication(page, undefined, false, 1, 0, [], undefined, {
     authenticated: true,

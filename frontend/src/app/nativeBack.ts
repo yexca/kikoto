@@ -29,11 +29,12 @@ export function handleNativeBack(targets: NativeBackTargets): NativeBackStep {
   return "root";
 }
 
-const backCloseableLayerSelector = "[data-android-back-close], [role='dialog']";
+const backCloseableLayerSelector = "[data-android-back-close], [role='dialog'], [role='alertdialog']";
 
 export function closeTopDocumentLayer() {
   if (!document.querySelector(backCloseableLayerSelector)) return false;
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  // Cancelable, so the layer that takes it can keep it from the layers beneath.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   return true;
 }
 

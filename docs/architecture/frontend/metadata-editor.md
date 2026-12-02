@@ -23,7 +23,8 @@ a purchase bonus, and bundle and edition-family membership. Work detail shows
 the purchase bonus relation as Bonus for on a bonus, and Bonuses on a work
 whose family has linked bonuses in the library. A failure after a partial save
 reloads the caller and keeps the editor open. Cancel with drafts asks before
-discarding them. Credit and tag inputs share one in-flow suggestion listbox
+discarding them. A backdrop press or Escape closes the editor only while it
+holds no draft and nothing has been typed. Credit and tag inputs share one in-flow suggestion listbox
 with arrow-key and Enter selection. The work detail's metadata-unavailable
 notice opens the editor on its Links tab.
 

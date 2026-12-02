@@ -66,7 +66,7 @@ export function FavoriteListManager({
     <Dialog
       onClose={editing ? onCancelEdit : onClose}
       size="lg"
-      // Unsaved edits survive a stray backdrop press; Escape and Cancel still discard them.
+      // Unsaved edits survive a stray backdrop press or Escape; Cancel discards them.
       dismissible={!deleting && !editorGuard.dirty}
       // Nested pickers and delete confirmations own Escape while they are open.
       closeOnEscape={deleteTarget === null && !editorGuard.layerOpen}

@@ -137,6 +137,8 @@ export function WorkMetadataEditorModal({
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  // Text typed but not yet added, such as a tag search or a credit name, changes no section.
+  const [typed, setTyped] = useState(false);
   const tabRefs = useRef<Partial<Record<MetadataEditorSection, HTMLButtonElement | null>>>({});
 
   const titles = changedTitles(titleDrafts, manual, currentTitles(work));
@@ -318,7 +320,7 @@ export function WorkMetadataEditorModal({
       <Dialog
         onClose={requestClose}
         size="2xl"
-        dismissible={false}
+        dismissible={!saving && (readOnly || (!dirty && !typed))}
         marker="work-metadata-editor"
         className="h-[var(--dialog-max-height)] max-w-5xl sm:h-[min(48rem,var(--dialog-max-height))]"
       >
@@ -335,6 +337,7 @@ export function WorkMetadataEditorModal({
         />
         <div
           className="flex min-h-0 flex-1 flex-col sm:flex-row"
+          onInput={() => setTyped(true)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();

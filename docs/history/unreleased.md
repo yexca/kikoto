@@ -6,6 +6,14 @@
 - A loading placeholder appears only once a load takes longer than 200ms, so
   a page, list, panel, or dialog that answers quickly shows its content
   without a placeholder flashing first.
+- A dialog that cannot be closed by pressing outside it or Escape, because it
+  is working or holds unsaved input, pulses briefly instead of doing nothing,
+  and a stray press outside keeps the focused field focused.
+- The metadata editor closes on a press outside it or Escape until something
+  is typed or changed.
+- The native back button and swipe close a confirmation dialog instead of
+  reaching the player or page under it, and close a menu opened over a dialog
+  without closing the dialog.
 
 </details>
 

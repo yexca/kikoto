@@ -26,6 +26,18 @@ compact icon controls, global playback) are in
   no options for their own placement or labels, and read no stored
   preference.
 
+## Dialogs
+
+- A `Dialog` (`components/ui/dialog`) closes on a backdrop press or Escape
+  while `dismissible`. It is not while a command is in flight or closing would
+  lose unsaved input; a close, cancel, or submit control decides instead.
+- A dialog held open answers a primary backdrop press or Escape with a short
+  pulse, and the press keeps focus where it was. Reduced motion lights the
+  panel's outline instead of scaling it. A layer inside the dialog that handles
+  Escape itself turns `closeOnEscape` off, which also silences the pulse.
+- The native back request reaches layers as Escape, so a dialog held open
+  pulses for it too, and a confirmation dialog takes it like any other.
+
 ## Mobile Layout
 
 - Treat bottom navigation, safe areas, Compact player placement, page clearance,
