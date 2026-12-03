@@ -17,9 +17,12 @@ export type AppearanceControl = {
   mode: ThemeMode;
   preset: ThemePreset;
   palette: ThemePalette;
+  /** The chosen custom hue, or null before one is chosen. */
+  hue: number | null;
   onModeChange: (mode: ThemeMode) => void;
   onPresetChange: (preset: ThemePreset) => void;
   onPaletteChange: (palette: ThemePalette) => void;
+  onHueChange: (hue: number) => void;
 };
 
 /** Mode, style, and color; the header popover and the phone account panel show them under Appearance. */
@@ -27,9 +30,11 @@ export function AppearanceControls({
   mode,
   preset,
   palette,
+  hue,
   onModeChange,
   onPresetChange,
   onPaletteChange,
+  onHueChange,
 }: AppearanceControl) {
   const { t } = useTranslation();
   return (
@@ -58,7 +63,13 @@ export function AppearanceControls({
         <ThemePresetPicker value={preset} onChange={onPresetChange} />
       </AppearanceGroup>
       <AppearanceGroup label={t("appearance.color")}>
-        <ThemePalettePicker preset={preset} value={palette} onChange={onPaletteChange} />
+        <ThemePalettePicker
+          preset={preset}
+          value={palette}
+          hue={hue}
+          onChange={onPaletteChange}
+          onHueChange={onHueChange}
+        />
       </AppearanceGroup>
     </>
   );

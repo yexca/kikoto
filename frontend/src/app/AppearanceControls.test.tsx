@@ -11,9 +11,11 @@ describe("AppearanceControls", () => {
         mode="system"
         preset="anthropic"
         palette="original"
+        hue={null}
         onModeChange={vi.fn()}
         onPresetChange={vi.fn()}
         onPaletteChange={vi.fn()}
+        onHueChange={vi.fn()}
       />,
     );
 
@@ -29,9 +31,11 @@ describe("AppearanceControls", () => {
         mode="dark"
         preset="anthropic"
         palette="original"
+        hue={null}
         onModeChange={vi.fn()}
         onPresetChange={vi.fn()}
         onPaletteChange={vi.fn()}
+        onHueChange={vi.fn()}
       />,
     );
 
@@ -43,5 +47,29 @@ describe("AppearanceControls", () => {
       ["Dark", "true"],
       ["System", "false"],
     ]);
+  });
+
+  it("offers a hue slider only while Custom is the color", () => {
+    const render = (palette: "original" | "custom") =>
+      renderToStaticMarkup(
+        <AppearanceControls
+          mode="light"
+          preset="apple"
+          palette={palette}
+          hue={140}
+          onModeChange={vi.fn()}
+          onPresetChange={vi.fn()}
+          onPaletteChange={vi.fn()}
+          onHueChange={vi.fn()}
+        />,
+      );
+
+    expect(render("original")).toContain('aria-label="Custom" aria-pressed="false"');
+    expect(render("original")).not.toContain('type="range"');
+    const custom = render("custom");
+    expect(custom).toContain('aria-label="Custom" aria-pressed="true"');
+    const slider = /<input type="range"[^>]*>/.exec(custom)?.[0] ?? "";
+    expect(slider).toContain('aria-label="Hue"');
+    expect(slider).toContain('value="140"');
   });
 });

@@ -601,6 +601,23 @@
     --ring: 23 100% 77%;
   }
 
+  /*
+   * Custom turns one hue into the selected preset's accent for each mode;
+   * theme.ts derives the --custom-* properties from the preset's rule and sets
+   * them on the root element.
+   */
+  :root[data-theme-preset][data-theme-palette="custom"] {
+    --primary: var(--custom-primary-light);
+    --primary-foreground: var(--custom-primary-foreground-light);
+    --ring: var(--custom-ring-light);
+  }
+
+  .dark[data-theme-preset][data-theme-palette="custom"] {
+    --primary: var(--custom-primary-dark);
+    --primary-foreground: var(--custom-primary-foreground-dark);
+    --ring: var(--custom-ring-dark);
+  }
+
   @media (max-width: 1023px) {
     :root[data-theme-preset] {
       --control-height: 2.75rem;
@@ -740,6 +757,69 @@
     opacity: 1;
     pointer-events: auto;
     scale: 1;
+  }
+
+  /* The Custom palette swatch and hue slider; ThemePalettePicker sets the stops. */
+  .theme-hue-wheel {
+    background: conic-gradient(var(--hue-stops-light));
+  }
+
+  .dark .theme-hue-wheel {
+    background: conic-gradient(var(--hue-stops-dark));
+  }
+
+  .theme-hue-range {
+    --hue-track: linear-gradient(to right, var(--hue-stops-light));
+    appearance: none;
+    background: transparent;
+  }
+
+  .dark .theme-hue-range {
+    --hue-track: linear-gradient(to right, var(--hue-stops-dark));
+  }
+
+  .theme-hue-range::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--hue-track);
+  }
+
+  .theme-hue-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: -0.375rem;
+    border-radius: 9999px;
+    border: 3px solid hsl(var(--card));
+    background: hsl(var(--primary));
+    box-shadow: 0 2px 6px hsl(0 0% 0% / 0.3);
+  }
+
+  .theme-hue-range::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--hue-track);
+  }
+
+  .theme-hue-range::-moz-range-thumb {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 9999px;
+    border: 3px solid hsl(var(--card));
+    background: hsl(var(--primary));
+    box-shadow: 0 2px 6px hsl(0 0% 0% / 0.3);
+  }
+
+  .theme-hue-range:focus-visible {
+    outline: none;
+  }
+
+  .theme-hue-range:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px hsl(var(--ring));
+  }
+
+  .theme-hue-range:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px hsl(var(--ring));
   }
 
   .player-range {

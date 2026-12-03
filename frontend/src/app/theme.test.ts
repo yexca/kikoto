@@ -3,10 +3,14 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  customAccent,
   DEFAULT_THEME_PALETTE,
   DEFAULT_THEME_PRESET,
+  getStoredThemeHue,
   getStoredThemePalette,
   getStoredThemePreset,
+  hslContrast,
+  originalHue,
   resolveThemePalette,
   themeColorFor,
   themePaletteOptions,
@@ -59,10 +63,13 @@ describe("theme palette preferences", () => {
     expect(DEFAULT_THEME_PALETTE).toBe("original");
   });
 
-  it.each(["original", "green", "purple", "orange"] as const)("preserves a stored %s palette", (storedValue) => {
-    vi.stubGlobal("localStorage", { getItem: () => storedValue });
-    expect(getStoredThemePalette()).toBe(storedValue);
-  });
+  it.each(["original", "green", "purple", "orange", "custom"] as const)(
+    "preserves a stored %s palette",
+    (storedValue) => {
+      vi.stubGlobal("localStorage", { getItem: () => storedValue });
+      expect(getStoredThemePalette()).toBe(storedValue);
+    },
+  );
 
   it.each([
     ["graphite", "original"],
@@ -85,6 +92,7 @@ describe("theme palette preferences", () => {
   it("shows Original for a hue the preset does not offer and keeps an offered one", () => {
     expect(resolveThemePalette("apple", "green")).toBe("original");
     expect(resolveThemePalette("google-md", "green")).toBe("green");
+    expect(resolveThemePalette("apple", "custom")).toBe("custom");
   });
 
   it("swatches show the accent the stylesheet applies in each mode", () => {
@@ -95,6 +103,51 @@ describe("theme palette preferences", () => {
         expect(primaryFor(`.dark${selector}`)).toBe(accent.dark);
       }
     }
+  });
+});
+
+describe("custom theme hue", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps only a whole hue below 360", () => {
+    for (const storedValue of [null, "", "abc", "360", "-1", "12.5"]) {
+      vi.stubGlobal("localStorage", { getItem: () => storedValue });
+      expect(getStoredThemeHue()).toBeNull();
+    }
+    vi.stubGlobal("localStorage", { getItem: () => "200" });
+    expect(getStoredThemeHue()).toBe(200);
+  });
+
+  it("gives text on the accent at least the preset's contrast for every hue in both modes", () => {
+    const minimum = { anthropic: 4.5, openai: 4.5, apple: 3, "google-md": 4.5 } as const;
+    for (const option of THEME_PRESET_OPTIONS) {
+      for (let hue = 0; hue < 360; hue += 1) {
+        const accent = customAccent(option.value, hue);
+        for (const tokens of [accent.light, accent.dark]) {
+          expect(tokens.primary).toMatch(/^\d{1,3} \d{1,3}% \d{1,3}%$/);
+          expect(hslContrast(tokens.primary, tokens.foreground)).toBeGreaterThanOrEqual(minimum[option.value]);
+        }
+      }
+    }
+  });
+
+  it("keeps the preset's lightness where the text already reads and moves it only as far as needed", () => {
+    expect(customAccent("anthropic", 210).light.primary).toBe("210 52% 42%");
+    expect(customAccent("anthropic", 210).dark.primary).toBe("210 60% 70%");
+    const yellow = customAccent("anthropic", 60).light;
+    const lightness = Number.parseInt(yellow.primary.split(" ")[2], 10);
+    expect(lightness).toBeLessThan(42);
+    expect(hslContrast(`60 52% ${lightness + 1}%`, yellow.foreground)).toBeLessThan(4.5);
+  });
+
+  it("starts from the preset's Original hue", () => {
+    expect(originalHue("anthropic")).toBe(15);
+    expect(originalHue("apple")).toBe(208);
+  });
+
+  it("applies the derived properties through the Custom palette rules in each mode", () => {
+    expect(primaryFor(':root[data-theme-preset][data-theme-palette="custom"]')).toBe("var(--custom-primary-light)");
+    expect(primaryFor('.dark[data-theme-preset][data-theme-palette="custom"]')).toBe("var(--custom-primary-dark)");
   });
 });
 

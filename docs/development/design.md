@@ -38,6 +38,14 @@ Current implemented direction:
   - Google MD: Material 3 tones of Google palette colors, Blue as Original
     plus Green, Purple, and Orange: tone 40 with tone 100 text in light mode,
     tone 80 with tone 20 text in dark mode.
+- Custom, offered by every preset: the user picks a hue and the preset makes
+  its accent from it by the same rule its own accents follow, with the
+  preset's saturation, lightness, and text color in each mode. The lightness
+  moves away from the text only as far as the text needs to reach the
+  preset's minimum contrast: 4.5:1, or 3:1 for Apple's system-color
+  brightness. A hue therefore never yields unreadable accent text, and the
+  same hue looks native in each preset. The rules live beside the presets'
+  accents in `frontend/src/app/theme.ts`.
 - Light, dark, and system display modes remain independent from the preset.
 - Persistent mini player.
 
@@ -88,7 +96,8 @@ to the token contract before pages use them.
 
 Presets may vary primary actions, selected states, surface tonality, density,
 radius, elevation, typography, icon weight, and motion strength. A non-original
-palette only overrides primary actions, selected states, and focus rings.
+palette, Custom included, only overrides primary actions, selected states, and
+focus rings.
 Semantic feedback does not follow the preset or palette: cyan is info, green is
 success, amber is warning, and red is error or destructive intent. Age-rating
 colors remain fixed across presets.

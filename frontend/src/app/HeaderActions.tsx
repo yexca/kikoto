@@ -10,16 +10,20 @@ import { NotificationCenter } from "@/app/header/NotificationCenter";
 import { UserAvatar, userDisplayName } from "@/app/header/UserAvatar";
 import { useServerConnection } from "@/app/header/useServerConnection";
 import {
+  applyThemeHue,
   applyThemeMode,
   applyThemePalette,
   applyThemePreset,
+  getStoredThemeHue,
   getStoredThemeMode,
   getStoredThemePalette,
   getStoredThemePreset,
+  storeThemeHue,
   storeThemeMode,
   storeThemePalette,
   storeThemePreset,
   THEME_CHANGE_EVENT,
+  THEME_HUE_CHANGE_EVENT,
   THEME_PALETTE_CHANGE_EVENT,
   THEME_PRESET_CHANGE_EVENT,
   type ThemeMode,
@@ -80,6 +84,7 @@ export function HeaderActions({
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
   const [themePreset, setThemePreset] = useState<ThemePreset>(() => getStoredThemePreset());
   const [themePalette, setThemePalette] = useState<ThemePalette>(() => getStoredThemePalette());
+  const [themeHue, setThemeHue] = useState<number | null>(() => getStoredThemeHue());
   const [themeOpen, setThemeOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
@@ -127,6 +132,16 @@ export function HeaderActions({
     storeThemePalette(themePalette);
   }, [themePalette]);
 
+  // A custom hue follows the preset's rule, so a preset change derives it again.
+  useEffect(() => {
+    applyThemeHue(themePreset, themeHue);
+  }, [themePreset, themeHue]);
+
+  const changeThemeHue = (hue: number) => {
+    setThemeHue(hue);
+    storeThemeHue(hue);
+  };
+
   useEffect(() => {
     const syncTheme = (event: Event) => setThemeMode((event as CustomEvent<ThemeMode>).detail ?? getStoredThemeMode());
     window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
@@ -145,6 +160,12 @@ export function HeaderActions({
       setThemePalette((event as CustomEvent<ThemePalette>).detail ?? getStoredThemePalette());
     window.addEventListener(THEME_PALETTE_CHANGE_EVENT, syncPalette);
     return () => window.removeEventListener(THEME_PALETTE_CHANGE_EVENT, syncPalette);
+  }, []);
+
+  useEffect(() => {
+    const syncHue = (event: Event) => setThemeHue((event as CustomEvent<number>).detail ?? getStoredThemeHue());
+    window.addEventListener(THEME_HUE_CHANGE_EVENT, syncHue);
+    return () => window.removeEventListener(THEME_HUE_CHANGE_EVENT, syncHue);
   }, []);
 
   const language: LanguageControl = {
@@ -172,9 +193,11 @@ export function HeaderActions({
       mode={themeMode}
       preset={themePreset}
       palette={themePalette}
+      hue={themeHue}
       onModeChange={setThemeMode}
       onPresetChange={setThemePreset}
       onPaletteChange={setThemePalette}
+      onHueChange={changeThemeHue}
     />
   );
 
