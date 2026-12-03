@@ -9,7 +9,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,6 +21,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
 
 type fakeFilesystemWatcher struct {
@@ -25,6 +29,7 @@ type fakeFilesystemWatcher struct {
 	invalidated chan struct{}
 	errors      chan error
 	count       int
+	closed      atomic.Bool
 }
 
 func newFakeFilesystemWatcher(count int) *fakeFilesystemWatcher {
@@ -40,6 +45,143 @@ func (w *fakeFilesystemWatcher) Changes() <-chan localfs.DirectoryChange { retur
 func (w *fakeFilesystemWatcher) Invalidated() <-chan struct{}            { return w.invalidated }
 func (w *fakeFilesystemWatcher) Errors() <-chan error                    { return w.errors }
 func (w *fakeFilesystemWatcher) WatchedDirectoryCount() int              { return w.count }
+func (w *fakeFilesystemWatcher) Close() error                            { w.closed.Store(true); return nil }
+
+// fakeWatcherFactory records the watchers the coordinator builds and the
+// configuration it builds each with.
+type fakeWatcherFactory struct {
+	mu       sync.Mutex
+	watchers []*fakeFilesystemWatcher
+	configs  []filesystemWatcherConfig
+}
+
+func (factory *fakeWatcherFactory) newWatcher(_ string, config filesystemWatcherConfig) (filesystemWatcher, error) {
+	factory.mu.Lock()
+	defer factory.mu.Unlock()
+	watcher := newFakeFilesystemWatcher(3)
+	factory.watchers = append(factory.watchers, watcher)
+	factory.configs = append(factory.configs, config)
+	return watcher, nil
+}
+
+func (factory *fakeWatcherFactory) built() ([]*fakeFilesystemWatcher, []filesystemWatcherConfig) {
+	factory.mu.Lock()
+	defer factory.mu.Unlock()
+	return slices.Clone(factory.watchers), slices.Clone(factory.configs)
+}
+
+func startFilesystemTriggerCoordinator(t *testing.T, server *Server, factory *fakeWatcherFactory) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		server.coordinateFilesystemTrigger(ctx, filesystemTriggerRuntime{
+			newWatcher: factory.newWatcher, settleDelay: 20 * time.Millisecond, retryDelay: 20 * time.Millisecond,
+			poolCheckInterval: 20 * time.Millisecond, idleCheckInterval: time.Hour,
+		})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("filesystem trigger coordinator did not stop")
+		}
+	})
+}
+
+func setFilesystemTriggerEnabled(t *testing.T, server *Server, enabled bool) {
+	t.Helper()
+	if _, err := server.db.Exec("UPDATE workflow_trigger SET enabled = ? WHERE trigger_type = 'filesystem_event'", enabled); err != nil {
+		t.Fatal(err)
+	}
+	server.notifyFilesystemTriggerConfigChanged()
+}
+
+func watchedDirectoryCount(server *Server) int {
+	var count int
+	if err := server.db.QueryRow("SELECT watched_directory_count FROM filesystem_trigger_state LIMIT 1").Scan(&count); err != nil {
+		return -1
+	}
+	return count
+}
+
+// The watcher, its registration walk of the library, and its watches exist
+// only while the folder trigger is on.
+func TestFilesystemTriggerCoordinatorWatchesOnlyWhileEnabled(t *testing.T) {
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{DataRoot: t.TempDir(), LocalScanDepth: 2})
+	if _, err := db.Exec("UPDATE workflow_trigger SET enabled = 0, last_error_message = ? WHERE trigger_type = 'filesystem_event'", filesystemTriggerErrorPrefix+"watch limit reached"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE filesystem_trigger_state SET watched_directory_count = 9"); err != nil {
+		t.Fatal(err)
+	}
+	factory := &fakeWatcherFactory{}
+	startFilesystemTriggerCoordinator(t, server, factory)
+	waitForFilesystemCondition(t, func() bool { return watchedDirectoryCount(server) == 0 }, "switched-off watcher still reports watched folders")
+	waitForFilesystemTriggerError(t, db, "")
+	if watchers, _ := factory.built(); len(watchers) != 0 {
+		t.Fatalf("switched-off trigger built %d watchers", len(watchers))
+	}
+
+	setFilesystemTriggerEnabled(t, server, true)
+	waitForFilesystemCondition(t, func() bool { return watchedDirectoryCount(server) == 3 }, "switched-on trigger did not start a watcher")
+	time.Sleep(60 * time.Millisecond)
+	assertFilesystemRunCount(t, db, 0)
+
+	setFilesystemTriggerEnabled(t, server, false)
+	waitForFilesystemCondition(t, func() bool {
+		watchers, _ := factory.built()
+		return len(watchers) == 1 && watchers[0].closed.Load() && watchedDirectoryCount(server) == 0
+	}, "switching the trigger off did not close its watcher")
+	time.Sleep(60 * time.Millisecond)
+	if watchers, _ := factory.built(); len(watchers) != 1 {
+		t.Fatalf("switched-off trigger built %d watchers, want the first only", len(watchers))
+	}
+}
+
+// In pool mode the watcher leaves out an offline pool, as a scan does, and is
+// rebuilt once the pool is mounted, without scanning it.
+func TestFilesystemWatcherLeavesOutOfflinePoolsUntilTheyComeBack(t *testing.T) {
+	db := openMigratedTestDB(t)
+	dataRoot := t.TempDir()
+	pools := []storagepool.Pool{{Path: "disk1", ID: "pool-disk1"}, {Path: "disk2", ID: "pool-disk2"}}
+	for _, pool := range pools {
+		if err := os.MkdirAll(filepath.Join(dataRoot, pool.Path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storagepool.WriteMarker(filepath.Join(dataRoot, "disk1"), "pool-disk1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE app_setting SET value_json = '"pools"' WHERE key = 'library_mode'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO app_setting (key, value_json) VALUES ('storage_pools', ?)", mustJSON(pools)); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 2})
+	factory := &fakeWatcherFactory{}
+	startFilesystemTriggerCoordinator(t, server, factory)
+	waitForFilesystemCondition(t, func() bool { watchers, _ := factory.built(); return len(watchers) == 1 }, "watcher did not start")
+	_, configs := factory.built()
+	if !slices.Equal(configs[0].OfflinePools, []string{"disk2"}) || !slices.Contains(configs[0].ExcludedRoots, filepath.Join(dataRoot, "disk2")) {
+		t.Fatalf("first watcher config = %+v, want disk2 left out", configs[0])
+	}
+
+	if err := storagepool.WriteMarker(filepath.Join(dataRoot, "disk2"), "pool-disk2"); err != nil {
+		t.Fatal(err)
+	}
+	waitForFilesystemCondition(t, func() bool { watchers, _ := factory.built(); return len(watchers) == 2 }, "mounted pool did not rebuild the watcher")
+	watchers, configs := factory.built()
+	if !watchers[0].closed.Load() || len(configs[1].OfflinePools) != 0 || slices.Contains(configs[1].ExcludedRoots, filepath.Join(dataRoot, "disk2")) {
+		t.Fatalf("rebuilt watcher config = %+v, want every pool watched", configs[1])
+	}
+	time.Sleep(60 * time.Millisecond)
+	assertFilesystemRunCount(t, db, 0)
+}
 
 func TestFilesystemTriggerQueuesDebouncedDirectoryEvent(t *testing.T) {
 	db := openMigratedTestDB(t)
@@ -87,7 +229,7 @@ func TestFilesystemTriggerSettleDelayRestartsAfterLaterChange(t *testing.T) {
 	// Exercise the real event-settling timer in virtual time. Database dispatch
 	// and native watcher integration are covered separately.
 	synctest.Test(t, func(t *testing.T) {
-		session := filesystemWatcherSession{enabled: true}
+		session := filesystemWatcherSession{}
 		defer session.stopTimer()
 		first := filepath.Join("RJ00000025", "first.flac")
 		second := filepath.Join("RJ00000025", "second.flac")
@@ -131,36 +273,40 @@ func TestFilesystemTriggerCoalescesChangeDuringActiveRun(t *testing.T) {
 	assertFilesystemRunCount(t, db, 2)
 }
 
-func TestFilesystemTriggerPauseDiscardsPendingAndPausedEvents(t *testing.T) {
+func TestFilesystemTriggerSwitchOffEndsSessionAndDropsPendingChanges(t *testing.T) {
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), LocalScanDepth: 2})
 	watcher := newFakeFilesystemWatcher(2)
-	// The pause must reach the session before the pending change settles, which
-	// a slow race-detector run can take tens of milliseconds to do.
+	watchConfig, err := server.loadFilesystemWatcherConfig(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The switch-off must reach the session before the pending change settles,
+	// which a slow race-detector run can take tens of milliseconds to do.
 	const settle = 200 * time.Millisecond
-	startFilesystemWatcherSession(t, server, watcher, settle, 15*time.Millisecond)
+	recoveryFullScan := false
+	errC := make(chan error, 1)
+	go func() {
+		errC <- server.runFilesystemWatcherSession(context.Background(), watcher, watchConfig, settle, 15*time.Millisecond, &recoveryFullScan)
+	}()
+	waitForFilesystemCondition(t, func() bool { return watchedDirectoryCount(server) == watcher.count }, "watcher session did not become ready")
 
 	watcher.changes <- localfs.DirectoryChange{Path: filepath.Join(server.cfg.DataRoot, "RJ00000000", "track.flac")}
-	if _, err := db.Exec("UPDATE workflow_trigger SET enabled = 0 WHERE trigger_type = 'filesystem_event'"); err != nil {
-		t.Fatal(err)
+	waitForFilesystemCondition(t, func() bool { return len(watcher.changes) == 0 }, "watcher session did not take the change")
+	setFilesystemTriggerEnabled(t, server, false)
+	select {
+	case err := <-errC:
+		if !errors.Is(err, errFilesystemWatcherDisabled) {
+			t.Fatalf("switched-off session error = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("switched-off session did not stop")
 	}
-	server.notifyFilesystemTriggerConfigChanged()
-	waitForFilesystemTriggerNotification(t, server)
 	time.Sleep(settle + 50*time.Millisecond)
 	assertFilesystemRunCount(t, db, 0)
-
-	watcher.changes <- localfs.DirectoryChange{Path: filepath.Join(server.cfg.DataRoot, "RJ00000000", "track.flac")}
-	time.Sleep(40 * time.Millisecond)
-	if _, err := db.Exec("UPDATE workflow_trigger SET enabled = 1 WHERE trigger_type = 'filesystem_event'"); err != nil {
-		t.Fatal(err)
+	if recoveryFullScan {
+		t.Fatal("switching the trigger off kept a full scan for its dropped changes")
 	}
-	server.notifyFilesystemTriggerConfigChanged()
-	waitForFilesystemTriggerNotification(t, server)
-	time.Sleep(settle + 50*time.Millisecond)
-	assertFilesystemRunCount(t, db, 0)
-
-	watcher.changes <- localfs.DirectoryChange{Path: filepath.Join(server.cfg.DataRoot, "RJ00000000", "track.flac")}
-	waitForFilesystemRunCount(t, db, 1)
 }
 
 func TestFilesystemWatcherErrorRecordsFailureAndQueuesRecoveryScan(t *testing.T) {
@@ -484,13 +630,6 @@ func waitForFilesystemRunCount(t *testing.T, db *sqlutil.DB, want int) {
 		var count int
 		return db.QueryRow("SELECT COUNT(*) FROM workflow_run WHERE trigger_type = 'filesystem_event'").Scan(&count) == nil && count == want
 	}, fmt.Sprintf("filesystem run count did not reach %d", want))
-}
-
-func waitForFilesystemTriggerNotification(t *testing.T, server *Server) {
-	t.Helper()
-	waitForFilesystemCondition(t, func() bool {
-		return len(server.filesystemTriggerConfigChanged) == 0
-	}, "filesystem trigger notification was not consumed")
 }
 
 func waitForFilesystemTriggerError(t *testing.T, db *sqlutil.DB, want string) {

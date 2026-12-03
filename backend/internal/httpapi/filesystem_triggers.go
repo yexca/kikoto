@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,10 +20,17 @@ const (
 	filesystemTriggerRetryDelay  = 5 * time.Second
 	filesystemTriggerErrorPrefix = "filesystem watcher: "
 	filesystemTriggerMaxPaths    = 1024
+	// filesystemTriggerPoolCheckInterval is how often a watcher in pool mode
+	// reads the pool markers to notice a pool that was mounted or unmounted.
+	filesystemTriggerPoolCheckInterval = time.Minute
+	// filesystemTriggerIdleCheckInterval is how often the coordinator rereads
+	// a switched-off trigger, in case it was switched on without a notice.
+	filesystemTriggerIdleCheckInterval = time.Minute
 )
 
 var (
 	errFilesystemWatcherReconfigure   = errors.New("filesystem watcher configuration changed")
+	errFilesystemWatcherDisabled      = errors.New("filesystem watcher was switched off")
 	errFilesystemWatchRootInvalidated = errors.New("filesystem watch root was removed or renamed")
 )
 
@@ -36,6 +44,9 @@ type filesystemTriggerRecord struct {
 type filesystemWatcherConfig struct {
 	ScanDepth     int
 	ExcludedRoots []string
+	PoolsMode     bool
+	// OfflinePools lists the registered pools the watcher leaves out, sorted.
+	OfflinePools []string
 }
 
 type filesystemWatcher interface {
@@ -43,69 +54,142 @@ type filesystemWatcher interface {
 	Invalidated() <-chan struct{}
 	Errors() <-chan error
 	WatchedDirectoryCount() int
+	Close() error
+}
+
+// filesystemTriggerRuntime holds what the coordinator builds watchers with and
+// how long it waits, so tests can run it with fakes and short intervals.
+type filesystemTriggerRuntime struct {
+	newWatcher        func(root string, config filesystemWatcherConfig) (filesystemWatcher, error)
+	settleDelay       time.Duration
+	retryDelay        time.Duration
+	poolCheckInterval time.Duration
+	idleCheckInterval time.Duration
+}
+
+func newLocalDirectoryWatcher(root string, config filesystemWatcherConfig) (filesystemWatcher, error) {
+	watcher, err := localfs.NewDirectoryWatcher(root, config.ScanDepth, config.ExcludedRoots...)
+	if err != nil {
+		return nil, err
+	}
+	return watcher, nil
 }
 
 func (s *Server) runFilesystemTriggerCoordinator(ctx context.Context) {
+	s.coordinateFilesystemTrigger(ctx, filesystemTriggerRuntime{
+		newWatcher: newLocalDirectoryWatcher, settleDelay: filesystemTriggerSettleDelay, retryDelay: filesystemTriggerRetryDelay,
+		poolCheckInterval: filesystemTriggerPoolCheckInterval, idleCheckInterval: filesystemTriggerIdleCheckInterval,
+	})
+}
+
+// coordinateFilesystemTrigger keeps a folder watcher only while the fixed
+// folder trigger is on. A switched-off trigger has no watcher, so the library
+// is not walked and holds no watches; turning it on starts a watcher without
+// scanning for the changes made while it was off.
+func (s *Server) coordinateFilesystemTrigger(ctx context.Context, runtime filesystemTriggerRuntime) {
 	recoveryFullScan := false
+	stoppedRecorded := false
 	for {
 		if s.layoutMigrationActive.Load() {
-			if !waitForFilesystemTrigger(ctx, filesystemTriggerRetryDelay) {
+			if !waitForFilesystemTrigger(ctx, runtime.retryDelay) {
 				return
 			}
 			continue
 		}
+		trigger, ok, err := s.loadFixedFilesystemTrigger(ctx)
+		if err != nil {
+			if !waitForFilesystemTrigger(ctx, runtime.retryDelay) {
+				return
+			}
+			continue
+		}
+		if !ok || !trigger.Enabled {
+			recoveryFullScan = false
+			if !stoppedRecorded {
+				// A switched-off trigger watches nothing, and a watcher error
+				// it reported while on no longer applies.
+				err := s.recordFilesystemWatcherReady(ctx, 0)
+				stoppedRecorded = err == nil
+				if err != nil && ctx.Err() == nil && !isDatabaseBusyError(err) {
+					slog.Error("record stopped filesystem watcher", "error", err)
+				}
+			}
+			if !s.waitForFilesystemTriggerChange(ctx, runtime.idleCheckInterval) {
+				return
+			}
+			continue
+		}
+		stoppedRecorded = false
 		watchConfig, err := s.loadFilesystemWatcherConfig(ctx)
 		if err != nil {
 			_ = s.recordFilesystemWatcherError(ctx, err)
-			if !waitForFilesystemTrigger(ctx, filesystemTriggerRetryDelay) {
+			if !waitForFilesystemTrigger(ctx, runtime.retryDelay) {
 				return
 			}
 			continue
 		}
-		watcher, err := localfs.NewDirectoryWatcher(s.cfg.DataRoot, watchConfig.ScanDepth, watchConfig.ExcludedRoots...)
+		watcher, err := runtime.newWatcher(s.cfg.DataRoot, watchConfig)
 		if err != nil {
 			_ = s.recordFilesystemWatcherError(ctx, err)
-			if !waitForFilesystemTrigger(ctx, filesystemTriggerRetryDelay) {
+			if !waitForFilesystemTrigger(ctx, runtime.retryDelay) {
 				return
 			}
 			continue
 		}
-		err = s.runFilesystemWatcherSession(ctx, watcher, watchConfig, filesystemTriggerSettleDelay, filesystemTriggerRetryDelay, &recoveryFullScan)
+		err = s.runFilesystemWatcherSessionWith(ctx, watcher, watchConfig, runtime, &recoveryFullScan)
 		_ = watcher.Close()
 		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
 			return
 		}
-		if errors.Is(err, errFilesystemWatcherReconfigure) {
+		if errors.Is(err, errFilesystemWatcherReconfigure) || errors.Is(err, errFilesystemWatcherDisabled) {
 			continue
 		}
 		if err != nil && !isDatabaseBusyError(err) {
 			slog.Error("filesystem workflow watcher stopped", "error", err)
 		}
-		if !waitForFilesystemTrigger(ctx, filesystemTriggerRetryDelay) {
+		if !waitForFilesystemTrigger(ctx, runtime.retryDelay) {
 			return
 		}
 	}
 }
 
 func (s *Server) runFilesystemWatcherSession(ctx context.Context, watcher filesystemWatcher, watchConfig filesystemWatcherConfig, settleDelay, retryDelay time.Duration, recoveryFullScan ...*bool) error {
-	if err := s.recordFilesystemWatcherReady(ctx, watcher.WatchedDirectoryCount()); err != nil && !isDatabaseBusyError(err) {
-		return err
+	var recovery *bool
+	if len(recoveryFullScan) > 0 {
+		recovery = recoveryFullScan[0]
 	}
+	return s.runFilesystemWatcherSessionWith(ctx, watcher, watchConfig, filesystemTriggerRuntime{
+		settleDelay: settleDelay, retryDelay: retryDelay, poolCheckInterval: filesystemTriggerPoolCheckInterval,
+	}, recovery)
+}
+
+// runFilesystemWatcherSessionWith serves one watcher until it must be
+// replaced. It ends with errFilesystemWatcherDisabled when the trigger is off.
+func (s *Server) runFilesystemWatcherSessionWith(ctx context.Context, watcher filesystemWatcher, watchConfig filesystemWatcherConfig, runtime filesystemTriggerRuntime, recoveryFullScan *bool) error {
 	trigger, ok, err := s.loadFixedFilesystemTrigger(ctx)
 	if err != nil {
 		return err
 	}
+	if !ok || !trigger.Enabled {
+		if recoveryFullScan != nil {
+			*recoveryFullScan = false
+		}
+		return errFilesystemWatcherDisabled
+	}
+	if err := s.recordFilesystemWatcherReady(ctx, watcher.WatchedDirectoryCount()); err != nil && !isDatabaseBusyError(err) {
+		return err
+	}
 	session := filesystemWatcherSession{
 		server: s, watcher: watcher, config: watchConfig,
-		settleDelay: settleDelay, retryDelay: retryDelay, enabled: ok && trigger.Enabled,
+		settleDelay: runtime.settleDelay, retryDelay: runtime.retryDelay, recoveryFullScan: recoveryFullScan,
 	}
-	if len(recoveryFullScan) > 0 {
-		session.recoveryFullScan = recoveryFullScan[0]
-		if session.recoveryFullScan != nil && !session.enabled {
-			*session.recoveryFullScan = false
-		} else if session.recoveryFullScan != nil && *session.recoveryFullScan {
-			session.scheduleFullScan(settleDelay)
-		}
+	if recoveryFullScan != nil && *recoveryFullScan {
+		session.scheduleFullScan(runtime.settleDelay)
+	}
+	if watchConfig.PoolsMode && runtime.poolCheckInterval > 0 {
+		ticker := time.NewTicker(runtime.poolCheckInterval)
+		defer ticker.Stop()
+		session.poolCheckC = ticker.C
 	}
 	defer session.stopTimer()
 	return session.run(ctx)
@@ -117,7 +201,7 @@ type filesystemWatcherSession struct {
 	config           filesystemWatcherConfig
 	settleDelay      time.Duration
 	retryDelay       time.Duration
-	enabled          bool
+	poolCheckC       <-chan time.Time
 	pending          bool
 	forceFull        bool
 	changedPaths     map[string]struct{}
@@ -154,13 +238,11 @@ func (session *filesystemWatcherSession) run(ctx context.Context) error {
 			session.scheduleFullScan(session.settleDelay)
 		case <-session.server.filesystemTriggerConfigChanged:
 			if err := session.reload(ctx); err != nil {
-				// The session ends with its unsent changes, such as when a new
-				// watch configuration replaces the watcher; a full scan from
-				// the next session covers them.
-				if session.pending {
-					session.retainFullScanRecovery()
-				}
-				return err
+				return session.endWithPending(err)
+			}
+		case <-session.poolCheckC:
+			if err := session.checkPools(ctx); err != nil {
+				return session.endWithPending(err)
 			}
 		case <-session.timerC:
 			if err := session.dispatch(ctx); err != nil {
@@ -170,16 +252,23 @@ func (session *filesystemWatcherSession) run(ctx context.Context) error {
 	}
 }
 
+// endWithPending ends the session with its unsent changes, such as when a new
+// watch configuration replaces the watcher; a full scan from the next session
+// covers them. A switched-off trigger has already dropped them.
+func (session *filesystemWatcherSession) endWithPending(err error) error {
+	if session.pending {
+		session.retainFullScanRecovery()
+	}
+	return err
+}
+
 func (session *filesystemWatcherSession) retainFullScanRecovery() {
-	if session.enabled && session.recoveryFullScan != nil {
+	if session.recoveryFullScan != nil {
 		*session.recoveryFullScan = true
 	}
 }
 
 func (session *filesystemWatcherSession) scheduleEvent(change localfs.DirectoryChange, delay time.Duration) {
-	if !session.enabled {
-		return
-	}
 	if session.changedPaths == nil {
 		session.changedPaths = map[string]struct{}{}
 	}
@@ -202,9 +291,6 @@ func (session *filesystemWatcherSession) scheduleEvent(change localfs.DirectoryC
 }
 
 func (session *filesystemWatcherSession) scheduleFullScan(delay time.Duration) {
-	if !session.enabled {
-		return
-	}
 	session.pending = true
 	session.forceFull = true
 	session.changedPaths = nil
@@ -244,9 +330,9 @@ func (session *filesystemWatcherSession) reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	wasEnabled := session.enabled
-	session.enabled = ok && trigger.Enabled
-	if !session.enabled {
+	if !ok || !trigger.Enabled {
+		// Switching the trigger off drops the changes it has not sent and
+		// closes the watcher; switching it on later does not scan for them.
 		session.pending = false
 		session.forceFull = false
 		session.changedPaths = nil
@@ -254,8 +340,31 @@ func (session *filesystemWatcherSession) reload(ctx context.Context) error {
 			*session.recoveryFullScan = false
 		}
 		session.stopTimer()
-	} else if !wasEnabled && session.recoveryFullScan != nil && *session.recoveryFullScan {
-		session.scheduleFullScan(session.settleDelay)
+		return errFilesystemWatcherDisabled
+	}
+	return nil
+}
+
+// checkPools asks for a new watcher once a pool comes online or goes offline,
+// so a pool mounted after the watcher started is watched, and an unmounted one
+// is no longer. A pool coming back is not scanned.
+func (session *filesystemWatcherSession) checkPools(ctx context.Context) error {
+	layout, err := session.server.loadLibraryLayout(ctx)
+	if err != nil {
+		if isDatabaseBusyError(err) {
+			return nil
+		}
+		return err
+	}
+	if !layout.poolsMode() {
+		return errFilesystemWatcherReconfigure
+	}
+	offline, err := session.server.offlineStoragePools(ctx, layout)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(offline, session.config.OfflinePools) {
+		return errFilesystemWatcherReconfigure
 	}
 	return nil
 }
@@ -312,18 +421,47 @@ func (s *Server) loadFilesystemWatcherConfig(ctx context.Context) (filesystemWat
 		return filesystemWatcherConfig{}, err
 	}
 	scanDepth := s.effectiveLocalScanDepth(ctx)
+	config := filesystemWatcherConfig{PoolsMode: layout.poolsMode(), OfflinePools: []string{}}
 	if layout.poolsMode() {
 		// The watcher counts depth from the data root, one level above the
-		// pools, and ignores first-level folders that are not pools.
+		// pools, and ignores first-level folders that are not pools. Like a
+		// scan, it leaves out the pools that are offline.
 		scanDepth++
 		unregistered, err := s.unregisteredPoolDirectories(layout)
 		if err != nil {
 			return filesystemWatcherConfig{}, err
 		}
 		roots = append(roots, unregistered...)
+		if config.OfflinePools, err = s.offlineStoragePools(ctx, layout); err != nil {
+			return filesystemWatcherConfig{}, err
+		}
+		for _, pool := range config.OfflinePools {
+			roots = append(roots, filepath.Join(s.cfg.DataRoot, pool))
+		}
 		sort.Strings(roots)
 	}
-	return filesystemWatcherConfig{ScanDepth: scanDepth, ExcludedRoots: roots}, nil
+	config.ScanDepth, config.ExcludedRoots = scanDepth, roots
+	return config, nil
+}
+
+// offlineStoragePools lists the registered pools that cannot be read now,
+// sorted, in pool mode.
+func (s *Server) offlineStoragePools(ctx context.Context, layout libraryLayout) ([]string, error) {
+	offline := []string{}
+	if !layout.poolsMode() {
+		return offline, nil
+	}
+	states, err := s.libraryPoolStates(ctx, s.cfg.DataRoot, layout)
+	if err != nil {
+		return nil, err
+	}
+	for _, state := range states {
+		if !state.Online {
+			offline = append(offline, state.Pool.Path)
+		}
+	}
+	sort.Strings(offline)
+	return offline, nil
 }
 
 // unregisteredPoolDirectories lists the absolute first-level directories of
@@ -343,15 +481,8 @@ func (s *Server) unregisteredPoolDirectories(layout libraryLayout) ([]string, er
 }
 
 func sameFilesystemWatcherConfig(left filesystemWatcherConfig, right filesystemWatcherConfig) bool {
-	if left.ScanDepth != right.ScanDepth || len(left.ExcludedRoots) != len(right.ExcludedRoots) {
-		return false
-	}
-	for index := range left.ExcludedRoots {
-		if left.ExcludedRoots[index] != right.ExcludedRoots[index] {
-			return false
-		}
-	}
-	return true
+	return left.ScanDepth == right.ScanDepth && left.PoolsMode == right.PoolsMode &&
+		slices.Equal(left.ExcludedRoots, right.ExcludedRoots) && slices.Equal(left.OfflinePools, right.OfflinePools)
 }
 
 func (s *Server) dispatchFilesystemTriggeredLocalScan(ctx context.Context, watchedDirectories int, eventAt time.Time, changedPaths []string, forceFull bool) (bool, bool, error) {
@@ -473,6 +604,21 @@ func (s *Server) notifyFilesystemTriggerConfigChanged() {
 	select {
 	case s.filesystemTriggerConfigChanged <- struct{}{}:
 	default:
+	}
+}
+
+// waitForFilesystemTriggerChange waits for a trigger or watch configuration
+// notice, or for the interval, and reports false once ctx ends.
+func (s *Server) waitForFilesystemTriggerChange(ctx context.Context, interval time.Duration) bool {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-s.filesystemTriggerConfigChanged:
+		return true
+	case <-timer.C:
+		return true
 	}
 }
 

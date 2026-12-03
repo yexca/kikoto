@@ -77,8 +77,11 @@
 - Database contention is reported as a retryable service error and is not
   mistaken for an expired mobile login.
 - Workflow runs preserve structured status and error context.
-- The local folder watcher performs one registration walk, then relies on native
-  filesystem events instead of recurring full-tree traversal. It watches through
+- The local folder watcher runs only while its trigger is on; a paused watcher
+  walks nothing and holds no watches. It performs one registration walk, then
+  relies on native filesystem events instead of recurring full-tree traversal.
+  In pool mode it skips offline pools and rereads the pool markers once a
+  minute to pick up a pool mounted later. It watches through
   the configured discovery depth and all descendants below recognized work
   roots, so Linux deployments must leave enough `inotify` watches for those
   directories. It starts its scan five seconds after the most recent observed

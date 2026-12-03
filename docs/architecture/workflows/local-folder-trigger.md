@@ -12,6 +12,11 @@ choice between `incremental` and `full` scan mode. Incremental is the default.
 It rejects manual creation, identity or name changes, conversion, duplication,
 and deletion.
 
+The watcher exists only while the trigger is on. A paused trigger has no
+watcher, holds no native watches, and reports zero watched directories, so
+starting Kikoto with it paused reads no library folders. Resuming it starts a
+watcher without scanning for the changes made while it was paused.
+
 At watcher startup, the coordinator registers visible directories through the
 configured discovery depth and every descendant directory below a recognized
 work root. It then consumes native filesystem events and dynamically registers
@@ -19,6 +24,13 @@ newly created or atomically moved directory trees; there is no recurring full
 registration walk. The number of native watches therefore scales with the
 directory count inside local works and remains subject to the host's `inotify`
 watch limit.
+
+In pool mode the watcher leaves out the registered pools that are offline, as
+a scan does (see
+[Library Layout and Onboarding](library-layout-and-onboarding.md#library-layout-and-onboarding)).
+Once a minute it reads the pool markers; when a pool comes online or goes
+offline it replaces the watcher, so a pool mounted after Kikoto started is
+watched. A pool that comes back is not scanned.
 
 Each visible Create, Write, Remove, or Rename resets a trailing five-second
 timer. Dispatch occurs only after five seconds without another observed event.
@@ -54,8 +66,9 @@ a complete scan runs, a request queues its own, because the running scan may
 already have passed the folders that changed. Folder changes and a new custom
 work queue their own incremental scan. If a filesystem
 scan is already queued or running, later changes remain pending and
-are coalesced into at most one follow-up run. Events while the trigger is paused
-are discarded. Changes made while Kikoto is stopped are covered by the default
+are coalesced into at most one follow-up run. Pausing the trigger discards its
+undispatched changes, and nothing is observed while it is paused. Changes made
+while Kikoto is stopped are covered by the default
 Startup scan; they cannot be recovered by the native event stream alone.
 
 For one unambiguous affected work folder, incremental execution upserts current

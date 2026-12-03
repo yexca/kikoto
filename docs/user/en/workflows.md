@@ -194,8 +194,12 @@ administrators.
   scans always inspect the complete data tree. In Scan's triggers, the
   watcher's switch pauses it, and while it is on, **Incremental** and **Full**
   beside it choose how it scans. Changes during an active run
-  produce at most one follow-up scan. Paused events are discarded; offline
-  changes rely on the Startup scan.
+  produce at most one follow-up scan. A paused watcher does not read your
+  library folders at all, even when Kikoto starts, and turning it back on does
+  not scan for what changed meanwhile; changes while it is paused or Kikoto is
+  stopped rely on the Startup scan or **Run**. With storage pools, the watcher
+  skips a pool that is offline and starts watching it within a minute of it
+  being mounted, without scanning it.
 - **Index** (Refresh local work files) indexes the media files inside local
   work folders that a scan has already discovered, so opening a work does not
   index a large folder on demand. Incremental covers only folders whose files
