@@ -81,9 +81,9 @@
 <details>
 <summary><strong>Development and docs</strong></summary>
 
-- golangci-lint rejects standard-library HTTP clients and transports outside
-  `internal/outbound` and tests, and requires each `//nolint` to name its
-  linter and a reason. `make backend-lint` lints the whole backend and lists
+- golangci-lint rejects the standard library's HTTP request helpers,
+  default client, and transports by name outside `internal/outbound` and
+  tests, and requires each `//nolint` to name its linter and a reason. `make backend-lint` lints the whole backend and lists
   every issue; `backend-lint-full` is gone.
 - Oxlint holds the frontend dependency direction, keeps browser storage in
   `lib/clientStorage.ts`, and keeps loading placeholders in the shared
