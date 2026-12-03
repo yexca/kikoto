@@ -18,3 +18,8 @@ runs:
       run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      with:
+        # Cleanup purges POMs that a build resolves from cached metadata, but
+        # strict dependency verification needs them, so a cleaned cache makes
+        # the next run download them again from Maven Central.
+        cache-cleanup: never
