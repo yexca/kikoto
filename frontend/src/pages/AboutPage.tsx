@@ -31,7 +31,7 @@ const referenceGroups = [
     ],
   },
   {
-    area: "design",
+    area: "programDesign",
     projects: [
       { name: "Number178/kikoeru-express", url: "https://github.com/Number178/kikoeru-express", note: "kikoeru" },
       { name: "comfyanonymous/ComfyUI", url: "https://github.com/comfyanonymous/ComfyUI", note: "comfy" },

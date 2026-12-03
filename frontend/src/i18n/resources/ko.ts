@@ -870,7 +870,7 @@ export const koreanResource = {
         hideReferenceDetails: "세부 정보 숨기기",
         referenceAreas: {
           recommendation: "추천 설계",
-          design: "디자인",
+          programDesign: "프로그램 설계",
           playbackReporting: "재생 보고",
           engineering: "엔지니어링 및 CI",
         },

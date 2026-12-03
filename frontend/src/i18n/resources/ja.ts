@@ -879,7 +879,7 @@ export const japaneseResource = {
         hideReferenceDetails: "詳細を非表示",
         referenceAreas: {
           recommendation: "推薦設計",
-          design: "デザイン",
+          programDesign: "プログラム設計",
           playbackReporting: "再生レポート",
           engineering: "エンジニアリングと CI",
         },

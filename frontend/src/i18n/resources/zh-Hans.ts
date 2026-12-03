@@ -841,7 +841,7 @@ export const zhHansResource = {
         hideReferenceDetails: "隐藏详情",
         referenceAreas: {
           recommendation: "推荐设计",
-          design: "设计",
+          programDesign: "程序设计",
           playbackReporting: "播放上报",
           engineering: "工程与 CI",
         },

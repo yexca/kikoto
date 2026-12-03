@@ -846,7 +846,7 @@ export const zhHantResource = {
         hideReferenceDetails: "隱藏詳情",
         referenceAreas: {
           recommendation: "推薦設計",
-          design: "設計",
+          programDesign: "程式設計",
           playbackReporting: "播放回報",
           engineering: "工程與 CI",
         },

@@ -460,7 +460,7 @@ export const englishResource = {
         hideReferenceDetails: "Hide details",
         referenceAreas: {
           recommendation: "Recommendation design",
-          design: "Design",
+          programDesign: "Program design",
           playbackReporting: "Playback reporting",
           engineering: "Engineering & CI",
         },
