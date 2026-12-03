@@ -301,10 +301,13 @@ sidecar, gradient and fractal photos, and sine-tone audio files to
 it, and reads its media details. `KIKOTO_RECORD_ROOT` is ignored in Demo mode
 and no `/record` mount is read, so Record never shows an operator's own
 videos or photos. A start that finds the set already generated leaves its
-files and cached thumbnails as they are. A file or folder in it that Demo did
-not generate keeps Demo from scanning or replacing that folder, so Demo starts
-with Record turned off and leaves the folder as it is; remove what was added,
-or the whole folder, to get the samples back. Demo also starts with Record
+files and cached thumbnails as they are. A file or folder in it, or in the
+`demo-record.partial` folder beside it, that Demo did not generate keeps Demo
+from scanning or replacing that folder, so Demo starts with Record turned off
+and leaves the folder as it is; remove what was added, or the whole folder, to
+get the samples back. Generating the set again replaces only the samples, so
+the record marker, Record's trash, and NAS or desktop metadata in the folder
+stay. Demo also starts with Record
 turned off when the set cannot be made, and logs the end of `ffmpeg`'s error
 output. The Demo account's Continue
 watching lists two samples it left part way, and the Record page states above

@@ -28,8 +28,9 @@
 - Every page with views switches them through one icon tab row: Translation
   and Tags take it in place of their pills, and Discover, Metadata, and
   Workflows tabs gain icons. On a narrow row the tabs fold to icons and name
-  only the open one, and a tab's count is read after its name. The Tags
-  search sits at the end of the tab row.
+  only the open one, and a tab's count is read after its name. Selecting a
+  tab keeps the tabs beside it in place. The Tags search sits at the end of
+  the tab row.
 - Translation keeps Refresh, and on Coverage its refresh, page size, and
   translate buttons, at the end of the tab row instead of a row of their own;
   the Coverage search ends the row of its target language and filter.
@@ -74,5 +75,28 @@
 
 - The file types a Fetch from the availability watch leaves out are kept for
   each server. Every server starts from the choice made before the upgrade.
+
+</details>
+
+<details>
+<summary><strong>Development and docs</strong></summary>
+
+- golangci-lint rejects standard-library HTTP clients and transports outside
+  `internal/outbound` and tests, and requires each `//nolint` to name its
+  linter and a reason. `make backend-lint` lints the whole backend and lists
+  every issue; `backend-lint-full` is gone.
+- Oxlint holds the frontend dependency direction, keeps browser storage in
+  `lib/clientStorage.ts`, and keeps loading placeholders in the shared
+  skeleton. Backend Go and frontend source files stay within 800 lines
+  unless `scripts/file-size-baseline.json` records them, and recorded files
+  may not grow.
+- The bug report form asks for the version info copied from About, a
+  workflow run's log, and how the affected works reached the library.
+- About lists the kikoeru and ComfyUI references under **Program design**.
+- `golang.org/x/net` is updated to 0.63.0 and `modernc.org/sqlite` to
+  1.63.0, with minor updates to the frontend libraries and tools, the Debian
+  and nginx images, and `actions/setup-go`. The `cross-spawn`, `minimatch`,
+  `glob`, `rimraf`, and `tar` development dependencies are patched for npm
+  audit advisories; `tar` is pinned to 8.0.5.
 
 </details>

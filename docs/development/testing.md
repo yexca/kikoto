@@ -110,8 +110,10 @@ runs the pinned `scripts/golangci-lint.yml` policy over the whole backend,
 tests included, and lists every issue; the backend has no accepted lint debt.
 The policy rejects `http.Get`, `http.Head`, `http.Post`, `http.PostForm`,
 `http.DefaultClient`, `http.DefaultTransport`, and `http.Transport` outside
-`internal/outbound` and tests, so every request is built from an outbound
-policy ([Outbound HTTP](security.md#outbound-http)), and it requires each
+`internal/outbound` and tests. It matches those names as written, so an
+`http.Client` built without a `Transport`, which falls back to the default
+transport, still passes; review keeps every client on an outbound policy
+([Outbound HTTP](security.md#outbound-http)). The policy also requires each
 `//nolint` to name its linter and give a reason.
 `make backend-vet` runs `go vet` and `scripts/check-api-errors.go`, which fails
 when an `internal/httpapi` handler answers an error through `writeJSON`, by an

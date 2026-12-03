@@ -13,6 +13,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/record"
 )
 
+// markerName is the record root marker, which Record writes into the root.
+const markerName = ".kikoto-record"
+
 // fakeFFmpeg writes a few bytes to the output path, the last argument.
 func fakeFFmpeg(runs *int) FFmpegFunc {
 	return func(_ context.Context, args []string) error {
@@ -115,6 +118,84 @@ func TestEnsureNeverServesOrReplacesFilesItDidNotGenerate(t *testing.T) {
 				t.Fatalf("foreign file removed: %v", err)
 			}
 		})
+	}
+}
+
+func TestEnsureRegenerationKeepsWhatRecordNeverLists(t *testing.T) {
+	ctx := context.Background()
+	runs := 0
+	root := filepath.Join(t.TempDir(), "demo-record")
+	if _, err := Ensure(ctx, root, fakeFFmpeg(&runs)); err != nil {
+		t.Fatal(err)
+	}
+	// Record's trash and NAS metadata, one of them inside a folder the next
+	// layout retires.
+	kept := []string{
+		filepath.Join(root, ".kikoto-trash", "deleted.mp4"),
+		filepath.Join(root, "Sample trip", "@eaDir", "thumb.jpg"),
+		filepath.Join(root, "Sample old", "@eaDir", "thumb.jpg"),
+	}
+	retired := filepath.Join(root, "Sample old", "Retired.mp4")
+	for _, file := range append([]string{retired}, kept...) {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("kept"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeManifest(root, "older-layout", []string{"Sample old/Retired.mp4"}); err != nil {
+		t.Fatal(err)
+	}
+	if generated, err := Ensure(ctx, root, fakeFFmpeg(&runs)); err != nil || !generated {
+		t.Fatalf("Ensure() after a layout change = %v, %v", generated, err)
+	}
+	if _, err := os.Stat(retired); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retired sample after regeneration: %v", err)
+	}
+	for _, file := range kept {
+		if data, err := os.ReadFile(file); err != nil || string(data) != "kept" {
+			t.Fatalf("%s after regeneration = %q, %v", file, data, err)
+		}
+	}
+	// The folder the retired sample leaves behind is still recognized.
+	if err := os.Remove(filepath.Join(root, "Sample trip", "Day 1", "Harbor walk.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	if generated, err := Ensure(ctx, root, fakeFFmpeg(&runs)); err != nil || !generated {
+		t.Fatalf("Ensure() over a kept folder = %v, %v; want the set generated again", generated, err)
+	}
+}
+
+func TestEnsureKeepsAPartialSetItDidNotWrite(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "demo-record")
+	personal := filepath.Join(root+".partial", "holiday.mp4")
+	if err := os.MkdirAll(filepath.Dir(personal), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(personal, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runs := 0
+	if _, err := Ensure(context.Background(), root, fakeFFmpeg(&runs)); !errors.Is(err, ErrForeignRoot) {
+		t.Fatalf("Ensure() = %v, want ErrForeignRoot", err)
+	}
+	if _, err := os.Stat(personal); err != nil || runs != 0 {
+		t.Fatalf("foreign partial file = %v after %d ffmpeg runs; want it kept and nothing run", err, runs)
+	}
+	// A partial set an interrupted start left behind is generation's own.
+	if err := os.Remove(personal); err != nil {
+		t.Fatal(err)
+	}
+	leftover := filepath.Join(root+".partial", workName, "Night market.mkv.srt")
+	if err := os.MkdirAll(filepath.Dir(leftover), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(leftover, []byte("cues"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if generated, err := Ensure(context.Background(), root, fakeFFmpeg(&runs)); err != nil || !generated {
+		t.Fatalf("Ensure() over a leftover partial set = %v, %v", generated, err)
 	}
 }
 

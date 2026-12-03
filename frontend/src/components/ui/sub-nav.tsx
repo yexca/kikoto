@@ -103,15 +103,30 @@ function useSelectedTabInView(listRef: RefObject<HTMLDivElement | null>, selecte
 const FOLD_MARGIN = 8;
 
 /**
- * Whether a row of icon tabs is too narrow to name every tab. The named row is
- * measured once for each set of labels, before the first paint, and compared
- * with the row's width as that changes.
+ * The text a row's tabs show, names and counts alike. A folded tab keeps its
+ * name and count in the page, so this reads the same folded or named.
  */
-function useFoldedTabs(enabled: boolean, listRef: RefObject<HTMLDivElement | null>, labels: string) {
-  const [named, setNamed] = useState<{ labels: string; width: number } | null>(null);
+function tabText(list: HTMLElement) {
+  return Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'), (tab) => tab.textContent ?? "").join("\n");
+}
+
+/**
+ * Whether a row of icon tabs is too narrow to name every tab. The named row is
+ * measured once for each text its tabs show, so a count that appears or grows
+ * later measures it again, before the next paint, and is compared with the
+ * row's width as that changes. `items` is what the tabs render from.
+ */
+function useFoldedTabs(enabled: boolean, listRef: RefObject<HTMLDivElement | null>, items: unknown) {
+  const [named, setNamed] = useState<{ text: string; width: number } | null>(null);
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
-  const namedWidth = named?.labels === labels ? named.width : null;
-  const measured = namedWidth !== null;
+  const measured = named !== null;
+
+  // A changed name or count drops the measurement, which unfolds the row to measure it again.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!enabled || !list || !named || tabText(list) === named.text) return;
+    setNamed(null);
+  }, [enabled, items, listRef, named]);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -121,16 +136,16 @@ function useFoldedTabs(enabled: boolean, listRef: RefObject<HTMLDivElement | nul
       const tabs = list.querySelectorAll<HTMLElement>('[role="tab"]');
       const first = tabs[0]?.getBoundingClientRect();
       const last = tabs[tabs.length - 1]?.getBoundingClientRect();
-      setNamed({ labels, width: first && last ? last.right - first.left + FOLD_MARGIN : 0 });
+      setNamed({ text: tabText(list), width: first && last ? last.right - first.left + FOLD_MARGIN : 0 });
     }
     setAvailable(list.clientWidth);
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => setAvailable(list.clientWidth));
     observer.observe(list);
     return () => observer.disconnect();
-  }, [enabled, labels, listRef, measured]);
+  }, [enabled, listRef, measured]);
 
-  return enabled && namedWidth !== null && namedWidth > available;
+  return enabled && named !== null && named.width > available;
 }
 
 function useDescriptions<T extends string>(items: SubNavItem<T>[]) {
@@ -167,7 +182,7 @@ export function SubNavTabs<T extends string>({
 }) {
   const foldable = items.length > 1 && items.every((item) => item.icon);
   const listRef = useRef<HTMLDivElement>(null);
-  const folded = useFoldedTabs(foldable, listRef, items.map((item) => item.label).join("\n"));
+  const folded = useFoldedTabs(foldable, listRef, items);
   useSelectedTabInView(listRef, selected, folded);
   const { descriptions, idOf } = useDescriptions(items);
   return (

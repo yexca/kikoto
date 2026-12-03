@@ -34,9 +34,9 @@ const pendingLayout = "pending"
 
 func manifestPath(root string) string { return root + manifestSuffix }
 
-// markerName is the record root marker, which a regeneration carries over so
-// the catalog keeps its identity.
-const markerName = ".kikoto-record"
+// workName is the folder inside the partial set that holds generation's
+// intermediate files until the set is complete.
+const workName = ".work"
 
 // ErrForeignRoot means the root holds a file or folder this package did not
 // generate. Ensure never removes it, and Demo starts without Record.
@@ -132,9 +132,12 @@ func SamplePaths() []string {
 // Ensure leaves root holding the sample set of LayoutVersion and reports
 // whether it generated the set now. A root that already holds it is left as
 // it is, so its files keep their revisions and cached thumbnails. Otherwise
-// the set is generated beside root and swapped in, keeping the record marker.
-// Ensure refuses a root that holds a file or folder it did not generate,
-// whatever its manifest says, and removes nothing from it.
+// the set is generated beside root and moved in file by file over the files
+// it replaces or retires. Ensure refuses a root that holds a file or folder
+// it did not generate, whatever its manifest says, and a leftover partial set
+// that holds anything generation does not write. It removes only files and
+// emptied folders it generated, so everything else in the root stays: the
+// record marker, Record's trash, NAS or desktop metadata, and links.
 func Ensure(ctx context.Context, root string, run FFmpegFunc) (bool, error) {
 	root = filepath.Clean(strings.TrimSpace(root))
 	if root == "." || root == "" {
@@ -145,7 +148,7 @@ func Ensure(ctx context.Context, root string, run FFmpegFunc) (bool, error) {
 		return false, err
 	}
 	// The current samples are always this package's, so a root that lost its
-	// manifest is still recognized. The manifest adds the files of the layout
+	// manifest is still recognized. The manifest adds the files of the layouts
 	// that made the root, which a later layout may have retired.
 	owned := SamplePaths()
 	for _, item := range listed {
@@ -153,26 +156,20 @@ func Ensure(ctx context.Context, root string, run FFmpegFunc) (bool, error) {
 			owned = append(owned, item)
 		}
 	}
-	if err := requireOwned(root, owned); err != nil {
+	if err := requireOwned(root, owned, true); err != nil {
 		return false, err
 	}
 	if layout == LayoutVersion && holdsSamples(root) {
 		return false, nil
 	}
 	building := root + ".partial"
+	if err := requireOwned(building, partialPaths(), false); err != nil {
+		return false, err
+	}
 	if err := os.RemoveAll(building); err != nil {
 		return false, err
 	}
 	if err := generateSamples(ctx, building, run); err != nil {
-		_ = os.RemoveAll(building)
-		return false, err
-	}
-	if marker, err := os.ReadFile(filepath.Join(root, markerName)); err == nil {
-		if err := os.WriteFile(filepath.Join(building, markerName), marker, 0o644); err != nil {
-			_ = os.RemoveAll(building)
-			return false, err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
 		_ = os.RemoveAll(building)
 		return false, err
 	}
@@ -182,18 +179,78 @@ func Ensure(ctx context.Context, root string, run FFmpegFunc) (bool, error) {
 		_ = os.RemoveAll(building)
 		return false, err
 	}
-	if err := os.RemoveAll(root); err != nil {
+	if err := replaceSamples(root, building, owned); err != nil {
 		_ = os.RemoveAll(building)
 		return false, err
 	}
-	if err := os.Rename(building, root); err != nil {
-		_ = os.RemoveAll(building)
+	if err := os.RemoveAll(building); err != nil {
 		return false, err
 	}
-	if err := writeManifest(root, LayoutVersion, SamplePaths()); err != nil {
+	// Retired files stay listed, so a folder they leave behind, kept for the
+	// names Record never lists inside it, is still recognized.
+	if err := writeManifest(root, LayoutVersion, owned); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// partialPaths lists every file generation writes into the partial set,
+// including the subtitle cues it removes once the set is complete.
+func partialPaths() []string {
+	paths := SamplePaths()
+	for _, item := range samples {
+		if item.subtitles != "" {
+			paths = append(paths, path.Join(workName, path.Base(item.path)+".srt"))
+		}
+	}
+	return paths
+}
+
+// replaceSamples moves the generated set from building into root. It
+// removes the owned files the set retires and then the owned folders left
+// empty, deepest first; a folder that still holds something stays.
+func replaceSamples(root, building string, owned []string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	current := SamplePaths()
+	for _, item := range owned {
+		if slices.Contains(current, item) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(item))); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	for _, item := range current {
+		target := filepath.Join(root, filepath.FromSlash(item))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(filepath.Join(building, filepath.FromSlash(item)), target); err != nil {
+			return err
+		}
+	}
+	folders := ownedFolders(owned)
+	slices.SortFunc(folders, func(a, b string) int { return strings.Count(b, "/") - strings.Count(a, "/") })
+	for _, folder := range folders {
+		// Removing a folder that is not empty fails and leaves it as it is.
+		_ = os.Remove(filepath.Join(root, filepath.FromSlash(folder)))
+	}
+	return nil
+}
+
+// ownedFolders lists the folders that lead to the owned files.
+func ownedFolders(owned []string) []string {
+	var folders []string
+	for _, item := range owned {
+		for dir := path.Dir(item); dir != "." && dir != "/"; dir = path.Dir(dir) {
+			if !slices.Contains(folders, dir) {
+				folders = append(folders, dir)
+			}
+		}
+	}
+	return folders
 }
 
 // readManifest returns the layout a root's manifest names and the files it
@@ -237,10 +294,10 @@ func holdsSamples(root string) bool {
 }
 
 // requireOwned refuses a root that is not a folder or that holds anything
-// Record would list besides the owned files and the folders that lead to
-// them. Names Record never lists, such as its marker and trash, and links,
-// which its scan skips, do not count.
-func requireOwned(root string, owned []string) error {
+// besides the owned files and the folders that lead to them. With unlisted,
+// names Record never lists, such as its marker and trash, and links, which
+// its scan skips, do not count; Ensure leaves those where they are.
+func requireOwned(root string, owned []string, unlisted bool) error {
 	info, err := os.Lstat(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -252,12 +309,12 @@ func requireOwned(root string, owned []string) error {
 		return ErrForeignRoot
 	}
 	files := make(map[string]bool, len(owned))
-	folders := map[string]bool{}
 	for _, item := range owned {
 		files[item] = true
-		for dir := path.Dir(item); dir != "." && dir != "/"; dir = path.Dir(dir) {
-			folders[dir] = true
-		}
+	}
+	folders := map[string]bool{}
+	for _, folder := range ownedFolders(owned) {
+		folders[folder] = true
 	}
 	return filepath.WalkDir(root, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -266,7 +323,7 @@ func requireOwned(root string, owned []string) error {
 		if current == root {
 			return nil
 		}
-		if record.IgnoredName(entry.Name()) || entry.Type()&fs.ModeSymlink != 0 {
+		if unlisted && (record.IgnoredName(entry.Name()) || entry.Type()&fs.ModeSymlink != 0) {
 			if entry.IsDir() {
 				return fs.SkipDir
 			}
@@ -292,7 +349,7 @@ func generateSamples(ctx context.Context, dir string, run FFmpegFunc) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	work := filepath.Join(dir, ".work")
+	work := filepath.Join(dir, workName)
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return err
 	}
