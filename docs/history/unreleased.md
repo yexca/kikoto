@@ -33,6 +33,10 @@
 - Translation keeps Refresh, and on Coverage its refresh, page size, and
   translate buttons, at the end of the tab row instead of a row of their own;
   the Coverage search ends the row of its target language and filter.
+- **Language** in the account menu expands in place under its entry instead
+  of opening a separate view. The UI language list drops its Auto entry:
+  until a language is chosen, the interface follows the browser or device
+  and the picker names that language.
 
 </details>
 

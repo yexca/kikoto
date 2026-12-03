@@ -51,7 +51,7 @@ describe("translation resources", () => {
   });
 
   it("keeps the language picker labels in each language's own script", () => {
-    const expected = ["Auto", "English", "简体中文", "正體中文", "日本語", "한국어"];
+    const expected = ["English", "简体中文", "正體中文", "日本語", "한국어"];
     for (const resource of Object.values(resources)) {
       expect(Object.values(resource.translation.languageOptions)).toEqual(expected);
     }

@@ -148,7 +148,7 @@ export function HeaderActions({
   }, []);
 
   const language: LanguageControl = {
-    localePreference: locale.preference,
+    activeLocale: locale.resolvedLocale,
     onLocaleChange: changeLocale,
     localeBusy,
     localeError,

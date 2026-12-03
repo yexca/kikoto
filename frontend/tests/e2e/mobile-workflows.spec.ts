@@ -2028,22 +2028,28 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   await accountPopover.getByRole("button", { name: "Back", exact: true }).click();
   await expect(manageEntry).toBeFocused();
 
-  await accountPopover.getByRole("button", { name: /^Language/ }).click();
-  await expect(accountPopover.getByRole("button", { name: "Back", exact: true })).toBeFocused();
-  await accountPopover.getByRole("combobox", { name: "UI language" }).click();
+  // Language expands in place under its entry.
+  const languageEntry = accountPopover.getByRole("button", { name: /^Language/ });
+  await languageEntry.click();
+  await expect(languageEntry).toHaveAttribute("aria-expanded", "true");
+  await expect(accountPopover.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  // Before a choice the UI follows the browser, and the picker names that language; it offers no Auto entry.
+  const uiLanguage = accountPopover.getByRole("combobox", { name: "UI language" });
+  await expect(uiLanguage).toHaveText("English");
+  await uiLanguage.click();
   const languageListbox = page.getByRole("listbox");
-  await expect(languageListbox.getByRole("option")).toHaveCount(6);
+  await expect(languageListbox.getByRole("option")).toHaveText(["English", "简体中文", "正體中文", "日本語", "한국어"]);
   const languageListboxBox = await languageListbox.boundingBox();
   expect(languageListboxBox).not.toBeNull();
   expect(languageListboxBox!.x).toBeGreaterThanOrEqual(0);
   expect(languageListboxBox!.x + languageListboxBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(languageListboxBox!.y + languageListboxBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  await languageListbox.getByRole("option", { name: "Auto", exact: true }).click();
+  await languageListbox.getByRole("option", { name: "English", exact: true }).click();
   await expect(accountPopover).toBeVisible();
   await expect(accountPopover.getByRole("combobox", { name: "UI language" })).toHaveCSS("box-shadow", "none");
 
   await accountPopover.getByRole("combobox", { name: "UI language" }).click();
-  await accountPopover.getByText("Language", { exact: true }).click();
+  await accountPopover.getByText("UI language", { exact: true }).click();
   await expect(languageListbox).toBeHidden();
   await expect(accountPopover).toBeVisible();
 
@@ -2052,8 +2058,9 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   await page.keyboard.press("Escape");
   await expect(languageListbox).toBeHidden();
   await expect(accountPopover).toBeVisible();
-  await accountPopover.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(accountPopover.getByRole("button", { name: /^Language/ })).toBeFocused();
+  await languageEntry.click();
+  await expect(languageEntry).toHaveAttribute("aria-expanded", "false");
+  await expect(accountPopover.getByRole("combobox", { name: "UI language" })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(accountPopover).toHaveCount(0);

@@ -39,7 +39,7 @@ const placementClass: Record<AccountDestination["placement"], string | undefined
 
 const isTile = (item: NavigationItem) => (accountShortcutIds as readonly string[]).includes(item.id);
 
-type AccountView = "main" | "language" | "appearance" | "server" | CollapsibleNavigationGroup;
+type AccountView = "main" | "appearance" | "server" | CollapsibleNavigationGroup;
 
 /**
  * The account surface behind the header avatar, or behind Sign in for anonymous
@@ -77,6 +77,7 @@ export function AccountPanel({
 }) {
   const { t } = useTranslation();
   const [view, setView] = useState<AccountView>("main");
+  const [languageOpen, setLanguageOpen] = useState(false);
   const returnFocus = useRef<AccountView | null>(null);
   const viewIds = useId();
   const back = (from: AccountView) => () => {
@@ -105,13 +106,6 @@ export function AccountPanel({
     ({ item }) => item.group !== "app" && item.group !== "manage" && !isTile(item),
   );
   const aboutDestinations = groupDestinations("app");
-  if (view === "language") {
-    return (
-      <NestedView title={t("account.language")} onBack={back("language")}>
-        <LanguageControls {...language} />
-      </NestedView>
-    );
-  }
   if (view === "appearance" && appearance) {
     return (
       <NestedView title={t("appearance.title")} onBack={back("appearance")}>
@@ -135,7 +129,7 @@ export function AccountPanel({
     );
   }
 
-  const localeOption = UI_LOCALE_OPTIONS.find((option) => option.value === language.localePreference);
+  const localeOption = UI_LOCALE_OPTIONS.find((option) => option.value === language.activeLocale);
 
   return (
     <MainView focusReturn={returnFocus} idPrefix={viewIds}>
@@ -202,10 +196,15 @@ export function AccountPanel({
           icon={<Languages className="h-4 w-4" />}
           label={t("account.language")}
           detail={localeOption ? t(localeOption.labelKey) : undefined}
-          navigates
-          id={`${viewIds}-language`}
-          onClick={() => setView("language")}
+          expanded={languageOpen}
+          controls={`${viewIds}-language`}
+          onClick={() => setLanguageOpen((open) => !open)}
         />
+        {languageOpen && (
+          <div id={`${viewIds}-language`} className="mx-1 mb-1 rounded-lg bg-muted/40">
+            <LanguageControls {...language} />
+          </div>
+        )}
         {server && (
           <ActionItem
             icon={

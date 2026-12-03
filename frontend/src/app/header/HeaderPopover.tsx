@@ -1,6 +1,6 @@
 import { cloneElement, useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
@@ -147,6 +147,8 @@ export function ActionItem({
   detail,
   busy,
   navigates,
+  expanded,
+  controls,
   current,
   className,
   id,
@@ -160,6 +162,9 @@ export function ActionItem({
   busy?: boolean;
   /** Shows a chevron when the item opens a nested view instead of acting at once. */
   navigates?: boolean;
+  /** Makes the item a disclosure that shows `controls` below it in place. */
+  expanded?: boolean;
+  controls?: string;
   /** Marks the destination of the page on screen. */
   current?: boolean;
   className?: string;
@@ -176,6 +181,8 @@ export function ActionItem({
       )}
       disabled={busy}
       aria-current={current ? "page" : undefined}
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
       onClick={onClick}
     >
       <span className={cn("grid h-5 w-5 shrink-0 place-items-center text-muted-foreground", current && "text-primary")}>
@@ -184,6 +191,14 @@ export function ActionItem({
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{detail}</span>}
       {navigates && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+      {expanded !== undefined && (
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
+            expanded && "rotate-180",
+          )}
+        />
+      )}
     </button>
   );
 }

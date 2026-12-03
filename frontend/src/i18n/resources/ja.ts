@@ -1140,7 +1140,6 @@ export const japaneseResource = {
         invalidLanguage: "その言語はサポートされていません。",
       },
       languageOptions: {
-        auto: "Auto",
         en: "English",
         zhHans: "简体中文",
         zhHant: "正體中文",

@@ -5,7 +5,7 @@ import { LanguageControls } from "@/app/header/LanguageControls";
 
 describe("LanguageControls", () => {
   const props = {
-    localePreference: "auto",
+    activeLocale: "en",
     onLocaleChange: vi.fn(),
     localeBusy: false,
     localeError: "",

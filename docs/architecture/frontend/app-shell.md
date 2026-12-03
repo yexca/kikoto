@@ -45,12 +45,13 @@ other pages the bottom navigation does not carry; one **Manage** entry that open
 Manage pages as a view of the panel and names the current page while it is
 one of them; **Appearance** on phones; **Language**; and in the native shell
 one server entry with a status dot that opens the connection details and
-recovery actions as a view. Appearance, Language, and the server each open a
-view of their own and show their current value on the entry. About and
+recovery actions as a view. Appearance and the server each open a view of
+their own, and Language expands in place under its entry; each shows its
+current value on the entry. About and
 Sign out share the closing row; a Dev or Demo session shows its note in place
 of Sign out. While a page or a tile is current, its entry and the account
 trigger carry the selected state. A signed-in user also chooses the personal preferred metadata language
-in the Language view:
+under Language:
 **Origin** is shown when the user has no preference and choosing it clears the
 stored preference, and a saved change refreshes the routed page through the
 user preference event. Demo keeps the choice in browser storage scoped to the

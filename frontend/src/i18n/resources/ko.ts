@@ -1124,7 +1124,6 @@ export const koreanResource = {
         invalidLanguage: "지원되지 않는 언어입니다.",
       },
       languageOptions: {
-        auto: "Auto",
         en: "English",
         zhHans: "简体中文",
         zhHant: "正體中文",

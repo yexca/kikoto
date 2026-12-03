@@ -719,7 +719,6 @@ export const englishResource = {
         invalidLanguage: "That language is not supported.",
       },
       languageOptions: {
-        auto: "Auto",
         en: "English",
         zhHans: "简体中文",
         zhHant: "正體中文",

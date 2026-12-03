@@ -1089,7 +1089,6 @@ export const zhHansResource = {
         invalidLanguage: "不支持该语言。",
       },
       languageOptions: {
-        auto: "Auto",
         en: "English",
         zhHans: "简体中文",
         zhHant: "正體中文",

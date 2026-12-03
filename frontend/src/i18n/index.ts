@@ -7,8 +7,8 @@ import { accountKey, deviceKey, localStore } from "@/lib/clientStorage";
 export type UiLocale = "auto" | "en" | "zh-Hans" | "zh-Hant" | "ja" | "ko";
 export type ResolvedUiLocale = Exclude<UiLocale, "auto">;
 
-export const UI_LOCALE_OPTIONS: readonly { value: UiLocale; labelKey: string }[] = [
-  { value: "auto", labelKey: "languageOptions.auto" },
+/** The languages a user can choose; "auto", following the system, is only the state before a choice. */
+export const UI_LOCALE_OPTIONS: readonly { value: ResolvedUiLocale; labelKey: string }[] = [
   { value: "en", labelKey: "languageOptions.en" },
   { value: "zh-Hans", labelKey: "languageOptions.zhHans" },
   { value: "zh-Hant", labelKey: "languageOptions.zhHant" },
