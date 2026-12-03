@@ -21,9 +21,10 @@ This procedure adds the preparation around them.
    operator action.
 3. Follow release steps 1 to 3: `VERSION`, the baseline generator in release
    mode, the notes move, and the history index.
-4. Update the release-pinned values: `latestReleasedBaselineVersion`,
-   `latestReleasedBaselineFilename`, and the version passed to `MigrateFS` in
-   `backend/internal/storage/migration_manager_test.go`, plus the
+4. When the release writes a new baseline, update
+   `latestReleasedBaselineVersion` and `latestReleasedBaselineFilename` in
+   `backend/internal/storage/migration_manager_test.go`. Every release adds
+   itself to the
    [Release To Schema Map](../../../docs/development/migrations.md#release-to-schema-map)
    and the accepted-ledger table in
    [Accepted And Refused Ledgers](../../../docs/development/migrations.md#accepted-and-refused-ledgers).
