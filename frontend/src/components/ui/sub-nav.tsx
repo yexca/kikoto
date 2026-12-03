@@ -14,6 +14,8 @@ import {
 
 import { cn } from "@/lib/tailwindClassNames";
 
+import { TabLabel } from "./tab-label";
+
 /**
  * Secondary navigation takes one of two forms across the app.
  *
@@ -97,7 +99,7 @@ function useSelectedTabInView(listRef: RefObject<HTMLDivElement | null>, selecte
   }, [folded, listRef, selected]);
 }
 
-// The selected tab's label is heavier than the measured one, so leave it room.
+// Room for fractional tab widths, so a row that only just fits never scrolls.
 const FOLD_MARGIN = 8;
 
 /**
@@ -213,7 +215,7 @@ export function SubNavTabs<T extends string>({
                   onKeyDown={(event) => selectWithKeys(event, index, items, listRef.current, onSelect)}
                 >
                   {Icon && <Icon className="h-5 w-5 shrink-0" />}
-                  <span className={cn(!named && "sr-only")}>{item.label}</span>
+                  <TabLabel label={item.label} className={cn(!named && "sr-only")} />
                   {item.suffix}
                   {active && (
                     <span aria-hidden="true" className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary" />

@@ -15,6 +15,7 @@ import {
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { TabLabel } from "@/components/ui/tab-label";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { api, type LibrarySource, type WorkDetail, type WorkMetadataSyncRunResult } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
@@ -374,7 +375,7 @@ export function WorkMetadataEditorModal({
                   onKeyDown={onTabKeyDown}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap sm:flex-1 sm:text-left">{sectionLabel(id)}</span>
+                  <TabLabel label={sectionLabel(id)} className="whitespace-nowrap sm:flex-1 sm:items-start" />
                   {changed[id] && (
                     <span className="h-2 w-2 shrink-0 rounded-full bg-primary">
                       <span className="sr-only">{t("metadataEditor.unsavedMarker")}</span>
