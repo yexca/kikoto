@@ -224,7 +224,7 @@ func normalizeKikoeruAccountRequest(payload *kikoeruAccountImportRequest) error 
 func (s *Server) kikoeruAccountDestination(r *http.Request, user currentUser, payload kikoeruAccountImportRequest) (string, bool, error) {
 	if payload.SourceID != nil {
 		source, err := s.loadRemoteSourceForUse(r.Context(), *payload.SourceID)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && (!isKikoeruSourceType(source.SourceType) || !source.Enabled)) {
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && (!sourceHasCatalog(source.SourceType) || !source.Enabled)) {
 			return "", false, errKikoeruSourceNotFound
 		}
 		if err != nil {

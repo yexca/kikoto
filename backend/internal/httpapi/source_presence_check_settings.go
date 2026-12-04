@@ -60,7 +60,7 @@ type sourcePresenceCheckTrigger struct {
 // attachSourcePresenceChecks adds each checkable remote source's check.
 func (s *Server) attachSourcePresenceChecks(ctx context.Context, sources []fileSourceSummary) error {
 	for index := range sources {
-		if !isKikoeruSourceType(sources[index].SourceType) {
+		if !isRemoteSourceType(sources[index].SourceType) {
 			continue
 		}
 		check, err := s.loadSourcePresenceCheck(ctx, sources[index].ID)

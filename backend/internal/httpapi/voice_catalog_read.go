@@ -368,7 +368,7 @@ func decodeVoiceCatalogStrings(raw string) []string {
 }
 
 func voiceCatalogSourceSetStatus(source remoteSourceForUse, state voiceCatalogRefreshState) string {
-	if !isKikoeruSourceType(source.SourceType) {
+	if !sourceHasCatalog(source.SourceType) {
 		return "unsupported"
 	}
 	if !source.Enabled {

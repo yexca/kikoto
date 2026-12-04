@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+vi.mock("@/lib/api", () => ({ api: {} }));
 import { LibrarySourceList } from "@/features/sources/LibrarySourceList";
 import type { LibraryLayout } from "@/lib/api";
 

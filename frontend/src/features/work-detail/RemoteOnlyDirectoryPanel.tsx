@@ -13,6 +13,7 @@ import {
   SourceDirectoryPanel,
   TrackedUnforkedPanel,
 } from "@/features/work-detail/directory/SourceDirectoryPanels";
+import { DLTreeListingsPanel } from "@/features/work-detail/directory/DLTreeListingsPanel";
 import i18n from "@/i18n";
 import { remoteOnlyDirectoryLoading } from "@/features/work-detail/remoteOnlyWorkDetailModel";
 
@@ -145,31 +146,34 @@ export function RemoteOnlyDirectoryPanel(props: RemoteOnlyDirectoryPanelProps) {
   const playback = remoteOnlyDirectoryPlayback(props);
   const emptyState = remoteOnlyDirectoryEmptyState(props);
   return (
-    <SourceDirectoryPanel
-      title={i18n.t("libraryDetail.directory")}
-      description={remoteOnlyDirectoryDescription(props)}
-      tabs={props.tabs}
-      activeKey={props.activeKey}
-      onActiveKeyChange={props.onActiveKeyChange}
-      root={props.root}
-      directoryRoutingRules={props.directoryRoutingRules}
-      currentLocationId={props.currentLocationId}
-      currentPlaybackKey={props.currentPlaybackKey}
-      autoRoutePath={props.autoRoutePath}
-      routeStateKey={props.routeStateKey}
-      emptyLabel={
-        props.primaryRemoteSelected
-          ? i18n.t("libraryDetail.noRemoteFiles")
-          : i18n.t("libraryDetail.sourcePreviewNotLoaded")
-      }
-      toolbar={error ? <DirectoryMessage message={error} /> : undefined}
-      emptyState={emptyState}
-      loadingMessage={
-        loading ? i18n.t("libraryDetail.remoteDirectoryLoading", { code: props.displayRemoteCode }) : undefined
-      }
-      selectionModal={props.selectionModal}
-      onPreview={props.onPreview}
-      {...playback}
-    />
+    <>
+      <SourceDirectoryPanel
+        title={i18n.t("libraryDetail.directory")}
+        description={remoteOnlyDirectoryDescription(props)}
+        tabs={props.tabs}
+        activeKey={props.activeKey}
+        onActiveKeyChange={props.onActiveKeyChange}
+        root={props.root}
+        directoryRoutingRules={props.directoryRoutingRules}
+        currentLocationId={props.currentLocationId}
+        currentPlaybackKey={props.currentPlaybackKey}
+        autoRoutePath={props.autoRoutePath}
+        routeStateKey={props.routeStateKey}
+        emptyLabel={
+          props.primaryRemoteSelected
+            ? i18n.t("libraryDetail.noRemoteFiles")
+            : i18n.t("libraryDetail.sourcePreviewNotLoaded")
+        }
+        toolbar={error ? <DirectoryMessage message={error} /> : undefined}
+        emptyState={emptyState}
+        loadingMessage={
+          loading ? i18n.t("libraryDetail.remoteDirectoryLoading", { code: props.displayRemoteCode }) : undefined
+        }
+        selectionModal={props.selectionModal}
+        onPreview={props.onPreview}
+        {...playback}
+      />
+      <DLTreeListingsPanel code={props.displayRemoteCode} />
+    </>
   );
 }

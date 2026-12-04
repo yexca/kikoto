@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/outbound"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
@@ -25,6 +25,7 @@ const (
 	sourceTypeKikoeruCompatible178 = filesource.TypeKikoeruCompatible178
 	historicalMisspelled178Type    = "kikoeru_compilable_number178"
 	sourceTypeLocalFolder          = filesource.TypeLocalFolder
+	sourceTypeOpenList             = filesource.TypeOpenList
 	defaultRemoteWorkURLTemplate   = "/work/{code}"
 	maxRemoteAllowedHostPatterns   = 64
 	defaultDLsiteMetadataLanguage  = "ja-jp"
@@ -34,119 +35,8 @@ const (
 	dlsiteMetadataLanguagesSetting = "dlsite_metadata_languages"
 )
 
-func isKikoeruSourceType(sourceType string) bool {
+func isRemoteSourceType(sourceType string) bool {
 	return filesource.IsRemoteType(sourceType)
-}
-
-func (s *Server) SeedRemoteSourcesFromConfig(ctx context.Context) error {
-	if len(s.cfg.RemoteSourceSeeds) == 0 {
-		return nil
-	}
-	var existing int
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM file_source
-		WHERE source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178')
-	`).Scan(&existing); err != nil {
-		return err
-	}
-	if existing > 0 {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, seed := range s.cfg.RemoteSourceSeeds {
-		normalized, err := normalizeRemoteSourceSeed(seed)
-		if err != nil {
-			return err
-		}
-		if normalized == nil {
-			continue
-		}
-		if err := insertRemoteSourceSeed(ctx, tx, *normalized); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-type normalizedRemoteSourceSeed struct {
-	Code            string
-	DisplayName     string
-	SourceType      string
-	RequestLanguage string
-	Priority        int
-	Enabled         bool
-	BaseURL         string
-	APIURL          string
-	FallbackURL     string
-	WorkURLTemplate string
-}
-
-func normalizeRemoteSourceSeed(seed config.RemoteSourceSeed) (*normalizedRemoteSourceSeed, error) {
-	sourceType := strings.TrimSpace(seed.SourceType)
-	if sourceType == sourceTypeKikoeruCompatible178 || sourceType == historicalMisspelled178Type {
-		return nil, fmt.Errorf("remote source type %q is retained for compatibility but disabled for new configuration", sourceType)
-	}
-	if !isKikoeruSourceType(sourceType) {
-		sourceType = sourceTypeKikoeruCompatible
-	}
-	displayName := strings.TrimSpace(seed.DisplayName)
-	apiURL := strings.TrimSpace(seed.APIURL)
-	if displayName == "" || apiURL == "" {
-		return nil, nil
-	}
-	baseURL := strings.TrimSpace(seed.BaseURL)
-	fallbackURL := strings.TrimSpace(seed.FallbackURL)
-	requestLanguage := strings.TrimSpace(seed.RequestLanguage)
-	if requestLanguage == "" {
-		requestLanguage = defaultRemoteRequestLanguage
-	} else {
-		requestLanguage = filesource.NormalizeRequestLanguage(requestLanguage)
-		if requestLanguage == "" {
-			return nil, fmt.Errorf("remote source seed has an invalid request language")
-		}
-	}
-	for _, candidate := range []string{apiURL, baseURL, fallbackURL} {
-		if candidate == "" {
-			continue
-		}
-		if _, err := outbound.ParseHTTPURL(candidate); err != nil {
-			return nil, fmt.Errorf("remote source seed has an invalid endpoint: %w", err)
-		}
-	}
-	if baseURL == "" {
-		baseURL = apiURL
-	}
-	code := stableSourceCode(displayName)
-	if code == "" {
-		code = slugSourceCode(displayName)
-	}
-	return &normalizedRemoteSourceSeed{
-		Code: code, DisplayName: displayName, SourceType: sourceType,
-		RequestLanguage: requestLanguage,
-		Priority:        sourcePriority(seed.Priority), Enabled: seed.Enabled,
-		BaseURL: baseURL, APIURL: apiURL, FallbackURL: fallbackURL,
-		WorkURLTemplate: remoteWorkURLTemplate(seed.WorkURLTemplate),
-	}, nil
-}
-
-func insertRemoteSourceSeed(ctx context.Context, tx *sql.Tx, seed normalizedRemoteSourceSeed) error {
-	sourceID, err := sqlutil.InsertID(ctx, tx, `
-		INSERT INTO file_source (code, display_name, source_type, priority, enabled, config_json)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, seed.Code, seed.DisplayName, seed.SourceType, seed.Priority, seed.Enabled, mustJSON(fileSourceConfig{RequestLanguage: seed.RequestLanguage}))
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO file_source_endpoint (file_source_id, base_url, api_url, fallback_url, work_url_template)
-		VALUES (?, ?, ?, ?, ?)
-	`, sourceID, seed.BaseURL, seed.APIURL, seed.FallbackURL, seed.WorkURLTemplate)
-	return err
 }
 
 type fileSourceSummary struct {
@@ -162,6 +52,14 @@ type fileSourceSummary struct {
 	LastCheckedAt *string            `json:"lastCheckedAt"`
 	// PresenceCheck is listed for a remote source that answers work checks.
 	PresenceCheck *fileSourcePresenceCheck `json:"presenceCheck,omitempty"`
+	// Catalog reports whether the source's type describes works: lists them
+	// with covers, tags, circles, and voice actors, and ranks popular works.
+	Catalog bool `json:"catalog"`
+	// Credential is listed for a source that signs in. The password itself
+	// is never returned.
+	Credential *fileSourceCredentialSummary `json:"credential,omitempty"`
+	// Sync is a DLTree source's last mirror sync.
+	Sync *dltree.SyncState `json:"sync,omitempty"`
 }
 
 type fileSourceHealthCheckResult struct {
@@ -184,6 +82,7 @@ type librarySource struct {
 	SourceType      string `json:"sourceType"`
 	Enabled         bool   `json:"enabled"`
 	MetadataCapable bool   `json:"metadataCapable"`
+	Catalog         bool   `json:"catalog"`
 }
 
 var sourceCodePattern = regexp.MustCompile(`[^a-z0-9_]+`)
@@ -192,7 +91,7 @@ func (s *Server) listLibrarySources(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT id, code, display_name, source_type, enabled, config_json
 		FROM file_source
-		WHERE source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178')
+		WHERE source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178', 'openlist')
 		ORDER BY priority ASC, id ASC
 	`)
 	if err != nil {
@@ -209,6 +108,7 @@ func (s *Server) listLibrarySources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		source.MetadataCapable = remotemetadata.SupportsMetadata(source.SourceType, configJSON)
+		source.Catalog = sourceHasCatalog(source.SourceType)
 		sources = append(sources, source)
 	}
 	if err := rows.Err(); err != nil {
@@ -253,6 +153,10 @@ func (s *Server) createFileSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := saveFileSourceCredentialTx(r.Context(), tx, sourceID, payload, nil); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, err)
 		return
@@ -264,7 +168,7 @@ func (s *Server) createFileSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source.Enabled {
-		s.queueSourceChangePresenceCheck(context.WithoutCancel(r.Context()), source.ID, "source_created")
+		s.afterFileSourceEnabled(context.WithoutCancel(r.Context()), source, "source_created")
 	}
 	writeJSON(w, http.StatusCreated, source)
 }
@@ -287,7 +191,7 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, http.StatusNotFound, "not_found", "source not found", false)
 			return
 		}
-		if errors.Is(err, errLocalFolderSourceManaged) || errors.Is(err, errLegacySourceTypeSelection) {
+		if errors.Is(err, errLocalFolderSourceManaged) || errors.Is(err, errLegacySourceTypeSelection) || errors.Is(err, errSourceTypeChange) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_request", err.Error(), false)
 			return
 		}
@@ -313,7 +217,7 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	wasEnabled, previousAPIURL := previous.Enabled, previous.Endpoint.APIURL
+	wasEnabled := previous.Enabled
 	updated, err := updateFileSourceTx(r.Context(), tx, id, payload)
 	if err != nil {
 		writeError(w, err)
@@ -322,6 +226,23 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 	if !updated {
 		writeAPIError(w, http.StatusNotFound, "not_found", "source not found", false)
 		return
+	}
+	if err := saveFileSourceCredentialTx(r.Context(), tx, id, payload, &previous); err != nil {
+		writeError(w, err)
+		return
+	}
+	saved, err := filesource.Get(r.Context(), tx, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	listingChanged := sourceListingKey(previous) != sourceListingKey(saved)
+	addressChanged := previous.Endpoint.APIURL != saved.Endpoint.APIURL
+	if saved.SourceType == sourceTypeDLTree && addressChanged {
+		if err := dltree.Clear(r.Context(), tx, id); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	var code string
 	if err := tx.QueryRowContext(r.Context(), "SELECT code FROM file_source WHERE id = ?", id).Scan(&code); err != nil {
@@ -349,19 +270,14 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	// A source that becomes usable is asked about the library once; renaming or
-	// reordering an enabled source asks nothing.
-	if source.Enabled && !wasEnabled {
-		s.queueSourceChangePresenceCheck(context.WithoutCancel(r.Context()), source.ID, "source_enabled")
-	} else if source.Enabled && source.Endpoint.APIURL != previousAPIURL {
-		s.queueSourceChangePresenceCheck(context.WithoutCancel(r.Context()), source.ID, "source_endpoint_changed")
-	}
+	s.afterFileSourceUpdated(context.WithoutCancel(r.Context()), source, wasEnabled, listingChanged, addressChanged)
 	writeJSON(w, http.StatusOK, source)
 }
 
 var (
 	errLocalFolderSourceManaged  = errors.New("local folder source is managed by local scan settings")
 	errLegacySourceTypeSelection = errors.New("legacy number178 sources cannot be selected")
+	errSourceTypeChange          = errors.New("an OpenList or DLTree source cannot change its type")
 )
 
 func (s *Server) validateFileSourceUpdate(ctx context.Context, id int64, payload fileSourcePayload) error {
@@ -374,6 +290,9 @@ func (s *Server) validateFileSourceUpdate(ctx context.Context, id int64, payload
 	}
 	if payload.SourceType == sourceTypeKikoeruCompatible178 && existingSourceType != sourceTypeKikoeruCompatible178 {
 		return errLegacySourceTypeSelection
+	}
+	if existingSourceType != payload.SourceType && (sourceTypeFixed(existingSourceType) || sourceTypeFixed(payload.SourceType)) {
+		return errSourceTypeChange
 	}
 	return nil
 }
@@ -493,7 +412,7 @@ func (s *Server) checkFileSourceHealth(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusConflict, "conflict", "source is disabled", false)
 		return
 	}
-	if !isKikoeruSourceType(source.SourceType) {
+	if !isRemoteSourceType(source.SourceType) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "source type does not support health checks", false)
 		return
 	}
@@ -581,7 +500,11 @@ func (s *Server) loadFileSources(r *http.Request) ([]fileSourceSummary, error) {
 	}
 	sources := make([]fileSourceSummary, 0, len(records))
 	for _, record := range records {
-		sources = append(sources, fileSourceSummaryFrom(record))
+		summary, err := s.fileSourceSummaryWithSync(r.Context(), record)
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, summary)
 	}
 	return sources, nil
 }
@@ -591,7 +514,7 @@ func (s *Server) loadFileSource(r *http.Request, id int64) (fileSourceSummary, e
 	if err != nil {
 		return fileSourceSummary{}, err
 	}
-	return fileSourceSummaryFrom(record), nil
+	return s.fileSourceSummaryWithSync(r.Context(), record)
 }
 
 // fileSourceSummaryFrom lists a source as stored. A source whose stored
@@ -613,6 +536,10 @@ func fileSourceSummaryFrom(record filesource.Record) fileSourceSummary {
 	if record.SettingsErr != nil {
 		summary.HealthStatus = "unavailable"
 	}
+	summary.Catalog = sourceHasCatalog(record.SourceType)
+	if sourceSignsIn(record.SourceType) {
+		summary.Credential = &fileSourceCredentialSummary{Username: record.Credential.Username, HasPassword: record.Credential.Password != ""}
+	}
 	return summary
 }
 
@@ -623,6 +550,8 @@ type fileSourcePayload struct {
 	Enabled     bool               `json:"enabled"`
 	Config      fileSourceConfig   `json:"config"`
 	Endpoint    fileSourceEndpoint `json:"endpoint"`
+	// Credential is read for a source type that signs in.
+	Credential *fileSourceCredentialInput `json:"credential"`
 }
 
 func parseFileSourcePayload(w http.ResponseWriter, r *http.Request, allowLocal bool, allowLegacy bool) (fileSourcePayload, bool) {
@@ -660,6 +589,11 @@ func normalizeFileSourcePayload(payload *fileSourcePayload) {
 	if payload.Priority <= 0 {
 		payload.Priority = 30
 	}
+	if !sourceSignsIn(payload.SourceType) {
+		payload.Credential = nil
+	} else if payload.Credential != nil {
+		payload.Credential.Username = strings.TrimSpace(payload.Credential.Username)
+	}
 	filesource.NormalizeConfig(&payload.Config, payload.SourceType)
 }
 
@@ -670,14 +604,22 @@ func validateFileSourcePayload(payload *fileSourcePayload, allowLocal, allowLega
 	if payload.SourceType == sourceTypeKikoeruCompatible178 && !allowLegacy {
 		return errors.New("legacy number178 sources are disabled")
 	}
-	if !isKikoeruSourceType(payload.SourceType) && (!allowLocal || payload.SourceType != sourceTypeLocalFolder) {
+	if payload.SourceType == sourceTypeDLTree {
+		return validateDLTreeSourcePayload(payload)
+	}
+	if !isRemoteSourceType(payload.SourceType) && (!allowLocal || payload.SourceType != sourceTypeLocalFolder) {
 		return errors.New("unsupported sourceType")
 	}
-	if isKikoeruSourceType(payload.SourceType) {
+	if isRemoteSourceType(payload.SourceType) {
 		if strings.TrimSpace(payload.Config.RequestLanguage) == "" {
 			return errors.New("config.requestLanguage must be a valid BCP-47-like language tag")
 		}
 		if err := validateRemoteFileSourceEndpoint(&payload.Endpoint); err != nil {
+			return err
+		}
+	}
+	if payload.SourceType == sourceTypeOpenList {
+		if err := validateOpenListSourcePayload(payload); err != nil {
 			return err
 		}
 	}

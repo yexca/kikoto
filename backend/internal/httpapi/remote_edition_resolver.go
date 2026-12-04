@@ -16,8 +16,8 @@ import (
 
 const maxRemoteEditionCandidates = 8
 
-func (s *Server) resolveRemoteEdition(ctx context.Context, source remoteSourceForUse, client *kikoeru.Client, code string) (kikoeru.Work, json.RawMessage, error) {
-	work, raw, err := s.resolveKikoeruWork(ctx, client, code)
+func (s *Server) resolveRemoteEdition(ctx context.Context, source remoteSourceForUse, client remoteSourceClient, code string) (kikoeru.Work, json.RawMessage, error) {
+	work, raw, err := s.resolveRemoteSourceWork(ctx, client, code)
 	if errors.Is(err, errRemoteWorkNotFound) {
 		work, err = s.resolveRemoteEditionFallback(ctx, source, client, code)
 		if err == nil {
@@ -52,8 +52,8 @@ func remoteEditionCodeMatches(requestedCode string, work kikoeru.Work) bool {
 // Requests use the supplied source client and the shared DLsite transport; no
 // URL from either response becomes a new request destination. When DLsite
 // cannot answer, the local code is reported as not found on the source.
-func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remoteSourceForUse, client *kikoeru.Client, localCode string) (kikoeru.Work, error) {
-	if s.cfg.IsDemo() || !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remoteSourceForUse, client remoteSourceClient, localCode string) (kikoeru.Work, error) {
+	if s.cfg.IsDemo() || !source.Enabled || !isRemoteSourceType(source.SourceType) {
 		return kikoeru.Work{}, errRemoteWorkNotFound
 	}
 	if err := ctx.Err(); err != nil {
@@ -70,7 +70,7 @@ func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remote
 		return kikoeru.Work{}, err
 	}
 	for _, code := range aliases {
-		work, _, err := s.resolveKikoeruWork(ctx, client, code)
+		work, _, err := s.resolveRemoteSourceWork(ctx, client, code)
 		if err == nil && strings.EqualFold(normalizedRemoteWorkCode(work), code) {
 			return work, nil
 		}
@@ -88,7 +88,7 @@ func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remote
 	if canonical == "" || canonical == localCode {
 		return kikoeru.Work{}, errRemoteWorkNotFound
 	}
-	origin, _, err := s.resolveKikoeruWork(ctx, client, canonical)
+	origin, _, err := s.resolveRemoteSourceWork(ctx, client, canonical)
 	if err != nil {
 		return kikoeru.Work{}, err
 	}
@@ -132,7 +132,7 @@ func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remote
 		if !matches {
 			continue
 		}
-		work, _, err := s.resolveKikoeruWork(ctx, client, candidate)
+		work, _, err := s.resolveRemoteSourceWork(ctx, client, candidate)
 		if errors.Is(err, errRemoteWorkNotFound) {
 			continue
 		}

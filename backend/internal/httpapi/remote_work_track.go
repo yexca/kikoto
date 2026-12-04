@@ -204,7 +204,7 @@ func normalizeRemoteWorkTrackRequest(code string, triggerReason string) (string,
 }
 
 func validateRemoteWorkTrackSource(source remoteSourceForUse) error {
-	if !isKikoeruSourceType(source.SourceType) || !source.Enabled {
+	if !isRemoteSourceType(source.SourceType) || !source.Enabled {
 		return errRemoteSourceNotUsable
 	}
 	if strings.TrimSpace(source.Endpoint.APIURL) == "" {
@@ -343,10 +343,10 @@ func (s *Server) prepareRemoteWorkTrack(ctx context.Context, sourceID int64, cod
 		}
 		return preparedRemoteWorkTrack{}, err
 	}
-	if !isKikoeruSourceType(source.SourceType) || !source.Enabled {
+	if !isRemoteSourceType(source.SourceType) || !source.Enabled {
 		return preparedRemoteWorkTrack{}, errRemoteSourceNotUsable
 	}
-	client := s.kikoeruCrawlClientForSource(ctx, source)
+	client := s.remoteCrawlClientForSource(ctx, source)
 	remoteWork, rawWork, err := s.resolveRemoteEdition(ctx, source, client, requestedCode)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {

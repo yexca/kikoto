@@ -167,6 +167,7 @@ function sourceBadgeRank(badge: WorkCardBadge) {
   if (key.startsWith("source:cache")) return 3;
   if (key.startsWith("source:missing")) return 4;
   if (key.startsWith("source:no-source")) return 4;
+  if (key.startsWith("source:listed")) return 3.5;
   if (key.startsWith("source:")) return 2;
   return 5;
 }

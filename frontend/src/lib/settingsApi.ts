@@ -7,6 +7,7 @@ import {
   putJSONBody,
   sharedGetJSON,
 } from "@/lib/apiTransport";
+import type { DLTreeSyncState } from "@/lib/dltreeApi";
 import type { RecommendationConfig } from "@/lib/libraryApi";
 import type { SourcePresenceCheckOptions } from "@/lib/workflowApi";
 
@@ -202,6 +203,10 @@ export type FileSource = {
     requestLanguage?: string;
     /** Declared capabilities; absent keeps the source type's default. */
     capabilities?: string[];
+    /** Server folder an OpenList source searches for work folders, below which scanDepth applies. */
+    rootPath?: string;
+    /** Hours between a DLTree source's mirror syncs. */
+    syncIntervalHours?: number;
   };
   endpoint: {
     baseUrl: string;
@@ -215,6 +220,15 @@ export type FileSource = {
   lastCheckedAt: string | null;
   /** Listed for a remote source that answers work checks. */
   presenceCheck?: FileSourcePresenceCheck;
+  /** Whether the source's type describes works: covers, tags, circles, rankings. */
+  catalog?: boolean;
+  /**
+   * The sign-in of a source that signs in. The server never returns the
+   * password; a draft sets `password` only to replace or clear it.
+   */
+  credential?: { username: string; hasPassword: boolean; password?: string };
+  /** A DLTree source's last mirror sync. */
+  sync?: DLTreeSyncState;
 };
 
 /**

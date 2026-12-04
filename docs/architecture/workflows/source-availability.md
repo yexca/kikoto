@@ -21,6 +21,32 @@ changes the work's stored `source` presence: `available` or `missing`. An
 work was last asked, recording `unknown` for a work the source never answered
 for.
 
+## DLTree Listings
+
+A DLTree source answers only whether its server lists a code, so it takes no
+part in source availability, presence checks, or Availability Watch. Each
+source keeps a mirror (`dltree_entry`) that a sync brings to the server's
+revision: it reads the health probe, stops when the revision is unchanged,
+reads the changes since the stored revision or, without one or when the
+server answers `since_expired`, the snapshot, and applies the listing in one
+transaction after its last page. A sync is bounded at 30 minutes; one that
+fails or reaches the bound changes only the attempt and the source's health,
+and one cancelled at shutdown records nothing. Syncs run after a save that
+enables the source or changes its address or token, from
+`POST /api/file-sources/{id}/dltree-sync` (which finishes even if the request
+is dropped), and from a job-runner check every 15 minutes for sources whose
+interval has passed since their last attempt; one sync per source runs at a
+time. A save that changes the address deletes the mirror and sync state in
+its transaction and again once a sync started before the save has finished,
+so the next sync takes a snapshot of the new server.
+
+`GET /api/dltree-listings?codes=...` reads the mirrors of enabled sources for
+up to 500 codes and says whether any DLTree source is enabled, so card badges
+stop asking when none is. `GET /api/works/{code}/dltree-listings` lists every
+enabled source with its row for the code; the `POST` form first asks each
+source's lookup and records the answer. Visitors limited to local content
+reach none of these routes.
+
 ## Source Presence Check
 
 `source_presence_check` asks one remote source whether library works exist

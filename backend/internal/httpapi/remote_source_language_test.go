@@ -60,17 +60,17 @@ func TestRemoteSourceRequestsUseViewerOrFallbackLanguages(t *testing.T) {
 
 	clients := []struct {
 		name   string
-		client *kikoeru.Client
+		client remoteSourceClient
 		want   string
 	}{
-		{"viewer browse", server.kikoeruClientForSource(viewerCtx, source), "zh-CN, ja-JP;q=0.9"},
-		{"anonymous browse", server.kikoeruClientForSource(context.Background(), source), "ja-JP"},
-		{"crawl", server.kikoeruCrawlClientForSource(viewerCtx, source), "ja-JP"},
+		{"viewer browse", server.remoteClientForSource(viewerCtx, source), "zh-CN, ja-JP;q=0.9"},
+		{"anonymous browse", server.remoteClientForSource(context.Background(), source), "ja-JP"},
+		{"crawl", server.remoteCrawlClientForSource(viewerCtx, source), "ja-JP"},
 		{"metadata fallback", server.remoteMetadataClient(viewerCtx, source), "ja-JP"},
-		{"viewer browse, custom fallback", server.kikoeruClientForSource(viewerCtx, custom), "zh-CN, en-US;q=0.9"},
-		{"viewer without preference, custom fallback", server.kikoeruClientForSource(plainCtx, custom), "en-US"},
-		{"anonymous browse, custom fallback", server.kikoeruClientForSource(context.Background(), custom), "en-US"},
-		{"crawl, custom fallback", server.kikoeruCrawlClientForSource(viewerCtx, custom), "en-US"},
+		{"viewer browse, custom fallback", server.remoteClientForSource(viewerCtx, custom), "zh-CN, en-US;q=0.9"},
+		{"viewer without preference, custom fallback", server.remoteClientForSource(plainCtx, custom), "en-US"},
+		{"anonymous browse, custom fallback", server.remoteClientForSource(context.Background(), custom), "en-US"},
+		{"crawl, custom fallback", server.remoteCrawlClientForSource(viewerCtx, custom), "en-US"},
 		{"metadata fallback, custom fallback", server.remoteMetadataClient(viewerCtx, custom), "en-US"},
 	}
 	for _, check := range clients {

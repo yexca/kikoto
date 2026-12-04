@@ -1,7 +1,26 @@
 import type { FileSource, FileSourceDetectResult } from "@/lib/api";
 
 export const LEGACY_NUMBER178_SOURCE_TYPE = "kikoeru_compatible_number178";
-export const REMOTE_SOURCE_TYPES = new Set(["kikoeru_compatible", LEGACY_NUMBER178_SOURCE_TYPE]);
+export const OPENLIST_SOURCE_TYPE = "openlist";
+/** An index source: it lists which work codes a DLTree server has, with no files or catalog. */
+export const DLTREE_SOURCE_TYPE = "dltree";
+/** Source types the Remote sources settings list shows. */
+export const REMOTE_SOURCE_TYPES = new Set([
+  "kikoeru_compatible",
+  LEGACY_NUMBER178_SOURCE_TYPE,
+  OPENLIST_SOURCE_TYPE,
+  DLTREE_SOURCE_TYPE,
+]);
+export const DEFAULT_DLTREE_SYNC_INTERVAL_HOURS = 24;
+export const MAX_DLTREE_SYNC_INTERVAL_HOURS = 168;
+
+/** Whether a source serves files: Fetch, Track, cache, and work checks use only these. */
+export function sourceServesFiles(source: Pick<FileSource, "sourceType">) {
+  return source.sourceType !== DLTREE_SOURCE_TYPE;
+}
+/** Folder levels below an OpenList root searched for work folders, the local scan's default. */
+export const DEFAULT_OPENLIST_SCAN_DEPTH = 3;
+export const MAX_OPENLIST_SCAN_DEPTH = 8;
 export const DATA_PREFIX = "/data";
 export const DEFAULT_SAVE_SUFFIX = "/<source_code>/<code_prefix>_<code_group>/<work_code>";
 export const DEFAULT_CACHE_SUFFIX = "/media/<source_code>/<code_prefix>/<code_group>/<work_code>";
@@ -49,6 +68,24 @@ export const emptyRemoteSource = {
   lastCheckedAt: null,
 } satisfies FileSource;
 
+/** A new OpenList source: an address, the folder its works are in, and an optional sign-in. */
+export const emptyOpenListSource = {
+  ...emptyRemoteSource,
+  sourceType: OPENLIST_SOURCE_TYPE,
+  config: { rootPath: "/", scanDepth: DEFAULT_OPENLIST_SCAN_DEPTH },
+  catalog: false,
+  credential: { username: "", hasPassword: false },
+} satisfies FileSource;
+
+/** A new DLTree source: an address, an optional token, and how often its list is synced. */
+export const emptyDLTreeSource = {
+  ...emptyRemoteSource,
+  sourceType: DLTREE_SOURCE_TYPE,
+  config: { syncIntervalHours: DEFAULT_DLTREE_SYNC_INTERVAL_HOURS },
+  catalog: false,
+  credential: { username: "", hasPassword: false },
+} satisfies FileSource;
+
 export function remoteSourceHealth(source: FileSource): RemoteSourceHealth {
   if (!source.enabled) return "disabled";
   if (source.healthStatus === "healthy") return "healthy";
@@ -70,7 +107,7 @@ export function remoteSourceHost(source: FileSource) {
 }
 
 export function sourcePayload(source: FileSource) {
-  return {
+  const payload = {
     displayName: source.displayName,
     sourceType: source.sourceType,
     priority: source.priority,
@@ -78,9 +115,47 @@ export function sourcePayload(source: FileSource) {
     config: source.config,
     endpoint: source.endpoint,
   };
+  if (source.sourceType !== OPENLIST_SOURCE_TYPE && source.sourceType !== DLTREE_SOURCE_TYPE) return payload;
+  // An omitted password or token keeps the stored one while the username and address stay the same.
+  const password = source.credential?.password;
+  return {
+    ...payload,
+    credential: { username: source.credential?.username ?? "", ...(password === undefined ? {} : { password }) },
+  };
 }
 
 /** Merges a detection result into the draft without discarding typed values. */
+/** The username and address a saved source's stored password was entered for. */
+export type StoredSignIn = { username: string; address: string };
+
+export function storedSignInOf(source: Pick<FileSource, "credential" | "endpoint">): StoredSignIn {
+  return { username: (source.credential?.username ?? "").trim(), address: source.endpoint.apiUrl.trim() };
+}
+
+/**
+ * A save that sends no password keeps the stored one only while the username
+ * and address it was entered for stay the same; otherwise the server clears it.
+ */
+export function storedPasswordKept(source: Pick<FileSource, "credential" | "endpoint">, stored: StoredSignIn) {
+  const current = storedSignInOf(source);
+  return (
+    Boolean(source.credential?.hasPassword) &&
+    current.username === stored.username &&
+    current.address === stored.address
+  );
+}
+
+/**
+ * The password a field sends: empty keeps a stored password, and stays a
+ * clear once the stored one was cleared.
+ */
+export function passwordFieldValue(
+  value: string,
+  credential: Pick<NonNullable<FileSource["credential"]>, "hasPassword">,
+) {
+  return value === "" && credential.hasPassword ? undefined : value;
+}
+
 export function applyDetectResult(source: FileSource, result: FileSourceDetectResult): FileSource {
   return {
     ...source,

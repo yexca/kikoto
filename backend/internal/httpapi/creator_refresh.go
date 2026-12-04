@@ -136,7 +136,7 @@ func (s *Server) compatibleRemoteSourceIDs(ctx context.Context) ([]int64, error)
 	}
 	ids := []int64{}
 	for _, source := range sources {
-		if source.Enabled && isKikoeruSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != "" {
+		if source.Enabled && sourceHasCatalog(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != "" {
 			ids = append(ids, source.ID)
 		}
 	}

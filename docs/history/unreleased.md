@@ -11,6 +11,25 @@
 </details>
 
 <details>
+<summary><strong>Sources and remote fetch</strong></summary>
+
+- **OpenList** is a remote source type. A source reads one root folder of an
+  OpenList server, as a guest or with a username and password, and finds the
+  work folders below it by the local scan's rule. Its tab browses those
+  folders, and its works can be tracked, played, cached, and fetched like
+  those of a Kikoeru-compatible source. Catalog features (circle and voice
+  actor checks, rankings, recommendation scores, and work metadata) stay with
+  Kikoeru-compatible sources.
+- **DLTree** is an index source type. A source syncs the list of work codes a
+  DLTree server has, daily by default or with **Sync now**, and work cards show
+  **Listed in** with its name for a listed work. A work's page shows each
+  DLTree source as listed or not, with a **Check now** that asks the server
+  about that work. A DLTree source has no files: nothing is played, tracked,
+  or fetched from it, and listing a work adds nothing to the Library.
+
+</details>
+
+<details>
 <summary><strong>Metadata and scans</strong></summary>
 
 - A paused folder watcher no longer walks the library or holds watches, so a

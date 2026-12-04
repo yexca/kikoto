@@ -38,6 +38,7 @@ type remoteSourceForUse struct {
 	Enabled         bool
 	Config          fileSourceConfig
 	Endpoint        fileSourceEndpoint
+	Credential      filesource.Credential
 	cacheGeneration uint64
 }
 
@@ -71,6 +72,7 @@ func remoteSourceForUseFrom(record filesource.Record) (remoteSourceForUse, error
 		Enabled:     usable.Enabled,
 		Config:      usable.Config,
 		Endpoint:    usable.Endpoint,
+		Credential:  usable.Credential,
 	}, nil
 }
 
@@ -100,10 +102,10 @@ func (s *Server) loadRemoteWork(ctx context.Context, sourceID int64, code string
 		}
 		return remoteSourceForUse{}, kikoeru.Work{}, err
 	}
-	if !isKikoeruSourceType(source.SourceType) || !source.Enabled {
+	if !isRemoteSourceType(source.SourceType) || !source.Enabled {
 		return remoteSourceForUse{}, kikoeru.Work{}, errRemoteSourceNotUsable
 	}
-	client := s.kikoeruClientForSourceWithLanguages(source, sourceRequestInteractive, languages)
+	client := s.remoteClientForSourceWithLanguages(source, sourceRequestInteractive, languages)
 	remoteWork, _, err := s.resolveRemoteEdition(ctx, source, client, code)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -116,7 +118,7 @@ func (s *Server) loadRemoteWork(ctx context.Context, sourceID int64, code string
 }
 
 func (s *Server) loadRemoteTracks(ctx context.Context, source remoteSourceForUse, work kikoeru.Work, languages []string) ([]kikoeru.Track, error) {
-	tracks, _, err := s.kikoeruClientForSourceWithLanguages(source, sourceRequestInteractive, languages).Tracks(ctx, work.ID)
+	tracks, _, err := s.remoteClientForSourceWithLanguages(source, sourceRequestInteractive, languages).Tracks(ctx, work.ID)
 	if err != nil {
 		err = remoteWorkLookupError(err)
 		if !errors.Is(err, errRemoteWorkNotFound) {
@@ -170,7 +172,7 @@ func (s *Server) loadRemoteWorkCachedWithLanguages(ctx context.Context, sourceID
 	s.remoteWorkCacheMu.Unlock()
 	s.remoteSourceConfigMu.RUnlock()
 
-	client := s.kikoeruClientForSourceWithLanguages(source, sourceRequestInteractive, languages)
+	client := s.remoteClientForSourceWithLanguages(source, sourceRequestInteractive, languages)
 	work, _, err := s.resolveRemoteEdition(ctx, source, client, code)
 	s.remoteSourceConfigMu.RLock()
 	defer s.remoteSourceConfigMu.RUnlock()
@@ -255,7 +257,7 @@ func (s *Server) loadRemoteWorkTracksCachedWithLanguages(ctx context.Context, so
 	s.remoteWorkCacheMu.Unlock()
 	s.remoteSourceConfigMu.RUnlock()
 
-	tracks, _, err := s.kikoeruClientForSourceWithLanguages(source, sourceRequestInteractive, languages).Tracks(ctx, work.ID)
+	tracks, _, err := s.remoteClientForSourceWithLanguages(source, sourceRequestInteractive, languages).Tracks(ctx, work.ID)
 	err = remoteWorkLookupError(err)
 	s.remoteSourceConfigMu.RLock()
 	defer s.remoteSourceConfigMu.RUnlock()
@@ -308,7 +310,7 @@ func (s *Server) currentRemoteCacheSource(ctx context.Context, id int64) (remote
 		}
 		return remoteSourceForUse{}, err
 	}
-	if !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+	if !source.Enabled || !isRemoteSourceType(source.SourceType) {
 		return remoteSourceForUse{}, errRemoteSourceNotUsable
 	}
 	s.remoteWorkCacheMu.Lock()
@@ -414,6 +416,7 @@ func deleteOldestRemoteWorkTracksSnapshot(snapshots map[string]remoteWorkTracksS
 }
 
 func (s *Server) invalidateRemoteWorkCache(sourceID int64) {
+	s.forgetOpenListSource(sourceID)
 	prefix := strconv.FormatInt(sourceID, 10) + ":"
 	s.remoteWorkCacheMu.Lock()
 	defer s.remoteWorkCacheMu.Unlock()
@@ -440,7 +443,7 @@ func (s *Server) invalidateRemoteWorkCache(sourceID int64) {
 	}
 }
 
-func (s *Server) resolveKikoeruWork(ctx context.Context, client *kikoeru.Client, code string) (kikoeru.Work, json.RawMessage, error) {
+func (s *Server) resolveRemoteSourceWork(ctx context.Context, client remoteSourceClient, code string) (kikoeru.Work, json.RawMessage, error) {
 	remoteWork, rawWork, err := client.WorkInfo(ctx, code)
 	if err == nil {
 		return remoteWork, rawWork, nil

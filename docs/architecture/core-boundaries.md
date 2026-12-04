@@ -38,7 +38,13 @@ Where can this work be played, cached, or fetched?
 Examples:
 
 - Local folders.
-- Kikoeru-compatible remote sources.
+- Kikoeru-compatible remote sources, which also describe works through
+  their catalog.
+- OpenList remote sources, which list the work folders below a configured
+  root and describe nothing beyond their files.
+- DLTree index sources, which only list which work codes their server has.
+  Their mirrors never create a work and never record presence, because the
+  source cannot provide the work.
 - Cache files.
 
 File availability belongs in source presence and media file location tables.

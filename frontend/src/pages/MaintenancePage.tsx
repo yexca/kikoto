@@ -30,6 +30,7 @@ import {
   DEFAULT_SAVE_SUFFIX,
   emptyRemoteSource,
   REMOTE_SOURCE_TYPES,
+  sourceServesFiles,
   sourcePayload,
   storagePathPreview,
 } from "@/features/sources/remoteSourceModel";
@@ -196,9 +197,8 @@ export function MaintenancePage({
     void reload();
   }, [canManageSources, canManageAccessPolicy, reload]);
 
-  // A hardware encoder check can outlast the save that started it, so the
-  // status is read again until the check settles. Only the status is taken,
-  // so edits in progress stay as typed.
+  // A hardware encoder check can outlast the save that started it, so its status is read
+  // again until it settles. Only the status is taken, so edits in progress stay as typed.
   const hardwareChecking = activeTab === "cache" && settings?.videoHardwareStatus?.state === "checking";
   useEffect(() => {
     if (!hardwareChecking) return;
@@ -545,7 +545,7 @@ export function MaintenancePage({
               />
             </SettingsSection>
 
-            <StoragePaths settings={settings} remoteSources={remoteSources} />
+            <StoragePaths settings={settings} remoteSources={remoteSources.filter(sourceServesFiles)} />
           </div>
         ) : activeTab === "cache" && draft ? (
           <div className="space-y-10">

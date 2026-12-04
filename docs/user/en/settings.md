@@ -164,14 +164,24 @@ privacy**, and read-only storage paths.
   automatic checks until they are turned on again. Deleting a source deletes
   its automatic checks. See
   [Check works on a source](workflows.md#current-behavior).
-- Adding a source that is on, switching a source on, or changing its API URL
-  queues one check with the default options, which Workflows shows with the
-  trigger **Source change**. Renaming or reordering a source checks nothing.
-- **Add source** starts from one address. Kikoto probes the address as entered,
+- Adding a remote source that is on, switching one on, or changing what it
+  lists (its API URL, an OpenList source's address, root folder, folder
+  levels, or sign-in) queues one check with the default options, which
+  Workflows shows with the trigger **Source change**. Renaming or reordering a
+  source checks nothing. A DLTree source takes no part in checks; the same
+  changes sync it instead.
+- **Add source** first chooses the **Source type**. A Kikoeru-compatible
+  source starts from one address. Kikoto probes the address as entered,
   its origin, and the conventional `api.` sibling for a Kikoeru-compatible works
   API, then fills the API URL, public site, and name. When nothing is detected,
   **Connection details** opens for manual entry. Endpoint fields, priority, and
-  network/storage options stay in collapsed groups.
+  network/storage options stay in collapsed groups. An OpenList source takes a
+  server address, root folder, folder levels, and an optional sign-in; see
+  [OpenList Sources](sources.md#openlist-sources). A DLTree source takes a
+  server address, an optional access token, and a sync interval; its card
+  shows its last sync and offers **Sync now** in place of the health check;
+  see [DLTree Sources](sources.md#dltree-sources). A saved OpenList or DLTree
+  source keeps its type.
 - **Fallback language** is asked last, after the viewer's preferred metadata
   language, because a source may not describe works in every language. A
   viewer who keeps **Origin**, anonymous visitors, and background jobs such as

@@ -173,7 +173,7 @@ func TestRemoteFilteredPaginationReusesPagesButReadsCurrentPersonalTags(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	load := s.remoteBrowsePageLoader(context.Background(), 1, source, remoteSourceWorksRequest{}, s.kikoeruClientForSource(context.Background(), source))
+	load := s.remoteBrowsePageLoader(context.Background(), 1, source, remoteSourceWorksRequest{}, s.remoteClientForSource(context.Background(), source))
 	if _, err := load(1); err == nil {
 		t.Fatal("disabled source returned a cached page")
 	}

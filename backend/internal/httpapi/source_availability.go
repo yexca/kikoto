@@ -139,7 +139,7 @@ func (s *Server) checkWorkSourceAvailabilityForSourcesWithHealth(ctx context.Con
 
 func (s *Server) checkOneWorkSourceAvailability(ctx context.Context, source remoteSourceForUse, code, triggerType string) (sourceAvailabilitySummary, error) {
 	result := sourceAvailabilitySummary{SourceID: source.ID, SourceCode: source.Code, DisplayName: source.DisplayName, Status: "disabled", EditionCode: code}
-	if !isKikoeruSourceType(source.SourceType) {
+	if !isRemoteSourceType(source.SourceType) {
 		result.Status = "unavailable"
 		result.Error = "source is not a supported kikoeru source"
 		return result, s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code)
@@ -207,7 +207,7 @@ func (s *Server) healthyRemoteSourceIDsForAvailability(ctx context.Context, only
 		if onlySourceID > 0 && source.ID != onlySourceID {
 			continue
 		}
-		if !isKikoeruSourceType(source.SourceType) || !source.Enabled {
+		if !isRemoteSourceType(source.SourceType) || !source.Enabled {
 			continue
 		}
 		if strings.TrimSpace(source.Endpoint.APIURL) == "" {
@@ -232,11 +232,14 @@ func (s *Server) checkRemoteSourceHealth(ctx context.Context, source remoteSourc
 }
 
 func (s *Server) checkRemoteSourceHealthWithClass(ctx context.Context, source remoteSourceForUse, class sourceRequestClass) error {
-	client := s.kikoeruClientForSourceClass(ctx, source, class)
-	if err := client.Health(ctx); err == nil {
-		return nil
+	client := s.remoteClientForSourceClass(ctx, source, class)
+	err := client.Health(ctx)
+	// A catalog source without a health endpoint answers a one-work list;
+	// listing a source without a catalog would crawl its whole root.
+	if err == nil || !sourceHasCatalog(source.SourceType) {
+		return err
 	}
-	_, err := client.ListWorks(ctx, 1, 1, "")
+	_, err = client.ListWorks(ctx, 1, 1, "")
 	return err
 }
 
@@ -255,7 +258,7 @@ func (s *Server) readWorkSourceAvailability(ctx context.Context, code string) (s
 		result := sourceAvailabilitySummary{
 			SourceID: source.ID, SourceCode: source.Code, DisplayName: source.DisplayName, Status: "unknown", EditionCode: code,
 		}
-		if !isKikoeruSourceType(source.SourceType) {
+		if !isRemoteSourceType(source.SourceType) {
 			result.Status = "unavailable"
 			result.Error = "source is not a supported kikoeru source"
 		} else if !source.Enabled {
@@ -379,7 +382,7 @@ func (s *Server) checkRemoteWorkAvailabilityWithClass(ctx context.Context, sourc
 	if strings.TrimSpace(source.Endpoint.APIURL) == "" {
 		return kikoeru.Work{}, fmt.Errorf("source has no API endpoint")
 	}
-	client := s.kikoeruClientForSourceClass(ctx, source, class)
+	client := s.remoteClientForSourceClass(ctx, source, class)
 	remoteWork, _, err := s.resolveRemoteEdition(ctx, source, client, code)
 	return remoteWork, err
 }

@@ -15,13 +15,26 @@ import { wholeNumberFromInput } from "@/lib/numberInput";
 import { sourceProvidesMetadata, withMetadataCapability } from "@/lib/remoteSourceCapabilities";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { DLTreeSourceFields } from "./DLTreeSourceFields";
+
 import {
   applyDetectResult,
   configuredSourceOrigins,
+  DEFAULT_OPENLIST_SCAN_DEPTH,
+  DLTREE_SOURCE_TYPE,
+  emptyDLTreeSource,
+  emptyOpenListSource,
+  emptyRemoteSource,
   LEGACY_NUMBER178_SOURCE_TYPE,
+  MAX_OPENLIST_SCAN_DEPTH,
+  OPENLIST_SOURCE_TYPE,
+  passwordFieldValue,
   remoteFallbackLanguage,
   REMOTE_FALLBACK_LANGUAGE_OPTIONS,
   storagePathPreview,
+  storedPasswordKept,
+  storedSignInOf,
+  type StoredSignIn,
 } from "./remoteSourceModel";
 
 type DetectState =
@@ -62,19 +75,38 @@ export function RemoteSourceDialog({
   const [showDetails, setShowDetails] = useState(editing);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const detection = useLatestLoad();
+  const [storedSignIn] = useState(() => storedSignInOf(source));
   const nameInput = useRef<HTMLInputElement>(null);
   const apiInput = useRef<HTMLInputElement>(null);
   const patch = (next: Partial<FileSource>) => onChange({ ...source, ...next });
   const patchEndpoint = (next: Partial<FileSource["endpoint"]>) =>
     onChange({ ...source, endpoint: { ...source.endpoint, ...next } });
   const legacyNumber178 = source.sourceType === LEGACY_NUMBER178_SOURCE_TYPE;
+  const openList = source.sourceType === OPENLIST_SOURCE_TYPE;
+  const dltree = source.sourceType === DLTREE_SOURCE_TYPE;
+  // Neither an OpenList nor a DLTree source is detected from an address: its fields show at once.
+  const manualType = openList || dltree;
   const configuredOrigins = configuredSourceOrigins(source.endpoint);
   const fallbackLanguage = remoteFallbackLanguage(source);
   const savePreview = storagePathPreview(
     source.config.saveRootTemplate?.trim() || defaultSaveTemplate,
     source.code.trim() || "source",
   );
-  const canSave = Boolean(source.displayName.trim() && source.endpoint.apiUrl.trim()) && !saving && !readOnly;
+  const sourceAddress = manualType ? source.endpoint.baseUrl || source.endpoint.apiUrl : source.endpoint.apiUrl;
+  const canSave = Boolean(source.displayName.trim() && sourceAddress.trim()) && !saving && !readOnly;
+  const chooseType = (sourceType: string) => {
+    const template =
+      sourceType === OPENLIST_SOURCE_TYPE
+        ? emptyOpenListSource
+        : sourceType === DLTREE_SOURCE_TYPE
+          ? emptyDLTreeSource
+          : emptyRemoteSource;
+    // A detection still running answers for the old type's draft.
+    detection.cancel();
+    onChange({ ...template, displayName: source.displayName });
+    setDetect({ status: "idle" });
+    setShowDetails(sourceType !== emptyRemoteSource.sourceType);
+  };
 
   const runDetect = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -114,6 +146,20 @@ export function RemoteSourceDialog({
       />
       <DialogBody className="space-y-4">
         {!editing && (
+          <Field label={t("sourceSetup.sourceType")}>
+            <NativeSelect
+              id="remote-source-type"
+              value={manualType ? source.sourceType : "kikoeru_compatible"}
+              disabled={readOnly}
+              onChange={(event) => chooseType(event.target.value)}
+            >
+              <option value="kikoeru_compatible">{t("sourceSetup.typeKikoeru")}</option>
+              <option value={OPENLIST_SOURCE_TYPE}>{t("sourceSetup.typeOpenList")}</option>
+              <option value={DLTREE_SOURCE_TYPE}>{t("sourceSetup.typeDLTree")}</option>
+            </NativeSelect>
+          </Field>
+        )}
+        {!editing && !manualType && (
           <form className="space-y-2" onSubmit={(event) => void runDetect(event)}>
             <label className="block text-sm font-medium" htmlFor="remote-source-address">
               {t("sourceSetup.address")}
@@ -165,7 +211,7 @@ export function RemoteSourceDialog({
           </form>
         )}
 
-        {showDetails && (
+        {(showDetails || manualType) && (
           <div className="space-y-4">
             <Field label={t("maintenance.library.name")}>
               <Input
@@ -190,120 +236,133 @@ export function RemoteSourceDialog({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
-              <div className="min-w-0">
-                <div className="text-sm font-medium">{t("sourceSetup.metadataCapability")}</div>
-                <div className="text-xs text-muted-foreground">{t("sourceSetup.metadataCapabilityDescription")}</div>
-              </div>
-              <Switch
-                checked={sourceProvidesMetadata(source)}
-                disabled={readOnly}
-                onCheckedChange={(enabled) => patch({ config: withMetadataCapability(source.config, enabled) })}
-                aria-label={t("sourceSetup.metadataCapability")}
-              />
-            </div>
+            {openList && (
+              <OpenListFields source={source} storedSignIn={storedSignIn} readOnly={readOnly} onChange={onChange} />
+            )}
+            {dltree && (
+              <DLTreeSourceFields source={source} storedSignIn={storedSignIn} readOnly={readOnly} onChange={onChange} />
+            )}
 
-            <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
-              <div className="min-w-0">
-                <label htmlFor="remote-source-fallback-language" className="block text-sm font-medium">
-                  {t("sourceSetup.fallbackLanguage")}
-                </label>
-                <div id="remote-source-fallback-language-description" className="text-xs text-muted-foreground">
-                  {t("sourceSetup.fallbackLanguageDescription")}
+            {!manualType && (
+              <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{t("sourceSetup.metadataCapability")}</div>
+                  <div className="text-xs text-muted-foreground">{t("sourceSetup.metadataCapabilityDescription")}</div>
                 </div>
+                <Switch
+                  checked={sourceProvidesMetadata(source)}
+                  disabled={readOnly}
+                  onCheckedChange={(enabled) => patch({ config: withMetadataCapability(source.config, enabled) })}
+                  aria-label={t("sourceSetup.metadataCapability")}
+                />
               </div>
-              <NativeSelect
-                id="remote-source-fallback-language"
-                aria-describedby="remote-source-fallback-language-description"
-                fieldSize="sm"
-                className="w-36 shrink-0"
-                value={fallbackLanguage.value}
-                disabled={readOnly}
-                onChange={(event) => patch({ config: { ...source.config, requestLanguage: event.target.value } })}
-              >
-                {fallbackLanguage.custom && (
-                  <option value={fallbackLanguage.value}>
-                    {t("sourceSetup.customLanguage", { language: fallbackLanguage.value })}
-                  </option>
-                )}
-                {REMOTE_FALLBACK_LANGUAGE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.labelKey)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            )}
 
-            <div className="overflow-hidden rounded-lg border">
-              <SettingsDisclosure
-                inset
-                title={t("sourceSetup.connection")}
-                description={source.endpoint.apiUrl.trim() || t("sourceSetup.connectionDescription")}
-                open={connectionOpen}
-                onToggle={setConnectionOpen}
-              >
-                <div className="grid gap-3 px-4 py-3">
-                  {legacyNumber178 && (
-                    <Field
-                      className="gap-1"
-                      label={t("maintenance.library.sourceType")}
-                      hint={t("maintenance.library.legacyAdapter")}
-                    >
-                      <NativeSelect value={source.sourceType} disabled>
-                        <option value={LEGACY_NUMBER178_SOURCE_TYPE}>{LEGACY_NUMBER178_SOURCE_TYPE}</option>
-                      </NativeSelect>
-                    </Field>
+            {!manualType && (
+              <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
+                <div className="min-w-0">
+                  <label htmlFor="remote-source-fallback-language" className="block text-sm font-medium">
+                    {t("sourceSetup.fallbackLanguage")}
+                  </label>
+                  <div id="remote-source-fallback-language-description" className="text-xs text-muted-foreground">
+                    {t("sourceSetup.fallbackLanguageDescription")}
+                  </div>
+                </div>
+                <NativeSelect
+                  id="remote-source-fallback-language"
+                  aria-describedby="remote-source-fallback-language-description"
+                  fieldSize="sm"
+                  className="w-36 shrink-0"
+                  value={fallbackLanguage.value}
+                  disabled={readOnly}
+                  onChange={(event) => patch({ config: { ...source.config, requestLanguage: event.target.value } })}
+                >
+                  {fallbackLanguage.custom && (
+                    <option value={fallbackLanguage.value}>
+                      {t("sourceSetup.customLanguage", { language: fallbackLanguage.value })}
+                    </option>
                   )}
-                  <Field className="gap-1" label={t("maintenance.library.apiUrl")} hint={t("sourceSetup.apiUrlHint")}>
-                    <Input
-                      ref={apiInput}
-                      value={source.endpoint.apiUrl}
-                      readOnly={readOnly}
-                      spellCheck={false}
-                      placeholder="https://api.kikoeru.example.invalid"
-                      onChange={(event) => patchEndpoint({ apiUrl: event.target.value })}
-                    />
-                  </Field>
-                  <Field className="gap-1" label={t("maintenance.library.publicSiteUrl")}>
-                    <Input
-                      value={source.endpoint.baseUrl}
-                      readOnly={readOnly}
-                      spellCheck={false}
-                      onChange={(event) => patchEndpoint({ baseUrl: event.target.value })}
-                    />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
-                    <Field className="gap-1" label={t("maintenance.library.workUrlTemplate")}>
+                  {REMOTE_FALLBACK_LANGUAGE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+
+            <div className={cn("overflow-hidden rounded-lg border", dltree && "hidden")}>
+              {!openList && (
+                <SettingsDisclosure
+                  inset
+                  title={t("sourceSetup.connection")}
+                  description={source.endpoint.apiUrl.trim() || t("sourceSetup.connectionDescription")}
+                  open={connectionOpen}
+                  onToggle={setConnectionOpen}
+                >
+                  <div className="grid gap-3 px-4 py-3">
+                    {legacyNumber178 && (
+                      <Field
+                        className="gap-1"
+                        label={t("maintenance.library.sourceType")}
+                        hint={t("maintenance.library.legacyAdapter")}
+                      >
+                        <NativeSelect value={source.sourceType} disabled>
+                          <option value={LEGACY_NUMBER178_SOURCE_TYPE}>{LEGACY_NUMBER178_SOURCE_TYPE}</option>
+                        </NativeSelect>
+                      </Field>
+                    )}
+                    <Field className="gap-1" label={t("maintenance.library.apiUrl")} hint={t("sourceSetup.apiUrlHint")}>
                       <Input
-                        value={source.endpoint.workUrlTemplate}
+                        ref={apiInput}
+                        value={source.endpoint.apiUrl}
                         readOnly={readOnly}
                         spellCheck={false}
-                        onChange={(event) => patchEndpoint({ workUrlTemplate: event.target.value })}
+                        placeholder="https://api.kikoeru.example.invalid"
+                        onChange={(event) => patchEndpoint({ apiUrl: event.target.value })}
                       />
                     </Field>
-                    <Field className="gap-1" label={t("maintenance.library.priority")}>
+                    <Field className="gap-1" label={t("maintenance.library.publicSiteUrl")}>
                       <Input
-                        type="number"
-                        min={1}
-                        value={source.priority}
+                        value={source.endpoint.baseUrl}
                         readOnly={readOnly}
-                        step={1}
-                        inputMode="numeric"
-                        onChange={(event) => patch({ priority: wholeNumberFromInput(event.target.value) })}
+                        spellCheck={false}
+                        onChange={(event) => patchEndpoint({ baseUrl: event.target.value })}
+                      />
+                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                      <Field className="gap-1" label={t("maintenance.library.workUrlTemplate")}>
+                        <Input
+                          value={source.endpoint.workUrlTemplate}
+                          readOnly={readOnly}
+                          spellCheck={false}
+                          onChange={(event) => patchEndpoint({ workUrlTemplate: event.target.value })}
+                        />
+                      </Field>
+                      <Field className="gap-1" label={t("maintenance.library.priority")}>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={source.priority}
+                          readOnly={readOnly}
+                          step={1}
+                          inputMode="numeric"
+                          onChange={(event) => patch({ priority: wholeNumberFromInput(event.target.value) })}
+                        />
+                      </Field>
+                    </div>
+                    <Field className="gap-1" label={t("maintenance.library.fallbackUrl")}>
+                      <Input
+                        value={source.endpoint.fallbackUrl}
+                        readOnly={readOnly}
+                        spellCheck={false}
+                        onChange={(event) => patchEndpoint({ fallbackUrl: event.target.value })}
                       />
                     </Field>
                   </div>
-                  <Field className="gap-1" label={t("maintenance.library.fallbackUrl")}>
-                    <Input
-                      value={source.endpoint.fallbackUrl}
-                      readOnly={readOnly}
-                      spellCheck={false}
-                      onChange={(event) => patchEndpoint({ fallbackUrl: event.target.value })}
-                    />
-                  </Field>
-                </div>
-              </SettingsDisclosure>
-              <div className="border-t">
+                </SettingsDisclosure>
+              )}
+              <div className={cn(!openList && "border-t")}>
                 <SettingsDisclosure
                   inset
                   title={t("sourceSetup.networkStorage")}
@@ -400,6 +459,133 @@ export function RemoteSourceDialog({
         )}
       </DialogFooter>
     </Dialog>
+  );
+}
+
+/**
+ * An OpenList source is an address, the folder its works are in, how deep to
+ * look below it, and an optional sign-in. The stored password is never shown:
+ * leaving the field empty keeps it while the username and address stay the
+ * same.
+ */
+function OpenListFields({
+  source,
+  storedSignIn,
+  readOnly,
+  onChange,
+}: {
+  source: FileSource;
+  storedSignIn: StoredSignIn;
+  readOnly: boolean;
+  onChange: (source: FileSource) => void;
+}) {
+  const { t } = useTranslation();
+  const credential = source.credential ?? { username: "", hasPassword: false };
+  const kept = storedPasswordKept(source, storedSignIn);
+  const patchCredential = (next: Partial<NonNullable<FileSource["credential"]>>) =>
+    onChange({ ...source, credential: { ...credential, ...next } });
+  return (
+    <div className="grid gap-3 rounded-lg border px-3 py-3">
+      <Field className="gap-1" label={t("sourceSetup.openListAddress")}>
+        <Input
+          id="remote-source-openlist-address"
+          value={source.endpoint.baseUrl}
+          readOnly={readOnly}
+          inputMode="url"
+          spellCheck={false}
+          placeholder="https://files.example.invalid"
+          onChange={(event) =>
+            onChange({
+              ...source,
+              endpoint: { ...source.endpoint, baseUrl: event.target.value, apiUrl: event.target.value },
+            })
+          }
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+        <Field className="gap-1" label={t("sourceSetup.rootPath")} hint={t("sourceSetup.rootPathHint")}>
+          <Input
+            id="remote-source-root-path"
+            value={source.config.rootPath ?? "/"}
+            readOnly={readOnly}
+            spellCheck={false}
+            onChange={(event) => onChange({ ...source, config: { ...source.config, rootPath: event.target.value } })}
+          />
+        </Field>
+        <Field className="gap-1" label={t("sourceSetup.scanDepth")}>
+          <Input
+            id="remote-source-scan-depth"
+            type="number"
+            min={1}
+            max={MAX_OPENLIST_SCAN_DEPTH}
+            step={1}
+            inputMode="numeric"
+            value={source.config.scanDepth ?? DEFAULT_OPENLIST_SCAN_DEPTH}
+            readOnly={readOnly}
+            onChange={(event) =>
+              onChange({
+                ...source,
+                config: {
+                  ...source.config,
+                  scanDepth: Math.min(MAX_OPENLIST_SCAN_DEPTH, Math.max(1, wholeNumberFromInput(event.target.value))),
+                },
+              })
+            }
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field className="gap-1" label={t("sourceSetup.username")}>
+          <Input
+            id="remote-source-username"
+            value={credential.username}
+            readOnly={readOnly}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => patchCredential({ username: event.target.value })}
+          />
+        </Field>
+        <Field className="gap-1" label={t("sourceSetup.signInPhrase")}>
+          <Input
+            id="remote-source-password"
+            type="password"
+            value={credential.password ?? ""}
+            readOnly={readOnly}
+            autoComplete="new-password"
+            placeholder={
+              kept
+                ? t("sourceSetup.storedSignInKept")
+                : credential.hasPassword
+                  ? t("sourceSetup.storedSignInReenter")
+                  : ""
+            }
+            onChange={(event) => patchCredential({ password: passwordFieldValue(event.target.value, credential) })}
+          />
+        </Field>
+      </div>
+      {kept && (
+        <button
+          type="button"
+          className="justify-self-start text-xs font-medium text-primary hover:underline disabled:opacity-50"
+          disabled={readOnly}
+          onClick={() => patchCredential({ password: "", hasPassword: false })}
+        >
+          {t("sourceSetup.clearStoredSignIn")}
+        </button>
+      )}
+      <Field className="gap-1" label={t("maintenance.library.priority")}>
+        <Input
+          type="number"
+          min={1}
+          className="w-32"
+          value={source.priority}
+          readOnly={readOnly}
+          step={1}
+          inputMode="numeric"
+          onChange={(event) => onChange({ ...source, priority: wholeNumberFromInput(event.target.value) })}
+        />
+      </Field>
+    </div>
   );
 }
 

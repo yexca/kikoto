@@ -51,6 +51,7 @@ import { NAVIGATION_EVENT, historyStateWithReturn } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
 import { voiceDetailPath } from "@/lib/voiceRoute";
+import { useCoverSourceMarks } from "./listedSources";
 import { isMobileViewport } from "./mobileViewport";
 import { visibleBadgeCountForRows } from "./tagLayout";
 import { useWorkCardLabelFit } from "./useWorkCardLabelFit";
@@ -91,6 +92,8 @@ export type WorkCardViewModel = {
   sourceBadgeStyle?: CoverSourceBadgeStyle;
   /** False when an empty mark list is intentional rather than a missing source. */
   sourceUnavailableFallback?: boolean;
+  /** False when the cover shows no source marks, so DLTree listings are neither shown nor asked for. */
+  listedSources?: boolean;
   recommended?: boolean;
   /** Scores at or above the personal threshold keep the emphasized chip. */
   recommendationHighlighted?: boolean;
@@ -207,9 +210,8 @@ export function WorkCardShell({
         regularPrice={work.regularPrice ?? null}
         price={work.price ?? null}
         priceCurrency={work.priceCurrency}
-        sourceBadges={work.sourceBadges}
+        sourceBadges={useCoverSourceMarks(work)}
         sourceBadgeStyle={work.sourceBadgeStyle}
-        sourceUnavailableFallback={work.sourceUnavailableFallback}
         selection={selection}
         recommended={work.recommended}
         recommendationHighlighted={work.recommendationHighlighted}
@@ -274,7 +276,6 @@ export function WorkCardMedia({
   priceCurrency,
   sourceBadges = [],
   sourceBadgeStyle = "label",
-  sourceUnavailableFallback = true,
   selection,
   recommended = false,
   recommendationHighlighted = true,
@@ -290,7 +291,6 @@ export function WorkCardMedia({
   priceCurrency?: string;
   sourceBadges?: WorkCardBadge[];
   sourceBadgeStyle?: CoverSourceBadgeStyle;
-  sourceUnavailableFallback?: boolean;
   selection?: ReactNode;
   recommended?: boolean;
   recommendationHighlighted?: boolean;
@@ -376,11 +376,7 @@ export function WorkCardMedia({
         )}
         {selection}
         <div className="absolute inset-x-1.5 bottom-1.5 flex items-end gap-1.5">
-          <CoverAvailability
-            badges={sourceBadges}
-            style={sourceBadgeStyle}
-            unavailableFallback={sourceUnavailableFallback}
-          />
+          <CoverAvailability badges={sourceBadges} style={sourceBadgeStyle} />
           {price !== null && (
             <span
               className={cn(coverChipClassName, "ml-auto shrink-0 tabular-nums")}
@@ -414,20 +410,8 @@ export const coverChipClassName =
 // view model adds (catalog state, for example) stay neutral. A regular card
 // shows two badges; a narrow card shows only the first so its label stays
 // readable beside the price, and counts the rest.
-function CoverAvailability({
-  badges,
-  style,
-  unavailableFallback,
-}: {
-  badges: WorkCardBadge[];
-  style: CoverSourceBadgeStyle;
-  unavailableFallback: boolean;
-}) {
-  const { t } = useTranslation();
-  const items: WorkCardBadge[] =
-    badges.length > 0 || !unavailableFallback
-      ? badges
-      : [{ key: "source:unavailable", label: t("workCard.sourceUnavailable"), variant: "warning" }];
+// The marks come from useCoverSourceMarks, which adds the unavailable warning.
+function CoverAvailability({ badges: items, style }: { badges: WorkCardBadge[]; style: CoverSourceBadgeStyle }) {
   if (items.length === 0) return <div className="min-w-0 flex-1" />;
   if (style === "icon") return <CoverAvailabilityIcons badges={items} />;
   const visible = items.slice(0, 2);
@@ -522,14 +506,13 @@ export function coverSourceIcon(badge: WorkCardBadge) {
   if (key.startsWith("source:local")) return HardDrive;
   if (key.startsWith("source:tracked")) return GitBranchPlus;
   if (key.startsWith("source:cache")) return Database;
-  if (key.startsWith("source:missing") || key.startsWith("source:no-source") || key.startsWith("source:unavailable"))
-    return CloudOff;
-  return badge.variant === "warning" ? CloudOff : Cloud;
+  if (badge.variant === "warning" || /^source:(?:missing|no-source|unavailable)/u.test(key)) return CloudOff;
+  return key.startsWith("source:listed") ? ListMusic : Cloud;
 }
 
 export function availabilityDotClassName(badge: WorkCardBadge) {
   if (badge.variant === "warning") return "bg-warning";
-  if (badge.key?.startsWith("source:")) return "bg-success";
+  if (badge.key?.startsWith("source:") && !badge.key.startsWith("source:listed")) return "bg-success";
   return "bg-muted-foreground";
 }
 

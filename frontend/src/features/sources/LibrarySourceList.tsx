@@ -22,7 +22,8 @@ import { Switch } from "@/components/ui/switch";
 import type { FileSource, LibraryLayout, LibraryPool } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
-import { remoteSourceHealth, remoteSourceHost } from "./remoteSourceModel";
+import { DLTreeSyncStatus } from "./DLTreeSyncStatus";
+import { remoteSourceHealth, remoteSourceHost, sourceServesFiles } from "./remoteSourceModel";
 
 const healthDotClassNames = {
   healthy: "bg-success",
@@ -156,6 +157,7 @@ export function LibrarySourceList({
                       />
                     </div>
                     {sourceCheck && <div className="min-w-0 pl-5 text-xs">{sourceCheck}</div>}
+                    {!sourceServesFiles(source) && <DLTreeSyncStatus source={source} readOnly={readOnly} />}
                   </div>
                   <div className="flex items-center justify-end gap-0.5 border-t pt-2">
                     {onOpenSourceCheck && sourceCheck && (
@@ -170,17 +172,19 @@ export function LibrarySourceList({
                         <ListChecks className="h-4 w-4" />
                       </Button>
                     )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      aria-label={t("maintenance.library.checkHealth")}
-                      title={t("maintenance.library.checkHealth")}
-                      onClick={() => void onCheck(source.id)}
-                      disabled={readOnly || !source.enabled || checkingSourceId !== null}
-                    >
-                      <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} />
-                    </Button>
+                    {sourceServesFiles(source) && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={t("maintenance.library.checkHealth")}
+                        title={t("maintenance.library.checkHealth")}
+                        onClick={() => void onCheck(source.id)}
+                        disabled={readOnly || !source.enabled || checkingSourceId !== null}
+                      >
+                        <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"

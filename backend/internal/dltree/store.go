@@ -1,0 +1,462 @@
+package dltree
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yexca/kikoto/backend/internal/filesource"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workcode"
+)
+
+const (
+	// maxListingRestarts bounds how often one sync starts a listing again
+	// after the server's revision moved under it.
+	maxListingRestarts = 3
+	// maxListingPages bounds the pages one listing reads.
+	maxListingPages = 5000
+
+	// StatusNever is a source no sync has finished for.
+	StatusNever = "never"
+	// StatusOK is a source whose last sync completed.
+	StatusOK = "ok"
+	// StatusUnauthorized is a source whose server refused the token.
+	StatusUnauthorized = "unauthorized"
+	// StatusUnsupported is a source whose server does not offer the contract.
+	StatusUnsupported = "unsupported"
+	// StatusUnavailable is a source whose server could not be read.
+	StatusUnavailable = "unavailable"
+)
+
+// ErrListingUnstable reports a listing whose revision kept moving.
+var ErrListingUnstable = errors.New("dltree listing changed on every attempt")
+
+// Reader is what a sync asks a server.
+type Reader interface {
+	Health(ctx context.Context) (Health, error)
+	Entries(ctx context.Context, since *int64, cursor string) (Page, error)
+}
+
+// SyncState is a source's last sync. Revision is nil until a sync completes.
+type SyncState struct {
+	Revision      *int64  `json:"revision"`
+	LastSuccessAt *string `json:"lastSuccessAt"`
+	LastAttemptAt *string `json:"lastAttemptAt"`
+	LastStatus    string  `json:"lastStatus"`
+	EntryCount    int64   `json:"entryCount"`
+	SkippedCount  int64   `json:"skippedCount"`
+}
+
+// Listing is a code an enabled DLTree source's mirror lists.
+type Listing struct {
+	SourceID    int64   `json:"sourceId"`
+	DisplayName string  `json:"displayName"`
+	Code        string  `json:"code"`
+	Title       *string `json:"title"`
+	Circle      *string `json:"circle"`
+	SizeBytes   *int64  `json:"sizeBytes"`
+	SyncedAt    string  `json:"syncedAt"`
+}
+
+// Store keeps the mirrors in the database. One sync runs per source at a
+// time.
+type Store struct {
+	db    *sqlutil.DB
+	mu    sync.Mutex
+	locks map[int64]*sync.Mutex
+}
+
+// NewStore returns a store over db.
+func NewStore(db *sqlutil.DB) *Store {
+	return &Store{db: db, locks: map[int64]*sync.Mutex{}}
+}
+
+func (s *Store) lock(sourceID int64) func() {
+	s.mu.Lock()
+	lock := s.locks[sourceID]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.locks[sourceID] = lock
+	}
+	s.mu.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
+
+// State reads a source's last sync; a source never synced has StatusNever.
+func (s *Store) State(ctx context.Context, sourceID int64) (SyncState, error) {
+	state := SyncState{LastStatus: StatusNever}
+	var revision sql.NullInt64
+	var success, attempt sql.NullString
+	err := s.db.QueryRowContext(ctx, `
+		SELECT revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count
+		FROM dltree_sync_state WHERE file_source_id = ?`, sourceID).
+		Scan(&revision, &success, &attempt, &state.LastStatus, &state.EntryCount, &state.SkippedCount)
+	if errors.Is(err, sql.ErrNoRows) {
+		return state, nil
+	}
+	if err != nil {
+		return SyncState{}, err
+	}
+	if revision.Valid {
+		state.Revision = &revision.Int64
+	}
+	if success.Valid {
+		state.LastSuccessAt = &success.String
+	}
+	if attempt.Valid {
+		state.LastAttemptAt = &attempt.String
+	}
+	return state, nil
+}
+
+// Result is what one sync did.
+type Result struct {
+	// Unchanged is a sync that found the server at the stored revision.
+	Unchanged bool
+	// Snapshot is a sync that replaced the whole mirror.
+	Snapshot bool
+	Revision int64
+	State    SyncState
+}
+
+// Sync brings a source's mirror to the server's current revision. It reads
+// the changes since the stored revision, or a snapshot when there is none or
+// the server cannot answer them, and applies the listing in one transaction
+// only after its last page. A failed sync changes nothing but the attempt.
+func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
+	unlock := s.lock(sourceID)
+	defer unlock()
+	stamp := now.UTC().Format(time.RFC3339)
+	result, err := s.sync(ctx, sourceID, reader, stamp)
+	if err != nil {
+		// A sync that ran out of time is a failed attempt; only a cancelled
+		// one, such as at shutdown, records nothing.
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			if recordErr := s.recordFailure(context.WithoutCancel(ctx), sourceID, failureStatus(err), stamp); recordErr != nil {
+				return Result{}, errors.Join(err, recordErr)
+			}
+		}
+		return Result{}, err
+	}
+	result.State, err = s.State(ctx, sourceID)
+	return result, err
+}
+
+func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp string) (Result, error) {
+	state, err := s.State(ctx, sourceID)
+	if err != nil {
+		return Result{}, err
+	}
+	health, err := reader.Health(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if state.Revision != nil && *state.Revision == health.Revision {
+		_, err := s.db.ExecContext(ctx, `
+			UPDATE dltree_sync_state SET last_success_at = ?, last_attempt_at = ?, last_status = ?
+			WHERE file_source_id = ?`, stamp, stamp, StatusOK, sourceID)
+		return Result{Unchanged: true, Revision: health.Revision}, err
+	}
+	since := state.Revision
+	for restarts := 0; ; {
+		listing, err := readListing(ctx, reader, since)
+		switch {
+		case err == nil:
+			if err := s.apply(ctx, sourceID, listing, stamp); err != nil {
+				return Result{}, err
+			}
+			return Result{Snapshot: listing.snapshot, Revision: listing.revision}, nil
+		case since != nil && IsSinceExpired(err):
+			since = nil
+		case IsRevisionChanged(err) || errors.Is(err, ErrListingUnstable):
+			restarts++
+			if restarts > maxListingRestarts {
+				return Result{}, ErrListingUnstable
+			}
+		default:
+			return Result{}, err
+		}
+	}
+}
+
+type listing struct {
+	snapshot bool
+	revision int64
+	entries  map[string]Entry
+	skipped  int64
+}
+
+// readListing reads every page of one listing at one revision.
+func readListing(ctx context.Context, reader Reader, since *int64) (listing, error) {
+	result := listing{snapshot: since == nil, revision: -1, entries: map[string]Entry{}}
+	cursor := ""
+	for page := 0; page < maxListingPages; page++ {
+		current, err := reader.Entries(ctx, since, cursor)
+		if err != nil {
+			return listing{}, err
+		}
+		if result.revision >= 0 && current.Revision != result.revision {
+			return listing{}, ErrListingUnstable
+		}
+		result.revision = current.Revision
+		for _, entry := range current.Entries {
+			code := workcode.NormalizeCatalog(entry.Code)
+			if code == "" {
+				if !entry.Deleted {
+					result.skipped++
+				}
+				continue
+			}
+			if result.snapshot && entry.Deleted {
+				continue
+			}
+			// Two server codes that normalize to one are one entry; the
+			// later change wins.
+			if previous, ok := result.entries[code]; ok && previous.ChangedRevision > entry.ChangedRevision {
+				continue
+			}
+			entry.Code = code
+			result.entries[code] = entry
+		}
+		if current.NextCursor == nil || strings.TrimSpace(*current.NextCursor) == "" {
+			return result, nil
+		}
+		cursor = *current.NextCursor
+	}
+	return listing{}, fmt.Errorf("dltree listing has more than %d pages", maxListingPages)
+}
+
+func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if listed.snapshot {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ?`, sourceID); err != nil {
+			return err
+		}
+	}
+	upsert, err := tx.PrepareContext(ctx, upsertEntrySQL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = upsert.Close() }()
+	for _, entry := range listed.entries {
+		if entry.Deleted {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, entry.Code); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := upsert.ExecContext(ctx, entryArgs(sourceID, entry, stamp)...); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO dltree_sync_state (
+			file_source_id, revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count
+		)
+		VALUES (?, ?, ?, ?, ?, (SELECT COUNT(*) FROM dltree_entry WHERE file_source_id = ?), ?)
+		ON CONFLICT(file_source_id) DO UPDATE SET
+			revision = excluded.revision,
+			last_success_at = excluded.last_success_at,
+			last_attempt_at = excluded.last_attempt_at,
+			last_status = excluded.last_status,
+			entry_count = excluded.entry_count,
+			skipped_count = excluded.skipped_count`,
+		sourceID, listed.revision, stamp, stamp, StatusOK, sourceID, listed.skipped); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+const upsertEntrySQL = `
+	INSERT INTO dltree_entry (file_source_id, code, title, circle, size_bytes, changed_revision, synced_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(file_source_id, code) DO UPDATE SET
+		title = excluded.title,
+		circle = excluded.circle,
+		size_bytes = excluded.size_bytes,
+		changed_revision = excluded.changed_revision,
+		synced_at = excluded.synced_at`
+
+func entryArgs(sourceID int64, entry Entry, stamp string) []any {
+	var size any
+	if entry.SizeBytes != nil && *entry.SizeBytes >= 0 {
+		size = *entry.SizeBytes
+	}
+	return []any{sourceID, entry.Code, clipped(entry.Title), clipped(entry.Circle), size, entry.ChangedRevision, stamp}
+}
+
+func clipped(value *string) any {
+	if value == nil {
+		return nil
+	}
+	if text := clip(*value); text != "" {
+		return text
+	}
+	return nil
+}
+
+// Execer runs a statement, as a database or a transaction does.
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// Clear empties a source's mirror and its sync state, for a source whose
+// address changed: the stored revision and codes describe the old server, so
+// the next sync starts from a snapshot. Run it in the transaction that saves
+// the address.
+func Clear(ctx context.Context, db Execer, sourceID int64) error {
+	if _, err := db.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ?`, sourceID); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `DELETE FROM dltree_sync_state WHERE file_source_id = ?`, sourceID)
+	return err
+}
+
+// ClearAfterSync clears a source once no sync of it is running, so a sync
+// that started against the old address cannot leave its listing behind.
+func (s *Store) ClearAfterSync(ctx context.Context, sourceID int64) error {
+	unlock := s.lock(sourceID)
+	defer unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := Clear(ctx, tx, sourceID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) recordFailure(ctx context.Context, sourceID int64, status, stamp string) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO dltree_sync_state (file_source_id, last_attempt_at, last_status)
+		VALUES (?, ?, ?)
+		ON CONFLICT(file_source_id) DO UPDATE SET
+			last_attempt_at = excluded.last_attempt_at,
+			last_status = excluded.last_status`, sourceID, stamp, status)
+	return err
+}
+
+func failureStatus(err error) string {
+	var apiErr *APIError
+	switch {
+	case errors.Is(err, ErrUnsupportedAPI):
+		return StatusUnsupported
+	case errors.As(err, &apiErr) && (apiErr.Status == 401 || apiErr.Status == 403):
+		return StatusUnauthorized
+	default:
+		return StatusUnavailable
+	}
+}
+
+// ApplyLookup records a live answer for a few codes: a found code is listed
+// with its fields, a missing one is no longer listed. The stored revision is
+// unchanged, so the next sync still reads every change after it.
+func (s *Store) ApplyLookup(ctx context.Context, sourceID int64, result LookupResult, now time.Time) error {
+	stamp := now.UTC().Format(time.RFC3339)
+	unlock := s.lock(sourceID)
+	defer unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, entry := range result.Found {
+		if entry.Code = workcode.NormalizeCatalog(entry.Code); entry.Code == "" || entry.Deleted {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, upsertEntrySQL, entryArgs(sourceID, entry, stamp)...); err != nil {
+			return err
+		}
+	}
+	for _, code := range result.Missing {
+		if code = workcode.NormalizeCatalog(code); code == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, code); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE dltree_sync_state SET entry_count = (SELECT COUNT(*) FROM dltree_entry WHERE file_source_id = ?)
+		WHERE file_source_id = ?`, sourceID, sourceID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// MaxListedCodes bounds the codes one Listed call reads.
+const MaxListedCodes = 500
+
+// Listed returns the mirror rows of enabled DLTree sources for the codes, by
+// code and then source priority.
+func (s *Store) Listed(ctx context.Context, codes []string) ([]Listing, error) {
+	normalized := make([]any, 0, len(codes)+1)
+	normalized = append(normalized, filesource.TypeDLTree)
+	seen := map[string]bool{}
+	for _, code := range codes {
+		code = workcode.NormalizeCatalog(code)
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		normalized = append(normalized, code)
+		if len(seen) >= MaxListedCodes {
+			break
+		}
+	}
+	listings := []Listing{}
+	if len(seen) == 0 {
+		return listings, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT entry.file_source_id, source.display_name, entry.code, entry.title, entry.circle,
+			entry.size_bytes, entry.synced_at
+		FROM dltree_entry AS entry
+		JOIN file_source AS source ON source.id = entry.file_source_id
+		WHERE source.enabled = 1 AND source.source_type = ?
+			AND entry.code IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(seen)), ", ")+`)
+		ORDER BY entry.code, source.priority, source.id`, normalized...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var listing Listing
+		var title, circle sql.NullString
+		var size sql.NullInt64
+		if err := rows.Scan(&listing.SourceID, &listing.DisplayName, &listing.Code, &title, &circle, &size, &listing.SyncedAt); err != nil {
+			return nil, err
+		}
+		if title.Valid {
+			listing.Title = &title.String
+		}
+		if circle.Valid {
+			listing.Circle = &circle.String
+		}
+		if size.Valid {
+			listing.SizeBytes = &size.Int64
+		}
+		listings = append(listings, listing)
+	}
+	return listings, rows.Err()
+}
+
+// HasEnabledSource reports whether any DLTree source is enabled, so a caller
+// can skip asking for listings nobody keeps.
+func (s *Store) HasEnabledSource(ctx context.Context) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM file_source WHERE enabled = 1 AND source_type = ?)`, filesource.TypeDLTree).Scan(&exists)
+	return exists, err
+}

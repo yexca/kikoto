@@ -78,7 +78,7 @@ func (s *Server) updateSourcePresenceCheck(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	if !isKikoeruSourceType(source.SourceType) {
+	if !isRemoteSourceType(source.SourceType) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "source type does not support work checks", false)
 		return
 	}

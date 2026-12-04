@@ -292,6 +292,7 @@ export const workCardEnglish = {
   source: "Source",
   noDlsiteTags: "No DLsite tags",
   sourceUnavailable: "Source unavailable",
+  listedIn: "Listed in {{source}}",
   ratingShort: "Rate",
   favoriteListsLoadFailed: "Favorite lists could not be loaded.",
   favoriteListsSaveFailed: "Favorite lists could not be saved.",

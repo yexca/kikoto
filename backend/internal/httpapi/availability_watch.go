@@ -303,7 +303,7 @@ func (s *Server) validateAvailabilityWatchSource(ctx context.Context, sourceID *
 		return nil
 	}
 	source, err := s.loadRemoteSourceForUse(ctx, *sourceID)
-	if err != nil || !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+	if err != nil || !source.Enabled || !isRemoteSourceType(source.SourceType) {
 		return fmt.Errorf("sourceId must identify an enabled compatible remote source")
 	}
 	return nil

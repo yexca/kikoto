@@ -195,7 +195,7 @@ func (s *Server) remoteWorkDetailWithLanguages(ctx context.Context, source remot
 		Title:            firstNonBlankTrimmed(projected.Title, displayCode),
 		CoverURL:         projected.CoverURL,
 		SourceURL:        projected.SourceURL,
-		PublicWorkURL:    publicRemoteWorkURL(source.Endpoint, code),
+		PublicWorkURL:    remoteSourcePublicWorkURL(source, code),
 		Circle:           projected.Circle,
 		CircleRef:        projected.CircleRef,
 		Rating:           projected.Rating,
@@ -540,4 +540,13 @@ func mediaKindFromPath(path string) string {
 	default:
 		return "file"
 	}
+}
+
+// remoteSourcePublicWorkURL is the source's own page of a work. A source
+// without a catalog has no work pages.
+func remoteSourcePublicWorkURL(source remoteSourceForUse, code string) string {
+	if !sourceHasCatalog(source.SourceType) {
+		return ""
+	}
+	return publicRemoteWorkURL(source.Endpoint, code)
 }

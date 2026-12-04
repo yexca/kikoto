@@ -374,7 +374,7 @@ func (s *Server) validatePresetWorkflowSource(ctx context.Context, sourceID int6
 	if err != nil {
 		return err
 	}
-	if !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+	if !source.Enabled || !sourceHasCatalog(source.SourceType) {
 		return fmt.Errorf("source is not an enabled compatible remote source")
 	}
 	return nil

@@ -200,7 +200,7 @@ func (s *Server) requireCheckableRemoteSource(ctx context.Context) error {
 		return err
 	}
 	for _, source := range sources {
-		if source.Enabled && isKikoeruSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != "" {
+		if source.Enabled && isRemoteSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != "" {
 			return nil
 		}
 	}

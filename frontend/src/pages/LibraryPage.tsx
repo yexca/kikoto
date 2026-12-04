@@ -75,7 +75,7 @@ import {
   readLibraryHistoryBrowseState,
   remoteLibrarySort,
   type RemoteSourceViewState,
-  remoteSortValues,
+  remoteSourceSortOptions,
   writeLibraryHistoryBrowseState,
 } from "@/pages/library/libraryBrowseModel";
 import { LibraryDesktopToolbar } from "@/pages/library/LibraryDesktopToolbar";
@@ -701,10 +701,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
     onSourceChange: (source: LibrarySource) => changeTab({ kind: "source", source }),
   };
   const sort = {
-    options:
-      activeTab.kind === "source"
-        ? librarySortOptions.filter((option) => remoteSortValues.includes(option.value))
-        : librarySortOptions,
+    options: activeTab.kind === "source" ? remoteSourceSortOptions(activeTab.source) : librarySortOptions,
     value: librarySort,
     direction: sortDirection,
     onChange: changeLibrarySort,

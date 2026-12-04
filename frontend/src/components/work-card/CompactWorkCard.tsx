@@ -9,6 +9,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { assetURL } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { useCoverSourceMarks } from "./listedSources";
 import {
   WorkCardAgeRating,
   WorkCardIndicators,
@@ -528,11 +529,7 @@ function CompactCover({
 // A cover this small has room for one labeled mark or two icon marks; the rest
 // are summarized as a count and listed in the tooltip.
 function CoverSourceMarks({ work }: { work: WorkCardViewModel }) {
-  const { t } = useTranslation();
-  const items: WorkCardBadge[] =
-    work.sourceBadges.length > 0 || work.sourceUnavailableFallback === false
-      ? work.sourceBadges
-      : [{ key: "source:unavailable", label: t("workCard.sourceUnavailable"), variant: "warning" }];
+  const items: WorkCardBadge[] = useCoverSourceMarks(work);
   if (items.length === 0) return null;
   const chipClassName = cn(coverChipClassName, "h-5 text-2xs font-medium");
   if (work.sourceBadgeStyle === "icon") {

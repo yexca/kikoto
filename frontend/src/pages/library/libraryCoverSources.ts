@@ -24,18 +24,19 @@ function hiddenAutomatically(badge: WorkCardBadge, scope: LibraryCoverSourceScop
  * the current Library scope already implies and remote catalog listings, so
  * only exceptions remain (a warning about the work's own files, or another
  * Library scope also holding it); never shows none at all.
- * `sourceUnavailableFallback` is false when an empty result is intentional.
+ * `sourceUnavailableFallback` is false when an empty result is intentional,
+ * and `listedSources` is false when DLTree listings are not shown either.
  */
 export function libraryCoverSourceBadges(
   badges: WorkCardBadge[],
   scope: LibraryCoverSourceScope,
   mode: SourceVisibilityMode,
-): { sourceBadges: WorkCardBadge[]; sourceUnavailableFallback: boolean } {
-  if (mode === "always") return { sourceBadges: badges, sourceUnavailableFallback: true };
-  if (mode === "never") return { sourceBadges: [], sourceUnavailableFallback: false };
+): { sourceBadges: WorkCardBadge[]; sourceUnavailableFallback: boolean; listedSources: boolean } {
+  if (mode === "always") return { sourceBadges: badges, sourceUnavailableFallback: true, listedSources: true };
+  if (mode === "never") return { sourceBadges: [], sourceUnavailableFallback: false, listedSources: false };
   const sourceBadges = badges.filter((badge) => !hiddenAutomatically(badge, scope));
   // An originally empty list still reports the missing source, which is itself an exception.
-  return { sourceBadges, sourceUnavailableFallback: badges.length === 0 };
+  return { sourceBadges, sourceUnavailableFallback: badges.length === 0, listedSources: true };
 }
 
 /** `storageScope` is the account storage scope; the mode is kept per server and account. */

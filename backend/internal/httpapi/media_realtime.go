@@ -746,7 +746,7 @@ func remotePlaybackURLAllowed(value string, source remoteSourceForUse) (*url.URL
 var errRemotePlaybackSourceUnavailable = errors.New("remote playback source is unavailable")
 
 func remotePlaybackSourceUsable(source remoteSourceForUse) bool {
-	return source.ID > 0 && source.Enabled && isKikoeruSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != ""
+	return source.ID > 0 && source.Enabled && isRemoteSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != ""
 }
 
 func (s *Server) loadRemotePlaybackSource(ctx context.Context, sourceID int64) (remoteSourceForUse, error) {

@@ -112,7 +112,7 @@ func (s *Server) listRemoteSourceWorks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if !isKikoeruSourceType(source.SourceType) {
+	if !isRemoteSourceType(source.SourceType) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "source is not a supported kikoeru source", false)
 		return
 	}
@@ -168,7 +168,7 @@ func (s *Server) writeRemoteWorksDisabled(w http.ResponseWriter, sourceID int64,
 
 func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Request, userID int64, source remoteSourceForUse, diagnosticURL string, request remoteSourceWorksRequest) error {
 	ctx := r.Context()
-	client := s.kikoeruClientForSource(ctx, source)
+	client := s.remoteClientForSource(ctx, source)
 	if len(request.Plan.PostFilterClauses) > 0 {
 		works, total, sortApplied, err := s.remotePostFilteredPageUsing(ctx, userID, source.ID, request.Plan, request.Page, request.PageSize, request.Languages, s.remoteBrowsePageLoader(ctx, userID, source, request, client))
 		if err == nil && request.IncludeRecommendation {
@@ -294,7 +294,7 @@ func (s *Server) remotePostFilteredPage(
 	ctx context.Context,
 	userID int64,
 	sourceID int64,
-	client *kikoeru.Client,
+	client remoteSourceClient,
 	plan remoteSourceQueryPlan,
 	order string,
 	direction string,
@@ -310,7 +310,7 @@ func (s *Server) remotePostFilteredPageWithLanguages(
 	ctx context.Context,
 	userID int64,
 	sourceID int64,
-	client *kikoeru.Client,
+	client remoteSourceClient,
 	plan remoteSourceQueryPlan,
 	order string,
 	direction string,
@@ -377,30 +377,6 @@ func firstPositiveInt(values ...int) int {
 	return 0
 }
 
-func remoteSourceSort(value string) (string, string) {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "code":
-		return "code", "id"
-	case "random":
-		return "random", "random"
-	case "release":
-		return "release", "release"
-	case "rating":
-		return "rating", "rate_average_2dp"
-	case "sales":
-		return "sales", "dl_count"
-	default:
-		return "recent", "create_date"
-	}
-}
-
-func remoteSortDirection(value string) string {
-	if strings.EqualFold(strings.TrimSpace(value), "asc") {
-		return "asc"
-	}
-	return "desc"
-}
-
 type remoteSourceQueryPlan struct {
 	PushdownQuery     string
 	PushdownClause    *listSearchClause
@@ -425,6 +401,9 @@ func planRemoteSourceQuery(query string, sourceType string) remoteSourceQueryPla
 }
 
 func planRemoteSourceClauses(clauses []listSearchClause, sourceType string) remoteSourceQueryPlan {
+	if !sourceHasCatalog(sourceType) {
+		return planFolderSourceClauses(clauses)
+	}
 	if sourceType == sourceTypeKikoeruCompatible {
 		plan := remoteSourceQueryPlan{}
 		pushdown := make([]string, 0, len(clauses))

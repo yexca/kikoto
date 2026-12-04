@@ -128,7 +128,7 @@ func (s *Server) sourcePresenceCheckSource(ctx context.Context, sourceID int64) 
 	switch {
 	case !source.Enabled:
 		return remoteSourceForUse{}, sourcePresenceCheckInputError{"source is disabled"}
-	case !isKikoeruSourceType(source.SourceType):
+	case !isRemoteSourceType(source.SourceType):
 		return remoteSourceForUse{}, sourcePresenceCheckInputError{"source type does not support work checks"}
 	case strings.TrimSpace(source.Endpoint.APIURL) == "":
 		return remoteSourceForUse{}, sourcePresenceCheckInputError{"source API endpoint is not configured"}

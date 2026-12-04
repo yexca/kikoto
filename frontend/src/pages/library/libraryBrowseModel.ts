@@ -1,4 +1,4 @@
-import type { LibrarySort, ListeningStatus, SortDirection, Work } from "@/lib/api";
+import type { LibrarySort, LibrarySource, ListeningStatus, SortDirection, Work } from "@/lib/api";
 import {
   defaultLibraryBrowseState,
   type LibraryBrowseState,
@@ -11,6 +11,7 @@ import {
   readLibrarySortPreference,
 } from "@/lib/libraryBrowseState";
 import type { SearchClause } from "@/lib/librarySearchClauses";
+import { sourceHasCatalog } from "@/lib/remoteSourceCapabilities";
 
 import { libraryBrowseKey, type LibraryTab, localScopeFromPath, tabFromPath } from "./libraryRoutes";
 import { workMatchesSearch } from "./workSearchMatch";
@@ -28,6 +29,15 @@ export const librarySortOptions: { value: LibrarySort; label: string }[] = [
 ];
 
 export const remoteSortValues: LibrarySort[] = ["recent", "release", "code", "rating", "sales", "random"];
+
+/** A source without a catalog orders its work folders by code or by when each folder changed. */
+export const folderSourceSortValues: LibrarySort[] = ["recent", "code"];
+
+/** The sort options a remote source tab offers. */
+export function remoteSourceSortOptions(source: Pick<LibrarySource, "sourceType" | "catalog">) {
+  const values = sourceHasCatalog(source) ? remoteSortValues : folderSourceSortValues;
+  return librarySortOptions.filter((option) => values.includes(option.value));
+}
 
 export function remoteLibrarySort(value: LibrarySort): LibrarySort {
   return value === "code" || value === "release" || value === "rating" || value === "sales" || value === "random"

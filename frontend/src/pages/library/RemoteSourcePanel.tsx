@@ -19,6 +19,7 @@ import { LazyRemoteFetchWorkspaceDialog } from "@/features/work-detail/workflows
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import type { LibrarySource, RemoteWork, RemoteWorksResponse } from "@/lib/api";
 import type { LibraryColumnSetting } from "@/lib/libraryBrowseState";
+import { sourceHasCatalog } from "@/lib/remoteSourceCapabilities";
 import type { SearchClause } from "@/lib/librarySearchClauses";
 
 import type { RemoteSourceViewState } from "./libraryBrowseModel";
@@ -295,7 +296,13 @@ export function RemoteSourcePanel({
     sourceId: source.id,
     works: model.visibleWorks,
     sessionId: recommendationSessionId,
-    enabled: recommendationsEnabled && !loading && Boolean(auth.user) && !auth.demoMode && result?.status === "ok",
+    enabled:
+      recommendationsEnabled &&
+      sourceHasCatalog(source) &&
+      !loading &&
+      Boolean(auth.user) &&
+      !auth.demoMode &&
+      result?.status === "ok",
   });
   const actions = useRemoteSourceActions({
     source,

@@ -21,9 +21,11 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/demorecord"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/llm"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/proxyconfig"
 	"github.com/yexca/kikoto/backend/internal/record"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -96,6 +98,9 @@ type Server struct {
 	fetchStagingCleanupMu          sync.Mutex
 	sourceGate                     *sourceRequestGate
 	sourceTransports               sourceTransportCache
+	openListTokens                 *openlist.TokenStore
+	openListIndexes                *openlist.IndexCache
+	dltree                         *dltree.Store
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
 	localMediaWriteSlot            chan struct{}
@@ -142,6 +147,9 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 		metadataPreviews:               map[string]metadataPreviewRecord{},
 		remoteWorkCache:                map[string]remoteWorkSnapshot{},
 		remoteWorkCacheGenerations:     map[int64]uint64{},
+		openListTokens:                 openlist.NewTokenStore(),
+		openListIndexes:                openlist.NewIndexCache(15 * time.Minute),
+		dltree:                         dltree.NewStore(db),
 		remoteWorkCacheCalls:           map[string]*remoteWorkCall{},
 		remoteWorkTracksCache:          map[string]remoteWorkTracksSnapshot{},
 		remoteWorkTracksCacheCalls:     map[string]*remoteWorkTracksCall{},
@@ -305,6 +313,9 @@ func (s *Server) Routes() http.Handler {
 	handleSlowFirstResponse("POST /api/works/{code}/entity-links/resolve", s.resolveWorkEntityLink)
 	mux.HandleFunc("GET /api/works/{code}/source-availability", s.getWorkSourceAvailability)
 	handleSlowFirstResponse("POST /api/works/{code}/source-availability", s.checkWorkSourceAvailabilityNow)
+	mux.HandleFunc("GET /api/works/{code}/dltree-listings", s.getWorkDLTreeListings)
+	handleSlowFirstResponse("POST /api/works/{code}/dltree-listings", s.checkWorkDLTreeListingsNow)
+	mux.HandleFunc("GET /api/dltree-listings", s.listDLTreeListings)
 	mux.HandleFunc("POST /api/maintenance/unlinked-works/source-check", s.checkUnlinkedWorkSources)
 	mux.HandleFunc("POST /api/maintenance/unlinked-works/delete", s.deleteUnlinkedWorks)
 	mux.HandleFunc("PATCH /api/works/{id}/user-state", s.updateWorkUserState)
@@ -455,6 +466,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/file-sources/{id}", s.updateFileSource)
 	mux.HandleFunc("DELETE /api/file-sources/{id}", s.deleteFileSource)
 	mux.HandleFunc("POST /api/file-sources/{id}/health-check", s.checkFileSourceHealth)
+	handleSlowFirstResponse("POST /api/file-sources/{id}/dltree-sync", s.syncDLTreeSourceNow)
 	mux.HandleFunc("PUT /api/file-sources/{id}/presence-check", s.updateSourcePresenceCheck)
 	handleSlowFirstResponse("GET /api/remote-sources/{id}/works", s.listRemoteSourceWorks)
 	mux.HandleFunc("POST /api/remote-sources/{id}/recommendations", s.scoreRemoteRecommendations)

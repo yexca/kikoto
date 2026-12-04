@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 
@@ -23,6 +24,13 @@ const (
 	// TypeKikoeruCompatible178 is a retained remote type that existing sources
 	// keep but new configuration cannot select.
 	TypeKikoeruCompatible178 = "kikoeru_compatible_number178"
+	// TypeOpenList is a remote file server read through the OpenList API. It
+	// lists folders below a configured root and has no work catalog.
+	TypeOpenList = "openlist"
+	// TypeDLTree is an index source read through the DLTree work index API. It
+	// only says which work codes its server lists: it has no files, no
+	// catalog, and no remote API the remote layer reads.
+	TypeDLTree = "dltree"
 	// TypeLocalFolder is the local library, managed by the local scan settings.
 	TypeLocalFolder = "local_folder"
 
@@ -38,8 +46,29 @@ const (
 // decoded.
 var ErrUnreadableSettings = errors.New("stored file source settings cannot be decoded")
 
+// remoteTypes lists every source type with a remote API.
+var remoteTypes = []string{TypeKikoeruCompatible, TypeKikoeruCompatible178, TypeOpenList}
+
 // IsRemoteType reports whether a source type has a remote API.
 func IsRemoteType(sourceType string) bool {
+	for _, remote := range remoteTypes {
+		if sourceType == remote {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoteTypes returns every source type with a remote API.
+func RemoteTypes() []string {
+	return append([]string(nil), remoteTypes...)
+}
+
+// HasCatalog reports whether a source type's API describes works: it lists,
+// sorts, and searches works with their covers, tags, circles, and voice
+// actors, ranks popular works, and may offer the metadata capability. A
+// source without a catalog only knows the work folders it holds.
+func HasCatalog(sourceType string) bool {
 	return sourceType == TypeKikoeruCompatible || sourceType == TypeKikoeruCompatible178
 }
 
@@ -51,6 +80,26 @@ type Config struct {
 	// Capabilities declares what a remote source offers beyond its files. A
 	// nil list keeps the source type's default; an empty list declares none.
 	Capabilities *[]string `json:"capabilities,omitempty"`
+	// RootPath is the server folder an OpenList source reads below; work
+	// folders are searched ScanDepth levels below it.
+	RootPath string `json:"rootPath,omitempty"`
+	// SyncIntervalHours is how often a DLTree source's mirror is synced.
+	SyncIntervalHours int `json:"syncIntervalHours,omitempty"`
+}
+
+const (
+	// DefaultSyncIntervalHours is a DLTree source's sync interval when it
+	// stores none: daily.
+	DefaultSyncIntervalHours = 24
+	// MaxSyncIntervalHours bounds the configured interval to a week.
+	MaxSyncIntervalHours = 168
+)
+
+// Credential signs a source in. It is stored apart from the settings and is
+// never returned by the API: only whether a password is set is.
+type Credential struct {
+	Username string
+	Password string
 }
 
 // Endpoint is the stored file_source_endpoint. AllowedHostPatterns is the
@@ -75,6 +124,7 @@ type Record struct {
 	Enabled       bool
 	Config        Config
 	Endpoint      Endpoint
+	Credential    Credential
 	HealthStatus  string
 	LastCheckedAt *string
 	// SettingsErr wraps ErrUnreadableSettings when config_json or
@@ -118,9 +168,11 @@ const selectRecord = `
 		COALESCE(endpoint.base_url, ''), COALESCE(endpoint.api_url, ''), COALESCE(endpoint.fallback_url, ''),
 		COALESCE(endpoint.work_url_template, ''), COALESCE(endpoint.restrict_outbound_hosts, 0),
 		COALESCE(endpoint.allowed_host_patterns_json, '[]'),
-		COALESCE(endpoint.health_status, 'unknown'), endpoint.last_checked_at
+		COALESCE(endpoint.health_status, 'unknown'), endpoint.last_checked_at,
+		COALESCE(credential.username, ''), COALESCE(credential.password, '')
 	FROM file_source AS source
-	LEFT JOIN file_source_endpoint AS endpoint ON endpoint.file_source_id = source.id`
+	LEFT JOIN file_source_endpoint AS endpoint ON endpoint.file_source_id = source.id
+	LEFT JOIN file_source_credential AS credential ON credential.file_source_id = source.id`
 
 // Get reads one source. It returns sql.ErrNoRows when no source has the id.
 func Get(ctx context.Context, q Querier, id int64) (Record, error) {
@@ -134,8 +186,10 @@ func List(ctx context.Context, q Querier, scope Scope) ([]Record, error) {
 	args := []any{}
 	if scope == RemoteSources {
 		query += `
-	WHERE source.source_type IN (?, ?)`
-		args = append(args, TypeKikoeruCompatible, TypeKikoeruCompatible178)
+	WHERE source.source_type IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(remoteTypes)), ", ") + `)`
+		for _, sourceType := range remoteTypes {
+			args = append(args, sourceType)
+		}
 	}
 	rows, err := q.QueryContext(ctx, query+`
 	ORDER BY source.priority ASC, source.id ASC`, args...)
@@ -178,6 +232,8 @@ func scan(row scanner) (Record, error) {
 		&allowedHostPatternsJSON,
 		&record.HealthStatus,
 		&lastCheckedAt,
+		&record.Credential.Username,
+		&record.Credential.Password,
 	); err != nil {
 		return Record{}, err
 	}
@@ -199,6 +255,29 @@ func scan(row scanner) (Record, error) {
 	return record, nil
 }
 
+// Execer is satisfied by *sql.DB, *sql.Tx, and *sql.Conn.
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// SaveCredential stores a source's sign-in. A credential without a username
+// or password removes the stored one, so the source signs in as a guest.
+func SaveCredential(ctx context.Context, e Execer, sourceID int64, credential Credential) error {
+	if credential.Username == "" && credential.Password == "" {
+		_, err := e.ExecContext(ctx, "DELETE FROM file_source_credential WHERE file_source_id = ?", sourceID)
+		return err
+	}
+	_, err := e.ExecContext(ctx, `
+		INSERT INTO file_source_credential (file_source_id, username, password, updated_at)
+		VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(file_source_id) DO UPDATE SET
+			username = excluded.username,
+			password = excluded.password,
+			updated_at = excluded.updated_at
+	`, sourceID, credential.Username, credential.Password)
+	return err
+}
+
 // decodeStored decodes one stored JSON setting. An empty value is the
 // setting's default; anything else must decode.
 func decodeStored(raw string, target any) error {
@@ -209,14 +288,29 @@ func decodeStored(raw string, target any) error {
 }
 
 // NormalizeConfig applies the stored-config rules for a source type: only a
-// remote source declares capabilities, and only the metadata capability; a
-// remote source always has a request language.
+// source with a catalog declares capabilities, and only the metadata
+// capability; only an OpenList source has a root path, always absolute; only
+// a DLTree source has a sync interval, within bounds; a remote source always
+// has a request language.
 func NormalizeConfig(config *Config, sourceType string) {
+	if sourceType == TypeOpenList {
+		config.RootPath = NormalizeRootPath(config.RootPath)
+	} else {
+		config.RootPath = ""
+	}
+	if sourceType == TypeDLTree {
+		config.SyncIntervalHours = NormalizeSyncIntervalHours(config.SyncIntervalHours)
+		config.ScanDepth, config.RequestLanguage, config.SaveRootTemplate = nil, "", ""
+	} else {
+		config.SyncIntervalHours = 0
+	}
 	if !IsRemoteType(sourceType) {
 		config.Capabilities = nil
 		return
 	}
-	if config.Capabilities != nil {
+	if !HasCatalog(sourceType) {
+		config.Capabilities = &[]string{}
+	} else if config.Capabilities != nil {
 		capabilities := []string{}
 		for _, capability := range *config.Capabilities {
 			if capability == CapabilityMetadata && len(capabilities) == 0 {
@@ -231,6 +325,22 @@ func NormalizeConfig(config *Config, sourceType string) {
 		return
 	}
 	config.RequestLanguage = NormalizeRequestLanguage(raw)
+}
+
+// NormalizeSyncIntervalHours returns an interval between one hour and
+// MaxSyncIntervalHours, the default for an unset value.
+func NormalizeSyncIntervalHours(hours int) int {
+	if hours <= 0 {
+		return DefaultSyncIntervalHours
+	}
+	return min(hours, MaxSyncIntervalHours)
+}
+
+// NormalizeRootPath returns a clean absolute server path, "/" for an empty
+// value.
+func NormalizeRootPath(value string) string {
+	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
+	return path.Clean("/" + value)
 }
 
 var requestLanguagePattern = regexp.MustCompile(`^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{2,8})*$`)

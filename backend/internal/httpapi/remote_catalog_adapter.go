@@ -32,7 +32,7 @@ func (s *Server) syncCircleRemoteSourceCatalogs(ctx context.Context, partyID int
 	}
 	totalSynced, failed := 0, 0
 	for _, source := range sources {
-		if !selected[source.ID] || !isKikoeruSourceType(source.SourceType) || !source.Enabled || strings.TrimSpace(source.Endpoint.APIURL) == "" {
+		if !selected[source.ID] || !sourceHasCatalog(source.SourceType) || !source.Enabled || strings.TrimSpace(source.Endpoint.APIURL) == "" {
 			continue
 		}
 		synced, err := s.syncCircleRemoteSourceCatalog(ctx, partyID, circleName, source, mode)
@@ -62,7 +62,7 @@ func (s *Server) syncCircleRemoteSourceCatalog(ctx context.Context, partyID int6
 	if err != nil {
 		return 0, err
 	}
-	client := s.kikoeruCrawlClientForSource(ctx, source)
+	client := s.remoteCrawlClientForSource(ctx, source)
 	keyword := "$circle:" + circleName + "$"
 	pageSize := 20
 	maxPages := 10
@@ -83,7 +83,7 @@ func (s *Server) syncCircleRemoteSourceCatalog(ctx context.Context, partyID int6
 	return synced, nil
 }
 
-func (s *Server) syncCircleRemoteSourceCatalogPage(ctx context.Context, partyID, providerID int64, source remoteSourceForUse, client *kikoeru.Client, keyword, mode string, knownCodes map[string]bool, page, pageSize int) (int, bool, error) {
+func (s *Server) syncCircleRemoteSourceCatalogPage(ctx context.Context, partyID, providerID int64, source remoteSourceForUse, client remoteSourceClient, keyword, mode string, knownCodes map[string]bool, page, pageSize int) (int, bool, error) {
 	worksPage, err := client.ListWorks(ctx, page, pageSize, keyword)
 	if err != nil {
 		return 0, false, err

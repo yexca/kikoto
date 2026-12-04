@@ -25,6 +25,7 @@ describe("library cover source marks", () => {
     expect(libraryCoverSourceBadges([local], { kind: "local" }, "auto")).toEqual({
       sourceBadges: [],
       sourceUnavailableFallback: false,
+      listedSources: true,
     });
     expect(labels(libraryCoverSourceBadges([local, tracked], { kind: "local" }, "auto"))).toEqual(["Tracked"]);
     expect(labels(libraryCoverSourceBadges([missingLocal], { kind: "local" }, "auto"))).toEqual(["Local"]);
@@ -49,7 +50,7 @@ describe("library cover source marks", () => {
     expect(libraryCoverSourceBadges([], { kind: "local" }, "auto").sourceUnavailableFallback).toBe(true);
   });
 
-  it("shows every mark or none when chosen", () => {
+  it("shows every mark or none, DLTree listings included, when chosen", () => {
     expect(labels(libraryCoverSourceBadges([local, tracked], { kind: "local" }, "always"))).toEqual([
       "Local",
       "Tracked",
@@ -57,6 +58,7 @@ describe("library cover source marks", () => {
     expect(libraryCoverSourceBadges([missingLocal], { kind: "local" }, "never")).toEqual({
       sourceBadges: [],
       sourceUnavailableFallback: false,
+      listedSources: false,
     });
   });
 });

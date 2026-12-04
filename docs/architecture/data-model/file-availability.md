@@ -6,6 +6,7 @@ Important tables:
 
 - `file_source`
 - `file_source_endpoint`
+- `file_source_credential`
 - `work_source_presence`
 - `work_folder_location`
 - `media_item`
@@ -23,6 +24,19 @@ sources to use leave it out, and the scan depth minimum and Fetch folder
 exclusions skip its save template. The source list in Settings shows it as
 unavailable, with the settings that did decode, until an administrator saves
 it again. A protected log names the source and the setting.
+
+`file_source_credential` holds the sign-in of a source that signs in, an
+OpenList source's username and password or a DLTree source's token in the
+password column, apart from its settings: the source API returns the username
+and whether a password is set, never the password. A source without a row
+reads as a guest.
+
+`dltree_entry` mirrors the codes one DLTree source lists, keyed by the source
+and the normalized catalog code, with the display fields the server sent.
+`dltree_sync_state` keeps each source's last complete revision, its last
+success and attempt, the attempt's status, and the mirror's entry count. A
+mirror row is not presence: it never creates a `work`, never writes
+`work_source_presence`, and is deleted with its source.
 
 Presence can describe that a source knows about a work. Concrete playback,
 download, local, and cache paths belong in media file locations.

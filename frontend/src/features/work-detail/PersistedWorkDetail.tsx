@@ -251,8 +251,7 @@ export function PersistedWorkDetailController({
   const autoRoutePath = usePlaybackRoutePath(playbackRouting, tree);
   const directoryStats = useMemo(() => treeStats(tree), [tree]);
   const canEditFolders = !auth.demoMode && auth.hasPermission("downloads:manage");
-  // Demo opens the file workspace, display names, and Translate with AI for
-  // inspection; each saves and sends nothing.
+  // Demo opens the file workspace, display names, and Translate with AI for inspection; each saves nothing.
   const canOpenFolderWorkspace = auth.demoMode || canEditFolders;
   // Display names are shared metadata, edited by whoever edits the library's metadata.
   const canEditFileNames = auth.demoMode || auth.hasPermission("library:write");
@@ -661,6 +660,7 @@ export function PersistedWorkDetailController({
   const sourceActions = <PersistedMediaActions {...detailActionProps} />;
   const directoryPanel = (
     <PersistedDirectoryPanel
+      workCode={localDirectoryWork?.primaryCode ?? code}
       activeEdition={activeEdition}
       description={directoryDescription}
       tabs={sourceTabs}

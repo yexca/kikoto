@@ -306,6 +306,8 @@ export type LibrarySource = {
   enabled: boolean;
   /** Absent from servers that predate this field; compatible remote types then keep their default capability. */
   metadataCapable?: boolean;
+  /** Whether the source's type describes works; absent means it does. */
+  catalog?: boolean;
 };
 
 export type MaintenanceWork = Work & {

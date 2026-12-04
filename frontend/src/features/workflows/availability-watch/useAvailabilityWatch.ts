@@ -41,7 +41,8 @@ export function useAvailabilityWatch(active: boolean) {
         setSources(
           nextSources.filter(
             (source) =>
-              source.enabled && ["kikoeru_compatible", "kikoeru_compatible_number178"].includes(source.sourceType),
+              source.enabled &&
+              ["kikoeru_compatible", "kikoeru_compatible_number178", "openlist"].includes(source.sourceType),
           ),
         );
         setLoadError("");

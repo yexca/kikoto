@@ -307,10 +307,10 @@ func (puller serverRankingPuller) pull(ctx context.Context, list rankingList, va
 		}
 		return rankingPull{}, err
 	}
-	if !isKikoeruSourceType(source.SourceType) || !source.Enabled || strings.TrimSpace(source.Endpoint.APIURL) == "" {
+	if !sourceHasCatalog(source.SourceType) || !source.Enabled || strings.TrimSpace(source.Endpoint.APIURL) == "" {
 		return rankingPull{}, errRankingSourceUnavailable
 	}
-	page, err := puller.server.kikoeruCrawlClientForSource(ctx, source).PopularWorks(ctx, 1, list.Depth)
+	page, err := puller.server.remoteCrawlClientForSource(ctx, source).PopularWorks(ctx, 1, list.Depth)
 	if err != nil {
 		puller.server.setSourceHealthOrLog(ctx, source.ID, "unavailable")
 		return rankingPull{}, err

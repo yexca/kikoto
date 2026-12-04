@@ -83,7 +83,7 @@ func IsRemoteSourceType(sourceType string) bool {
 // config written before capabilities existed declares the type's default; an
 // explicit list, including an empty one, is authoritative.
 func SupportsMetadata(sourceType, configJSON string) bool {
-	if !IsRemoteSourceType(sourceType) {
+	if !IsRemoteSourceType(sourceType) || !filesource.HasCatalog(sourceType) {
 		return false
 	}
 	var config struct {

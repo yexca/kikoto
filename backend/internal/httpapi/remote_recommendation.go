@@ -36,7 +36,7 @@ func (s *Server) scoreRemoteRecommendations(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, http.StatusNotFound, "source_not_found", "source not found", false)
 		return
 	}
-	if !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+	if !source.Enabled || !sourceHasCatalog(source.SourceType) {
 		writeAPIError(w, http.StatusBadRequest, "source_unavailable", "source is unavailable", false)
 		return
 	}

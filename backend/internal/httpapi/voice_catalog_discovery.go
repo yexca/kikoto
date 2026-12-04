@@ -19,7 +19,7 @@ func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, so
 		},
 		Candidates: []voiceCatalogCandidate{},
 	}
-	if !isKikoeruSourceType(source.SourceType) {
+	if !sourceHasCatalog(source.SourceType) {
 		result.Status.Status = "unsupported"
 		return result
 	}
@@ -36,7 +36,7 @@ func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, so
 	started := time.Now()
 	sourceCtx, cancel := context.WithTimeout(ctx, voiceCatalogSourceTimeout)
 	defer cancel()
-	client := s.kikoeruCrawlClientForSource(ctx, source)
+	client := s.remoteCrawlClientForSource(ctx, source)
 	candidates := map[string]voiceCatalogCandidate{}
 	queryCursors := make([]voiceCatalogQueryCursor, 0, len(queries))
 	fullSnapshot := true
@@ -77,7 +77,7 @@ func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, so
 	return result
 }
 
-func (s *Server) discoverVoiceCatalogQuery(sourceCtx context.Context, runID int64, source remoteSourceForUse, client *kikoeru.Client, query, keyword, mode string, previous voiceCatalogSourceStatus, projector remoteCatalogProjector, started time.Time, result *voiceCatalogSourceResult, candidates map[string]voiceCatalogCandidate) (voiceCatalogQueryCursor, bool, bool) {
+func (s *Server) discoverVoiceCatalogQuery(sourceCtx context.Context, runID int64, source remoteSourceForUse, client remoteSourceClient, query, keyword, mode string, previous voiceCatalogSourceStatus, projector remoteCatalogProjector, started time.Time, result *voiceCatalogSourceResult, candidates map[string]voiceCatalogCandidate) (voiceCatalogQueryCursor, bool, bool) {
 	state := newVoiceCatalogQueryState(mode, previous, query)
 	for pageNumber := 1; ; pageNumber++ {
 		if runID > 0 {

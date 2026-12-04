@@ -52,28 +52,16 @@ func (s *Server) StartJobRunner(ctx context.Context) {
 	}()
 
 	var workers sync.WaitGroup
-	workers.Add(4)
-	go func() {
-		defer workers.Done()
-		s.runLocalMediaProbeWorker(ctx)
-	}()
-	go func() {
-		defer workers.Done()
-		s.runWorkflowCoordinator(ctx)
-	}()
-	go func() {
-		defer workers.Done()
-		s.runFilesystemTriggerCoordinator(ctx)
-	}()
-	go func() {
-		defer workers.Done()
-		s.runMetadataTagQueueWorker(ctx)
-	}()
-	workers.Add(1)
-	go func() {
-		defer workers.Done()
-		s.runWorkflowJobWorker(ctx)
-	}()
+	for _, worker := range []func(context.Context){
+		s.runLocalMediaProbeWorker, s.runWorkflowCoordinator, s.runFilesystemTriggerCoordinator,
+		s.runMetadataTagQueueWorker, s.runWorkflowJobWorker, s.runDLTreeSyncWorker,
+	} {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			worker(ctx)
+		}()
+	}
 	workers.Wait()
 }
 

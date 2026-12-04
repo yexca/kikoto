@@ -7,7 +7,91 @@ Sources describe where files come from.
 
 - Local folder source.
 - Kikoeru-compatible remote source.
+- OpenList remote source.
+- DLTree index source.
 - Legacy Number178-compatible remote source for migrated existing records only.
+
+A Kikoeru-compatible source has a work catalog: it lists works with covers,
+tags, circles, and voice actors, ranks popular works, and can provide work
+metadata. An OpenList source has no catalog; it only knows the work folders
+it holds, so circle and voice actor checks, rankings, and recommendation
+scores use only Kikoeru-compatible sources. A DLTree source has neither
+files nor a catalog: it only says which works its server lists.
+
+## OpenList Sources
+
+An OpenList source reads an OpenList server through its API. **Add source**
+offers it as a source type with these settings:
+
+- **Server address**, the address the OpenList site is served at.
+- **Root folder**, the server folder that holds the works, such as
+  `/Media/ASMR`. Nothing outside it is listed, so a server whose root holds
+  other categories needs no change.
+- **Folder levels**, how many levels below the root are searched for work
+  folders, 3 by default and at most 8. A work folder is found by the same
+  rule as the local scan: the outermost folder whose name carries a catalog
+  code as a word of its own. Kikoto does not look inside a work folder for
+  other works.
+- **Username** and **Password**, optional; without them Kikoto reads the
+  server as a guest. The password is stored on the server and never shown
+  again: leaving the field empty keeps it, and changing the username or
+  address clears it.
+
+The source tab lists the work folders below the root by code or by when each
+folder last changed, and searches their codes and folder names. A work shows
+its folder name until DLsite metadata describes it. Browsing does not add
+works to the Library; tracking, caching, and Fetch do, as for any remote
+source. Kikoto keeps the list of work folders and lists the root again when
+the list is older than 15 minutes, answering from the older list for up to an
+hour while it does, so only the first listing makes you wait. It also lists
+the root again after the address, root folder, folder levels, or sign-in
+change, or when a work folder has gone. A listing that fails anywhere below
+the root marks no work as missing: Kikoto treats the source as unavailable
+for that check and waits two minutes before listing the root again.
+
+Listing paths are relative to the folder the OpenList account is limited to;
+download links use the full server path, so an account limited to one folder
+works as well as one that sees the whole server.
+
+Files are downloaded through the server's download links. When OpenList
+redirects a download to the storage it reads from, that storage host follows
+the source's outbound host rules, so a source restricted to its configured
+origins needs the storage hosts listed under **Network and storage**.
+
+## DLTree Sources
+
+A DLTree source reads a DLTree index server, which keeps a list of work
+codes. It tells you which works the server lists; it has no files to play,
+Track, cache, or Fetch, so its works never appear in a source tab, a source
+picker, or the Library because of it. **Add source** offers it as a source
+type with these settings:
+
+- **DLTree address**, the address the index server answers at.
+- **Access token**, optional; the server decides whether it needs one. The
+  token is stored on the server and never shown again: leaving the field
+  empty keeps it, and changing the address clears it.
+- **Sync every (hours)**, 24 by default and at most 168.
+
+Kikoto keeps a copy of each source's list and reads only that copy for cards
+and work pages, so browsing never waits on the index server. It syncs the
+copy after the source is saved, when **Sync now** is pressed on the source's
+card in Settings, and once the interval has passed since the last attempt.
+Saving a source syncs it only when it is switched on or its address or token
+changes; changing the address also discards the copy, because it describes
+the old server. A sync reads only the changes since the previous one when the
+server can answer them, and the whole list otherwise. A sync that fails or
+takes longer than 30 minutes keeps the last complete copy and marks the
+source unavailable; the card shows how many works the copy lists, when it was
+last synced, and why the last attempt failed. Entries whose code is not a
+catalog code are skipped.
+
+Work cards show **Listed in** with the source's name for a work an enabled
+DLTree source lists. A work's page shows each enabled DLTree source as
+**Listed** or **Not listed**, with the listed title, circle, size, and when
+the list was synced; **Check now** asks each source about that one work and
+keeps the answer. Reading listings needs Library access; **Check now** needs
+the remote Track permission; adding, editing, and syncing a source need
+source management.
 
 ## Current Behavior
 
@@ -66,7 +150,9 @@ sources with **Remote source addresses** in [Library](settings.md#library).
 
 Startup and source-change batch checks first verify relevant source health. The
 probe prefers `/api/health` and falls back to a one-item list request for
-compatible sources that do not expose a health endpoint.
+compatible sources that do not expose a health endpoint. An OpenList source's
+probe signs in when it has a username and lists the first entry of its root
+folder.
 
 Administrators can run the same bounded probe manually from System -> Library with
 `POST /api/file-sources/{id}/health-check`. The response reports health, check

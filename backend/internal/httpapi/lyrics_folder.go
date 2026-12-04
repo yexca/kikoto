@@ -255,7 +255,7 @@ func (s *Server) lyricsFetchRemoteTree(ctx context.Context, sourceID int64, remo
 		}
 		return remoteSourceForUse{}, nil, err
 	}
-	if !source.Enabled || !isKikoeruSourceType(source.SourceType) {
+	if !source.Enabled || !isRemoteSourceType(source.SourceType) {
 		return remoteSourceForUse{}, nil, lyricsFetchBadRequest("source is not an enabled compatible remote source")
 	}
 	return source, tracks, nil

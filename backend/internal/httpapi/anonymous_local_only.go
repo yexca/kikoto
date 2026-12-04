@@ -29,7 +29,8 @@ func localOnlyRequest(ctx context.Context) bool {
 
 // localOnlyRefusedPath reports a route that only serves remote-derived
 // content: remote source catalogs and listings, a voice actor's remote
-// matches, a work's source availability, and remote Track runs.
+// matches, a work's source availability and DLTree listings, and remote
+// Track runs.
 func localOnlyRefusedPath(path string) bool {
 	switch {
 	case strings.HasPrefix(path, "/api/remote-sources/"),
@@ -38,7 +39,9 @@ func localOnlyRefusedPath(path string) bool {
 		return true
 	case strings.HasPrefix(path, "/api/voices/") && strings.HasSuffix(strings.TrimSuffix(path, "/"), "/remote-matches"):
 		return true
-	case strings.HasPrefix(path, "/api/works/") && strings.HasSuffix(strings.TrimSuffix(path, "/"), "/source-availability"):
+	case strings.HasPrefix(path, "/api/works/") && strings.HasSuffix(strings.TrimSuffix(path, "/"), "/source-availability"),
+		strings.HasPrefix(path, "/api/works/") && strings.HasSuffix(strings.TrimSuffix(path, "/"), "/dltree-listings"),
+		path == "/api/dltree-listings":
 		return true
 	}
 	return false

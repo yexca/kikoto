@@ -395,7 +395,7 @@ func (s *Server) normalizeRankingListRequest(ctx context.Context, request rankin
 		if err != nil {
 			return request, err
 		}
-		if !isKikoeruSourceType(source.SourceType) || !source.Enabled {
+		if !sourceHasCatalog(source.SourceType) || !source.Enabled {
 			return request, fmt.Errorf("source is not an enabled compatible remote source")
 		}
 	default:

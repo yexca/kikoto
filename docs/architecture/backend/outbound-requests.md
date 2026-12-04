@@ -28,6 +28,32 @@ language alone. The short-lived remote work snapshot
 cache is keyed by the viewer's languages, so one viewer's response never serves
 another language. The header changes no destination or transport policy.
 
+An OpenList source's API requests (sign-in and directory listings) go only to
+its configured address and follow no redirect, so the stored password and the
+session token never leave that origin. The source's file links are the
+server's signed download addresses on the same origin; they carry no token and
+are fetched through the source's transport, whose host rules apply to every
+redirect hop to the storage the server reads from. Download paths and their
+signs use the full server path: the account's base path from `/api/me`, read
+once per sign-in, joined with the listing path. A root crawl keeps at most
+four directory listings waiting, which the source's request lanes send one at
+a time per origin (with the remote request delay when a background check
+starts the crawl); it lists at most 20,000 directories within two hours, and
+one work folder's tree at most 20,000 entries and 16 levels. A crawl or tree
+above its bound fails rather than answering from a partial listing. The
+crawled index is fresh for 15 minutes and answered while a refresh runs for
+up to an hour; a failed crawl is answered from memory for two minutes before
+the root is listed again.
+
+A DLTree source's requests (health, entry pages, and lookups under
+`{base}/work-index/v1/`) go only to its configured address through the
+source's transport, follow no redirect, send the optional token as a bearer
+header, and read at most 8 MiB per response. Sync pages take the crawl lane
+with the remote request delay. A sync reads at most 5,000 pages within 30
+minutes and restarts a listing whose revision moved at most three times; a lookup
+asks for one code. The server's error messages are not kept; the protected
+log records the status and contract error code.
+
 Compatible remote sources default to public-host compatibility mode so a
 source may move media, cover, or text storage to another public origin without
 a Kikoto configuration change. The configured API, public-site, and fallback

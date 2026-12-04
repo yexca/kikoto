@@ -51,7 +51,7 @@ func (s *Server) seedDemoRemoteSource(ctx context.Context, tx *sql.Tx) ([]demoSh
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM file_source
 		WHERE code = ?
-			OR (code <> ? AND source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178', 'kikoeru_compilable_number178'))
+			OR (code <> ? AND source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178', 'kikoeru_compilable_number178', 'openlist'))
 	`, legacyDemoShowcaseSourceCode, demoRemoteSourceCode); err != nil {
 		return nil, err
 	}

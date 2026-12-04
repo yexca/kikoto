@@ -1,0 +1,400 @@
+// Package openlist reads an OpenList server through its HTTP API: it signs in,
+// lists directories, and builds the download address of a file. It never
+// writes to the server.
+//
+// Every API call goes to the configured origin and follows no redirect, so the
+// stored password and the session token never leave that origin. Download
+// addresses are built here but fetched by the caller's source transport, which
+// applies the source's outbound host rules to every redirect hop.
+package openlist
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+)
+
+const (
+	maxJSONBytes int64 = 8 << 20
+	// listPageSize bounds one directory page.
+	listPageSize = 200
+	// maxListPages bounds the pages read from one directory.
+	maxListPages = 500
+)
+
+// ErrRedirect reports that an API call answered with a redirect, which the
+// client never follows.
+var ErrRedirect = errors.New("openlist API answered with a redirect")
+
+// ErrResponseTooLarge reports an API response above the client's bound.
+var ErrResponseTooLarge = errors.New("openlist API response is too large")
+
+// StatusError reports a non-2xx HTTP response without its body.
+type StatusError struct{ Code int }
+
+func (err StatusError) Error() string { return fmt.Sprintf("openlist returned HTTP %d", err.Code) }
+
+// APIError is an answer whose envelope code is not 200. Message is the
+// server's text: it may name paths, so it belongs in protected logs only and
+// is not part of Error.
+type APIError struct {
+	Code    int
+	Message string
+}
+
+func (err *APIError) Error() string { return fmt.Sprintf("openlist answered code %d", err.Code) }
+
+// IsUnauthorized reports an answer that rejects the session or credentials.
+func IsUnauthorized(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == http.StatusUnauthorized
+	}
+	var statusErr StatusError
+	return errors.As(err, &statusErr) && statusErr.Code == http.StatusUnauthorized
+}
+
+// IsNotFound reports an answer that says the path does not exist.
+func IsNotFound(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == http.StatusNotFound || strings.Contains(strings.ToLower(apiErr.Message), "not found")
+	}
+	var statusErr StatusError
+	return errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound
+}
+
+// Credentials sign a client in. An empty username uses guest access.
+type Credentials struct {
+	Username string
+	Password string
+}
+
+// Entry is one object in a directory listing.
+type Entry struct {
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	IsDir    bool   `json:"is_dir"`
+	Modified string `json:"modified"`
+	Sign     string `json:"sign"`
+}
+
+// TokenStore keeps session tokens across clients, which are built per request.
+// A token is kept under a key that names the source and its credentials, so a
+// changed password never reuses an old session.
+type TokenStore struct {
+	mu     sync.Mutex
+	tokens map[string]string
+	// bases keeps the base path the server reported for each key.
+	bases map[string]string
+}
+
+// NewTokenStore returns an empty store.
+func NewTokenStore() *TokenStore {
+	return &TokenStore{tokens: map[string]string{}, bases: map[string]string{}}
+}
+
+func (store *TokenStore) basePath(key string) (string, bool) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	base, ok := store.bases[key]
+	return base, ok
+}
+
+func (store *TokenStore) setBasePath(key, base string) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.bases[key] = base
+}
+
+func (store *TokenStore) get(key string) string {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.tokens[key]
+}
+
+func (store *TokenStore) set(key, token string) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.tokens[key] = token
+}
+
+// forget drops the token only if it is still the one that failed, so a
+// concurrent fresh sign-in is kept.
+func (store *TokenStore) forget(key, token string) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.tokens[key] == token {
+		delete(store.tokens, key)
+	}
+}
+
+// ForgetPrefix drops every token and base path whose key starts with prefix.
+func (store *TokenStore) ForgetPrefix(prefix string) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	for key := range store.tokens {
+		if strings.HasPrefix(key, prefix) {
+			delete(store.tokens, key)
+		}
+	}
+	for key := range store.bases {
+		if strings.HasPrefix(key, prefix) {
+			delete(store.bases, key)
+		}
+	}
+}
+
+// Client reads one OpenList server.
+type Client struct {
+	base     *url.URL
+	http     *http.Client
+	creds    Credentials
+	tokens   *TokenStore
+	tokenKey string
+}
+
+// NewClient returns a client for the server at baseURL. tokenKey names the
+// source in tokens; a nil store keeps tokens for this client only.
+func NewClient(baseURL string, httpClient *http.Client, creds Credentials, tokens *TokenStore, tokenKey string) (*Client, error) {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
+		return nil, fmt.Errorf("openlist address must be an HTTP(S) URL without credentials")
+	}
+	parsed.RawQuery, parsed.Fragment = "", ""
+	parsed.Path = strings.TrimRight(parsed.Path, "/")
+	parsed.RawPath = ""
+	if httpClient == nil {
+		return nil, fmt.Errorf("openlist client needs an HTTP client")
+	}
+	// API calls never follow a redirect: the credentials and token stay on
+	// the configured origin.
+	apiClient := *httpClient
+	apiClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if tokens == nil {
+		tokens = NewTokenStore()
+	}
+	creds.Username = strings.TrimSpace(creds.Username)
+	return &Client{base: parsed, http: &apiClient, creds: creds, tokens: tokens, tokenKey: tokenKey}, nil
+}
+
+// Health lists the root directory's first entry.
+func (c *Client) Health(ctx context.Context, root string) error {
+	_, _, err := c.listPage(ctx, root, 1, 1)
+	return err
+}
+
+// List returns every entry of a directory, reading it page by page.
+func (c *Client) List(ctx context.Context, dir string) ([]Entry, error) {
+	entries := []Entry{}
+	for page := 1; page <= maxListPages; page++ {
+		content, total, err := c.listPage(ctx, dir, page, listPageSize)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, content...)
+		if len(content) == 0 || len(content) < listPageSize || (total > 0 && len(entries) >= total) {
+			return entries, nil
+		}
+	}
+	return nil, fmt.Errorf("openlist directory has more than %d entries", maxListPages*listPageSize)
+}
+
+type listRequest struct {
+	Path     string `json:"path"`
+	Password string `json:"password"`
+	Page     int    `json:"page"`
+	PerPage  int    `json:"per_page"`
+	Refresh  bool   `json:"refresh"`
+}
+
+type listData struct {
+	Content []Entry `json:"content"`
+	Total   int     `json:"total"`
+}
+
+func (c *Client) listPage(ctx context.Context, dir string, page, perPage int) ([]Entry, int, error) {
+	var data listData
+	if err := c.call(ctx, http.MethodPost, "/api/fs/list", listRequest{Path: CleanPath(dir), Page: page, PerPage: perPage}, &data); err != nil {
+		return nil, 0, err
+	}
+	if data.Content == nil {
+		data.Content = []Entry{}
+	}
+	return data.Content, data.Total, nil
+}
+
+type meData struct {
+	BasePath string `json:"base_path"`
+}
+
+// BasePath is the folder the signed-in user, or the guest, is confined to.
+// Listing paths are relative to it, while download addresses and their signs
+// use the full server path. It is read once per sign-in.
+func (c *Client) BasePath(ctx context.Context) (string, error) {
+	if base, ok := c.tokens.basePath(c.tokenKey); ok {
+		return base, nil
+	}
+	var data meData
+	if err := c.call(ctx, http.MethodGet, "/api/me", nil, &data); err != nil {
+		return "", fmt.Errorf("read openlist user: %w", err)
+	}
+	base := CleanPath(data.BasePath)
+	c.tokens.setBasePath(c.tokenKey, base)
+	return base, nil
+}
+
+// ServerPath is the full server path of a listing path below base.
+func ServerPath(base, listingPath string) string {
+	return JoinPath(base, CleanPath(listingPath))
+}
+
+// DownloadURL is the server's download address of the file at filePath, a
+// full server path (see ServerPath). The sign the listing returned
+// authorizes it without a session token.
+func (c *Client) DownloadURL(filePath, sign string) string {
+	target := *c.base
+	target.Path = c.base.Path + "/d" + CleanPath(filePath)
+	target.RawPath = c.base.EscapedPath() + "/d" + EscapePath(CleanPath(filePath))
+	if sign = strings.TrimSpace(sign); sign != "" {
+		target.RawQuery = url.Values{"sign": {sign}}.Encode()
+	}
+	return target.String()
+}
+
+// CleanPath returns an absolute, clean server path: "/" for an empty value.
+func CleanPath(value string) string {
+	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
+	return path.Clean("/" + value)
+}
+
+// JoinPath joins a directory and an entry name.
+func JoinPath(dir, name string) string {
+	return CleanPath(strings.TrimRight(CleanPath(dir), "/") + "/" + name)
+}
+
+// EscapePath escapes each segment of a server path.
+func EscapePath(value string) string {
+	segments := strings.Split(value, "/")
+	for index, segment := range segments {
+		segments[index] = url.PathEscape(segment)
+	}
+	return strings.Join(segments, "/")
+}
+
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type loginData struct {
+	Token string `json:"token"`
+}
+
+// call runs one API request with the session token. A rejected token signs in
+// again once.
+func (c *Client) call(ctx context.Context, method, apiPath string, payload any, data any) error {
+	for attempt := 0; ; attempt++ {
+		token, err := c.token(ctx)
+		if err != nil {
+			return err
+		}
+		err = c.send(ctx, method, apiPath, token, payload, data)
+		if err != nil && attempt == 0 && token != "" && IsUnauthorized(err) {
+			c.tokens.forget(c.tokenKey, token)
+			continue
+		}
+		return err
+	}
+}
+
+func (c *Client) token(ctx context.Context) (string, error) {
+	if c.creds.Username == "" {
+		return "", nil
+	}
+	if token := c.tokens.get(c.tokenKey); token != "" {
+		return token, nil
+	}
+	var data loginData
+	if err := c.send(ctx, http.MethodPost, "/api/auth/login", "", loginRequest{Username: c.creds.Username, Password: c.creds.Password}, &data); err != nil {
+		return "", fmt.Errorf("sign in to openlist: %w", err)
+	}
+	token := strings.TrimSpace(data.Token)
+	if token == "" {
+		return "", fmt.Errorf("sign in to openlist: the server returned no token")
+	}
+	c.tokens.set(c.tokenKey, token)
+	return token, nil
+}
+
+type envelope struct {
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
+}
+
+func (c *Client) send(ctx context.Context, method, apiPath string, token string, payload any, data any) error {
+	var body io.Reader = http.NoBody
+	if payload != nil {
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(encoded)
+	}
+	target := *c.base
+	target.Path = c.base.Path + apiPath
+	target.RawPath = ""
+	request, err := http.NewRequestWithContext(ctx, method, target.String(), body)
+	if err != nil {
+		return err
+	}
+	if payload != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	request.Header.Set("Accept", "application/json")
+	if token != "" {
+		request.Header.Set("Authorization", token)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		return ErrRedirect
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+		return StatusError{Code: response.StatusCode}
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxJSONBytes+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(raw)) > maxJSONBytes {
+		return ErrResponseTooLarge
+	}
+	var answer envelope
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return fmt.Errorf("decode openlist answer: %w", err)
+	}
+	if answer.Code != http.StatusOK {
+		return &APIError{Code: answer.Code, Message: answer.Message}
+	}
+	if data == nil || len(answer.Data) == 0 || string(answer.Data) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(answer.Data, data); err != nil {
+		return fmt.Errorf("decode openlist data: %w", err)
+	}
+	return nil
+}

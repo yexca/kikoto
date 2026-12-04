@@ -95,7 +95,7 @@ func (cache *remoteBrowsePageCache) page(ctx context.Context, key string, load f
 	return page, nil
 }
 
-func (s *Server) remoteBrowsePageLoader(ctx context.Context, userID int64, source remoteSourceForUse, request remoteSourceWorksRequest, client *kikoeru.Client) func(int) (kikoeru.WorksPage, error) {
+func (s *Server) remoteBrowsePageLoader(ctx context.Context, userID int64, source remoteSourceForUse, request remoteSourceWorksRequest, client remoteSourceClient) func(int) (kikoeru.WorksPage, error) {
 	s.remoteWorkCacheMu.Lock()
 	source.cacheGeneration = s.remoteWorkCacheGenerations[source.ID]
 	s.remoteWorkCacheMu.Unlock()

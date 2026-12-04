@@ -5,6 +5,15 @@ export const METADATA_CAPABILITY = "metadata";
 
 const METADATA_SOURCE_TYPES = new Set(["kikoeru_compatible", "kikoeru_compatible_number178"]);
 
+/**
+ * Whether a source describes works: lists them with covers, tags, circles, and
+ * voice actors, and ranks popular works. A source without a catalog, such as
+ * OpenList, only knows the work folders it holds.
+ */
+export function sourceHasCatalog(source: Pick<LibrarySource, "sourceType" | "catalog">): boolean {
+  return source.catalog ?? METADATA_SOURCE_TYPES.has(source.sourceType);
+}
+
 /** The public source list reports capability without exposing its endpoint or configuration. */
 export function librarySourceProvidesMetadata(source: LibrarySource): boolean {
   return METADATA_SOURCE_TYPES.has(source.sourceType) && source.metadataCapable !== false;
