@@ -271,6 +271,15 @@ test("video stage shortcuts control the video, and the header steps through the 
   await page.keyboard.press("Shift+Comma");
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.playbackRate)).toBe(1.25);
 
+  // A clicked control gives up Space: the video plays instead of the button pressing again.
+  const forward = page.getByRole("button", { name: /^Forward \d+ seconds$/ });
+  await forward.click();
+  await page.keyboard.press("Space");
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+  await expect(forward).not.toBeFocused();
+  await page.keyboard.press("k");
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
+
   // The arrow keys seek, so the header's buttons step through the folder's videos.
   await expect(page.getByRole("button", { name: "Previous video", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Next video", exact: true }).click();

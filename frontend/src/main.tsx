@@ -6,11 +6,13 @@ import { ToastProvider } from "@/components/ui/toast";
 import { PWAServiceWorker } from "@/app/PWAServiceWorker";
 import { initializeStoredTheme } from "@/app/theme";
 import { trackChunkLoadErrors } from "@/lib/chunkLoadError";
+import { trackFocusOrigin } from "@/lib/shortcutFocus";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import "./styles.css";
 
 initializeStoredTheme();
 trackChunkLoadErrors();
+trackFocusOrigin();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -1,5 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
+import { claimShortcutKey, shortcutKeyClass } from "@/lib/shortcutClaim";
+import { isShortcutKeyEvent, shortcutFocus } from "@/lib/shortcutFocus";
 import { seekVideoBy, toggleVideoPlayback } from "@/player/video/videoControlsModel";
 
 export type VideoShortcut =
@@ -96,23 +98,54 @@ export type VideoStageActions = {
 };
 
 /**
- * Handles a key press on a video stage, or on its video element, as
- * {@link videoShortcut} maps it. Buttons beside the video keep Space and
- * Enter, and a held Space or K does not repeat play and pause.
+ * Handles a key press inside a video player, on the element that holds the
+ * stage's shortcuts, as {@link videoShortcut} maps it and `claimShortcutKey` allows: a control
+ * keeps the keys it uses only while it has keyboard focus. The `capture`
+ * phase takes a key from a control a pointer press focused, before the
+ * control sees it, and moves focus back to the element that holds the
+ * shortcuts; the `bubble` phase handles the rest.
  */
 export function handleVideoStageKeyDown(
   event: ReactKeyboardEvent<HTMLElement>,
   video: HTMLVideoElement | null,
   actions: VideoStageActions,
+  phase: "capture" | "bubble",
 ) {
-  if (!video || event.defaultPrevented || event.nativeEvent.isComposing) return;
-  if (event.target !== event.currentTarget && event.target !== video) return;
+  if (!video || event.defaultPrevented || !isShortcutKeyEvent(event.nativeEvent)) return;
   const shortcut = videoShortcut(event);
   if (!shortcut) return;
+  const surface = event.currentTarget;
+  const claim = claimShortcutKey(
+    shortcutKeyClass(event.key),
+    shortcutFocus(event.target, videoLayerHoldsFocus(event.target, surface)),
+  );
+  if (!claim || claim.intercept !== (phase === "capture")) return;
   event.preventDefault();
+  if (claim.intercept) {
+    event.stopPropagation();
+    surface.focus({ preventScroll: true });
+  }
+  runVideoShortcut(shortcut, event.repeat, video, actions);
+}
+
+// Inside the player, focus in a menu or a list, or in a dialog opened over the player, owns its keys.
+function videoLayerHoldsFocus(target: EventTarget, surface: Element) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest("[role=menu], [role=listbox]")) return true;
+  const modal = target.closest("[aria-modal='true']");
+  return modal !== null && !modal.contains(surface);
+}
+
+/** Runs a stage shortcut on the video; a held Space or K does not repeat play and pause. */
+export function runVideoShortcut(
+  shortcut: VideoShortcut,
+  repeat: boolean,
+  video: HTMLVideoElement,
+  actions: VideoStageActions,
+) {
   switch (shortcut.action) {
     case "togglePlay":
-      if (!event.repeat) toggleVideoPlayback(video);
+      if (!repeat) toggleVideoPlayback(video);
       return;
     case "seek":
       seekVideoBy(video, shortcut.seconds, actions.duration);

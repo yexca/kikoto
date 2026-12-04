@@ -1,7 +1,7 @@
 # Interaction Principles
 
-The cross-surface interaction rules for failures, secondary navigation, mobile
-layout, work collections and cards, client storage scopes, recommendations, and
+The cross-surface interaction rules for failures, secondary navigation, dialogs,
+keyboard shortcuts, mobile layout, work collections and cards, client storage scopes, recommendations, and
 directory ordering.
 
 ## Failures and Navigation Forms
@@ -37,6 +37,29 @@ compact icon controls, global playback) are in
   Escape itself turns `closeOnEscape` off, which also silences the pulse.
 - The native back request reaches layers as Escape, so a dialog held open
   pulses for it too, and a confirmation dialog takes it like any other.
+
+## Keyboard Shortcuts
+
+- A surface's shortcut keys (the global player's Space and arrows, the video
+  player's keys) follow one rule: a control keeps the keys it uses only while
+  it has keyboard focus, which its focus ring shows. Buttons and links use
+  Space, checkboxes and switches use Space, and sliders, tabs, radios,
+  options, selects, and menu items use Space, the arrows, and typed letters.
+  Text fields keep every key, and focus inside a modal layer, a menu, or a
+  list leaves every key to that layer.
+- `claimShortcutKey` (`lib/shortcutClaim`) decides from what holds focus and
+  how it arrived; `lib/shortcutFocus` classifies the focused element and
+  records the origin of every focus from the last pointer press or navigation
+  key (Tab, the arrows, Home, End, Page Up, Page Down). Escape and Enter are
+  not navigation, so a trigger that regains focus when its layer closes keeps
+  the origin of the press that opened it, and focus that returns with the
+  window keeps its origin. `trackFocusOrigin` starts in `main.tsx`.
+- A surface takes a key from a control that a pointer press focused in the
+  capture phase, before the control's own handlers, and moves focus off it,
+  so no focus ring appears on a control that no longer takes the key. Every
+  other shortcut runs after the focused element's handlers and skips a key
+  they already handled.
+- No timer moves focus back to a default place.
 
 ## Mobile Layout
 

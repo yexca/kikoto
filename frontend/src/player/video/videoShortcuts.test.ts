@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  handleVideoStageKeyDown,
   nextVideoPlaybackRate,
+  runVideoShortcut,
   VIDEO_SHORTCUT_GUIDE,
   videoShortcut,
   videoShortcutKeyLabel,
@@ -51,8 +51,8 @@ describe("video stage shortcuts", () => {
   });
 });
 
-describe("handleVideoStageKeyDown", () => {
-  function setup() {
+describe("runVideoShortcut", () => {
+  it("plays, goes fullscreen, and steps the speed, and a held key does not repeat play and pause", () => {
     const video = {
       paused: true,
       ended: false,
@@ -60,47 +60,16 @@ describe("handleVideoStageKeyDown", () => {
       pause: vi.fn(),
       muted: false,
       playbackRate: 1,
-    };
-    const stage = {};
+    } as unknown as HTMLVideoElement;
     const actions = { duration: 60, toggleFullscreen: vi.fn(), changeRate: vi.fn() };
-    const press = (key: string, options: { target?: object; repeat?: boolean; shiftKey?: boolean } = {}) => {
-      const event = {
-        key,
-        code: "",
-        shiftKey: options.shiftKey ?? false,
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        repeat: options.repeat ?? false,
-        defaultPrevented: false,
-        nativeEvent: { isComposing: false },
-        target: options.target ?? stage,
-        currentTarget: stage,
-        preventDefault: vi.fn(),
-      };
-      handleVideoStageKeyDown(
-        event as unknown as Parameters<typeof handleVideoStageKeyDown>[0],
-        video as unknown as HTMLVideoElement,
-        actions,
-      );
-      return event;
-    };
-    return { video, actions, press };
-  }
-
-  it("acts on the stage's own keys and leaves buttons beside the video alone", () => {
-    const { video, actions, press } = setup();
-    expect(press(" ").preventDefault).toHaveBeenCalled();
+    runVideoShortcut({ action: "togglePlay" }, false, video, actions);
     expect(video.play).toHaveBeenCalledTimes(1);
-    press(" ", { repeat: true });
+    runVideoShortcut({ action: "togglePlay" }, true, video, actions);
     expect(video.play).toHaveBeenCalledTimes(1);
-    press("f");
+    runVideoShortcut({ action: "fullscreen" }, false, video, actions);
     expect(actions.toggleFullscreen).toHaveBeenCalledTimes(1);
-    press(">", { shiftKey: true });
+    runVideoShortcut({ action: "rate", step: 1 }, false, video, actions);
     expect(actions.changeRate).toHaveBeenCalledWith(1.25);
-    const button = press(" ", { target: {} });
-    expect(button.preventDefault).not.toHaveBeenCalled();
-    expect(video.play).toHaveBeenCalledTimes(1);
   });
 });
 

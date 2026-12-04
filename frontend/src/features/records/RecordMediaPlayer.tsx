@@ -194,7 +194,10 @@ export function RecordMediaPlayer({
   const playing = phase.kind === "playing";
   const controls = playing && playback !== null;
   const loading = !error && (phase.kind === "checking" || (playing && playback === null));
-  // The stage's shortcuts work while focus is on the player rather than on a button.
+  // The stage's shortcuts work anywhere in the player, except where a focused control keeps the key.
+  const handleKeyDownCapture = controls
+    ? (event: ReactKeyboardEvent<HTMLDivElement>) => stage.current?.handleKeyDownCapture(event)
+    : undefined;
   const handleKeyDown = controls
     ? (event: ReactKeyboardEvent<HTMLDivElement>) => stage.current?.handleKeyDown(event)
     : undefined;
@@ -206,7 +209,12 @@ export function RecordMediaPlayer({
   };
 
   return (
-    <MediaOverlay label={t("videoPlayback.playerLabel", { name: title })} onClose={onClose} onKeyDown={handleKeyDown}>
+    <MediaOverlay
+      label={t("videoPlayback.playerLabel", { name: title })}
+      onClose={onClose}
+      onKeyDownCapture={handleKeyDownCapture}
+      onKeyDown={handleKeyDown}
+    >
       <VideoPlayerHeader
         title={title}
         index={index}

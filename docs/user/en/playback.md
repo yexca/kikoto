@@ -211,6 +211,13 @@ Playback is handled by a global browser audio player.
   the browser. The same values drive player buttons, keyboard shortcuts,
   browser Media Session actions, Android media controls, and the back and
   forward buttons and double taps of the video players.
+- Space plays and pauses, and the left and right arrows seek back and forward
+  by those values, except while typing in a text field or while a dialog or
+  menu is open. A control reached with Tab shows a focus ring and keeps the
+  keys it uses: a button keeps Space, and a slider, tab, or list keeps Space
+  and the arrows. A control that was clicked or tapped keeps neither: the key
+  controls playback and focus leaves the control. A seek bar reached with Tab
+  moves by the same backward and forward values.
 - Compact playback reserves page space on mobile and desktop so final actions
   are not covered. PWA update notices stack above the Compact dock.
 - Mobile full playback uses edge-to-edge safe areas on every side. Bottom

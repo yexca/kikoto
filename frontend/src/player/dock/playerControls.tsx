@@ -86,12 +86,21 @@ export function SeekIcon({ direction, seconds }: { direction: "back" | "forward"
   );
 }
 
+/** How far one arrow key press moves a focused seek bar, in seconds. */
+export type SeekKeyStep = { backward: number; forward: number };
+
+const defaultSeekKeyStep: SeekKeyStep = { backward: 5, forward: 5 };
+
+/** The arrow key directions a seek bar answers: left and down go back, right and up go forward. */
+const seekKeyDirections: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+
 export function SeekBar({
   currentTime,
   duration,
   onSeek,
   buffered,
   disabled = false,
+  keyStep = defaultSeekKeyStep,
 }: {
   currentTime: number;
   duration: number;
@@ -99,6 +108,8 @@ export function SeekBar({
   /** Buffered ranges as fractions of the duration, drawn behind the progress. */
   buffered?: readonly { start: number; end: number }[];
   disabled?: boolean;
+  /** Seconds the arrow keys move back and forward while the bar has focus. */
+  keyStep?: SeekKeyStep;
 }) {
   const { t } = useTranslation();
   const hasDuration = Number.isFinite(duration) && duration > 0;
@@ -148,6 +159,15 @@ export function SeekBar({
         }}
         onInput={(event) => {
           const next = Number(event.currentTarget.value);
+          setDraftValue(next);
+          onSeek(next);
+        }}
+        onKeyDown={(event) => {
+          const direction = seekKeyDirections[event.key];
+          if (!direction || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          const next =
+            direction < 0 ? Math.max(0, value - keyStep.backward) : Math.min(duration, value + keyStep.forward);
           setDraftValue(next);
           onSeek(next);
         }}

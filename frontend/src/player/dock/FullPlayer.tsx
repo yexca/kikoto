@@ -40,7 +40,7 @@ import { orderedTrackLocations } from "@/player/trackLocations";
 
 import { ClearQueueButton } from "./ClearQueueButton";
 import { formatRemaining, formatTime } from "./playerFormat";
-import { CoverImage, GlyphButton, PlayPauseGlyph, SeekBar, SeekIcon } from "./playerControls";
+import { CoverImage, GlyphButton, PlayPauseGlyph, SeekBar, SeekIcon, type SeekKeyStep } from "./playerControls";
 import { LyricsLoadingSkeleton, LyricsPanel } from "./PlayerLyricsPanel";
 import { locationLabel, MoreOptionsMenu, SleepRemaining, SleepTimerMenu, SourceMenu } from "./PlayerMenus";
 import { PlayerQueuePanel } from "./PlayerQueuePanel";
@@ -434,7 +434,11 @@ export function FullPlayer({
               </>
             )}
 
-            <PlayerTimeline duration={player.duration} onSeek={player.seekTo}>
+            <PlayerTimeline
+              duration={player.duration}
+              onSeek={player.seekTo}
+              keyStep={{ backward: player.seekBackwardSeconds, forward: player.seekForwardSeconds }}
+            >
               {canSwitchSource ? (
                 <button
                   ref={sourceButtonRef}
@@ -615,16 +619,18 @@ export function FullPlayer({
 function PlayerTimeline({
   duration,
   onSeek,
+  keyStep,
   children,
 }: {
   duration: number;
   onSeek: (seconds: number) => void;
+  keyStep: SeekKeyStep;
   children: ReactNode;
 }) {
   const { currentTime } = usePlayerTime();
   return (
     <div className="mt-3">
-      <SeekBar currentTime={currentTime} duration={duration} onSeek={onSeek} />
+      <SeekBar currentTime={currentTime} duration={duration} onSeek={onSeek} keyStep={keyStep} />
       <div className="flex items-center justify-between gap-2 text-[11px] font-medium tabular-nums text-muted-foreground">
         <span className="min-w-12">{formatTime(currentTime)}</span>
         {children}

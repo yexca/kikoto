@@ -619,7 +619,9 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   - In the player, Space or K plays and pauses, J and L go back
     and forward 10 seconds, the left and right arrows go back and forward 5
     seconds, F switches fullscreen, M mutes, and Shift+, and Shift+. lower and
-    raise the speed between 0.5× and 2×.
+    raise the speed between 0.5× and 2×. A control in the player keeps the
+    keys it uses only when it was reached with Tab, as in the
+    [audio player](playback.md#current-behavior).
   - On a phone or tablet, a video wider than it is tall turns the screen to
     landscape while it is fullscreen, where the browser or app lets a page
     lock the screen, and the screen turns back when fullscreen ends. The

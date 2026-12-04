@@ -49,7 +49,11 @@ export type VideoStagePosition = {
 };
 
 export type VideoStageHandle = {
-  /** The stage's shortcuts, for a surrounding element that keeps focus instead of the stage. */
+  /**
+   * The stage's shortcuts, for a surrounding element that keeps focus instead
+   * of the stage: one handler before the focused element and one after it.
+   */
+  handleKeyDownCapture: (event: ReactKeyboardEvent<HTMLElement>) => void;
   handleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Pauses, also for a source that is still loading. */
   pause: () => void;
@@ -257,14 +261,14 @@ export function VideoStage({
     video.playbackRate = rate;
     setRateNotice(video.playbackRate);
   };
+  const stageActions = { duration: displayedDuration, toggleFullscreen, changeRate };
+  const handleKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>) =>
+    handleVideoStageKeyDown(event, videoRef.current, stageActions, "capture");
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) =>
-    handleVideoStageKeyDown(event, videoRef.current, {
-      duration: displayedDuration,
-      toggleFullscreen,
-      changeRate,
-    });
+    handleVideoStageKeyDown(event, videoRef.current, stageActions, "bubble");
 
   useImperativeHandle(ref, () => ({
+    handleKeyDownCapture,
     handleKeyDown,
     pause: () => {
       wantsPlaybackRef.current = false;
@@ -301,6 +305,7 @@ export function VideoStage({
       aria-label={t("videoPlayback.player")}
       aria-keyshortcuts="Space K J L ArrowLeft ArrowRight F M Shift+< Shift+>"
       tabIndex={-1}
+      onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={handleKeyDown}
     >
       <div className="@container/video absolute inset-0">

@@ -574,12 +574,57 @@ test("@desktop compact player supports relative drag seeking and global playback
   await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime)).toBeGreaterThan(44.5);
   await expect(page.locator('[data-player-surface="full"]')).toBeHidden();
 
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime)).toBeGreaterThan(53.6);
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   expect(await readScopedPlayerState(page, playerProgressStorageBaseKey)).toBeNull();
+});
+
+test("@desktop a clicked control gives up the playback shortcuts and a tabbed-to seek bar keeps its arrows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApplication(page);
+  await seedPlayer(page);
+  const media = silentWav(100);
+  await page.route(/\/api\/media\/1\/stream(?:\?.*)?$/, (route) => serveSeekableAudio(route, media));
+  await page.goto("/");
+  const audio = page.locator("audio");
+  const position = () => audio.evaluate((element: HTMLAudioElement) => element.currentTime);
+  await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.duration)).toBeGreaterThan(99);
+  const focusedOn = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "body");
+
+  const back = page.getByRole("button", { name: /^Back \d+ seconds$/ });
+  const forward = page.getByRole("button", { name: /^Forward \d+ seconds$/ });
+  const stepOf = async (button: Locator) => Number(/\d+/.exec((await button.getAttribute("aria-label")) ?? "")?.[0]);
+  const backSeconds = await stepOf(back);
+  const forwardSeconds = await stepOf(forward);
+  await back.click();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect.poll(focusedOn).toBe("body");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+  // A clicked seek bar seeks by the forward step, not its own fine step, and lets go of focus.
+  const seek = page.getByRole("slider", { name: "Seek" });
+  await seek.click();
+  const clicked = await position();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(position).toBeGreaterThan(clicked + forwardSeconds - 0.5);
+  await expect(seek).not.toBeFocused();
+
+  // Reached with the keyboard, the seek bar keeps the arrows and steps by the same amount.
+  await seek.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(seek).toBeFocused();
+  const tabbed = await position();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(position).toBeLessThan(tabbed - backSeconds + 0.5);
+  await expect(seek).toBeFocused();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });
 
 test("@desktop mini player delays hiding hover actions", async ({ page }) => {
