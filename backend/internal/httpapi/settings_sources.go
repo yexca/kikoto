@@ -170,7 +170,7 @@ func (s *Server) createFileSource(w http.ResponseWriter, r *http.Request) {
 	if source.Enabled {
 		s.afterFileSourceEnabled(context.WithoutCancel(r.Context()), source, "source_created")
 	}
-	writeJSON(w, http.StatusCreated, source)
+	writeJSON(w, http.StatusCreated, s.withSyncStarted(r.Context(), source))
 }
 
 func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
@@ -270,8 +270,8 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.afterFileSourceUpdated(context.WithoutCancel(r.Context()), source, wasEnabled, listingChanged, addressChanged)
-	writeJSON(w, http.StatusOK, source)
+	s.afterFileSourceUpdated(context.WithoutCancel(r.Context()), source, wasEnabled, previous.Config.AutoSync, listingChanged, addressChanged)
+	writeJSON(w, http.StatusOK, s.withSyncStarted(r.Context(), source))
 }
 
 var (

@@ -77,11 +77,14 @@ export const emptyOpenListSource = {
   credential: { username: "", hasPassword: false },
 } satisfies FileSource;
 
-/** A new DLTree source: an address, an optional token, and how often its list is synced. */
+/**
+ * A new DLTree source: an address and an optional token. It syncs only on
+ * Sync now until automatic sync is turned on.
+ */
 export const emptyDLTreeSource = {
   ...emptyRemoteSource,
   sourceType: DLTREE_SOURCE_TYPE,
-  config: { syncIntervalHours: DEFAULT_DLTREE_SYNC_INTERVAL_HOURS },
+  config: { autoSync: false, syncIntervalHours: DEFAULT_DLTREE_SYNC_INTERVAL_HOURS },
   catalog: false,
   credential: { username: "", hasPassword: false },
 } satisfies FileSource;

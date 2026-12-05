@@ -369,7 +369,10 @@ const adminToolsKorean = {
     storedCredentialKept: "저장됨. 비워 두면 유지됩니다",
     storedSignInReenter: "저장하면 지워집니다. 다시 입력하세요",
     clearStoredCredential: "저장된 토큰 지우기",
-    syncIntervalHours: "동기화 간격(시간)",
+    autoSync: "자동 동기화",
+    autoSyncDescription:
+      "저장할 때 한 번 동기화하고 이후 이 간격으로 동기화합니다. 끄면 '지금 동기화'로만 목록을 갱신합니다.",
+    syncIntervalHours: "동기화 간격",
     dltreeSyncNow: "지금 동기화",
     dltreeSynced: "목록을 동기화했습니다",
     dltreeSyncFailed: "목록을 동기화할 수 없습니다",
@@ -380,7 +383,6 @@ const adminToolsKorean = {
       unsupported: "DLTree 인덱스 서버가 아님",
       unavailable: "마지막 동기화 실패",
     },
-    enableDescription: "사용하지 않는 소스는 설정을 유지하지만 요청하지 않습니다.",
     metadataCapability: "작품 메타데이터 제공",
     metadataCapabilityDescription:
       "DLsite에 기록이 없는 작품에 메타데이터 동기화의 원격 보완이 이 소스를 사용할 수 있게 합니다.",
@@ -397,6 +399,7 @@ const adminToolsKorean = {
     enabledToast: "{{name}}을(를) 사용합니다.",
     disabledToast: "{{name}}을(를) 사용하지 않습니다.",
     levels: "단계",
+    hours: "시간",
     days: "일",
     seconds: "초",
     cleanupLinkTitle: "캐시 내용",

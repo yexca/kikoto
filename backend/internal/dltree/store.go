@@ -157,8 +157,9 @@ type Result struct {
 
 // Sync brings a source's mirror to the server's current revision. It reads
 // the changes since the stored revision, or a snapshot when there is none or
-// the server cannot answer them, and applies the listing in one transaction
-// only after its last page. A failed sync changes nothing but the attempt.
+// the server cannot answer them, and writes the listing only after its last
+// page. A sync that fails while reading changes nothing but the attempt; one
+// stopped while writing is settled by the next, as apply describes.
 func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
 	done := s.BeginSync(sourceID)
 	result, err := s.syncLocked(ctx, sourceID, reader, now)
@@ -272,34 +273,37 @@ func readListing(ctx context.Context, reader Reader, since *int64) (listing, err
 	return listing{}, fmt.Errorf("dltree listing has more than %d pages", maxListingPages)
 }
 
+// applyBatchSize is the most rows one apply transaction writes. The database
+// has one writer, so a whole index in one transaction would hold every other
+// write, such as playback progress, for seconds.
+const applyBatchSize = 500
+
+// apply writes a listing in short transactions so other writers run between
+// them, and records the revision last. A snapshot drops the codes the server
+// no longer lists instead of emptying the mirror first, so the listings stay
+// readable while it is written. A sync stopped partway leaves rows of the new
+// revision beside the old revision's state; the next sync reads the changes
+// since that revision again, or a snapshot, and settles them.
 func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if listed.snapshot {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ?`, sourceID); err != nil {
-			return err
-		}
-	}
-	upsert, err := tx.PrepareContext(ctx, upsertEntrySQL)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = upsert.Close() }()
+	writes := make([]Entry, 0, len(listed.entries))
 	for _, entry := range listed.entries {
-		if entry.Deleted {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, entry.Code); err != nil {
-				return err
-			}
-			continue
+		writes = append(writes, entry)
+	}
+	if listed.snapshot {
+		stale, err := s.unlistedCodes(ctx, sourceID, listed.entries)
+		if err != nil {
+			return err
 		}
-		if _, err := upsert.ExecContext(ctx, entryArgs(sourceID, entry, stamp)...); err != nil {
+		for _, code := range stale {
+			writes = append(writes, Entry{Code: code, Deleted: true})
+		}
+	}
+	for start := 0; start < len(writes); start += applyBatchSize {
+		if err := s.applyBatch(ctx, sourceID, writes[start:min(start+applyBatchSize, len(writes))], stamp); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `
+	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO dltree_sync_state (
 			file_source_id, revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count
 		)
@@ -311,8 +315,54 @@ func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp
 			last_status = excluded.last_status,
 			entry_count = excluded.entry_count,
 			skipped_count = excluded.skipped_count`,
-		sourceID, listed.revision, stamp, stamp, StatusOK, sourceID, listed.skipped); err != nil {
+		sourceID, listed.revision, stamp, stamp, StatusOK, sourceID, listed.skipped)
+	return err
+}
+
+// unlistedCodes returns the mirrored codes a snapshot no longer lists. It
+// reads, so it holds no write.
+func (s *Store) unlistedCodes(ctx context.Context, sourceID int64, listed map[string]Entry) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code FROM dltree_entry WHERE file_source_id = ?`, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var stale []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		if _, ok := listed[code]; !ok {
+			stale = append(stale, code)
+		}
+	}
+	return stale, rows.Err()
+}
+
+// applyBatch writes one batch of a listing in one transaction: a deleted
+// entry drops its code, any other entry is stored.
+func (s *Store) applyBatch(ctx context.Context, sourceID int64, entries []Entry, stamp string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	upsert, err := tx.PrepareContext(ctx, upsertEntrySQL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = upsert.Close() }()
+	for _, entry := range entries {
+		if entry.Deleted {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, entry.Code); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := upsert.ExecContext(ctx, entryArgs(sourceID, entry, stamp)...); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

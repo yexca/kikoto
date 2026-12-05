@@ -71,20 +71,24 @@ type with these settings:
 - **Access token**, optional; the server decides whether it needs one. The
   token is stored on the server and never shown again: leaving the field
   empty keeps it, and changing the address clears it.
-- **Sync every (hours)**, 24 by default and at most 168.
+- **Sync automatically**, off by default, and **Sync every**, 24 hours by
+  default and at most 168, shown while it is on.
 
 Kikoto keeps a copy of each source's list and reads only that copy for cards
-and work pages, so browsing never waits on the index server. It syncs the
-copy after the source is saved, when **Sync now** is pressed on the source's
-card in Settings, and once the interval has passed since the last attempt.
-Saving a source syncs it only when it is switched on or its address or token
-changes; changing the address also discards the copy, because it describes
-the old server. A sync reads only the changes since the previous one when the
-server can answer them, and the whole list otherwise. A sync that fails or
-takes longer than 30 minutes keeps the last complete copy and marks the
-source unavailable; the card shows how many works the copy lists, when it was
-last synced, and why the last attempt failed. Entries whose code is not a
-catalog code are skipped.
+and work pages, so browsing never waits on the index server. A new source
+lists nothing until its copy is synced: **Sync now** on the source's card in
+Settings syncs it at any time. With **Sync automatically** on, Kikoto also
+syncs the copy once when the source is saved, and again once the interval has
+passed since the last attempt. Saving such a source syncs it only when it is
+switched on, its automatic sync is turned on, or its address or token
+changes. Changing the address discards the copy, with or without automatic
+sync, because it describes the old server. A sync reads only the changes
+since the previous one when the server can answer them, and the whole list
+otherwise; cards keep showing the previous copy while it is written. A sync
+that fails or takes longer than 30 minutes keeps the last complete copy and
+marks the source unavailable; the card shows how many works the copy lists,
+when it was last synced, and why the last attempt failed. Entries whose code
+is not a catalog code are skipped.
 
 Work cards show **Listed in** with the source's name for a work an enabled
 DLTree source lists. A work's page shows each enabled DLTree source as

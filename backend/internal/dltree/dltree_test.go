@@ -344,6 +344,56 @@ func TestSyncTakesASnapshotWhenChangesCannotBeAnswered(t *testing.T) {
 	}
 }
 
+// onePageReader answers a whole snapshot in one page and no change listing.
+type onePageReader struct {
+	revision int64
+	codes    []string
+}
+
+func (reader onePageReader) Health(context.Context) (Health, error) {
+	return Health{Revision: reader.revision, EntryCount: int64(len(reader.codes))}, nil
+}
+
+func (reader onePageReader) Entries(_ context.Context, since *int64, _ string) (Page, error) {
+	if since != nil {
+		return Page{}, &APIError{Status: http.StatusGone, Code: "since_expired"}
+	}
+	entries := make([]Entry, 0, len(reader.codes))
+	for _, code := range reader.codes {
+		entries = append(entries, Entry{Code: code, ChangedRevision: reader.revision})
+	}
+	return Page{Revision: reader.revision, Entries: entries}, nil
+}
+
+func TestSnapshotLargerThanOneWriteBatchReplacesTheWholeMirror(t *testing.T) {
+	store, _, sourceID := newTestStore(t)
+	codes := func(from, count int) []string {
+		out := make([]string, 0, count)
+		for i := from; i < from+count; i++ {
+			out = append(out, "RJ"+strconv.FormatInt(int64(10000000+i), 10))
+		}
+		return out
+	}
+	count := 2*applyBatchSize + 1
+	if _, err := store.Sync(context.Background(), sourceID, onePageReader{revision: 1, codes: codes(0, count)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// A later snapshot shifted by one batch: the first batch's codes are gone.
+	result, err := store.Sync(context.Background(), sourceID, onePageReader{revision: 2, codes: codes(applyBatchSize, count)}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.State.EntryCount != int64(count) || *result.State.Revision != 2 {
+		t.Fatalf("state = %+v", result.State)
+	}
+	edges := []string{"RJ10000000", "RJ" + strconv.Itoa(10000000+applyBatchSize-1), "RJ" + strconv.Itoa(10000000+applyBatchSize),
+		"RJ" + strconv.Itoa(10000000+applyBatchSize+count-1)}
+	want := edges[2] + "," + edges[3]
+	if got := listedCodes(t, store, edges...); got != want {
+		t.Fatalf("listed = %s, want %s", got, want)
+	}
+}
+
 func TestSyncStartsTheListingAgainWhenTheRevisionMoves(t *testing.T) {
 	fake, client := newFakeIndex(t, "")
 	store, _, sourceID := newTestStore(t)

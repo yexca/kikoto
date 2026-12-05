@@ -369,7 +369,10 @@ const adminToolsJapanese = {
     storedCredentialKept: "保存済み。空欄のままにすると保持します",
     storedSignInReenter: "保存時に消去されます。もう一度入力してください",
     clearStoredCredential: "保存したトークンを消去",
-    syncIntervalHours: "同期間隔（時間）",
+    autoSync: "自動で同期",
+    autoSyncDescription:
+      "保存時に一度同期し、その後はこの間隔で同期します。オフのときは「今すぐ同期」でのみ一覧を更新します。",
+    syncIntervalHours: "同期間隔",
     dltreeSyncNow: "今すぐ同期",
     dltreeSynced: "一覧を同期しました",
     dltreeSyncFailed: "一覧を同期できませんでした",
@@ -380,7 +383,6 @@ const adminToolsJapanese = {
       unsupported: "DLTree インデックスサーバーではありません",
       unavailable: "前回の同期に失敗しました",
     },
-    enableDescription: "無効なソースは設定を保持しますが、リクエストされません。",
     metadataCapability: "作品のメタデータを提供",
     metadataCapabilityDescription:
       "DLsite に記録がない作品で、メタデータ同期のリモート補完がこのソースを使えるようにします。",
@@ -397,6 +399,7 @@ const adminToolsJapanese = {
     enabledToast: "{{name}} を有効にしました。",
     disabledToast: "{{name}} を無効にしました。",
     levels: "階層",
+    hours: "時間",
     days: "日",
     seconds: "秒",
     cleanupLinkTitle: "キャッシュの内容",

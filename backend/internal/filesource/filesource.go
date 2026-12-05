@@ -83,7 +83,11 @@ type Config struct {
 	// RootPath is the server folder an OpenList source reads below; work
 	// folders are searched ScanDepth levels below it.
 	RootPath string `json:"rootPath,omitempty"`
-	// SyncIntervalHours is how often a DLTree source's mirror is synced.
+	// AutoSync lets a DLTree source's mirror sync on its own: once when the
+	// source is added or enabled, then every SyncIntervalHours. Without it the
+	// mirror changes only through Sync now.
+	AutoSync bool `json:"autoSync,omitempty"`
+	// SyncIntervalHours is how often a DLTree source's mirror syncs on its own.
 	SyncIntervalHours int `json:"syncIntervalHours,omitempty"`
 }
 
@@ -290,8 +294,8 @@ func decodeStored(raw string, target any) error {
 // NormalizeConfig applies the stored-config rules for a source type: only a
 // source with a catalog declares capabilities, and only the metadata
 // capability; only an OpenList source has a root path, always absolute; only
-// a DLTree source has a sync interval, within bounds; a remote source always
-// has a request language.
+// a DLTree source syncs on its own and has a sync interval, within bounds; a
+// remote source always has a request language.
 func NormalizeConfig(config *Config, sourceType string) {
 	if sourceType == TypeOpenList {
 		config.RootPath = NormalizeRootPath(config.RootPath)
@@ -302,7 +306,7 @@ func NormalizeConfig(config *Config, sourceType string) {
 		config.SyncIntervalHours = NormalizeSyncIntervalHours(config.SyncIntervalHours)
 		config.ScanDepth, config.RequestLanguage, config.SaveRootTemplate = nil, "", ""
 	} else {
-		config.SyncIntervalHours = 0
+		config.AutoSync, config.SyncIntervalHours = false, 0
 	}
 	if !IsRemoteType(sourceType) {
 		config.Capabilities = nil

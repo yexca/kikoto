@@ -28,21 +28,29 @@ part in source availability, presence checks, or Availability Watch. Each
 source keeps a mirror (`dltree_entry`) that a sync brings to the server's
 revision: it reads the health probe, stops when the revision is unchanged,
 reads the changes since the stored revision or, without one or when the
-server answers `since_expired`, the snapshot, and applies the listing in one
-transaction after its last page. A sync is bounded at 30 minutes; one that
-fails or reaches the bound changes only the attempt and the source's health,
-and one cancelled at shutdown records nothing. Syncs run after a save that
-enables the source or changes its address or token, from
-`POST /api/file-sources/{id}/dltree-sync` (which finishes even if the request
-is dropped and answers with the source, its health and sync state included),
-and from a job-runner check every 15 minutes for sources whose interval has
-passed since their last attempt; one sync per source runs at a time. The sync
-state reports `syncing` while a sync of the source is started or running in
-the process, and a save marks its sync before answering, so Settings reads the
-source list again until the sync ends, as it does while a work check runs, and
-shows the health each recorded. A save that changes the address deletes the mirror and sync state in
-its transaction and again once a sync started before the save has finished,
-so the next sync takes a snapshot of the new server.
+server answers `since_expired`, the snapshot, and writes the listing after its
+last page. The database has one writer, so the listing is written in
+transactions of 500 rows with other writes between them; a snapshot deletes
+the codes the server no longer lists instead of emptying the mirror first, and
+the revision is recorded last. A sync stopped partway leaves rows of the new
+revision beside the old revision's state, which the next sync settles by
+reading the changes since that revision again, or a snapshot. A sync is
+bounded at 30 minutes; one that fails while reading or reaches the bound
+changes only the attempt and the source's health, and one cancelled at
+shutdown records nothing. `POST /api/file-sources/{id}/dltree-sync` syncs any
+enabled source; it finishes even if the request is dropped and answers with
+the source, its health and sync state included. A source syncs on its own only
+with `config.autoSync`, which a new source leaves off: after a save that adds
+or enables it, turns `autoSync` on, or changes its address or token, and from
+a job-runner check every 15 minutes once its interval has passed since its
+last attempt. One sync per source runs at a time. The sync state reports
+`syncing` while a sync of the source is started or running in the process. A
+save marks the sync it starts before answering, so its answer shows it and
+Settings reads the source list again until the sync ends, as it does while a
+work check runs, and shows the health each recorded. A save that changes the
+address deletes the mirror and sync state in its transaction and again once a
+sync started before the save has finished, so the next sync takes a snapshot
+of the new server.
 
 `GET /api/dltree-listings?codes=...` reads the mirrors of enabled sources for
 up to 500 codes and says whether any DLTree source is enabled, so card badges

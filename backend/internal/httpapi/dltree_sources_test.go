@@ -147,6 +147,66 @@ func TestDLTreeSourceSyncsAMirrorThatListsCodesWithoutCreatingWorks(t *testing.T
 	}
 }
 
+func TestDLTreeSourceSyncsOnItsOwnOnlyWithAutomaticSync(t *testing.T) {
+	upstream := newFakeDLTreeServer(t)
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{})
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
+	body := func(name string, autoSync bool) string {
+		return `{"displayName":"` + name + `","sourceType":"dltree","enabled":true,
+			"config":{"autoSync":` + strconv.FormatBool(autoSync) + `,"syncIntervalHours":24},
+			"endpoint":{"baseUrl":"` + upstream.URL + `"},
+			"credential":{"password":"synthetic-token"}}`
+	}
+	save := func(method, path, payload string) fileSourceSummary {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		request := fileSourceCRUDRequest(method, path, payload, actor)
+		if method == http.MethodPost {
+			server.createFileSource(recorder, request)
+		} else {
+			request.SetPathValue("id", strings.TrimPrefix(path, "/api/file-sources/"))
+			server.updateFileSource(recorder, request)
+		}
+		var saved fileSourceSummary
+		if err := json.NewDecoder(recorder.Body).Decode(&saved); err != nil || saved.Sync == nil {
+			t.Fatalf("%s %s status = %d, %v", method, path, recorder.Code, err)
+		}
+		return saved
+	}
+	settled := func(id int64) dltree.SyncState {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			state, err := server.dltree.State(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !state.Syncing || time.Now().After(deadline) {
+				return state
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	manual := save(http.MethodPost, "/api/file-sources", body("Manual Index", false))
+	server.syncDueDLTreeSources(t.Context(), time.Now())
+	if state := settled(manual.ID); manual.Sync.Syncing || state.LastAttemptAt != nil {
+		t.Fatalf("a source without automatic sync synced: created = %+v, state = %+v", manual.Sync, state)
+	}
+
+	automatic := save(http.MethodPost, "/api/file-sources", body("Automatic Index", true))
+	if state := settled(automatic.ID); !automatic.Sync.Syncing || state.LastStatus != dltree.StatusOK || state.EntryCount != 2 {
+		t.Fatalf("an added source with automatic sync: created = %+v, state = %+v", automatic.Sync, state)
+	}
+
+	// Turning automatic sync on syncs once, as adding the source with it does.
+	turnedOn := save(http.MethodPatch, "/api/file-sources/"+strconv.FormatInt(manual.ID, 10), body("Manual Index", true))
+	if state := settled(manual.ID); !turnedOn.Sync.Syncing || state.LastStatus != dltree.StatusOK {
+		t.Fatalf("after turning automatic sync on: saved = %+v, state = %+v", turnedOn.Sync, state)
+	}
+}
+
 func TestDLTreeSyncIsDueAfterItsIntervalSinceTheLastAttempt(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	attempt := now.Add(-11 * time.Hour).Format(time.RFC3339)

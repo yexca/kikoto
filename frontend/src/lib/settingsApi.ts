@@ -205,7 +205,9 @@ export type FileSource = {
     capabilities?: string[];
     /** Server folder an OpenList source searches for work folders, below which scanDepth applies. */
     rootPath?: string;
-    /** Hours between a DLTree source's mirror syncs. */
+    /** Whether a DLTree source syncs its mirror on its own: once when saved usable, then every interval. */
+    autoSync?: boolean;
+    /** Hours between a DLTree source's automatic mirror syncs. */
     syncIntervalHours?: number;
   };
   endpoint: {

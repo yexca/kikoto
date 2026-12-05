@@ -74,13 +74,16 @@ var errDLTreeSourceNotUsable = &requestError{
 	status: http.StatusConflict, code: "source_not_usable", message: "the source is not an enabled DLTree source",
 }
 
-// syncDLTreeSourceSoon syncs a source that was just saved, in the background.
-// clearFirst empties its mirror once any sync that started before the save has
-// finished, for a source whose address changed; a disabled source is only
-// cleared. The source reads as syncing before the save answers, so a list read
-// right after it shows the sync in progress.
-func (s *Server) syncDLTreeSourceSoon(ctx context.Context, sourceID int64, clearFirst bool) {
-	done := s.dltree.BeginSync(sourceID)
+// syncDLTreeSourceSoon brings a source that was just saved up to date, in the
+// background. clearFirst empties its mirror once any sync that started before
+// the save has finished, for a source whose address changed; syncAfter then
+// syncs it. A source that syncs reads as syncing before the save answers, so a
+// list read right after it shows the sync in progress.
+func (s *Server) syncDLTreeSourceSoon(ctx context.Context, sourceID int64, clearFirst, syncAfter bool) {
+	done := func() {}
+	if syncAfter {
+		done = s.dltree.BeginSync(sourceID)
+	}
 	go func() {
 		defer done()
 		ctx := context.WithoutCancel(ctx)
@@ -90,14 +93,17 @@ func (s *Server) syncDLTreeSourceSoon(ctx context.Context, sourceID int64, clear
 				return
 			}
 		}
+		if !syncAfter {
+			return
+		}
 		if _, err := s.syncDLTreeSource(ctx, sourceID); err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errDLTreeSourceNotUsable) {
 			slog.Warn("dltree sync after save did not finish", "source_id", sourceID, "error", err)
 		}
 	}()
 }
 
-// runDLTreeSyncWorker syncs each enabled DLTree source once its interval has
-// passed since its last attempt.
+// runDLTreeSyncWorker syncs each enabled DLTree source that syncs on its own
+// once its interval has passed since its last attempt.
 func (s *Server) runDLTreeSyncWorker(ctx context.Context) {
 	timer := time.NewTimer(dltreeScheduleInitialDelay)
 	defer timer.Stop()
@@ -123,7 +129,7 @@ func (s *Server) syncDueDLTreeSources(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, record := range records {
-		if record.SourceType != sourceTypeDLTree || !record.Enabled || ctx.Err() != nil {
+		if record.SourceType != sourceTypeDLTree || !record.Enabled || !record.Config.AutoSync || ctx.Err() != nil {
 			continue
 		}
 		state, err := s.dltree.State(ctx, record.ID)

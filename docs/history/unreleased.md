@@ -21,7 +21,8 @@
   actor checks, rankings, recommendation scores, and work metadata) stay with
   Kikoeru-compatible sources.
 - **DLTree** is an index source type. A source syncs the list of work codes a
-  DLTree server has, daily by default or with **Sync now**, and work cards show
+  DLTree server has with **Sync now**, or on its own once saved and then daily
+  by default when **Sync automatically** is on, and work cards show
   **Listed in** with its name for a listed work. A work's page shows each
   DLTree source as listed or not, with a **Check now** that asks the server
   about that work. A DLTree source has no files: nothing is played, tracked,
