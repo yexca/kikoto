@@ -43,6 +43,8 @@ type Reader interface {
 }
 
 // SyncState is a source's last sync. Revision is nil until a sync completes.
+// Syncing reports a sync of the source that is started or running in this
+// process; it is not stored.
 type SyncState struct {
 	Revision      *int64  `json:"revision"`
 	LastSuccessAt *string `json:"lastSuccessAt"`
@@ -50,6 +52,7 @@ type SyncState struct {
 	LastStatus    string  `json:"lastStatus"`
 	EntryCount    int64   `json:"entryCount"`
 	SkippedCount  int64   `json:"skippedCount"`
+	Syncing       bool    `json:"syncing"`
 }
 
 // Listing is a code an enabled DLTree source's mirror lists.
@@ -69,11 +72,38 @@ type Store struct {
 	db    *sqlutil.DB
 	mu    sync.Mutex
 	locks map[int64]*sync.Mutex
+	// syncing counts each source's syncs that are started or running.
+	syncing map[int64]int
 }
 
 // NewStore returns a store over db.
 func NewStore(db *sqlutil.DB) *Store {
-	return &Store{db: db, locks: map[int64]*sync.Mutex{}}
+	return &Store{db: db, locks: map[int64]*sync.Mutex{}, syncing: map[int64]int{}}
+}
+
+// BeginSync marks a sync of the source as started until done is called, so
+// State reports it. A caller that runs a sync in the background calls it
+// before scheduling the sync, so the source reads as syncing at once.
+func (s *Store) BeginSync(sourceID int64) (done func()) {
+	s.mu.Lock()
+	s.syncing[sourceID]++
+	s.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.syncing[sourceID]--; s.syncing[sourceID] <= 0 {
+				delete(s.syncing, sourceID)
+			}
+		})
+	}
+}
+
+func (s *Store) isSyncing(sourceID int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.syncing[sourceID] > 0
 }
 
 func (s *Store) lock(sourceID int64) func() {
@@ -90,7 +120,7 @@ func (s *Store) lock(sourceID int64) func() {
 
 // State reads a source's last sync; a source never synced has StatusNever.
 func (s *Store) State(ctx context.Context, sourceID int64) (SyncState, error) {
-	state := SyncState{LastStatus: StatusNever}
+	state := SyncState{LastStatus: StatusNever, Syncing: s.isSyncing(sourceID)}
 	var revision sql.NullInt64
 	var success, attempt sql.NullString
 	err := s.db.QueryRowContext(ctx, `
@@ -130,6 +160,17 @@ type Result struct {
 // the server cannot answer them, and applies the listing in one transaction
 // only after its last page. A failed sync changes nothing but the attempt.
 func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
+	done := s.BeginSync(sourceID)
+	result, err := s.syncLocked(ctx, sourceID, reader, now)
+	done()
+	if err != nil {
+		return Result{}, err
+	}
+	result.State, err = s.State(ctx, sourceID)
+	return result, err
+}
+
+func (s *Store) syncLocked(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
 	unlock := s.lock(sourceID)
 	defer unlock()
 	stamp := now.UTC().Format(time.RFC3339)
@@ -144,8 +185,7 @@ func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now tim
 		}
 		return Result{}, err
 	}
-	result.State, err = s.State(ctx, sourceID)
-	return result, err
+	return result, nil
 }
 
 func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp string) (Result, error) {

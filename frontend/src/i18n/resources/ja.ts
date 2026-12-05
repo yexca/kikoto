@@ -338,7 +338,7 @@ const adminToolsJapanese = {
     },
     enableNamed: "{{name}} を有効にする",
     empty:
-      "リモートソースはまだありません。Kikoeru 互換サーバーか OpenList サーバーを追加すると、作品を閲覧・取得できます。",
+      "リモートソースはまだありません。Kikoeru 互換サーバーか OpenList サーバーを追加すると、作品を閲覧・取得できます。DLTree インデックスを追加すると、収録されている作品を確認できます。",
     addDescription: "アドレスを貼り付けると、Kikoto が互換 API を自動で探します。",
     address: "アドレス",
     addressHint: "サイトのアドレスでも API のアドレスでも構いません。",

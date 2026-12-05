@@ -12,7 +12,8 @@ export const adminToolsEnglish = {
       disabled: "Disabled",
     },
     enableNamed: "Enable {{name}}",
-    empty: "No remote sources yet. Add a Kikoeru-compatible or OpenList server to browse and fetch its works.",
+    empty:
+      "No remote sources yet. Add a Kikoeru-compatible or OpenList server to browse and fetch its works, or a DLTree index to see which works it lists.",
     addDescription: "Paste an address and Kikoto will look for a compatible API.",
     address: "Address",
     addressHint: "A site address or API address both work.",

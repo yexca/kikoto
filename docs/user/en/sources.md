@@ -66,7 +66,8 @@ Track, cache, or Fetch, so its works never appear in a source tab, a source
 picker, or the Library because of it. **Add source** offers it as a source
 type with these settings:
 
-- **DLTree address**, the address the index server answers at.
+- **DLTree address**, the address the index server answers at. An address
+  pasted with the API path `/work-index/v1` is saved without it.
 - **Access token**, optional; the server decides whether it needs one. The
   token is stored on the server and never shown again: leaving the field
   empty keeps it, and changing the address clears it.

@@ -77,9 +77,12 @@ var errDLTreeSourceNotUsable = &requestError{
 // syncDLTreeSourceSoon syncs a source that was just saved, in the background.
 // clearFirst empties its mirror once any sync that started before the save has
 // finished, for a source whose address changed; a disabled source is only
-// cleared.
+// cleared. The source reads as syncing before the save answers, so a list read
+// right after it shows the sync in progress.
 func (s *Server) syncDLTreeSourceSoon(ctx context.Context, sourceID int64, clearFirst bool) {
+	done := s.dltree.BeginSync(sourceID)
 	go func() {
+		defer done()
 		ctx := context.WithoutCancel(ctx)
 		if clearFirst {
 			if err := s.dltree.ClearAfterSync(ctx, sourceID); err != nil {
@@ -152,7 +155,8 @@ func dltreeSyncDue(state dltree.SyncState, intervalHours int, now time.Time) boo
 	return !now.Before(last.Add(interval))
 }
 
-// syncDLTreeSourceNow is Settings' "Sync now".
+// syncDLTreeSourceNow is Settings' "Sync now". It answers with the source as
+// the sync left it, its health and sync state included.
 func (s *Server) syncDLTreeSourceNow(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePermission(w, r, "sources:write"); !ok {
 		return
@@ -174,12 +178,12 @@ func (s *Server) syncDLTreeSourceNow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	state, stateErr := s.dltree.State(r.Context(), id)
-	if stateErr != nil {
-		writeError(w, stateErr)
+	source, loadErr := s.loadFileSource(r, id)
+	if loadErr != nil {
+		writeError(w, loadErr)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"synced": err == nil, "unchanged": result.Unchanged, "sync": state})
+	writeJSON(w, http.StatusOK, map[string]any{"synced": err == nil, "unchanged": result.Unchanged, "source": source})
 }
 
 // listDLTreeListings answers which of a page's codes an enabled DLTree source

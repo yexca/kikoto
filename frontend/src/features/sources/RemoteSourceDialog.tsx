@@ -140,7 +140,7 @@ export function RemoteSourceDialog({
     <Dialog onClose={onClose} size="lg" dismissible={!saving}>
       <DialogHeader
         title={editing ? t("maintenance.library.editRemoteSource") : t("maintenance.library.addRemoteSource")}
-        description={editing ? undefined : t("sourceSetup.addDescription")}
+        description={editing || manualType ? undefined : t("sourceSetup.addDescription")}
         onClose={onClose}
         closeLabel={t("maintenance.close")}
       />

@@ -1,4 +1,5 @@
 import { getJSON, postJSON } from "@/lib/apiTransport";
+import type { FileSource } from "@/lib/settingsApi";
 
 /** A DLTree source's last mirror sync. `revision` stays null until a sync completes. */
 export type DLTreeSyncState = {
@@ -8,6 +9,8 @@ export type DLTreeSyncState = {
   lastStatus: "never" | "ok" | "unauthorized" | "unsupported" | "unavailable" | string;
   entryCount: number;
   skippedCount: number;
+  /** A sync of the source is started or running, such as the one a save starts. */
+  syncing?: boolean;
 };
 
 /** A code an enabled DLTree source's mirror lists. */
@@ -40,7 +43,8 @@ export type DLTreeWorkSource = {
 
 export type DLTreeWorkListings = { workCode: string; sources: DLTreeWorkSource[] };
 
-export type DLTreeSyncResult = { synced: boolean; unchanged: boolean; sync: DLTreeSyncState };
+/** A Sync now answer: the source as the sync left it, its health and `sync` included. */
+export type DLTreeSyncResult = { synced: boolean; unchanged: boolean; source: FileSource };
 
 export const dltreeApi = {
   syncDLTreeSource: (id: number) => postJSON<DLTreeSyncResult>(`/api/file-sources/${id}/dltree-sync`),

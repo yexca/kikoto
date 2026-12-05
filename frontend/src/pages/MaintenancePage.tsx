@@ -33,6 +33,7 @@ import {
   sourceServesFiles,
   sourcePayload,
   storagePathPreview,
+  withSourceStatus,
 } from "@/features/sources/remoteSourceModel";
 import {
   api,
@@ -162,10 +163,18 @@ export function MaintenancePage({
     [settings],
   );
   const localSource = settings?.fileSources.find((source) => source.sourceType === "local_folder") ?? null;
+  const updateSources = (update: (sources: FileSource[]) => FileSource[]) =>
+    setSettings((current) => (current ? { ...current, fileSources: update(current.fileSources) } : current));
+  // A work check or DLTree sync that a save starts records the source's health
+  // after the save answers; each read of the list brings in only that state.
+  const applySourceStatus = useStableCallback((loaded: FileSource[]) =>
+    updateSources((sources) => withSourceStatus(sources, loaded)),
+  );
   const sourceChecks = useSourcePresenceCheckSlots({
     enabled: activeTab === "library" && canManageSources,
     sources: remoteSources,
     readOnly,
+    onSources: applySourceStatus,
   });
   const savedDraft = settings ? runtimeDraftFromSettings(settings) : null;
 
@@ -361,14 +370,7 @@ export function MaintenancePage({
   };
 
   const replaceSource = (next: FileSource) =>
-    setSettings((current) =>
-      current
-        ? {
-            ...current,
-            fileSources: current.fileSources.map((source) => (source.id === next.id ? next : source)),
-          }
-        : current,
-    );
+    updateSources((sources) => sources.map((source) => (source.id === next.id ? next : source)));
 
   const toggleSourceEnabled = async (source: FileSource, enabled: boolean) => {
     if (readOnly) return;
@@ -394,11 +396,7 @@ export function MaintenancePage({
     setDeletingSourceId(source.id);
     try {
       await api.deleteFileSource(source.id);
-      setSettings((current) =>
-        current
-          ? { ...current, fileSources: current.fileSources.filter((candidate) => candidate.id !== source.id) }
-          : current,
-      );
+      updateSources((sources) => sources.filter((candidate) => candidate.id !== source.id));
       setSourcePendingDelete(null);
       toast.success(t("maintenance.sourceDeleted"));
     } catch (error) {
@@ -413,18 +411,8 @@ export function MaintenancePage({
     setCheckingSourceId(id);
     try {
       const result = await api.checkFileSourceHealth(id);
-      setSettings((current) =>
-        current
-          ? {
-              ...current,
-              fileSources: current.fileSources.map((source) =>
-                source.id === id
-                  ? { ...source, healthStatus: result.healthStatus, lastCheckedAt: result.lastCheckedAt }
-                  : source,
-              ),
-            }
-          : current,
-      );
+      const { healthStatus, lastCheckedAt } = result;
+      updateSources((sources) => withSourceStatus(sources, [{ id, healthStatus, lastCheckedAt }]));
       if (result.healthy) toast.success(t("maintenance.sourceHealthPassed"));
       else toast.warning(t("maintenance.sourceHealthFailed"));
     } catch (error) {
@@ -479,6 +467,7 @@ export function MaintenancePage({
               onEdit={openEditSource}
               onDelete={setSourcePendingDelete}
               onCheck={checkSourceHealth}
+              onSourceChanged={replaceSource}
               onToggleEnabled={toggleSourceEnabled}
               renderSourceCheck={sourceChecks.renderSourceCheck}
               onOpenSourceCheck={sourceChecks.onOpenSourceCheck}

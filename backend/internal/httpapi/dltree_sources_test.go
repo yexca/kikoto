@@ -79,13 +79,16 @@ func TestDLTreeSourceSyncsAMirrorThatListsCodesWithoutCreatingWorks(t *testing.T
 	syncRequest.SetPathValue("id", id)
 	server.syncDLTreeSourceNow(syncRecorder, syncRequest)
 	var synced struct {
-		Synced bool             `json:"synced"`
-		Sync   dltree.SyncState `json:"sync"`
+		Synced bool              `json:"synced"`
+		Source fileSourceSummary `json:"source"`
 	}
 	if err := json.NewDecoder(syncRecorder.Body).Decode(&synced); err != nil {
 		t.Fatal(err)
 	}
-	if syncRecorder.Code != http.StatusOK || !synced.Synced || synced.Sync.EntryCount != 2 {
+	// The answer carries the health the sync recorded, so Settings shows it
+	// without reading the list again.
+	if syncRecorder.Code != http.StatusOK || !synced.Synced || synced.Source.HealthStatus != "healthy" ||
+		synced.Source.Sync == nil || synced.Source.Sync.EntryCount != 2 || synced.Source.Sync.Syncing {
 		t.Fatalf("sync status = %d, result = %+v", syncRecorder.Code, synced)
 	}
 

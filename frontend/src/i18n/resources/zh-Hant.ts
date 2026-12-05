@@ -338,7 +338,8 @@ const adminToolsHant = {
       disabled: "已停用",
     },
     enableNamed: "啟用 {{name}}",
-    empty: "還沒有遠端來源。加入一個 Kikoeru 相容伺服器或 OpenList 伺服器即可瀏覽並取得其中的作品。",
+    empty:
+      "還沒有遠端來源。加入一個 Kikoeru 相容伺服器或 OpenList 伺服器即可瀏覽並取得其中的作品；加入 DLTree 索引則可查看它收錄了哪些作品。",
     addDescription: "貼上一個位址，Kikoto 會自動尋找相容的 API。",
     address: "位址",
     addressHint: "網站位址或 API 位址皆可。",

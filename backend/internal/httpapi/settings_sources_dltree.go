@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/openlist"
 )
@@ -24,6 +25,8 @@ func validateDLTreeSourcePayload(payload *fileSourcePayload) error {
 	if payload.Endpoint.BaseURL == "" {
 		return errors.New("endpoint.baseUrl is required")
 	}
+	// An address pasted with the contract's path is stored as the server's.
+	payload.Endpoint.BaseURL = dltree.NormalizeAddress(payload.Endpoint.BaseURL)
 	payload.Endpoint.APIURL = payload.Endpoint.BaseURL
 	payload.Endpoint.FallbackURL = ""
 	if err := validateRemoteFileSourceEndpoint(&payload.Endpoint); err != nil {

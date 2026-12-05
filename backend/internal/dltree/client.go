@@ -128,15 +128,45 @@ func NewClient(baseURL string, httpClient *http.Client, token string) (*Client, 
 		return nil, errors.New("dltree client needs an HTTP client")
 	}
 	parsed.RawQuery, parsed.Fragment = "", ""
-	parsed.Path = strings.TrimRight(parsed.Path, "/")
+	parsed.Path = withoutAPIPrefix(strings.TrimRight(parsed.Path, "/"))
 	parsed.RawPath = ""
 	apiClient := *httpClient
 	apiClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{base: parsed, http: &apiClient, token: strings.TrimSpace(token)}, nil
 }
 
+// withoutAPIPrefix drops the contract's path from the end of a base path, so
+// an address pasted with it still names the server.
+func withoutAPIPrefix(path string) string {
+	if strings.HasSuffix(strings.ToLower(path), apiPrefix) {
+		return strings.TrimRight(path[:len(path)-len(apiPrefix)], "/")
+	}
+	return path
+}
+
+// NormalizeAddress returns a server address without the contract's path at
+// its end, or the address unchanged when it has none.
+func NormalizeAddress(address string) string {
+	address = strings.TrimSpace(address)
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return address
+	}
+	path := strings.TrimRight(parsed.Path, "/")
+	if trimmed := withoutAPIPrefix(path); trimmed != path {
+		parsed.Path, parsed.RawPath = trimmed, ""
+		return parsed.String()
+	}
+	return address
+}
+
+// errUndecodable reports a 2xx answer whose body is not the expected JSON.
+var errUndecodable = errors.New("dltree response is not valid JSON")
+
 // Health reads the server's state and refuses a server that does not declare
-// the contract this client reads.
+// the contract this client reads. An address with no health resource, or one
+// that answers it with something other than JSON, such as a web page, does
+// not serve the contract either.
 func (c *Client) Health(ctx context.Context) (Health, error) {
 	var body struct {
 		API     string `json:"api"`
@@ -144,6 +174,10 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		Health
 	}
 	if err := c.do(ctx, http.MethodGet, "/health", nil, nil, &body); err != nil {
+		var apiErr *APIError
+		if errors.Is(err, errUndecodable) || (errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound) {
+			return Health{}, fmt.Errorf("%w: %w", ErrUnsupportedAPI, err)
+		}
 		return Health{}, err
 	}
 	if body.API != apiName || body.Version != apiVersion {
@@ -237,7 +271,7 @@ func (c *Client) do(ctx context.Context, method, apiPath string, query url.Value
 		return &APIError{Status: response.StatusCode, Code: clip(failure.Error.Code)}
 	}
 	if err := json.Unmarshal(raw, target); err != nil {
-		return fmt.Errorf("decode dltree response: %w", err)
+		return fmt.Errorf("%w: %w", errUndecodable, err)
 	}
 	return nil
 }

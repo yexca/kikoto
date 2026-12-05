@@ -275,6 +275,56 @@ func TestSyncThatRunsOutOfTimeIsRecordedButACancelledOneIsNot(t *testing.T) {
 	}
 }
 
+// enteringReader stalls like stalledReader and says when a sync asked it.
+type enteringReader struct {
+	stalledReader
+	entered chan struct{}
+}
+
+func (reader enteringReader) Health(ctx context.Context) (Health, error) {
+	close(reader.entered)
+	return reader.stalledReader.Health(ctx)
+}
+
+func TestStateReportsASyncThatIsStartedOrRunning(t *testing.T) {
+	store, _, sourceID := newTestStore(t)
+	syncing := func() bool {
+		t.Helper()
+		state, err := store.State(context.Background(), sourceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state.Syncing
+	}
+
+	// A sync scheduled in the background reads as syncing before it runs.
+	done := store.BeginSync(sourceID)
+	if !syncing() {
+		t.Fatal("a started sync is not reported")
+	}
+	done()
+	if syncing() {
+		t.Fatal("a finished sync is still reported")
+	}
+
+	reader := enteringReader{entered: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		_, _ = store.Sync(ctx, sourceID, reader, time.Now())
+	}()
+	<-reader.entered
+	if !syncing() {
+		t.Fatal("a running sync is not reported")
+	}
+	cancel()
+	<-finished
+	if syncing() {
+		t.Fatal("an ended sync is still reported")
+	}
+}
+
 func TestSyncTakesASnapshotWhenChangesCannotBeAnswered(t *testing.T) {
 	fake, client := newFakeIndex(t, "")
 	store, _, sourceID := newTestStore(t)
@@ -341,6 +391,31 @@ func TestApplyLookupUpdatesOnlyTheAskedCodes(t *testing.T) {
 	}
 }
 
+func TestAnAddressPastedWithTheAPIPathNamesTheServer(t *testing.T) {
+	fake, _ := newFakeIndex(t, "")
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+	client, err := NewClient(server.URL+"/index/work-index/v1/", server.Client(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Health(context.Background()); err != nil {
+		t.Fatalf("health through the pasted API path: %v", err)
+	}
+	for input, want := range map[string]string{
+		"http://index.example.invalid:8080/work-index/v1":        "http://index.example.invalid:8080",
+		"http://index.example.invalid:8080/index/Work-Index/v1/": "http://index.example.invalid:8080/index",
+		// An address without the path is kept exactly, so saving a source
+		// unchanged does not count as a new address and clear its mirror.
+		"http://index.example.invalid:8080/":      "http://index.example.invalid:8080/",
+		"http://index.example.invalid:8080/index": "http://index.example.invalid:8080/index",
+	} {
+		if got := NormalizeAddress(input); got != want {
+			t.Errorf("NormalizeAddress(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestClientRefusesRedirectsUnknownAPIsAndAMissingToken(t *testing.T) {
 	var followed atomic.Bool
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Store(true) }))
@@ -364,6 +439,30 @@ func TestClientRefusesRedirectsUnknownAPIsAndAMissingToken(t *testing.T) {
 	client, _ = NewClient(other2.URL, other2.Client(), "")
 	if _, err := client.Health(context.Background()); !errors.Is(err, ErrUnsupportedAPI) {
 		t.Fatalf("unknown API: err = %v", err)
+	}
+
+	// A web page, or a server with no health resource, does not serve the
+	// contract either; the sync records it as unsupported, not unavailable.
+	for name, handler := range map[string]http.HandlerFunc{
+		"web page": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<!doctype html><title>Synthetic</title>"))
+		},
+		"no health resource": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"not_found"}}`))
+		},
+	} {
+		server := httptest.NewServer(handler)
+		client, _ = NewClient(server.URL, server.Client(), "")
+		store, _, sourceID := newTestStore(t)
+		if _, err := store.Sync(context.Background(), sourceID, client, time.Now()); !errors.Is(err, ErrUnsupportedAPI) {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+		if state, _ := store.State(context.Background(), sourceID); state.LastStatus != StatusUnsupported {
+			t.Fatalf("%s: state = %+v", name, state)
+		}
+		server.Close()
 	}
 
 	_, wrongToken := newFakeIndex(t, "synthetic-token")

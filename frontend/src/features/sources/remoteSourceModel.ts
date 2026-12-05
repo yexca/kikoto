@@ -93,6 +93,22 @@ export function remoteSourceHealth(source: FileSource): RemoteSourceHealth {
   return "unknown";
 }
 
+/** What a health check, work check, or DLTree sync records about a source. */
+export type RemoteSourceStatus = Pick<FileSource, "id" | "healthStatus" | "lastCheckedAt" | "sync">;
+
+/**
+ * The sources with each update's recorded state and nothing else, so a check
+ * or sync that ends while the page is open changes no other setting shown.
+ */
+export function withSourceStatus(sources: FileSource[], updates: RemoteSourceStatus[]) {
+  return sources.map((source) => {
+    const next = updates.find((candidate) => candidate.id === source.id);
+    if (!next) return source;
+    const { healthStatus, lastCheckedAt } = next;
+    return { ...source, healthStatus, lastCheckedAt, sync: next.sync ?? source.sync };
+  });
+}
+
 /** Host shown in compact source rows; the full URL stays in the dialog. */
 export function remoteSourceHost(source: FileSource) {
   for (const value of [source.endpoint.baseUrl, source.endpoint.apiUrl]) {

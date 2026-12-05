@@ -338,7 +338,7 @@ const adminToolsKorean = {
     },
     enableNamed: "{{name}} 사용",
     empty:
-      "아직 원격 소스가 없습니다. Kikoeru 호환 서버나 OpenList 서버를 추가하면 작품을 둘러보고 가져올 수 있습니다.",
+      "아직 원격 소스가 없습니다. Kikoeru 호환 서버나 OpenList 서버를 추가하면 작품을 둘러보고 가져올 수 있고, DLTree 인덱스를 추가하면 어떤 작품이 등록되어 있는지 볼 수 있습니다.",
     addDescription: "주소를 붙여 넣으면 Kikoto가 호환 API를 자동으로 찾습니다.",
     address: "주소",
     addressHint: "사이트 주소나 API 주소 모두 사용할 수 있습니다.",

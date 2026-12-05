@@ -34,9 +34,13 @@ fails or reaches the bound changes only the attempt and the source's health,
 and one cancelled at shutdown records nothing. Syncs run after a save that
 enables the source or changes its address or token, from
 `POST /api/file-sources/{id}/dltree-sync` (which finishes even if the request
-is dropped), and from a job-runner check every 15 minutes for sources whose
-interval has passed since their last attempt; one sync per source runs at a
-time. A save that changes the address deletes the mirror and sync state in
+is dropped and answers with the source, its health and sync state included),
+and from a job-runner check every 15 minutes for sources whose interval has
+passed since their last attempt; one sync per source runs at a time. The sync
+state reports `syncing` while a sync of the source is started or running in
+the process, and a save marks its sync before answering, so Settings reads the
+source list again until the sync ends, as it does while a work check runs, and
+shows the health each recorded. A save that changes the address deletes the mirror and sync state in
 its transaction and again once a sync started before the save has finished,
 so the next sync takes a snapshot of the new server.
 

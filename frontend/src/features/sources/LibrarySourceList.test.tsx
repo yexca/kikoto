@@ -39,6 +39,7 @@ describe("LibrarySourceList", () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onCheck={vi.fn(async () => undefined)}
+        onSourceChanged={vi.fn()}
         onToggleEnabled={vi.fn(async () => undefined)}
       />,
     );
@@ -74,6 +75,7 @@ describe("LibrarySourceList", () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onCheck={vi.fn(async () => undefined)}
+        onSourceChanged={vi.fn()}
         onToggleEnabled={vi.fn(async () => undefined)}
       />,
     );

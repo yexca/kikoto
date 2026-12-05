@@ -337,7 +337,8 @@ const adminToolsHans = {
       disabled: "已停用",
     },
     enableNamed: "启用 {{name}}",
-    empty: "还没有远程来源。添加一个 Kikoeru 兼容服务器或 OpenList 服务器即可浏览并获取其中的作品。",
+    empty:
+      "还没有远程来源。添加一个 Kikoeru 兼容服务器或 OpenList 服务器即可浏览并获取其中的作品；添加 DLTree 索引则可查看它收录了哪些作品。",
     addDescription: "粘贴一个地址，Kikoto 会自动查找兼容的 API。",
     address: "地址",
     addressHint: "网站地址或 API 地址均可。",

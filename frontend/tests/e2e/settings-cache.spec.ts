@@ -91,6 +91,7 @@ async function mockCacheSettings(
   onHealthCheck: () => void = () => undefined,
   onSourceUpdate: (payload: Record<string, unknown>) => void = () => undefined,
   initialCacheEnabled = true,
+  extraSources: FileSource[] = [],
 ) {
   const transcodeClearRequests: string[] = [];
   const databaseCleanupRequests: unknown[] = [];
@@ -178,6 +179,7 @@ async function mockCacheSettings(
         },
         healthStatus: "unknown",
       }),
+      ...extraSources,
     ],
   };
   let metadataLanguages: string[] | null = null;
@@ -341,6 +343,10 @@ async function mockCacheSettings(
           tried: ["https://compatible.example.invalid"],
         } satisfies FileSourceDetectResult,
       });
+      return;
+    }
+    if (url.pathname === "/api/file-sources" && route.request().method() === "GET") {
+      await route.fulfill({ json: currentSettings.fileSources });
       return;
     }
     if (url.pathname === "/api/file-sources" && route.request().method() === "POST") {
@@ -1770,6 +1776,86 @@ test("a remote source's library work check runs and schedules from its row", asy
   await expect.poll(() => runs).toEqual([{ sourceId: 8, library: "local", filter: "no_remote_source", limit: 250 }]);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Library work check queued as run #62.", { exact: true })).toBeVisible();
+});
+
+test("remote source cards show the health a work check or a DLTree sync records", async ({ page }) => {
+  const syncState = {
+    revision: 1,
+    lastSuccessAt: fixtureTimestamp,
+    lastAttemptAt: fixtureTimestamp,
+    entryCount: 2,
+    skippedCount: 0,
+    syncing: false,
+  };
+  let index = fileSourceFixture({
+    id: 12,
+    code: "example-index",
+    displayName: "Example Index",
+    sourceType: "dltree",
+    priority: 40,
+    config: { syncIntervalHours: 24 },
+    endpoint: { ...fileSourceFixture().endpoint, baseUrl: "https://index.example", apiUrl: "https://index.example" },
+    healthStatus: "unavailable",
+    sync: { ...syncState, lastStatus: "unavailable" },
+  });
+  await mockCacheSettings(page, () => undefined, undefined, undefined, undefined, true, [index]);
+  const remote = fileSourceFixture({
+    id: 8,
+    code: "example-remote",
+    displayName: "Example Remote",
+    sourceType: "kikoeru_compatible",
+    priority: 30,
+    endpoint: {
+      ...fileSourceFixture().endpoint,
+      baseUrl: "https://remote.example",
+      apiUrl: "https://api.remote.example",
+    },
+  });
+  const check = (status: string): FileSourcePresenceCheck => ({
+    lastRun: { id: 61, status, at: fixtureTimestamp, checkedWorks: 0, availableWorks: 0 },
+    nextRunAt: null,
+    options: { sourceId: 8, library: "local", filter: "no_remote_source", limit: 100 },
+    startup: { enabled: false },
+    schedule: { enabled: false, intervalMinutes: 1440 },
+  });
+  // A work check that a save queued runs until the test ends it, and then has
+  // recorded the source as unavailable.
+  let running = true;
+  let listReads = 0;
+  await page.route("**/api/file-sources", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    listReads += 1;
+    await route.fulfill({
+      json: [
+        {
+          ...remote,
+          healthStatus: running ? "unknown" : "unavailable",
+          presenceCheck: check(running ? "running" : "failed"),
+        },
+        index,
+      ] satisfies FileSource[],
+    });
+  });
+  await page.route("**/api/file-sources/12/dltree-sync", async (route) => {
+    index = { ...index, healthStatus: "healthy", sync: { ...syncState, lastStatus: "ok" } };
+    await route.fulfill({ json: { synced: true, unchanged: false, source: index } });
+  });
+
+  await page.goto("/system?tab=library");
+  const libraries = page.getByRole("region", { name: "Libraries", exact: true });
+  const remoteCard = libraries.getByRole("button", { name: /^Example Remote/ });
+  const indexCard = libraries.getByRole("button", { name: /^Example Index/ });
+  await expect(indexCard).toContainText("Unavailable");
+  await expect(remoteCard).toContainText("Not checked");
+
+  // The card follows the check when it ends, without reloading the page.
+  await expect.poll(() => listReads).toBeGreaterThan(0);
+  running = false;
+  await expect(remoteCard).toContainText("Unavailable", { timeout: 10_000 });
+
+  // Sync now shows the health the sync recorded on the whole card.
+  await libraries.getByRole("button", { name: "Sync now", exact: true }).click();
+  await expect(indexCard).toContainText("Healthy");
 });
 
 test("@desktop cleanup works searches only when asked and keeps its pages while away", async ({ page }) => {

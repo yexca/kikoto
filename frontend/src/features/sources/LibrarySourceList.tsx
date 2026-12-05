@@ -58,6 +58,7 @@ export function LibrarySourceList({
   onEdit,
   onDelete,
   onCheck,
+  onSourceChanged,
   onToggleEnabled,
   renderSourceCheck,
   onOpenSourceCheck,
@@ -77,6 +78,8 @@ export function LibrarySourceList({
   onEdit: (source: FileSource) => void;
   onDelete: (source: FileSource) => void;
   onCheck: (id: number) => Promise<void>;
+  /** A source an action on its card changed, such as a DLTree Sync now. */
+  onSourceChanged: (source: FileSource) => void;
   onToggleEnabled: (source: FileSource, enabled: boolean) => Promise<void>;
   /** A source's library work check line, or nothing for a source that does not answer work checks. */
   renderSourceCheck?: (source: FileSource) => ReactNode;
@@ -157,7 +160,9 @@ export function LibrarySourceList({
                       />
                     </div>
                     {sourceCheck && <div className="min-w-0 pl-5 text-xs">{sourceCheck}</div>}
-                    {!sourceServesFiles(source) && <DLTreeSyncStatus source={source} readOnly={readOnly} />}
+                    {!sourceServesFiles(source) && (
+                      <DLTreeSyncStatus source={source} readOnly={readOnly} onSynced={onSourceChanged} />
+                    )}
                   </div>
                   <div className="flex items-center justify-end gap-0.5 border-t pt-2">
                     {onOpenSourceCheck && sourceCheck && (

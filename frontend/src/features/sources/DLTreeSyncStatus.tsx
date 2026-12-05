@@ -7,33 +7,42 @@ import { forgetListedSources } from "@/components/work-card/listedSources";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { formatDateTime, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { api, type DLTreeSyncState, type FileSource } from "@/lib/api";
+import { api, type FileSource } from "@/lib/api";
 
 /**
  * A DLTree source's last sync and its Sync now control. The list mirror is
  * what card badges read, so the line says how many codes it holds and when it
- * last completed.
+ * last completed. A finished Sync now hands the source back with the health
+ * the sync recorded, so the whole card shows it.
  */
-export function DLTreeSyncStatus({ source, readOnly }: { source: FileSource; readOnly: boolean }) {
+export function DLTreeSyncStatus({
+  source,
+  readOnly,
+  onSynced,
+}: {
+  source: FileSource;
+  readOnly: boolean;
+  onSynced: (source: FileSource) => void;
+}) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
   const toast = useToast();
-  const [state, setState] = useState<DLTreeSyncState | undefined>(source.sync);
-  const [syncing, setSyncing] = useState(false);
-  const current = state ?? source.sync;
+  const [requesting, setRequesting] = useState(false);
+  const current = source.sync;
+  const syncing = requesting || Boolean(current?.syncing);
 
   const syncNow = async () => {
-    setSyncing(true);
+    setRequesting(true);
     try {
       const result = await api.syncDLTreeSource(source.id);
-      setState(result.sync);
+      onSynced(result.source);
       forgetListedSources();
       if (result.synced) toast.success(t("sourceSetup.dltreeSynced"));
-      else toast.warning(t(`sourceSetup.dltreeStatus.${statusKey(result.sync.lastStatus)}`));
+      else toast.warning(t(`sourceSetup.dltreeStatus.${statusKey(result.source.sync?.lastStatus ?? "")}`));
     } catch (error) {
       toast.notify(toastFromError(error, t("sourceSetup.dltreeSyncFailed")));
     } finally {
-      setSyncing(false);
+      setRequesting(false);
     }
   };
 
