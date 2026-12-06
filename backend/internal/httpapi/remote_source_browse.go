@@ -43,7 +43,12 @@ type remoteWorksError struct {
 const (
 	remoteSourceDisabledMessage    = "Remote source is disabled. Enable it in source settings before browsing."
 	remoteSourceUnavailableMessage = "Remote source service is unavailable. Check the configured endpoint and try again."
+	remoteSearchTooBroadMessage    = "This search has to check too many of the source's works. Add a title word or a code to narrow it."
 )
+
+// errRemoteSearchTooBroad is a search whose filter would read more of the
+// source's works than a page may. The source answered; the search is at fault.
+var errRemoteSearchTooBroad = errors.New("remote filtered query is too broad")
 
 type remoteWorkSummary struct {
 	RemoteID        string            `json:"remoteId"`
@@ -173,6 +178,9 @@ func (s *Server) writeRemoteWorksDisabled(w http.ResponseWriter, source remoteSo
 func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Request, userID int64, source remoteSourceForUse, diagnosticURL string, request remoteSourceWorksRequest) error {
 	ctx := r.Context()
 	client := s.remoteClientForSource(ctx, source)
+	if request.Plan.NoMatch {
+		return s.writeRemoteSourceWorksResult(w, ctx, userID, source, diagnosticURL, request, []remoteWorkSummary{}, 0, true, nil)
+	}
 	if len(request.Plan.PostFilterClauses) > 0 {
 		works, total, sortApplied, err := s.remotePostFilteredPageUsing(ctx, userID, source.ID, request.Plan, request.Page, request.PageSize, request.Languages, s.remoteBrowsePageLoader(ctx, userID, source, request, client))
 		if err == nil && request.IncludeRecommendation {
@@ -180,7 +188,7 @@ func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Reque
 		}
 		return s.writeRemoteSourceWorksResult(w, ctx, userID, source, diagnosticURL, request, works, total, sortApplied, err)
 	}
-	remotePage, err := client.ListWorksSortedSeeded(ctx, request.Page, request.PageSize, request.Plan.PushdownQuery, request.UpstreamOrder, request.Direction, request.Seed)
+	remotePage, err := listRemoteSourcePage(ctx, client, request.Page, request.PageSize, request.Plan, request.UpstreamOrder, request.Direction, request.Seed)
 	if err != nil {
 		s.setBrowsedSourceHealth(ctx, source, "unavailable")
 		s.writeRemoteWorksUnavailable(w, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
@@ -234,6 +242,15 @@ func remoteFoldedPageTotal(page kikoeru.WorksPage, pageNumber, pageSize, cards i
 }
 
 func (s *Server) writeRemoteSourceWorksResult(w http.ResponseWriter, ctx context.Context, userID int64, source remoteSourceForUse, diagnosticURL string, request remoteSourceWorksRequest, works []remoteWorkSummary, total int, sortApplied bool, err error) error {
+	if errors.Is(err, errRemoteSearchTooBroad) {
+		writeJSON(w, http.StatusOK, remoteWorksResponse{
+			SourceID: source.ID, Works: []remoteWorkSummary{}, Page: request.Page, PageSize: request.PageSize,
+			Status: "search_too_broad",
+			Error:  &remoteWorksError{Code: "search_too_broad", Message: remoteSearchTooBroadMessage},
+			Sort:   request.Sort, Direction: request.Direction, Index: s.remoteWorksIndexSummary(ctx, source),
+		})
+		return nil
+	}
 	if err != nil {
 		s.setBrowsedSourceHealth(ctx, source, "unavailable")
 		s.writeRemoteWorksUnavailable(w, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
@@ -334,7 +351,7 @@ func (s *Server) remotePostFilteredPageWithLanguages(
 	languages []string,
 ) ([]remoteWorkSummary, int, bool, error) {
 	return s.remotePostFilteredPageUsing(ctx, userID, sourceID, plan, page, pageSize, languages, func(upstreamPage int) (kikoeru.WorksPage, error) {
-		return client.ListWorksSortedSeeded(ctx, upstreamPage, 100, plan.PushdownQuery, order, direction, seed)
+		return listRemoteSourcePage(ctx, client, upstreamPage, 100, plan, order, direction, seed)
 	})
 }
 
@@ -370,7 +387,7 @@ func (s *Server) remotePostFilteredPageUsing(ctx context.Context, userID, source
 			break
 		}
 		if upstreamPage == maxUpstreamPages {
-			return nil, 0, false, fmt.Errorf("remote filtered query exceeded %d upstream works", maxUpstreamPages*upstreamPageSize)
+			return nil, 0, false, fmt.Errorf("%w: more than %d upstream works", errRemoteSearchTooBroad, maxUpstreamPages*upstreamPageSize)
 		}
 	}
 	total := len(filtered)
@@ -392,9 +409,14 @@ func firstPositiveInt(values ...int) int {
 }
 
 type remoteSourceQueryPlan struct {
-	PushdownQuery     string
-	PushdownClause    *listSearchClause
+	PushdownQuery  string
+	PushdownClause *listSearchClause
+	// PushdownTerms are keywords a source without a catalog matches all at
+	// once (see planFolderSourceClauses).
+	PushdownTerms     []string
 	PostFilterClauses []listSearchClause
+	// NoMatch is a query no work of the source can match.
+	NoMatch bool
 	// FocusCodes are the work codes the query names; a folded card presents
 	// the edition the user searched for.
 	FocusCodes []string

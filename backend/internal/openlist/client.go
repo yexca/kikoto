@@ -62,11 +62,15 @@ func IsUnauthorized(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.Code == http.StatusUnauthorized
 }
 
-// IsNotFound reports an answer that says the path does not exist.
+// IsNotFound reports an answer that says the path does not exist. OpenList
+// answers a missing path with code 500 and its storage driver's message: the
+// local driver's names the object not found, and a driver that asks another
+// HTTP server, such as WebDAV, ends with that server's 404 status.
 func IsNotFound(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Code == http.StatusNotFound || strings.Contains(strings.ToLower(apiErr.Message), "not found")
+		message := strings.ToLower(strings.TrimSpace(apiErr.Message))
+		return apiErr.Code == http.StatusNotFound || strings.Contains(message, "not found") || strings.HasSuffix(message, ": 404")
 	}
 	var statusErr StatusError
 	return errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound

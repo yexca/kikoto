@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,6 +26,7 @@ import (
 // sign-in.
 type fakeOpenListServer struct {
 	*httptest.Server
+	mu       sync.Mutex
 	dirs     map[string][]map[string]any
 	logins   atomic.Int32
 	password string
@@ -79,9 +82,13 @@ func newFakeOpenListServer(t *testing.T) *fakeOpenListServer {
 			envelope(w, 500, nil)
 			return
 		}
+		fake.mu.Lock()
 		entries, ok := fake.dirs[body.Path]
+		fake.mu.Unlock()
 		if !ok {
-			envelope(w, 500, nil)
+			// OpenList answers a path it does not have with code 500.
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 500, "message": "failed get objs: object not found", "data": nil})
 			return
 		}
 		start := min((body.Page-1)*body.PerPage, len(entries))
@@ -91,6 +98,19 @@ func newFakeOpenListServer(t *testing.T) *fakeOpenListServer {
 	fake.Server = httptest.NewServer(mux)
 	t.Cleanup(fake.Close)
 	return fake
+}
+
+// removeFolder deletes a folder, and what it holds, from the server's tree.
+func (fake *fakeOpenListServer) removeFolder(dir string) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	parent, name := dir[:strings.LastIndex(dir, "/")], dir[strings.LastIndex(dir, "/")+1:]
+	fake.dirs[parent] = slices.DeleteFunc(slices.Clone(fake.dirs[parent]), func(entry map[string]any) bool { return entry["name"] == name })
+	for path := range fake.dirs {
+		if path == dir || strings.HasPrefix(path, dir+"/") {
+			delete(fake.dirs, path)
+		}
+	}
 }
 
 func createOpenListSourceForTest(t *testing.T, server *Server, actor account.User, upstream string) fileSourceSummary {
@@ -151,8 +171,13 @@ func waitOpenListIndexIdle(t *testing.T, server *Server, id int64) {
 
 func listOpenListSourceWorks(t *testing.T, server *Server, actor account.User, id int64) (status string, total int, codes []string, index *openlist.Summary) {
 	t.Helper()
+	return searchOpenListSourceWorks(t, server, actor, id, "")
+}
+
+func searchOpenListSourceWorks(t *testing.T, server *Server, actor account.User, id int64, query string) (status string, total int, codes []string, index *openlist.Summary) {
+	t.Helper()
 	list := httptest.NewRecorder()
-	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works?sort=code&direction=asc", "", actor)
+	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works?sort=code&direction=asc&q="+url.QueryEscape(query), "", actor)
 	request.SetPathValue("id", strconv.FormatInt(id, 10))
 	server.listRemoteSourceWorks(list, request)
 	var page struct {
@@ -263,6 +288,68 @@ func TestOpenListIncompleteIndexIsNotAnAbsence(t *testing.T) {
 		if err != nil || result.Status != want || (want == "error") != result.indexIncomplete {
 			t.Fatalf("%s: result = %+v, err = %v, want %s", code, result, err, want)
 		}
+	}
+}
+
+// indexedOpenListSource is an enabled OpenList source over the fake tree
+// whose index is complete.
+func indexedOpenListSource(t *testing.T) (*fakeOpenListServer, *Server, account.User, int64) {
+	t.Helper()
+	upstream := newFakeOpenListServer(t)
+	server, db := newOpenListTestServer(t)
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
+	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
+	if _, err := db.Exec("UPDATE file_source SET enabled = 1 WHERE id = ?", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, server, created.ID)
+	return upstream, server, actor, created.ID
+}
+
+func TestOpenListSearchMatchesEveryWordAgainstFolderNames(t *testing.T) {
+	_, server, actor, id := indexedOpenListSource(t)
+	for query, want := range map[string]string{
+		"Work Second":          "RJ00000002",
+		"first rj0000":         "RJ00000001",
+		"First Second":         "",
+		"circle:Example":       "",
+		"-circle:Example Work": "RJ00000001,RJ00000002",
+	} {
+		status, total, codes, _ := searchOpenListSourceWorks(t, server, actor, id, query)
+		if status != "ok" || total != len(codes) || strings.Join(codes, ",") != want {
+			t.Errorf("%q: status %q, total %d, codes %v; want %q", query, status, total, codes, want)
+		}
+	}
+}
+
+func TestOpenListWorkGoneFromTheServerIsNotFoundAndItsFolderIsListedAgain(t *testing.T) {
+	upstream, server, actor, id := indexedOpenListSource(t)
+	if _, _, err := server.loadRemoteWorkCached(t.Context(), id, "RJ00000001"); err != nil {
+		t.Fatal(err)
+	}
+	upstream.removeFolder("/Media/ASMR/RJ00000001 First Work")
+
+	call := func(handler http.HandlerFunc, target string) *httptest.ResponseRecorder {
+		request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works/RJ00000001"+target, "", actor)
+		request.SetPathValue("id", strconv.FormatInt(id, 10))
+		request.SetPathValue("code", "RJ00000001")
+		recorder := httptest.NewRecorder()
+		handler(recorder, request)
+		return recorder
+	}
+	if response := call(server.getRemoteSourceWorkTracks, "/tracks"); response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), `"not_found"`) {
+		t.Fatalf("tracks of a removed work: status %d, body %s", response.Code, response.Body.String())
+	}
+	// The folder holding it is listed again, so the index is complete and
+	// can say the work is gone.
+	waitOpenListIndexIdle(t, server, id)
+	status, total, codes, index := listOpenListSourceWorks(t, server, actor, id)
+	if status != "ok" || total != 1 || strings.Join(codes, ",") != "RJ00000002" || index == nil || index.Status != openlist.IndexComplete {
+		t.Fatalf("after the removal: status %q, total %d, codes %v, index %+v", status, total, codes, index)
+	}
+	if response := call(server.getRemoteSourceWork, ""); response.Code != http.StatusNotFound {
+		t.Fatalf("the removed work: status %d, body %s", response.Code, response.Body.String())
 	}
 }
 

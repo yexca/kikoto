@@ -66,6 +66,8 @@ export const libraryHans = {
   remoteSourceUnavailableTitle: "远程来源不可用",
   remoteSourceUnavailableDescription: "无法连接来源服务，因此没有加载作品。",
   retryRemoteSource: "重试",
+  remoteSearchTooBroadTitle: "搜索范围太大",
+  remoteSearchTooBroadDescription: "请加上标题中的词或作品编号来缩小范围。",
   recentlyPlayed: "最近播放",
 
   mobileSearchPlaceholder: "搜索标题、社团、标签",

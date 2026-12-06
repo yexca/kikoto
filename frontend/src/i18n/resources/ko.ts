@@ -66,6 +66,8 @@ const libraryKorean = {
   remoteSourceUnavailableTitle: "원격 소스를 사용할 수 없음",
   remoteSourceUnavailableDescription: "소스 서비스에 연결할 수 없어 작품을 불러오지 않았습니다.",
   retryRemoteSource: "다시 시도",
+  remoteSearchTooBroadTitle: "검색 범위가 너무 넓습니다",
+  remoteSearchTooBroadDescription: "제목 단어나 작품 코드를 추가해 범위를 좁혀 주세요.",
   recentlyPlayed: "최근 재생",
 
   mobileSearchPlaceholder: "제목, 서클, 태그 검색",

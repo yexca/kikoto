@@ -413,8 +413,9 @@ func parseStamp(value sql.NullString) time.Time {
 
 // WorksQuery selects a page of an index's works.
 type WorksQuery struct {
-	// Keyword matches a code or folder name, ignoring case.
-	Keyword string
+	// Keywords each match a code or folder name, ignoring case; a work
+	// matches when every keyword does.
+	Keywords []string
 	// ByModified orders by the folder's modification time instead of code.
 	ByModified bool
 	Descending bool
@@ -432,9 +433,11 @@ func (s *Store) ListWorks(ctx context.Context, scope Scope, query WorksQuery) ([
 		SELECT MIN(other.path) FROM openlist_index_work AS other
 		WHERE other.file_source_id = work.file_source_id AND other.code = work.code)`
 	args := []any{scope.SourceID}
-	if needle := strings.ToLower(strings.TrimSpace(query.Keyword)); needle != "" {
-		where += ` AND (instr(lower(work.code), ?) > 0 OR instr(lower(work.name), ?) > 0)`
-		args = append(args, needle, needle)
+	for _, keyword := range query.Keywords {
+		if needle := strings.ToLower(strings.TrimSpace(keyword)); needle != "" {
+			where += ` AND (instr(lower(work.code), ?) > 0 OR instr(lower(work.name), ?) > 0)`
+			args = append(args, needle, needle)
+		}
 	}
 	var total int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM openlist_index_work AS work WHERE `+where, args...).Scan(&total); err != nil {
@@ -473,31 +476,32 @@ func (s *Store) ListWorks(ctx context.Context, scope Scope, query WorksQuery) ([
 
 // DropWork forgets a work folder the server no longer has and marks its
 // parent folder pending, so the index is not complete until it is listed
-// again.
-func (s *Store) DropWork(ctx context.Context, scope Scope, folderPath string) error {
+// again. It returns that parent folder, or "" when the index did not hold the
+// work folder.
+func (s *Store) DropWork(ctx context.Context, scope Scope, folderPath string) (string, error) {
 	scope = scope.normalized()
 	if _, ok, err := s.current(ctx, scope); err != nil || !ok {
-		return err
+		return "", err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var parent string
 	err = tx.QueryRowContext(ctx, `DELETE FROM openlist_index_work WHERE file_source_id = ? AND path = ? RETURNING parent_path`,
 		scope.SourceID, CleanPath(folderPath)).Scan(&parent)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?, error_kind = NULL
 		WHERE file_source_id = ? AND path = ?`, DirPending, scope.SourceID, parent); err != nil {
-		return err
+		return "", err
 	}
-	return tx.Commit()
+	return parent, tx.Commit()
 }
 
 // subtreeRange is the condition that a path column lies in the subtree of a

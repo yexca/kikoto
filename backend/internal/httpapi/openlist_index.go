@@ -296,6 +296,21 @@ func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reaso
 	}
 }
 
+// refreshOpenListFolderSoon lists one folder of a source's index again in
+// the background, as Settings' one-folder refresh does: after a work folder
+// it held turned out gone, the listing settles what the folder holds now, and
+// the index is complete again. While another run is active the folder stays
+// pending for a later run.
+func (s *Server) refreshOpenListFolderSoon(ctx context.Context, source remoteSourceForUse, dir string) {
+	runSource, err := s.openListRunSource(source, sourceRequestInteractive)
+	if err == nil {
+		err = s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRefresh, Path: dir})
+	}
+	if err != nil && !errors.Is(err, openlist.ErrRunActive) {
+		slog.Warn("openlist folder refresh did not start", "source_id", source.ID, "error", err)
+	}
+}
+
 // awaitOpenListIndex records a source change whose work check waits for the
 // source's index to be complete.
 func (s *Server) awaitOpenListIndex(ctx context.Context, source remoteSourceForUse, reason string) {

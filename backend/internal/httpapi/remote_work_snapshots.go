@@ -276,6 +276,10 @@ func (s *Server) loadRemoteWorkTracksCachedWithLanguages(ctx context.Context, so
 	}
 	call.tracks, call.err = tracks, err
 	close(call.done)
+	if errors.Is(err, errRemoteWorkNotFound) {
+		// The source no longer has the work, so its cached description is stale.
+		delete(s.remoteWorkCache, key)
+	}
 	if err != nil {
 		return remoteSourceForUse{}, kikoeru.Work{}, nil, err
 	}

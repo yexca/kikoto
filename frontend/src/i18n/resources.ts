@@ -65,6 +65,8 @@ export const libraryEnglish = {
   remoteSourceUnavailableTitle: "Remote source is unavailable",
   remoteSourceUnavailableDescription: "The source service could not be reached, so its works were not loaded.",
   retryRemoteSource: "Try again",
+  remoteSearchTooBroadTitle: "Search is too broad",
+  remoteSearchTooBroadDescription: "Add a title word or a work code to narrow it.",
   recentlyPlayed: "Recently played",
 
   mobileSearchPlaceholder: "Search titles, circles, tags",

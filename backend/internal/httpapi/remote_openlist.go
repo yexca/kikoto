@@ -133,6 +133,16 @@ func (c *openListSourceClient) ListWorksSorted(ctx context.Context, page int, pa
 // another order is not applied and the page says so. An index not built yet
 // lists nothing.
 func (c *openListSourceClient) ListWorksSortedSeeded(ctx context.Context, page int, pageSize int, keyword string, order string, direction string, _ string) (kikoeru.WorksPage, error) {
+	var keywords []string
+	if strings.TrimSpace(keyword) != "" {
+		keywords = []string{keyword}
+	}
+	return c.ListWorksMatching(ctx, page, pageSize, keywords, order, direction)
+}
+
+// ListWorksMatching lists the indexed work folders whose code or name
+// contains every keyword, ordered as ListWorksSortedSeeded orders them.
+func (c *openListSourceClient) ListWorksMatching(ctx context.Context, page int, pageSize int, keywords []string, order string, direction string) (kikoeru.WorksPage, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -141,7 +151,7 @@ func (c *openListSourceClient) ListWorksSortedSeeded(ctx context.Context, page i
 	}
 	sortApplied := order == "" || order == "id" || order == "create_date"
 	folders, total, err := c.server.openListIndex.ListWorks(ctx, openListScope(c.source), openlist.WorksQuery{
-		Keyword: keyword, ByModified: order == "create_date", Descending: strings.EqualFold(direction, "desc"),
+		Keywords: keywords, ByModified: order == "create_date", Descending: strings.EqualFold(direction, "desc"),
 		Offset: (page - 1) * pageSize, Limit: pageSize,
 	})
 	if err != nil {
@@ -190,8 +200,9 @@ func (c *openListSourceClient) FindWorkByCode(ctx context.Context, code string) 
 }
 
 // Tracks lists the work folder of the indexed work with the id. A folder the
-// server no longer has leaves the index, and its parent folder is marked to
-// be listed again, so the index is not complete until it is.
+// server no longer has is a work the source no longer has: it leaves the
+// index, and its parent folder is refreshed in the background, so the index is
+// complete again once that listing ends.
 func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.Track, json.RawMessage, error) {
 	if c.err != nil {
 		return nil, nil, c.err
@@ -207,9 +218,14 @@ func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.
 	nodes, err := openlist.Tree(ctx, c.client, folder.Path)
 	if err != nil {
 		if openlist.IsNotFound(err) {
-			if dropErr := c.server.openListIndex.DropWork(context.WithoutCancel(ctx), scope, folder.Path); dropErr != nil {
+			parent, dropErr := c.server.openListIndex.DropWork(context.WithoutCancel(ctx), scope, folder.Path)
+			if dropErr != nil {
 				return nil, nil, errors.Join(err, dropErr)
 			}
+			if parent != "" {
+				c.server.refreshOpenListFolderSoon(context.WithoutCancel(ctx), c.source, parent)
+			}
+			return nil, nil, kikoeru.StatusError{Code: http.StatusNotFound}
 		}
 		return nil, nil, err
 	}
@@ -292,19 +308,56 @@ func openListRunError(err error) error {
 	return err
 }
 
-// planFolderSourceClauses plans a search of a source without a catalog: only
-// a code or text matches against its folder names, and every other clause
-// filters the listed works.
+// planFolderSourceClauses plans a search of a source without a catalog, whose
+// works are only folder names. Every code or text clause matches against them
+// in the source's index. A clause on catalog data, such as a circle, tag, or
+// rating, is decided at once because a folder carries none: one that excludes
+// keeps every work and any other matches none. Only a clause on the library's
+// own state, such as a personal tag, filters the listed works.
 func planFolderSourceClauses(clauses []listSearchClause) remoteSourceQueryPlan {
 	plan := remoteSourceQueryPlan{}
 	for _, clause := range clauses {
-		if plan.PushdownClause == nil && (clause.Kind == "code" || clause.Kind == "text") {
-			plan.PushdownQuery = remoteSourcePushdownQuery(clause)
-			copyClause := clause
-			plan.PushdownClause = &copyClause
-			continue
+		switch {
+		case clause.Kind == "code" || clause.Kind == "text":
+			plan.PushdownTerms = append(plan.PushdownTerms, remoteSourcePushdownQuery(clause))
+			if plan.PushdownClause == nil {
+				plan.PushdownQuery = remoteSourcePushdownQuery(clause)
+				copyClause := clause
+				plan.PushdownClause = &copyClause
+			}
+		case folderSourceLibraryClause(clause.Kind):
+			plan.PostFilterClauses = append(plan.PostFilterClauses, clause)
+		case remoteWorkSummaryMatchesClause(remoteWorkSummary{}, clause):
+			// Nothing a folder carries can be excluded.
+		default:
+			plan.NoMatch = true
 		}
-		plan.PostFilterClauses = append(plan.PostFilterClauses, clause)
 	}
 	return plan
+}
+
+// folderSourceLibraryClause reports a clause kind that reads the library's
+// state of a work rather than the source's description of it.
+func folderSourceLibraryClause(kind string) bool {
+	switch kind {
+	case "user_tag", "exclude_user_tag", "shelf":
+		return true
+	}
+	return false
+}
+
+// remoteKeywordsLister is a source that matches several keywords at once,
+// each against a work's code or name.
+type remoteKeywordsLister interface {
+	ListWorksMatching(ctx context.Context, page int, pageSize int, keywords []string, order string, direction string) (kikoeru.WorksPage, error)
+}
+
+// listRemoteSourcePage lists one page of a source's works for a search plan:
+// all its keywords at once where the source can match them, otherwise its
+// pushdown query.
+func listRemoteSourcePage(ctx context.Context, client remoteSourceClient, page, pageSize int, plan remoteSourceQueryPlan, order, direction, seed string) (kikoeru.WorksPage, error) {
+	if lister, ok := client.(remoteKeywordsLister); ok && len(plan.PushdownTerms) > 0 {
+		return lister.ListWorksMatching(ctx, page, pageSize, plan.PushdownTerms, order, direction)
+	}
+	return client.ListWorksSortedSeeded(ctx, page, pageSize, plan.PushdownQuery, order, direction, seed)
 }

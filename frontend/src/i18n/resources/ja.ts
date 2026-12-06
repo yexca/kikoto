@@ -66,6 +66,8 @@ const libraryJapanese = {
   remoteSourceUnavailableTitle: "リモートソースを利用できません",
   remoteSourceUnavailableDescription: "ソースサービスに接続できないため、作品を読み込みませんでした。",
   retryRemoteSource: "再試行",
+  remoteSearchTooBroadTitle: "検索範囲が広すぎます",
+  remoteSearchTooBroadDescription: "タイトルの語句か作品コードを加えて絞り込んでください。",
   recentlyPlayed: "最近再生した作品",
 
   mobileSearchPlaceholder: "タイトル・サークル・タグで検索",

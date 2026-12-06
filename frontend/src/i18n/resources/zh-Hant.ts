@@ -67,6 +67,8 @@ const libraryHant = {
   remoteSourceUnavailableTitle: "遠端來源無法使用",
   remoteSourceUnavailableDescription: "無法連線到來源服務，因此沒有載入作品。",
   retryRemoteSource: "重試",
+  remoteSearchTooBroadTitle: "搜尋範圍太大",
+  remoteSearchTooBroadDescription: "請加上標題中的詞或作品編號來縮小範圍。",
   recentlyPlayed: "最近播放",
 
   mobileSearchPlaceholder: "搜尋標題、社團、標籤",

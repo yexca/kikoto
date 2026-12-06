@@ -189,6 +189,16 @@ func TestNotFoundIsRecognized(t *testing.T) {
 	if !IsNotFound(err) {
 		t.Fatalf("err = %v, want not found", err)
 	}
+	// A WebDAV-backed storage reports the remote server's status instead.
+	for message, want := range map[string]bool{
+		"failed get objs: failed to list objs: PROPFIND /Example/RJ00000001 Work/: 404": true,
+		"failed get objs: failed to list objs: PROPFIND /Example/404 Remix/: 500":       false,
+		"failed get storage": false,
+	} {
+		if got := IsNotFound(&APIError{Code: http.StatusInternalServerError, Message: message}); got != want {
+			t.Errorf("%q: IsNotFound = %v, want %v", message, got, want)
+		}
+	}
 }
 
 func TestDownloadURLEscapesEachSegmentBelowTheBasePath(t *testing.T) {

@@ -38,8 +38,13 @@ An OpenList source keeps an index of its folders in the database (see
 work lookups read the index and never wait for the server; only a work's file
 tree and the health probe ask the server. A work whose folder the server no
 longer has leaves the index when its tree is read, and its parent folder is
-marked pending, so the index is not complete until that folder is listed
-again.
+marked pending and a `refresh` run of that folder starts unless another run
+is active, so the index is not complete until that folder is listed again.
+Search words match work codes and folder names in the index, each word on
+its own; catalog clauses such as `circle:` or `tag:` match no indexed work,
+and Library-only clauses such as `mytag:` filter pages read from the index up
+to a fixed number of works, past which the search answers
+`search_too_broad`.
 
 An index run lists folders level by level from the root down to the source's
 folder depth. One folder's listing is written in transactions of 500 rows:

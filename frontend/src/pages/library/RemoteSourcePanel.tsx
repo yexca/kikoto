@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { CloudOff, ExternalLink, GitFork, HardDriveDownload, RefreshCw } from "lucide-react";
+import { CloudOff, ExternalLink, GitFork, HardDriveDownload, RefreshCw, SearchX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -444,6 +444,20 @@ function RemoteSourceErrorCard({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  if (error.code === "search_too_broad") {
+    // The source answered; the search asks it too much, so the fix is a narrower search, not a retry.
+    return (
+      <Card>
+        <CardContent className="flex items-start gap-3 p-5 text-sm">
+          <SearchX className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="min-w-0 space-y-1">
+            <div className="font-semibold">{t("library.remoteSearchTooBroadTitle")}</div>
+            <p className="text-sm/6 text-muted-foreground">{t("library.remoteSearchTooBroadDescription")}</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   const disabled = error.code === "disabled";
   const url = safeExternalHTTPURL(error.url);
   return (
