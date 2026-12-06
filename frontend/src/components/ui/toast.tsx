@@ -130,6 +130,8 @@ const apiErrorMessageKeys: Record<string, string> = {
   entity_not_in_database: "errors.entityNotInDatabase",
   conflict: "errorFeedback.conflict",
   source_not_usable: "errorFeedback.sourceNotUsable",
+  index_run_active: "errorFeedback.indexRunActive",
+  source_index_incomplete: "errorFeedback.sourceIndexIncomplete",
   scan_depth_too_shallow: "errorFeedback.scanDepthTooShallow",
   save_template_too_deep: "errorFeedback.saveTemplateTooDeep",
   download_limit_exceeded: "errorFeedback.downloadLimitExceeded",

@@ -1950,6 +1950,8 @@ export const surfaceHant = {
       failed: "{{time}}的作品檢查失敗",
       available_one: "{{count}} 個可用",
       available_other: "{{count}} 個可用",
+      indexIncomplete_one: "{{count}} 個無法確認（索引未完成）",
+      indexIncomplete_other: "{{count}} 個無法確認（索引未完成）",
       nextLine: "下次 {{time}}",
       openRun: "開啟這次檢查的執行",
     },
@@ -3114,6 +3116,8 @@ export const surfaceHant = {
     invalidRequest: "請檢查輸入內容後重試。",
     conflict: "此項目已變更或與現有資料衝突，請重新整理後重試。",
     sourceNotUsable: "此遠端來源已停用，或不支援此操作。",
+    indexRunActive: "此來源已有索引工作在執行。",
+    sourceIndexIncomplete: "此來源的索引尚未完成，暫時無法確認是否有這部作品。",
     downloadLimitExceeded:
       "所選檔案中有超過遠端下載上限的檔案。請取消選取該檔案，或在「系統 → 快取與取得」中提高上限。",
     insufficientDiskSpace: "磁碟可用空間不足，無法完成此操作。",

@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { CloudOff, ExternalLink, GitFork, HardDriveDownload, RefreshCw } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -14,6 +14,8 @@ import { workCollectionClassName, workCollectionStyle } from "@/components/work-
 import { WorkCollectionLoadingState } from "@/components/work-collection/WorkCollectionLoadingState";
 import { WorkCollectionPagination } from "@/components/work-collection/WorkCollectionPagination";
 import { WorkSelectionAction, WorkSelectionBar } from "@/components/work-collection/WorkSelectionBar";
+import { OpenListIndexEmptyState, OpenListIndexNotice } from "@/features/sources/OpenListIndexNotice";
+import { OpenListIndexPanel } from "@/features/sources/OpenListIndexPanel";
 import { safeExternalHTTPURL } from "@/features/work-detail/workDetailShared";
 import { LazyRemoteFetchWorkspaceDialog } from "@/features/work-detail/workflows/LazyRemoteFetchWorkspaceDialog";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
@@ -97,6 +99,8 @@ function RemoteSourceResults({
   visibleWorks,
   recommendations,
   remoteError,
+  index,
+  onOpenIndex,
   isInitialLoading,
   skeletonCount,
   searchClauses,
@@ -122,6 +126,10 @@ function RemoteSourceResults({
   visibleWorks: RemoteWork[];
   recommendations: ReturnType<typeof useRemoteRecommendations>;
   remoteError: NonNullable<RemoteWorksResponse["error"]> | null;
+  /** The directory index of a source without a catalog. */
+  index: RemoteWorksResponse["index"];
+  /** Opens the index panel; given only to a viewer who manages sources. */
+  onOpenIndex?: () => void;
   isInitialLoading: boolean;
   skeletonCount: number;
   searchClauses: SearchClause[];
@@ -157,6 +165,10 @@ function RemoteSourceResults({
     );
   }
   if (remoteError) return <RemoteSourceErrorCard error={remoteError} onRetry={onRetry} />;
+  // A source whose root was never listed is empty, not failed.
+  if (visibleWorks.length === 0 && index?.status === "none" && searchClauses.length === 0) {
+    return <OpenListIndexEmptyState summary={index} onOpenIndex={onOpenIndex} />;
+  }
   if (visibleWorks.length === 0) {
     return (
       <Card>
@@ -292,6 +304,11 @@ export function RemoteSourcePanel({
   });
   const model = remoteSourcePanelModel({ browse, bulkCodes: selection.bulkCodes });
   const auth = useAuth();
+  // The index panel needs the source settings permission; Demo opens it read-only.
+  const canOpenIndex = auth.demoMode || auth.hasPermission("sources:write");
+  const [indexOpen, setIndexOpen] = useState(false);
+  const index = result?.sourceId === source.id && !model.remoteError ? result.index : undefined;
+  const onOpenIndex = canOpenIndex ? () => setIndexOpen(true) : undefined;
   const recommendations = useRemoteRecommendations({
     sourceId: source.id,
     works: model.visibleWorks,
@@ -354,6 +371,11 @@ export function RemoteSourcePanel({
           </Button>
         </div>
       )}
+      {index &&
+        !isInitialLoading &&
+        !(index.status === "none" && model.visibleWorks.length === 0 && searchClauses.length === 0) && (
+          <OpenListIndexNotice summary={index} onOpenIndex={onOpenIndex} />
+        )}
       <RemoteSourceResults
         source={source}
         visibleWorks={model.visibleWorks}
@@ -365,6 +387,8 @@ export function RemoteSourcePanel({
               : recommendations.scores,
         }}
         remoteError={model.remoteError}
+        index={index}
+        onOpenIndex={onOpenIndex}
         isInitialLoading={isInitialLoading}
         skeletonCount={skeletonCount}
         searchClauses={searchClauses}
@@ -397,6 +421,17 @@ export function RemoteSourcePanel({
         />
       )}
       <LazyRemoteFetchWorkspaceDialog workspace={actions.fetchWorkspace} />
+      {indexOpen && (
+        <OpenListIndexPanel
+          source={source}
+          readOnly={auth.demoMode}
+          onClose={(changed) => {
+            setIndexOpen(false);
+            // A run started or stopped here may have changed what the tab lists.
+            if (changed) onRetry();
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
+	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/outbound"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -60,6 +61,8 @@ type fileSourceSummary struct {
 	Credential *fileSourceCredentialSummary `json:"credential,omitempty"`
 	// Sync is a DLTree source's last mirror sync.
 	Sync *dltree.SyncState `json:"sync,omitempty"`
+	// OpenListIndex is an OpenList source's index at a glance.
+	OpenListIndex *openlist.Summary `json:"openListIndex,omitempty"`
 }
 
 type fileSourceHealthCheckResult struct {
@@ -265,12 +268,13 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notifyFilesystemTriggerConfigChanged()
 	s.invalidateRemoteWorkCache(id)
+	indexChange := s.applyOpenListSettings(context.WithoutCancel(r.Context()), previous, saved)
 	source, err := s.loadFileSource(r, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.afterFileSourceUpdated(context.WithoutCancel(r.Context()), source, wasEnabled, previous.Config.AutoSync, listingChanged, addressChanged)
+	s.afterFileSourceUpdated(context.WithoutCancel(r.Context()), source, wasEnabled, previous.Config.AutoSync, listingChanged, addressChanged, indexChange)
 	writeJSON(w, http.StatusOK, s.withSyncStarted(r.Context(), source))
 }
 
@@ -346,6 +350,8 @@ func (s *Server) deleteFileSource(w http.ResponseWriter, r *http.Request) {
 	}
 	s.remoteSourceConfigMu.Lock()
 	defer s.remoteSourceConfigMu.Unlock()
+	// An index run would write rows of the source being deleted.
+	s.openListIndex.Stop(id, openListIndexStopWait)
 	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		writeError(w, err)

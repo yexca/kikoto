@@ -7,14 +7,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // fakeServer serves a synthetic OpenList tree. Directories map a path to
 // their entries.
 type fakeServer struct {
+	mu         sync.Mutex
 	dirs       map[string][]Entry
 	username   string
 	password   string
@@ -22,6 +23,21 @@ type fakeServer struct {
 	validToken atomic.Value
 	lists      atomic.Int32
 	failPath   string
+	// refuseRefresh answers a refresh as a server does for an account that
+	// may not write to the folder.
+	refuseRefresh bool
+	refreshes     atomic.Int32
+}
+
+// set replaces a directory's entries, or removes it for nil.
+func (fake *fakeServer) set(dir string, entries []Entry) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if entries == nil {
+		delete(fake.dirs, dir)
+		return
+	}
+	fake.dirs[dir] = entries
 }
 
 func (fake *fakeServer) handler(t *testing.T) http.Handler {
@@ -46,6 +62,15 @@ func (fake *fakeServer) handler(t *testing.T) http.Handler {
 		}
 		var body listRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		if body.Refresh {
+			fake.refreshes.Add(1)
+			if fake.refuseRefresh {
+				writeEnvelope(w, 403, "Refresh without permission", nil)
+				return
+			}
+		}
 		if body.Path == fake.failPath {
 			writeEnvelope(w, 500, "failed get storage", nil)
 			return
@@ -85,51 +110,6 @@ func newTestClient(t *testing.T, fake *fakeServer, creds Credentials, tokens *To
 		t.Fatal(err)
 	}
 	return client
-}
-
-func TestCrawlFindsOutermostWorkFoldersWithinDepthBelowRoot(t *testing.T) {
-	fake := &fakeServer{dirs: map[string][]Entry{
-		"/Media":                              {dir("ASMR"), dir("Movies")},
-		"/Media/ASMR":                         {dir("RJ00000001 First"), dir("Circle A"), dir("#recycle"), file("RJ00000009.txt", 1, "")},
-		"/Media/ASMR/Circle A":                {dir("[RJ00000002] Second"), dir("Deeper")},
-		"/Media/ASMR/Circle A/Deeper":         {dir("Deepest")},
-		"/Media/ASMR/Circle A/Deeper/Deepest": {dir("RJ00000003")},
-		"/Media/ASMR/#recycle":                {dir("RJ00000004")},
-		"/Media/ASMR/RJ00000001 First":        {dir("RJ00000005 bonus")},
-	}}
-	client := newTestClient(t, fake, Credentials{}, nil)
-
-	index, err := Crawl(context.Background(), client, "/Media/ASMR/", 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := []string{}
-	for _, folder := range index.Folders {
-		got = append(got, folder.Code+"="+folder.Path)
-	}
-	want := []string{"RJ00000001=/Media/ASMR/RJ00000001 First", "RJ00000002=/Media/ASMR/Circle A/[RJ00000002] Second"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("folders = %v, want %v", got, want)
-	}
-	if _, ok := index.Lookup("rj00000002"); !ok {
-		t.Fatal("lookup of an indexed code failed")
-	}
-	if _, ok := index.Lookup("RJ00000003"); ok {
-		t.Fatal("a folder below the scan depth was indexed")
-	}
-}
-
-func TestCrawlFailsWhenAnyDirectoryCannotBeListed(t *testing.T) {
-	fake := &fakeServer{dirs: map[string][]Entry{
-		"/":  {dir("A"), dir("B")},
-		"/A": {dir("RJ00000001")},
-		"/B": {dir("RJ00000002")},
-	}, failPath: "/B"}
-	client := newTestClient(t, fake, Credentials{}, nil)
-
-	if _, err := Crawl(context.Background(), client, "/", 3); err == nil {
-		t.Fatal("a partial listing produced an index")
-	}
 }
 
 func TestListReadsEveryPage(t *testing.T) {
@@ -236,78 +216,5 @@ func TestTreeListsFoldersBeforeFiles(t *testing.T) {
 	}
 	if len(nodes) != 3 || nodes[0].Name != "Extra" || nodes[1].Name != "a.mp3" || nodes[0].Children[0].Path != "/RJ00000001/Extra/c.txt" {
 		t.Fatalf("tree = %+v", nodes)
-	}
-}
-
-func TestIndexCacheSharesOneCrawlAndRebuildsForAnotherKey(t *testing.T) {
-	cache := NewIndexCache(time.Hour)
-	var builds atomic.Int32
-	build := func(context.Context) (Index, error) {
-		builds.Add(1)
-		return Index{Folders: []WorkFolder{{Code: "RJ00000001"}}}, nil
-	}
-	for range 3 {
-		if _, err := cache.Get(context.Background(), 1, "a", build); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := cache.Get(context.Background(), 1, "b", build); err != nil {
-		t.Fatal(err)
-	}
-	if builds.Load() != 2 {
-		t.Fatalf("builds = %d, want 2", builds.Load())
-	}
-}
-
-func TestIndexCacheAnswersAFailedCrawlUntilItsBackoffPasses(t *testing.T) {
-	cache := NewIndexCache(time.Hour)
-	var builds atomic.Int32
-	failing := func(context.Context) (Index, error) {
-		builds.Add(1)
-		return Index{}, errors.New("offline")
-	}
-	for range 2 {
-		if _, err := cache.Get(context.Background(), 1, "a", failing); err == nil {
-			t.Fatal("a failed crawl returned an index")
-		}
-	}
-	if builds.Load() != 1 {
-		t.Fatalf("builds = %d, want the failure answered without another crawl", builds.Load())
-	}
-	cache.FailureBackoff = 0
-	ok := func(context.Context) (Index, error) { return Index{Root: "/"}, nil }
-	if _, err := cache.Get(context.Background(), 1, "a", ok); err != nil {
-		t.Fatalf("the source was not listed again after the backoff: %v", err)
-	}
-}
-
-func TestIndexCacheAnswersAStaleIndexWhileItRefreshes(t *testing.T) {
-	cache := NewIndexCache(time.Hour)
-	first := func(context.Context) (Index, error) { return Index{Root: "/first"}, nil }
-	if _, err := cache.Get(context.Background(), 1, "a", first); err != nil {
-		t.Fatal(err)
-	}
-	cache.TTL = 0
-	release := make(chan struct{})
-	refreshed := func(context.Context) (Index, error) {
-		<-release
-		return Index{Root: "/second"}, nil
-	}
-	index, err := cache.Get(context.Background(), 1, "a", refreshed)
-	if err != nil || index.Root != "/first" {
-		t.Fatalf("index = %+v, err = %v, want the stale index at once", index, err)
-	}
-	close(release)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		cache.TTL = time.Hour
-		index, err = cache.Get(context.Background(), 1, "a", refreshed)
-		if err == nil && index.Root == "/second" {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("index = %+v, err = %v, want the refreshed index", index, err)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }

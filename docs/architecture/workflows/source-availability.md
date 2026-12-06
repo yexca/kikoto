@@ -10,7 +10,8 @@ source that becomes usable, by being created enabled, switched on, or given
 another API URL, queues one [source presence check](#source-presence-check)
 with the default options and the trigger type `source_change`; renaming or
 reordering an enabled source queues nothing, and a source that cannot answer
-work checks is skipped.
+work checks is skipped. An OpenList source queues that check only once its
+[index](#openlist-index) is complete.
 
 A check reports a work `not_found` only when the source answered that it has no
 such work: its lookup returned 404 and its listing, read in full, holds no such
@@ -20,6 +21,86 @@ changes the work's stored `source` presence: `available` or `missing`. An
 `error` keeps the presence the source last reported and only advances when the
 work was last asked, recording `unknown` for a work the source never answered
 for.
+
+An OpenList source answers from its [index](#openlist-index): a code the
+index holds is found, and a code a complete index lacks is not found. A code
+an incomplete index lacks is looked up through the work's other editions, as
+a source that answers 404 is: another edition the index holds makes the work
+available, and finding none leaves the code neither found nor absent. That
+lookup answers 409 `source_index_incomplete`; a check records it as an
+`error` that marks the work as not checked because of the index, not as a
+failure of the source, and leaves the source's health alone.
+
+## OpenList Index
+
+An OpenList source keeps an index of its folders in the database (see
+[File Availability](../data-model/file-availability.md)). Browsing its tab and
+work lookups read the index and never wait for the server; only a work's file
+tree and the health probe ask the server. A work whose folder the server no
+longer has leaves the index when its tree is read, and its parent folder is
+marked pending, so the index is not complete until that folder is listed
+again.
+
+An index run lists folders level by level from the root down to the source's
+folder depth. One folder's listing is written in transactions of 500 rows:
+its work folders, which the local scan's rule finds and which are not listed
+further; its new subfolders, as pending; and the removal of the work folders
+and subfolder trees it no longer holds. The folder is marked `listed` last,
+so a run stopped partway leaves it pending. A listing that fails marks the
+folder `failed` with the kind of failure (`unauthorized`, `forbidden`,
+`not_found`, `timeout`, `rate_limited`, `too_large`, or `unavailable`)
+and keeps the rows it had. A run stops at the first refused sign-in or
+answer to send later, after five failed folders in a row, when the index
+would hold more than 50,000 folders, or when it is stopped, and keeps what it
+wrote. A run kind is one of:
+
+- `root` lists the root folder alone.
+- `continue` lists every pending or failed folder of a subtree, the root's
+  by default.
+- `refresh` lists one folder again, or with `recursive` each folder of its
+  subtree, asking the server to bypass its cache (see
+  [Outbound Requests](../backend/outbound-requests.md)), and replaces its rows
+  in place.
+- `rebuild` refreshes every folder from the root.
+
+One run per source runs at a time. A save that changes the address, username,
+or root deletes the index and lists the new root; one that changes only the
+folder depth keeps what the new depth still covers, deleting the folders and
+work folders below it or marking the folders at the old depth's last level
+pending; a password change keeps the index. Disabling a source stops its run;
+deleting it stops its run and deletes its index. A source that is created or
+switched on, or whose address, username, root, or depth changed while
+enabled, records that a source change is waiting, and its source presence
+check is queued once, when the index is next complete, or at once if it
+already is. Starting from the job runner a minute after the server starts,
+and after a running layout migration, a run that a shutdown interrupted
+resumes where it stopped, and an enabled source without an index lists its
+root.
+
+The index endpoints require `sources:write` and answer 409
+`source_not_usable` for a source that is not an OpenList source:
+
+- `GET /api/file-sources/{id}/openlist-index` answers the index state: its
+  status (`none`, `partial`, or `complete`), work and folder counts, last
+  complete listing and attempt, why the last run stopped, the active run's
+  progress, and whether the server honored a refresh.
+- `GET /api/file-sources/{id}/openlist-index/dirs?path=` answers one folder
+  and its subfolders, each with its listing status, counts, and its subtree's
+  work, pending, and failed counts. A folder the index does not hold answers
+  404.
+- `GET /api/file-sources/{id}/openlist-index/works?path=&page=&pageSize=`
+  pages the work folders directly in one folder, 50 a page by default and at
+  most 200.
+- `POST /api/file-sources/{id}/openlist-index/runs` with
+  `{action, path, recursive}` starts a run of an enabled source and answers
+  202 with the state; a refresh needs a path, a path the index does not hold
+  answers 404, and a source with a run answers 409 `index_run_active`.
+- `DELETE /api/file-sources/{id}/openlist-index/runs/current` stops the run
+  and answers the state.
+
+`GET /api/file-sources` gives an OpenList source an `openListIndex` with the
+index status, counts, run, and stop reason, and its tab's works answer carries
+the same summary as `index`.
 
 ## DLTree Listings
 
@@ -88,12 +169,14 @@ looked up once through the source's paced crawl lane, as a per-work
 recorded as that work's `source` presence (`available` or `missing`). A
 failed lookup changes no stored presence. The run
 never creates works. After five failed lookups in a row it stops and leaves
-the remaining works for a later run.
+the remaining works for a later run; a lookup an incomplete OpenList index
+cannot answer is counted apart and does not add to that streak.
 
 The run `succeeds` when every lookup answered, is `partial` when any lookup
-failed, and `fails` on an unavailable source or an internal error. The summary
-records the source, the options, and the selected, checked, available,
-missing, failed, skipped, and unchecked counts. Upstream errors, which can
+failed or an incomplete index could not answer one, and `fails` on an
+unavailable source or an internal error. The summary records the source, the
+options, and the selected, checked, available, missing, failed,
+index-incomplete (`index_incomplete_works`), skipped, and unchecked counts. Upstream errors, which can
 name the endpoint, go only to the server log.
 
 One run per source is queued or running at a time: a manual start, retry, or

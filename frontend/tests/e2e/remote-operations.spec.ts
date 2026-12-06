@@ -3,13 +3,23 @@ import { syntheticWorkCode } from "../../src/test-support/workCode";
 import type {
   LibrarySource,
   MediaItem,
+  OpenListIndexState,
+  OpenListIndexSummary,
+  RemoteWork,
   RemoteWorkSaveResult,
   SourceAvailabilityResponse,
   SourcePresenceItem,
   Work,
   WorkFolderLocation,
 } from "../../src/lib/api";
-import { remoteWorkDetailFixture, rolePermissions, type ApiErrorBody } from "./fixtures/api";
+import {
+  librarySourceFixture,
+  remoteWorkDetailFixture,
+  remoteWorkFixture,
+  remoteWorksResponseFixture,
+  rolePermissions,
+  type ApiErrorBody,
+} from "./fixtures/api";
 import {
   work,
   type RemoteTrackControl,
@@ -1375,4 +1385,109 @@ test("persisted remote result opens the canonical detail with its remote source 
   await closeDetailSources(page);
   await expect(page.getByText("Previewing remote files from Example Remote.", { exact: true })).toBeVisible();
   expect(trackRequests).toEqual([]);
+});
+
+test("an OpenList tab shows an unindexed source as empty and an incomplete index as incomplete", async ({ page }) => {
+  let index: OpenListIndexSummary = {
+    status: "none",
+    running: false,
+    works: 0,
+    dirs: { listed: 0, pending: 1, failed: 0 },
+    lastCompleteAt: null,
+    lastAttemptAt: null,
+    stopReason: null,
+  };
+  const works: RemoteWork[] = [];
+  await mockRemoteSource(page, () => undefined, { role: "user" });
+  await page.route("**/api/library-sources", (route) =>
+    route.fulfill({
+      json: [
+        librarySourceFixture({
+          id: 1,
+          code: "example_remote",
+          displayName: "Example Remote",
+          sourceType: "openlist",
+          catalog: false,
+        }),
+      ] satisfies LibrarySource[],
+    }),
+  );
+  await page.route("**/api/remote-sources/1/works?*", (route) =>
+    route.fulfill({ json: remoteWorksResponseFixture(works, { index, sortApplied: false }) }),
+  );
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+
+  // Nothing indexed reads as an empty source, not as a failure.
+  await expect(page.getByText("This source has not been indexed yet.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Remote source is unavailable", { exact: true })).toHaveCount(0);
+  // A reader sees the state but has no way into the index.
+  await expect(page.getByRole("button", { name: "Open index", exact: true })).toHaveCount(0);
+
+  index = {
+    ...index,
+    status: "partial",
+    works: 1,
+    dirs: { listed: 2, pending: 3, failed: 1 },
+    lastAttemptAt: "2026-01-01T00:00:00Z",
+  };
+  works.push(remoteWorkFixture({ remoteId: "51", primaryCode: "RJ00000051", title: "Indexed remote work" }));
+  await page.reload();
+  await selectLibrarySource(page, "Example Remote");
+  await expect(page.getByText("Indexed remote work", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "The index is incomplete" })).toHaveText(
+    "The index is incomplete (3 folders not listed, 1 failed). Works in those folders are not shown.",
+  );
+});
+
+test("a source manager opens the OpenList index from the source tab", async ({ page }) => {
+  await mockRemoteSource(page, () => undefined);
+  await page.route("**/api/library-sources", (route) =>
+    route.fulfill({
+      json: [
+        librarySourceFixture({
+          id: 1,
+          code: "example_remote",
+          displayName: "Example Remote",
+          sourceType: "openlist",
+          catalog: false,
+        }),
+      ] satisfies LibrarySource[],
+    }),
+  );
+  const summary: OpenListIndexSummary = {
+    status: "none",
+    running: false,
+    works: 0,
+    dirs: { listed: 0, pending: 1, failed: 0 },
+    lastCompleteAt: null,
+    lastAttemptAt: null,
+    stopReason: null,
+  };
+  await page.route("**/api/remote-sources/1/works?*", (route) =>
+    route.fulfill({ json: remoteWorksResponseFixture([], { index: summary, sortApplied: false }) }),
+  );
+  await page.route("**/api/file-sources/1/openlist-index", (route) =>
+    route.fulfill({
+      json: {
+        ...summary,
+        sourceId: 1,
+        rootPath: "/works",
+        scanDepth: 3,
+        run: null,
+        refreshBypassesServerCache: null,
+      } satisfies OpenListIndexState,
+    }),
+  );
+  await page.route("**/api/file-sources/1/openlist-index/dirs", (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found", code: "not_found" } satisfies ApiErrorBody }),
+  );
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+
+  await page.getByRole("button", { name: "Open index", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "OpenList index" });
+  await expect(panel.getByText("Not indexed yet", { exact: true })).toBeVisible();
+  await expect(panel.getByText("The root folder has not been listed yet.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Index all", exact: true })).toBeEnabled();
 });

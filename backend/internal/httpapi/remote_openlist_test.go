@@ -2,15 +2,22 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/openlist"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // fakeOpenListServer serves a synthetic OpenList tree that requires a
@@ -110,38 +117,87 @@ func createOpenListSourceForTest(t *testing.T, server *Server, actor account.Use
 	return created
 }
 
+// newOpenListTestServer is a server whose paced requests are not delayed, so
+// index runs in tests take no longer than their requests.
+func newOpenListTestServer(t *testing.T) (*Server, *sqlutil.DB) {
+	t.Helper()
+	db := openMigratedTestDB(t)
+	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES ('remote_request_delay_base_seconds', '0'), ('remote_request_delay_random_seconds', '0')`); err != nil {
+		t.Fatal(err)
+	}
+	return NewServer(db, config.Config{}), db
+}
+
+// openListIndexCall calls one of a source's index endpoints.
+func openListIndexCall(t *testing.T, handler http.HandlerFunc, actor account.User, method string, id int64, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := fileSourceCRUDRequest(method, "/api/file-sources/"+strconv.FormatInt(id, 10)+"/openlist-index"+target, body, actor)
+	request.SetPathValue("id", strconv.FormatInt(id, 10))
+	recorder := httptest.NewRecorder()
+	handler(recorder, request)
+	return recorder
+}
+
+func waitOpenListIndexIdle(t *testing.T, server *Server, id int64) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for server.openListIndex.Active(id) {
+		if time.Now().After(deadline) {
+			t.Fatal("the index run did not end")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func listOpenListSourceWorks(t *testing.T, server *Server, actor account.User, id int64) (status string, total int, codes []string, index *openlist.Summary) {
+	t.Helper()
+	list := httptest.NewRecorder()
+	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works?sort=code&direction=asc", "", actor)
+	request.SetPathValue("id", strconv.FormatInt(id, 10))
+	server.listRemoteSourceWorks(list, request)
+	var page struct {
+		Status string `json:"status"`
+		Total  int    `json:"total"`
+		Works  []struct {
+			Code string `json:"remoteCode"`
+		} `json:"works"`
+		Index *openlist.Summary `json:"index"`
+	}
+	if err := json.NewDecoder(list.Body).Decode(&page); err != nil {
+		t.Fatal(err)
+	}
+	for _, work := range page.Works {
+		codes = append(codes, work.Code)
+	}
+	return page.Status, page.Total, codes, page.Index
+}
+
 func TestOpenListSourceListsWorkFoldersBelowItsRootAndServesTheirFiles(t *testing.T) {
 	upstream := newFakeOpenListServer(t)
-	db := openMigratedTestDB(t)
-	server := NewServer(db, config.Config{})
+	server, db := newOpenListTestServer(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
 	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
 	if created.Config.RootPath != "/Media/ASMR" || created.Catalog || created.Credential == nil || !created.Credential.HasPassword ||
-		created.Credential.Username != "reader" || created.Config.Capabilities == nil || len(*created.Config.Capabilities) != 0 {
+		created.Credential.Username != "reader" || created.Config.Capabilities == nil || len(*created.Config.Capabilities) != 0 ||
+		created.OpenListIndex == nil || created.OpenListIndex.Status != openlist.IndexNone {
 		t.Fatalf("created = %#v", created)
 	}
 	if _, err := db.Exec("UPDATE file_source SET enabled = 1 WHERE id = ?", created.ID); err != nil {
 		t.Fatal(err)
 	}
-	id := strconv.FormatInt(created.ID, 10)
 
-	list := httptest.NewRecorder()
-	listRequest := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+id+"/works?sort=code&direction=asc", "", actor)
-	listRequest.SetPathValue("id", id)
-	server.listRemoteSourceWorks(list, listRequest)
-	var page struct {
-		Status string `json:"status"`
-		Total  int    `json:"total"`
-		Works  []struct {
-			Code  string `json:"remoteCode"`
-			Title string `json:"title"`
-		} `json:"works"`
+	// A source not indexed yet lists nothing and says so, without an error.
+	if status, total, _, index := listOpenListSourceWorks(t, server, actor, created.ID); status != "ok" || total != 0 || index == nil || index.Status != openlist.IndexNone {
+		t.Fatalf("before indexing: status %q, total %d, index %+v", status, total, index)
 	}
-	if err := json.NewDecoder(list.Body).Decode(&page); err != nil {
-		t.Fatal(err)
+	started := openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	if started.Code != http.StatusAccepted {
+		t.Fatalf("start status = %d, body = %s", started.Code, started.Body.String())
 	}
-	if page.Status != "ok" || page.Total != 2 || len(page.Works) != 2 || page.Works[0].Code != "RJ00000001" || page.Works[1].Code != "RJ00000002" {
-		t.Fatalf("list status = %d, page = %+v", list.Code, page)
+	waitOpenListIndexIdle(t, server, created.ID)
+	status, total, codes, index := listOpenListSourceWorks(t, server, actor, created.ID)
+	if status != "ok" || total != 2 || strings.Join(codes, ",") != "RJ00000001,RJ00000002" || index == nil || index.Status != openlist.IndexComplete {
+		t.Fatalf("after indexing: status %q, total %d, codes %v, index %+v", status, total, codes, index)
 	}
 
 	source, err := server.loadRemoteSourceForUse(t.Context(), created.ID)
@@ -160,29 +216,171 @@ func TestOpenListSourceListsWorkFoldersBelowItsRootAndServesTheirFiles(t *testin
 		t.Fatalf("track = %+v, want download %s", tracks[1], wantURL)
 	}
 
-	if _, err := server.checkRemoteWorkAvailabilityWithClass(t.Context(), source, "RJ00000003", sourceRequestInteractive); err == nil {
-		t.Fatal("a work outside the root was found")
+	if _, err := server.checkRemoteWorkAvailabilityWithClass(t.Context(), source, "RJ00000003", sourceRequestInteractive); !errors.Is(err, errRemoteWorkNotFound) {
+		t.Fatalf("a work outside the root: err = %v, want not found from a complete index", err)
 	}
 	if upstream.logins.Load() != 1 {
 		t.Fatalf("logins = %d, want one session reused", upstream.logins.Load())
 	}
 }
 
-func TestOpenListSourceOutageIsNotAnAbsence(t *testing.T) {
+func TestOpenListIncompleteIndexIsNotAnAbsence(t *testing.T) {
 	upstream := newFakeOpenListServer(t)
-	db := openMigratedTestDB(t)
-	server := NewServer(db, config.Config{})
-	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
+	server, db := newOpenListTestServer(t)
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
 	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
+	if _, err := db.Exec("UPDATE file_source SET enabled = 1 WHERE id = ?", created.ID); err != nil {
+		t.Fatal(err)
+	}
 	source, err := server.loadRemoteSourceForUse(t.Context(), created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	upstream.failRoot.Store(true)
+	server.listOpenListRootSoon(t.Context(), created.ID, "")
+	waitOpenListIndexIdle(t, server, created.ID)
+	if result, err := server.checkOneWorkSourceAvailability(t.Context(), source, "RJ00000001", "manual"); err != nil || result.Status != "error" || !result.indexIncomplete {
+		t.Fatalf("a root that failed to list: result = %+v, err = %v; want no answer", result, err)
+	}
 
-	_, err = server.checkRemoteWorkAvailabilityWithClass(t.Context(), source, "RJ00000001", sourceRequestInteractive)
-	if err == nil || err == errRemoteWorkNotFound {
-		t.Fatalf("err = %v, want a failure that is not an absence", err)
+	upstream.failRoot.Store(false)
+	server.listOpenListRootSoon(t.Context(), created.ID, "")
+	waitOpenListIndexIdle(t, server, created.ID)
+	// RJ00000005 is a library edition whose reissued edition is RJ00000001.
+	editionID, err := metasync.NewDLsiteSyncer(db, nil).SyncProductOnly(t.Context(), dlsite.Product{WorkNo: "RJ00000005", ProductName: "Example Work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO work_code_alias (logical_work_id, provider_id, primary_code, source_work_id, relationship_kind)
+		SELECT logical_work_id, provider_id, 'RJ00000001', work_id, 'provider_reissued' FROM work_edition WHERE work_id = ?`, editionID); err != nil {
+		t.Fatal(err)
+	}
+	// The root lists RJ00000001; Circle is pending, so RJ00000002 below it
+	// and a code no folder carries are both unknown, and RJ00000005 is found
+	// through the edition the index holds.
+	for code, want := range map[string]string{"RJ00000001": "available", "RJ00000005": "available", "RJ00000002": "error", "RJ00000009": "error"} {
+		result, err := server.checkOneWorkSourceAvailability(t.Context(), source, code, sourcePresenceCheckWorkflowCode)
+		if err != nil || result.Status != want || (want == "error") != result.indexIncomplete {
+			t.Fatalf("%s: result = %+v, err = %v, want %s", code, result, err, want)
+		}
+	}
+}
+
+func TestOpenListIndexPanelAnswersFoldersWorksAndRunRequests(t *testing.T) {
+	upstream := newFakeOpenListServer(t)
+	server, db := newOpenListTestServer(t)
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
+	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
+
+	if response := openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`); response.Code != http.StatusConflict ||
+		!strings.Contains(response.Body.String(), "source_not_usable") {
+		t.Fatalf("a disabled source: status %d, body %s", response.Code, response.Body.String())
+	}
+	if _, err := db.Exec("UPDATE file_source SET enabled = 1 WHERE id = ?", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if response := openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"refresh"}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("a refresh without a folder: status %d", response.Code)
+	}
+	openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"rebuild"}`)
+	waitOpenListIndexIdle(t, server, created.ID)
+
+	response := openListIndexCall(t, server.getOpenListIndexDir, actor, http.MethodGet, created.ID, "/dirs", "")
+	var tree struct {
+		Dir      openlist.Dir   `json:"dir"`
+		Children []openlist.Dir `json:"children"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&tree); err != nil {
+		t.Fatal(err)
+	}
+	if tree.Dir.Path != "/Media/ASMR" || tree.Dir.Name != "ASMR" || tree.Dir.Status != openlist.DirListed || tree.Dir.WorkCount != 1 ||
+		tree.Dir.Subtree.Works != 2 || len(tree.Children) != 1 || tree.Children[0].Path != "/Media/ASMR/Circle" || tree.Children[0].Expandable {
+		t.Fatalf("tree = %+v", tree)
+	}
+	response = openListIndexCall(t, server.getOpenListIndexWorks, actor, http.MethodGet, created.ID, "/works?path=/Media/ASMR/Circle", "")
+	var works struct {
+		Works []openlist.IndexedWork `json:"works"`
+		Total int                    `json:"total"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&works); err != nil {
+		t.Fatal(err)
+	}
+	if works.Total != 1 || len(works.Works) != 1 || works.Works[0].Code != "RJ00000002" || works.Works[0].ModifiedAt == nil {
+		t.Fatalf("works = %+v", works)
+	}
+	if response := openListIndexCall(t, server.getOpenListIndexDir, actor, http.MethodGet, created.ID, "/dirs?path=/Media/Movies", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("a folder outside the index: status %d", response.Code)
+	}
+	response = openListIndexCall(t, server.stopOpenListIndexRun, actor, http.MethodDelete, created.ID, "/runs/current", "")
+	var state openlist.State
+	if err := json.NewDecoder(response.Body).Decode(&state); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || state.Status != openlist.IndexComplete || state.Run != nil || state.RootPath != "/Media/ASMR" || state.ScanDepth != 2 {
+		t.Fatalf("stop without a run: status %d, state %+v", response.Code, state)
+	}
+	if strings.Contains(response.Body.String(), "synthetic") {
+		t.Fatal("the server's message reached the index state")
+	}
+}
+
+func TestOpenListSourceIsCheckedOnceItsIndexIsComplete(t *testing.T) {
+	upstream := newFakeOpenListServer(t)
+	fixture := newSourcePresenceCheckFixture(t)
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
+	body := func(name, root string) string {
+		encoded, _ := json.Marshal(map[string]any{
+			"displayName": name, "sourceType": sourceTypeOpenList, "priority": 30, "enabled": true,
+			"config":     map[string]any{"rootPath": root, "scanDepth": 2},
+			"endpoint":   map[string]any{"baseUrl": upstream.URL},
+			"credential": map[string]any{"username": "reader", "password": "synthetic-password"},
+		})
+		return string(encoded)
+	}
+	create := httptest.NewRecorder()
+	fixture.server.createFileSource(create, fileSourceCRUDRequest(http.MethodPost, "/api/file-sources", body("Example OpenList", "/Media/ASMR"), actor))
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", create.Code, create.Body.String())
+	}
+	var created fileSourceSummary
+	if err := json.NewDecoder(create.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	waitOpenListIndexIdle(t, fixture.server, created.ID)
+	update := func(change string) {
+		t.Helper()
+		request := fileSourceCRUDRequest(http.MethodPatch, "/api/file-sources/"+strconv.FormatInt(created.ID, 10), change, actor)
+		request.SetPathValue("id", strconv.FormatInt(created.ID, 10))
+		response := httptest.NewRecorder()
+		fixture.server.updateFileSource(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("update status = %d, body = %s", response.Code, response.Body.String())
+		}
+		waitOpenListIndexIdle(t, fixture.server, created.ID)
+	}
+	update(body("Example OpenList Renamed", "/Media/ASMR"))
+	if runs := fixture.presenceCheckRuns(t, created.ID); len(runs) != 0 {
+		t.Fatalf("checks while only the root is listed = %v, want none", runs)
+	}
+
+	openListIndexCall(t, fixture.server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, fixture.server, created.ID)
+	want := []string{"source_change:source_created"}
+	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
+		t.Fatalf("checks once complete = %v, want %v", runs, want)
+	}
+	fixture.exec(t, `UPDATE workflow_run SET status = 'succeeded' WHERE workflow_code = ?`, sourcePresenceCheckWorkflowCode)
+
+	// A new root starts a new index; its check waits for that one.
+	update(body("Example OpenList Renamed", "/Media"))
+	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
+		t.Fatalf("checks after a new root = %v, want none until its index is complete", runs)
+	}
+	openListIndexCall(t, fixture.server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, fixture.server, created.ID)
+	want = append(want, "source_change:source_endpoint_changed")
+	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
+		t.Fatalf("checks = %v, want %v", runs, want)
 	}
 }
 

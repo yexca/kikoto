@@ -293,6 +293,10 @@ function remoteOnlyTreeErrorMessage(error: unknown, timedOut: boolean) {
 function remoteOnlyDetailErrorOutcome(error: unknown, timedOut: boolean): RemoteOnlyDetailLoadOutcome {
   if (remoteOnlyLoadCancelled(error, timedOut)) return { kind: "cancelled" };
   if (error instanceof ApiError && error.status === 404) return { kind: "not_found" };
+  // An incomplete OpenList index can say neither found nor absent.
+  if (error instanceof ApiError && error.code === "source_index_incomplete") {
+    return { kind: "failed", message: i18n.t("errorFeedback.sourceIndexIncomplete") };
+  }
   return {
     kind: "failed",
     message: timedOut

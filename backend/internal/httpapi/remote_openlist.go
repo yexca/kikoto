@@ -6,11 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"hash/fnv"
+	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
@@ -45,9 +45,11 @@ func sourceHasCatalog(sourceType string) bool {
 	return filesource.HasCatalog(sourceType)
 }
 
-// openListSourceClient reads an OpenList source. Its works are the folders
-// below the configured root whose names carry a catalog code; a work's id is
-// derived from its code, so it stays the same across crawls and restarts.
+// openListSourceClient reads an OpenList source. Its works are the work
+// folders its index holds (see openlist.Store); a work's id is derived from
+// its code, so it stays the same across listings and restarts. Browsing and
+// lookups read the index and never wait for the server; only a work's file
+// tree and the health probe ask the server.
 type openListSourceClient struct {
 	server *Server
 	source remoteSourceForUse
@@ -68,10 +70,30 @@ func openListTokenKey(source remoteSourceForUse) string {
 	return openListSourcePrefix(source.ID) + openListFingerprint(source.Endpoint.APIURL, source.Credential.Username, source.Credential.Password)
 }
 
-// openListIndexKey names the settings an index depends on.
-func openListIndexKey(source remoteSourceForUse) string {
-	return openListFingerprint(source.Endpoint.APIURL, source.Credential.Username, source.Credential.Password,
-		source.Config.RootPath, strconv.Itoa(openlist.NormalizeScanDepth(source.Config.ScanDepth)))
+// openListScope names the settings a source's index is read under: the
+// address, username, and root decide its rows, and the folder depth how far
+// down they reach. The password signs the same account in, so it is not part
+// of the scope.
+func openListScope(source remoteSourceForUse) openlist.Scope {
+	return openListScopeOf(source.ID, source.Endpoint.APIURL, source.Credential.Username, source.Config)
+}
+
+func openListScopeOf(sourceID int64, apiURL, username string, config fileSourceConfig) openlist.Scope {
+	root := openlist.CleanPath(config.RootPath)
+	return openlist.Scope{
+		SourceID: sourceID,
+		Key:      openListFingerprint(strings.TrimSpace(apiURL), strings.TrimSpace(username), root),
+		Root:     root,
+		Depth:    openlist.NormalizeScanDepth(config.ScanDepth),
+	}
+}
+
+// errOpenListIndexIncomplete answers a lookup of a code an incomplete index
+// does not hold: neither found nor absent, and not a failure of the source.
+var errOpenListIndexIncomplete = &requestError{
+	status: http.StatusConflict, code: "source_index_incomplete",
+	message: "the source's index is incomplete, so it cannot say whether it has this work",
+	cause:   openlist.ErrIndexIncomplete,
 }
 
 func openListSourcePrefix(sourceID int64) string {
@@ -83,10 +105,10 @@ func openListFingerprint(parts ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// forgetOpenListSource drops a source's index and session after its settings
-// change or it is deleted.
+// forgetOpenListSource drops a source's session and base path after its
+// settings change or it is deleted. Its index is kept in the database and
+// follows its settings on its own (see applyOpenListSettings).
 func (s *Server) forgetOpenListSource(sourceID int64) {
-	s.openListIndexes.Forget(sourceID)
 	s.openListTokens.ForgetPrefix(openListSourcePrefix(sourceID))
 }
 
@@ -95,15 +117,6 @@ func (c *openListSourceClient) Health(ctx context.Context) error {
 		return c.err
 	}
 	return c.client.Health(ctx, c.source.Config.RootPath)
-}
-
-func (c *openListSourceClient) index(ctx context.Context) (openlist.Index, error) {
-	if c.err != nil {
-		return openlist.Index{}, c.err
-	}
-	return c.server.openListIndexes.Get(ctx, c.source.ID, openListIndexKey(c.source), func(ctx context.Context) (openlist.Index, error) {
-		return openlist.Crawl(ctx, c.client, c.source.Config.RootPath, openlist.NormalizeScanDepth(c.source.Config.ScanDepth))
-	})
 }
 
 func (c *openListSourceClient) ListWorks(ctx context.Context, page int, pageSize int, keyword string) (kikoeru.WorksPage, error) {
@@ -117,51 +130,30 @@ func (c *openListSourceClient) ListWorksSorted(ctx context.Context, page int, pa
 // ListWorksSortedSeeded lists the indexed work folders whose code or name
 // contains the keyword, by code or, for the recent order, by the folder's
 // modification time. The folders carry no release date, rating, or sales, so
-// another order is not applied and the page says so.
+// another order is not applied and the page says so. An index not built yet
+// lists nothing.
 func (c *openListSourceClient) ListWorksSortedSeeded(ctx context.Context, page int, pageSize int, keyword string, order string, direction string, _ string) (kikoeru.WorksPage, error) {
-	index, err := c.index(ctx)
-	if err != nil {
-		return kikoeru.WorksPage{}, err
-	}
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 {
 		pageSize = 20
 	}
-	needle := strings.ToLower(strings.TrimSpace(keyword))
-	matched := []openlist.WorkFolder{}
-	for _, folder := range index.Works() {
-		if needle == "" || strings.Contains(strings.ToLower(folder.Code), needle) || strings.Contains(strings.ToLower(folder.Name), needle) {
-			matched = append(matched, folder)
-		}
+	sortApplied := order == "" || order == "id" || order == "create_date"
+	folders, total, err := c.server.openListIndex.ListWorks(ctx, openListScope(c.source), openlist.WorksQuery{
+		Keyword: keyword, ByModified: order == "create_date", Descending: strings.EqualFold(direction, "desc"),
+		Offset: (page - 1) * pageSize, Limit: pageSize,
+	})
+	if err != nil {
+		return kikoeru.WorksPage{}, err
 	}
-	descending := strings.EqualFold(direction, "desc")
-	sortApplied := true
-	switch order {
-	case "", "id":
-		if descending {
-			sort.SliceStable(matched, func(i, j int) bool { return matched[i].Code > matched[j].Code })
-		}
-	case "create_date":
-		sort.SliceStable(matched, func(i, j int) bool {
-			if descending {
-				return matched[i].Modified.After(matched[j].Modified)
-			}
-			return matched[i].Modified.Before(matched[j].Modified)
-		})
-	default:
-		sortApplied = false
-	}
-	start := min((page-1)*pageSize, len(matched))
-	end := min(start+pageSize, len(matched))
-	works := make([]kikoeru.Work, 0, end-start)
-	for _, folder := range matched[start:end] {
+	works := make([]kikoeru.Work, 0, len(folders))
+	for _, folder := range folders {
 		works = append(works, openListWork(folder))
 	}
 	return kikoeru.WorksPage{
 		Works:       works,
-		Pagination:  kikoeru.Pagination{CurrentPage: page, Page: page, PageSize: pageSize, Total: len(matched), TotalCount: len(matched)},
+		Pagination:  kikoeru.Pagination{CurrentPage: page, Page: page, PageSize: pageSize, Total: total, TotalCount: total},
 		SortApplied: sortApplied,
 	}, nil
 }
@@ -170,15 +162,18 @@ func (c *openListSourceClient) PopularWorks(context.Context, int, int) (kikoeru.
 	return kikoeru.WorksPage{}, errRemoteCatalogUnsupported
 }
 
-// WorkInfo answers from a complete index: a code no folder carries is not
-// found; an index that cannot be built is a failure, never an absence.
+// WorkInfo answers from the index: a code it holds is found, complete or
+// not; a code a complete index lacks is not found; a code an incomplete index
+// lacks is errOpenListIndexIncomplete, never an absence.
 func (c *openListSourceClient) WorkInfo(ctx context.Context, code string) (kikoeru.Work, json.RawMessage, error) {
-	index, err := c.index(ctx)
+	folder, found, complete, err := c.server.openListIndex.LookupCode(ctx, openListScope(c.source), code)
 	if err != nil {
 		return kikoeru.Work{}, nil, err
 	}
-	folder, ok := index.Lookup(code)
-	if !ok {
+	if !found {
+		if !complete {
+			return kikoeru.Work{}, nil, errOpenListIndexIncomplete
+		}
 		return kikoeru.Work{}, nil, kikoeru.StatusError{Code: http.StatusNotFound}
 	}
 	work := openListWork(folder)
@@ -195,19 +190,16 @@ func (c *openListSourceClient) FindWorkByCode(ctx context.Context, code string) 
 }
 
 // Tracks lists the work folder of the indexed work with the id. A folder the
-// server no longer has drops the index, so the next lookup crawls again.
+// server no longer has leaves the index, and its parent folder is marked to
+// be listed again, so the index is not complete until it is.
 func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.Track, json.RawMessage, error) {
-	index, err := c.index(ctx)
+	if c.err != nil {
+		return nil, nil, c.err
+	}
+	scope := openListScope(c.source)
+	folder, found, err := c.server.openListIndex.LookupID(ctx, scope, id)
 	if err != nil {
 		return nil, nil, err
-	}
-	var folder openlist.WorkFolder
-	found := false
-	for _, candidate := range index.Works() {
-		if openListWorkID(candidate.Code) == id {
-			folder, found = candidate, true
-			break
-		}
 	}
 	if !found {
 		return nil, nil, kikoeru.StatusError{Code: http.StatusNotFound}
@@ -215,7 +207,9 @@ func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.
 	nodes, err := openlist.Tree(ctx, c.client, folder.Path)
 	if err != nil {
 		if openlist.IsNotFound(err) {
-			c.server.openListIndexes.Forget(c.source.ID)
+			if dropErr := c.server.openListIndex.DropWork(context.WithoutCancel(ctx), scope, folder.Path); dropErr != nil {
+				return nil, nil, errors.Join(err, dropErr)
+			}
 		}
 		return nil, nil, err
 	}
@@ -253,19 +247,49 @@ func (c *openListSourceClient) tracks(nodes []openlist.TreeNode, base string) []
 // openListWork describes a work folder as a remote work: its code and its
 // folder name, nothing a catalog would add.
 func openListWork(folder openlist.WorkFolder) kikoeru.Work {
-	return kikoeru.Work{ID: openListWorkID(folder.Code), Title: folder.Name, Name: folder.Name, SourceID: folder.Code}
+	return kikoeru.Work{ID: openlist.WorkID(folder.Code), Title: folder.Name, Name: folder.Name, SourceID: folder.Code}
 }
 
-// openListWorkID is a positive id derived from a work code, within the range
-// a JSON number holds exactly.
-func openListWorkID(code string) int64 {
-	hash := fnv.New64a()
-	_, _ = hash.Write([]byte(strings.ToUpper(code)))
-	id := int64(hash.Sum64() & (1<<53 - 1))
-	if id == 0 {
-		return 1
+// openListIndexRequestTimeout bounds one listing request of an index run,
+// waiting for the source's request lane included. A server reading a large
+// folder from its storage for the first time, or for a refresh, can take
+// longer than the 20 seconds a browsing request is given.
+const openListIndexRequestTimeout = time.Minute
+
+// openListRunSource is a source an index run lists through: a background run
+// takes the paced crawl lane, a one-folder refresh asked in Settings the
+// interactive lane.
+func (s *Server) openListRunSource(source remoteSourceForUse, class sourceRequestClass) (openlist.RunSource, error) {
+	client, err := openlist.NewClient(source.Endpoint.APIURL, s.sourceClient(source, openListIndexRequestTimeout, class), openlist.Credentials{
+		Username: source.Credential.Username, Password: source.Credential.Password,
+	}, s.openListTokens, openListTokenKey(source))
+	if err != nil {
+		return openlist.RunSource{}, err
 	}
-	return id
+	return openlist.RunSource{Scope: openListScope(source), Lister: openListRunLister{client: client}}, nil
+}
+
+// openListRunLister marks a request the source's origin asked to send later,
+// which the request gate reports as sourceBackoffError, as rate limited, so
+// the run stops instead of failing folder after folder.
+type openListRunLister struct{ client *openlist.Client }
+
+func (lister openListRunLister) List(ctx context.Context, dir string) ([]openlist.Entry, error) {
+	entries, err := lister.client.List(ctx, dir)
+	return entries, openListRunError(err)
+}
+
+func (lister openListRunLister) ListRefreshed(ctx context.Context, dir string) ([]openlist.Entry, bool, error) {
+	entries, refreshed, err := lister.client.ListRefreshed(ctx, dir)
+	return entries, refreshed, openListRunError(err)
+}
+
+func openListRunError(err error) error {
+	var backoff sourceBackoffError
+	if errors.As(err, &backoff) {
+		return fmt.Errorf("%w: %w", openlist.ErrRateLimited, err)
+	}
+	return err
 }
 
 // planFolderSourceClauses plans a search of a source without a catalog: only

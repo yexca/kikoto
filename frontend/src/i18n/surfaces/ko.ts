@@ -2050,6 +2050,8 @@ export const surfaceKorean = {
       failed: "{{time}} 작품 확인 실패",
       available_one: "{{count}}개 있음",
       available_other: "{{count}}개 있음",
+      indexIncomplete_one: "{{count}}개 알 수 없음(인덱스 미완료)",
+      indexIncomplete_other: "{{count}}개 알 수 없음(인덱스 미완료)",
       nextLine: "다음 {{time}}",
       openRun: "확인 실행 열기",
     },
@@ -3231,6 +3233,8 @@ export const surfaceKorean = {
     invalidRequest: "입력한 값을 확인한 후 다시 시도하세요.",
     conflict: "이 항목이 변경되었거나 기존 데이터와 충돌합니다. 새로 고친 후 다시 시도하세요.",
     sourceNotUsable: "이 원격 소스는 비활성화되어 있거나 이 작업을 지원하지 않습니다.",
+    indexRunActive: "이 소스는 이미 인덱스 작업이 실행 중입니다.",
+    sourceIndexIncomplete: "이 소스의 인덱스가 아직 완료되지 않아 이 작품이 있는지 아직 알 수 없습니다.",
     downloadLimitExceeded:
       "선택한 파일 중 원격 다운로드 한도를 넘는 파일이 있습니다. 선택을 해제하거나 시스템 → 캐시 및 가져오기에서 한도를 높이세요.",
     insufficientDiskSpace: "이 작업에 필요한 디스크 여유 공간이 부족합니다.",

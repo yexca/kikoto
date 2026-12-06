@@ -40,6 +40,9 @@ type sourceAvailabilitySummary struct {
 	HasLocal    bool   `json:"hasLocal"`
 	Error       string `json:"error"`
 	ElapsedMS   int64  `json:"elapsedMs"`
+	// indexIncomplete marks an error that is a code an incomplete source
+	// index lacks: no answer about the work, and no failure of the source.
+	indexIncomplete bool
 }
 
 type sourceAvailabilityCheckRequest struct {
@@ -151,6 +154,13 @@ func (s *Server) checkOneWorkSourceAvailability(ctx context.Context, source remo
 	if triggerType == "manual" {
 		requestClass = sourceRequestInteractive
 	}
+	// A source without a catalog answers from its index, which asks the
+	// server nothing, so its answers say nothing about the source's health.
+	setHealth := func(status string) {
+		if sourceHasCatalog(source.SourceType) {
+			s.setSourceHealthOrLog(ctx, source.ID, status)
+		}
+	}
 	started := time.Now()
 	remoteWork, err := s.checkRemoteWorkAvailabilityWithClass(ctx, source, code, requestClass)
 	result.ElapsedMS = time.Since(started).Milliseconds()
@@ -160,7 +170,15 @@ func (s *Server) checkOneWorkSourceAvailability(ctx context.Context, source remo
 		if errors.Is(err, errRemoteWorkNotFound) {
 			result.Status = "not_found"
 			result.Error = "work was not found"
-			s.setSourceHealthOrLog(ctx, source.ID, "healthy")
+			setHealth("healthy")
+			return result, s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code)
+		}
+		// An index not complete yet cannot say a work is absent: the
+		// question stays open, as for a failed lookup.
+		if errors.Is(err, errOpenListIndexIncomplete) {
+			result.Status = "error"
+			result.Error = "source index is incomplete"
+			result.indexIncomplete = true
 			return result, s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code)
 		}
 		// Anything else, such as a lookup answered 404 whose listing fallback
@@ -168,10 +186,10 @@ func (s *Server) checkOneWorkSourceAvailability(ctx context.Context, source remo
 		result.Status = "error"
 		result.Error = "remote source request failed"
 		slog.Warn("remote source availability check failed", "source_id", source.ID, "work_code", code, "error", err)
-		s.setSourceHealthOrLog(ctx, source.ID, "unavailable")
+		setHealth("unavailable")
 		return result, s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code)
 	}
-	s.setSourceHealthOrLog(ctx, source.ID, "healthy")
+	setHealth("healthy")
 	workCode := normalizedRemoteWorkCode(remoteWork)
 	if workCode == "" {
 		workCode = code
@@ -234,8 +252,9 @@ func (s *Server) checkRemoteSourceHealth(ctx context.Context, source remoteSourc
 func (s *Server) checkRemoteSourceHealthWithClass(ctx context.Context, source remoteSourceForUse, class sourceRequestClass) error {
 	client := s.remoteClientForSourceClass(ctx, source, class)
 	err := client.Health(ctx)
-	// A catalog source without a health endpoint answers a one-work list;
-	// listing a source without a catalog would crawl its whole root.
+	// A catalog source without a health endpoint answers a one-work list; a
+	// source without a catalog lists its works from its index, which says
+	// nothing about the source.
 	if err == nil || !sourceHasCatalog(source.SourceType) {
 		return err
 	}

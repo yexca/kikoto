@@ -4,6 +4,7 @@ import type { LibrarySort, ListeningStatus, SortDirection, SourcePresenceItem, U
 import type { LocalFolderAvailability } from "@/lib/localAvailability";
 import type { LyricsChoiceReason, MediaCacheResult } from "@/lib/mediaApi";
 import type { WorkMetadataPresentation } from "@/lib/metadataApi";
+import type { OpenListIndexSummary } from "@/lib/openListIndexApi";
 
 export type RemoteWorksResponse = {
   sourceId: number;
@@ -22,6 +23,8 @@ export type RemoteWorksResponse = {
   direction: SortDirection;
   sortApplied: boolean;
   recommendationUnavailable?: boolean;
+  /** The directory index of a source without a catalog, such as OpenList. */
+  index?: OpenListIndexSummary;
 };
 
 export type RemoteWork = {

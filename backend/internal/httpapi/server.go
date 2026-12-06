@@ -99,7 +99,7 @@ type Server struct {
 	sourceGate                     *sourceRequestGate
 	sourceTransports               sourceTransportCache
 	openListTokens                 *openlist.TokenStore
-	openListIndexes                *openlist.IndexCache
+	openListIndex                  *openlist.Store
 	dltree                         *dltree.Store
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
@@ -148,7 +148,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 		remoteWorkCache:                map[string]remoteWorkSnapshot{},
 		remoteWorkCacheGenerations:     map[int64]uint64{},
 		openListTokens:                 openlist.NewTokenStore(),
-		openListIndexes:                openlist.NewIndexCache(15 * time.Minute),
+		openListIndex:                  openlist.NewStore(db),
 		dltree:                         dltree.NewStore(db),
 		remoteWorkCacheCalls:           map[string]*remoteWorkCall{},
 		remoteWorkTracksCache:          map[string]remoteWorkTracksSnapshot{},
@@ -171,6 +171,9 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	})
 	server.metadataHTTPClient = newMetadataHTTPClient(dlsiteEndpoints, server.metadataTransport)
 	server.dlsiteClient = dlsiteEndpoints.NewClient(server.metadataHTTPClient)
+	// Index runs end at shutdown with the server's other background work.
+	server.openListIndex.Spawn = server.Go
+	server.openListIndex.OnComplete = server.queueSourceChangePresenceCheck
 	return server
 }
 
@@ -468,6 +471,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/file-sources/{id}/health-check", s.checkFileSourceHealth)
 	handleSlowFirstResponse("POST /api/file-sources/{id}/dltree-sync", s.syncDLTreeSourceNow)
 	mux.HandleFunc("PUT /api/file-sources/{id}/presence-check", s.updateSourcePresenceCheck)
+	mux.HandleFunc("GET /api/file-sources/{id}/openlist-index", s.getOpenListIndex)
+	mux.HandleFunc("GET /api/file-sources/{id}/openlist-index/dirs", s.getOpenListIndexDir)
+	mux.HandleFunc("GET /api/file-sources/{id}/openlist-index/works", s.getOpenListIndexWorks)
+	mux.HandleFunc("POST /api/file-sources/{id}/openlist-index/runs", s.startOpenListIndexRun)
+	mux.HandleFunc("DELETE /api/file-sources/{id}/openlist-index/runs/current", s.stopOpenListIndexRun)
 	handleSlowFirstResponse("GET /api/remote-sources/{id}/works", s.listRemoteSourceWorks)
 	mux.HandleFunc("POST /api/remote-sources/{id}/recommendations", s.scoreRemoteRecommendations)
 	handleSlowFirstResponse("GET /api/remote-sources/{id}/works/{code}", s.getRemoteSourceWork)

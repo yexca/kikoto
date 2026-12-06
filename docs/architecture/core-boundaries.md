@@ -41,7 +41,8 @@ Examples:
 - Kikoeru-compatible remote sources, which also describe works through
   their catalog.
 - OpenList remote sources, which list the work folders below a configured
-  root and describe nothing beyond their files.
+  root and describe nothing beyond their files. Their folder index never
+  creates a work and never records presence; only a work check does.
 - DLTree index sources, which only list which work codes their server has.
   Their mirrors never create a work and never record presence, because the
   source cannot provide the work.

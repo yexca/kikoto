@@ -8,6 +8,7 @@ import {
   sharedGetJSON,
 } from "@/lib/apiTransport";
 import type { DLTreeSyncState } from "@/lib/dltreeApi";
+import type { OpenListIndexSummary } from "@/lib/openListIndexApi";
 import type { RecommendationConfig } from "@/lib/libraryApi";
 import type { SourcePresenceCheckOptions } from "@/lib/workflowApi";
 
@@ -231,6 +232,8 @@ export type FileSource = {
   credential?: { username: string; hasPassword: boolean; password?: string };
   /** A DLTree source's last mirror sync. */
   sync?: DLTreeSyncState;
+  /** An OpenList source's directory index. */
+  openListIndex?: OpenListIndexSummary;
 };
 
 /**
@@ -245,6 +248,8 @@ export type FileSourcePresenceCheck = {
     at: string;
     checkedWorks: number;
     availableWorks: number;
+    /** Works an incomplete source index could answer neither way. */
+    indexIncompleteWorks: number;
   } | null;
   nextRunAt: string | null;
   options: SourcePresenceCheckOptions;

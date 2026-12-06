@@ -96,8 +96,8 @@ export function remoteSourceHealth(source: FileSource): RemoteSourceHealth {
   return "unknown";
 }
 
-/** What a health check, work check, or DLTree sync records about a source. */
-export type RemoteSourceStatus = Pick<FileSource, "id" | "healthStatus" | "lastCheckedAt" | "sync">;
+/** What a health check, work check, DLTree sync, or OpenList index run records about a source. */
+export type RemoteSourceStatus = Pick<FileSource, "id" | "healthStatus" | "lastCheckedAt" | "sync" | "openListIndex">;
 
 /**
  * The sources with each update's recorded state and nothing else, so a check
@@ -108,7 +108,13 @@ export function withSourceStatus(sources: FileSource[], updates: RemoteSourceSta
     const next = updates.find((candidate) => candidate.id === source.id);
     if (!next) return source;
     const { healthStatus, lastCheckedAt } = next;
-    return { ...source, healthStatus, lastCheckedAt, sync: next.sync ?? source.sync };
+    return {
+      ...source,
+      healthStatus,
+      lastCheckedAt,
+      sync: next.sync ?? source.sync,
+      openListIndex: next.openListIndex ?? source.openListIndex,
+    };
   });
 }
 

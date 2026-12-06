@@ -37,17 +37,65 @@ offers it as a source type with these settings:
   again: leaving the field empty keeps it, and changing the username or
   address clears it.
 
-The source tab lists the work folders below the root by code or by when each
-folder last changed, and searches their codes and folder names. A work shows
-its folder name until DLsite metadata describes it. Browsing does not add
-works to the Library; tracking, caching, and Fetch do, as for any remote
-source. Kikoto keeps the list of work folders and lists the root again when
-the list is older than 15 minutes, answering from the older list for up to an
-hour while it does, so only the first listing makes you wait. It also lists
-the root again after the address, root folder, folder levels, or sign-in
-change, or when a work folder has gone. A listing that fails anywhere below
-the root marks no work as missing: Kikoto treats the source as unavailable
-for that check and waits two minutes before listing the root again.
+The source tab lists the work folders in the source's index by code or by
+when each folder last changed, and searches their codes and folder names. A
+work shows its folder name until DLsite metadata describes it. Browsing does
+not add works to the Library; tracking, caching, and Fetch do, as for any
+remote source.
+
+### OpenList Index
+
+Kikoto keeps an index of the folders below the root. Each folder in it is
+listed, not listed yet, or failed on its own: a folder that cannot be listed
+keeps the reason, such as **Sign-in refused**, **Timed out**, **Limited by
+the server**, or **Too many entries**, and the other folders are not
+affected. The index does not expire; it changes only when a run lists
+folders. Browsing, work detail, and work checks read the index and never wait
+for the OpenList server.
+
+When a source is added or switched on, or its address, root folder, or
+username changes, Kikoto lists only the root folder; listing the rest is up
+to you. Changing only the password keeps the index. Changing **Folder
+levels** keeps the folders still in range: more levels list the deepest
+folders again to find what lies below them, and fewer levels drop the folders
+beyond the new depth. Switching a source off stops its run and keeps the
+index; deleting it deletes the index.
+
+The source's card in System -> Library shows how many works the index holds
+and whether every folder is listed, with **Index all** (**Continue** once a
+run got past the root) or **Stop** while a run is active. **Open index** on
+the card opens the index panel:
+
+- On top, the index state, the run in progress with how many folders it has
+  listed, has left, and failed, and why the last run stopped, with
+  **Continue**, **Stop**, and **Rebuild**, which lists every folder again.
+- The folders open level by level from the root. Each row shows its state,
+  the works in it and below it, and how many folders below it are not listed
+  or failed. **Problems only** keeps the branches with something left to list
+  or fix.
+- Selecting a folder shows when it was listed or why it failed, its work
+  folders, and **Refresh this folder**, **Refresh this folder and below**,
+  and **Index this folder and below**. When the OpenList server answers a
+  refresh from its own cache, the panel says so beside these actions.
+
+A source runs one index run at a time, in the background and outside
+Workflows, and waits between requests as set under
+[Download Pacing](#download-pacing). A refresh replaces a folder's
+entries in place, so the index stays readable while it runs; works a folder
+no longer holds leave the index once the folder lists again. A run stops
+early when sign-in is refused, the server limits requests, or listings keep
+failing, and the folders left keep their state for **Continue**. A run
+interrupted by a server restart resumes after startup; a run that stopped
+early or that you stopped does not.
+
+Until every folder is listed the index is incomplete, and a work missing from
+it is not missing from the source. Above its works, the source tab says the
+index is incomplete, not indexed yet, or being indexed, with **Open index**
+for an account that manages sources; a source whose root was never listed
+shows as empty, not as unavailable. A work check finds a work available when
+the index holds it or another edition of it; any other work stays undecided
+until the index is complete, and the source's check line in System -> Library
+counts it as unknown.
 
 Listing paths are relative to the folder the OpenList account is limited to;
 download links use the full server path, so an account limited to one folder

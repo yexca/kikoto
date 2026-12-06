@@ -1,4 +1,5 @@
 import {
+  FolderTree,
   Globe,
   HardDrive,
   Layers,
@@ -10,7 +11,7 @@ import {
   Settings2,
   Trash2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -23,7 +24,9 @@ import type { FileSource, LibraryLayout, LibraryPool } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { DLTreeSyncStatus } from "./DLTreeSyncStatus";
-import { remoteSourceHealth, remoteSourceHost, sourceServesFiles } from "./remoteSourceModel";
+import { OpenListIndexPanel } from "./OpenListIndexPanel";
+import { OpenListIndexStatus } from "./OpenListIndexStatus";
+import { OPENLIST_SOURCE_TYPE, remoteSourceHealth, remoteSourceHost, sourceServesFiles } from "./remoteSourceModel";
 
 const healthDotClassNames = {
   healthy: "bg-success",
@@ -89,6 +92,8 @@ export function LibrarySourceList({
   legacyWorkflowReview?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const [indexSourceId, setIndexSourceId] = useState<number | null>(null);
+  const indexSource = sources.find((source) => source.id === indexSourceId) ?? null;
   return (
     <SettingsSection title={t("maintenance.library.libraries")}>
       <div className="!border-t-0 pb-2">
@@ -163,6 +168,13 @@ export function LibrarySourceList({
                     {!sourceServesFiles(source) && (
                       <DLTreeSyncStatus source={source} readOnly={readOnly} onSynced={onSourceChanged} />
                     )}
+                    {source.sourceType === OPENLIST_SOURCE_TYPE && source.openListIndex && (
+                      <OpenListIndexStatus
+                        source={{ ...source, openListIndex: source.openListIndex }}
+                        readOnly={readOnly}
+                        onSourceChanged={onSourceChanged}
+                      />
+                    )}
                   </div>
                   <div className="flex items-center justify-end gap-0.5 border-t pt-2">
                     {onOpenSourceCheck && sourceCheck && (
@@ -175,6 +187,18 @@ export function LibrarySourceList({
                         onClick={() => onOpenSourceCheck(source)}
                       >
                         <ListChecks className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {source.sourceType === OPENLIST_SOURCE_TYPE && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={t("openListIndex.openNamed", { name: source.displayName })}
+                        title={t("openListIndex.open")}
+                        onClick={() => setIndexSourceId(source.id)}
+                      >
+                        <FolderTree className="h-4 w-4" />
                       </Button>
                     )}
                     {sourceServesFiles(source) && (
@@ -231,6 +255,14 @@ export function LibrarySourceList({
       </div>
 
       {legacyWorkflowReview && <div className="!border-t-0 mt-5 border-t pt-4">{legacyWorkflowReview}</div>}
+      {indexSource && (
+        <OpenListIndexPanel
+          source={indexSource}
+          readOnly={readOnly}
+          onSummary={(openListIndex) => onSourceChanged({ ...indexSource, openListIndex })}
+          onClose={() => setIndexSourceId(null)}
+        />
+      )}
     </SettingsSection>
   );
 }

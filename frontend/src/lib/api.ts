@@ -19,6 +19,7 @@ import { forYouApi } from "@/lib/forYouApi";
 import { recordsApi } from "@/lib/recordsApi";
 import { playbackQueueApi } from "@/lib/playbackQueueApi";
 import { dltreeApi } from "@/lib/dltreeApi";
+import { openListIndexApi } from "@/lib/openListIndexApi";
 
 export type { CatalogSyncState } from "@/lib/catalogSyncState";
 export { API_BASE, ApiError, TextTooLargeError, apiTransport, assetURL } from "@/lib/apiTransport";
@@ -43,6 +44,7 @@ export type * from "@/lib/forYouApi";
 export type * from "@/lib/recordsApi";
 export type * from "@/lib/playbackQueueApi";
 export type * from "@/lib/dltreeApi";
+export type * from "@/lib/openListIndexApi";
 
 /**
  * Every domain API behind one object. Each domain module owns its requests and
@@ -70,4 +72,5 @@ export const api = {
   ...recordsApi,
   ...playbackQueueApi,
   ...dltreeApi,
+  ...openListIndexApi,
 };

@@ -2060,6 +2060,8 @@ export const surfaceJapanese = {
       failed: "{{time}}の作品の確認に失敗",
       available_one: "{{count}} 件あり",
       available_other: "{{count}} 件あり",
+      indexIncomplete_one: "{{count}} 件は不明（インデックス未完了）",
+      indexIncomplete_other: "{{count}} 件は不明（インデックス未完了）",
       nextLine: "次回 {{time}}",
       openRun: "確認の実行を開く",
     },
@@ -3257,6 +3259,8 @@ export const surfaceJapanese = {
     invalidRequest: "入力内容を確認して再試行してください。",
     conflict: "この項目が変更されたか、既存データと競合しています。更新して再試行してください。",
     sourceNotUsable: "このリモートソースは無効になっているか、この操作に対応していません。",
+    indexRunActive: "このソースではすでにインデックスの実行中です。",
+    sourceIndexIncomplete: "このソースのインデックスが未完了のため、この作品があるかはまだわかりません。",
     downloadLimitExceeded:
       "選択したファイルの中にリモートダウンロードの上限を超えるものがあります。選択を外すか、「システム → キャッシュと取得」で上限を引き上げてください。",
     insufficientDiskSpace: "この操作に必要なディスクの空き容量が足りません。",

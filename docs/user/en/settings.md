@@ -167,8 +167,10 @@ privacy**, and read-only storage paths.
 - Adding a remote source that is on, switching one on, or changing what it
   lists (its API URL, an OpenList source's address, root folder, folder
   levels, or sign-in) queues one check with the default options, which
-  Workflows shows with the trigger **Source change**. Renaming or reordering a
-  source checks nothing. A DLTree source takes no part in checks; the same
+  Workflows shows with the trigger **Source change**. An OpenList source
+  queues that check once its index first becomes complete, and none while
+  its index is incomplete; see [OpenList Index](sources.md#openlist-index).
+  Renaming or reordering a source checks nothing. A DLTree source takes no part in checks; the same
   changes sync it instead when its automatic sync is on.
 - **Add source** first chooses the source type: Kikoeru-compatible, OpenList,
   or DLTree. A Kikoeru-compatible source starts from one address. Kikoto
@@ -179,7 +181,9 @@ privacy**, and read-only storage paths.
   and numbers, such as **Enable source** and **Priority**; the remaining
   endpoint fields and network/storage options stay in collapsed groups. An
   OpenList source takes a server address, root folder, folder levels, and an
-  optional sign-in; see [OpenList Sources](sources.md#openlist-sources). A
+  optional sign-in; its card shows its index with **Index all** or
+  **Continue**, **Stop** while a run is active, and **Open index**; see
+  [OpenList Sources](sources.md#openlist-sources). A
   DLTree source takes a server address, an optional access token, and whether
   and how often it syncs on its own; its card
   shows its last sync and offers **Sync now** in place of the health check;

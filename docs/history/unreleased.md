@@ -15,8 +15,13 @@
 
 - **OpenList** is a remote source type. A source reads one root folder of an
   OpenList server, as a guest or with a username and password, and finds the
-  work folders below it by the local scan's rule. Its tab browses those
-  folders, and its works can be tracked, played, cached, and fetched like
+  work folders below it by the local scan's rule. It keeps an index of those
+  folders that it lists in the background, one folder at a time, keeps
+  across restarts, and refreshes on request for one folder, a subtree, or the
+  whole tree; its tab and work checks read the index without waiting on the
+  server, and a work check never reports a work missing while the index is
+  incomplete. The source's index panel in System -> Library opens the folders
+  level by level with each folder's state and failure reason. Its works can be tracked, played, cached, and fetched like
   those of a Kikoeru-compatible source. Catalog features (circle and voice
   actor checks, rankings, recommendation scores, and work metadata) stay with
   Kikoeru-compatible sources.

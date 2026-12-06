@@ -68,6 +68,9 @@ type sourcePresenceCheckCheckpoint struct {
 	Missing   int     `json:"missing"`
 	Failed    int     `json:"failed"`
 	Skipped   int     `json:"skipped"`
+	// IndexIncomplete counts works a source index not complete yet could not
+	// answer for: neither found nor absent, and not failed lookups.
+	IndexIncomplete int `json:"indexIncomplete"`
 }
 
 // sourcePresenceCheckInputError is a request or trigger config the caller can fix.
@@ -274,7 +277,8 @@ func (s *Server) executeSourcePresenceCheckJob(ctx context.Context, job workflow
 			"selected_works": len(checkpoint.WorkIDs), "checked_works": checkpoint.Next - checkpoint.Skipped,
 			"available_works": checkpoint.Available, "missing_works": checkpoint.Missing,
 			"failed_works": checkpoint.Failed, "skipped_works": checkpoint.Skipped,
-			"unchecked_works": len(checkpoint.WorkIDs) - checkpoint.Next,
+			"unchecked_works":        len(checkpoint.WorkIDs) - checkpoint.Next,
+			"index_incomplete_works": checkpoint.IndexIncomplete,
 		}
 	}
 
@@ -343,11 +347,15 @@ func (s *Server) executeSourcePresenceCheckJob(ctx context.Context, job workflow
 				s.failJobOrLog(ctx, job, err.Error())
 				return err
 			}
-			switch result.Status {
-			case "available":
+			switch {
+			case result.indexIncomplete:
+				// The index, not the source, lacks the answer; it does not
+				// count toward the source having stopped answering.
+				checkpoint.IndexIncomplete++
+			case result.Status == "available":
 				checkpoint.Available++
 				failureStreak = 0
-			case "not_found":
+			case result.Status == "not_found":
 				checkpoint.Missing++
 				failureStreak = 0
 			default:
@@ -365,10 +373,17 @@ func (s *Server) executeSourcePresenceCheckJob(ctx context.Context, job workflow
 		}
 	}
 	status := "succeeded"
-	failure := ""
+	failures := []string{}
 	if checkpoint.Failed > 0 {
+		failures = append(failures, fmt.Sprintf("%d work checks failed", checkpoint.Failed))
+	}
+	if checkpoint.IndexIncomplete > 0 {
+		failures = append(failures, fmt.Sprintf("its index is incomplete, so %d works could not be checked", checkpoint.IndexIncomplete))
+	}
+	failure := ""
+	if len(failures) > 0 {
 		status = "partial"
-		failure = fmt.Sprintf("%s: %d work checks failed", source.DisplayName, checkpoint.Failed)
+		failure = source.DisplayName + ": " + strings.Join(failures, "; ")
 	}
 	return s.finishSourcePresenceCheckJob(context.WithoutCancel(ctx), job, nodeIDs, sourcePresenceCheckCheckNodeID, status,
 		checkpoint, summary(), failure)

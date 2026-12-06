@@ -2107,6 +2107,8 @@ export const surfaceEnglish = {
       failed: "Works check failed {{time}}",
       available_one: "{{count}} available",
       available_other: "{{count}} available",
+      indexIncomplete_one: "{{count}} unknown (index incomplete)",
+      indexIncomplete_other: "{{count}} unknown (index incomplete)",
       nextLine: "next {{time}}",
       openRun: "Open the check's run",
     },
@@ -3300,6 +3302,8 @@ export const surfaceEnglish = {
     invalidRequest: "Check the supplied values and try again.",
     conflict: "This item changed or conflicts with existing data. Refresh and try again.",
     sourceNotUsable: "This remote source is disabled or does not support this action.",
+    indexRunActive: "An index run is already active for this source.",
+    sourceIndexIncomplete: "This source's index is incomplete, so it cannot tell yet whether it has this work.",
     downloadLimitExceeded:
       "A selected file is larger than the remote download limit. Deselect it or raise the limit in System → Cache & Fetch.",
     insufficientDiskSpace: "There is not enough free disk space for this.",

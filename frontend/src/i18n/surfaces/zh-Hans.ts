@@ -1946,6 +1946,8 @@ export const surfaceHans = {
       failed: "{{time}}的作品检查失败",
       available_one: "{{count}} 个可用",
       available_other: "{{count}} 个可用",
+      indexIncomplete_one: "{{count}} 个无法确认（索引未完成）",
+      indexIncomplete_other: "{{count}} 个无法确认（索引未完成）",
       nextLine: "下次 {{time}}",
       openRun: "打开这次检查的运行",
     },
@@ -3107,6 +3109,8 @@ export const surfaceHans = {
     invalidRequest: "请检查输入内容后重试。",
     conflict: "此项目已变化或与现有数据冲突，请刷新后重试。",
     sourceNotUsable: "此远程来源已停用，或不支持此操作。",
+    indexRunActive: "此来源已有索引任务在运行。",
+    sourceIndexIncomplete: "此来源的索引尚未完成，暂时无法确认是否有这部作品。",
     downloadLimitExceeded:
       "所选文件中有超过远程下载上限的文件。请取消选择该文件，或在「系统 → 缓存与获取」中提高上限。",
     insufficientDiskSpace: "磁盘可用空间不足，无法完成此操作。",

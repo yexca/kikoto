@@ -54,7 +54,7 @@ func (s *Server) StartJobRunner(ctx context.Context) {
 	var workers sync.WaitGroup
 	for _, worker := range []func(context.Context){
 		s.runLocalMediaProbeWorker, s.runWorkflowCoordinator, s.runFilesystemTriggerCoordinator,
-		s.runMetadataTagQueueWorker, s.runWorkflowJobWorker, s.runDLTreeSyncWorker,
+		s.runMetadataTagQueueWorker, s.runWorkflowJobWorker, s.runDLTreeSyncWorker, s.runOpenListIndexStartup,
 	} {
 		workers.Add(1)
 		go func() {

@@ -159,42 +159,6 @@ func TestRemoteSourceBecomingUsableQueuesOneRecordedCheck(t *testing.T) {
 	}
 }
 
-func TestOpenListSourceIsCheckedAgainOnlyWhenWhatItListsChanges(t *testing.T) {
-	fixture := newSourcePresenceCheckFixture(t)
-	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
-	body := func(enabled bool, name, root string) string {
-		encoded, _ := json.Marshal(map[string]any{
-			"displayName": name, "sourceType": sourceTypeOpenList, "priority": 30, "enabled": enabled,
-			"config": map[string]any{"rootPath": root}, "endpoint": map[string]any{"baseUrl": "https://files.example.invalid"},
-		})
-		return string(encoded)
-	}
-	create := httptest.NewRecorder()
-	fixture.server.createFileSource(create, fileSourceCRUDRequest(http.MethodPost, "/api/file-sources", body(false, "Example OpenList", "/Media"), actor))
-	if create.Code != http.StatusCreated {
-		t.Fatalf("create status = %d, body = %s", create.Code, create.Body.String())
-	}
-	var created fileSourceSummary
-	if err := json.NewDecoder(create.Body).Decode(&created); err != nil {
-		t.Fatal(err)
-	}
-	id := strconv.FormatInt(created.ID, 10)
-	for _, change := range []string{body(true, "Example OpenList", "/Media"), body(true, "Example OpenList Renamed", "/Media"), body(true, "Example OpenList Renamed", "/Media/ASMR")} {
-		request := fileSourceCRUDRequest(http.MethodPatch, "/api/file-sources/"+id, change, actor)
-		request.SetPathValue("id", id)
-		response := httptest.NewRecorder()
-		fixture.server.updateFileSource(response, request)
-		if response.Code != http.StatusOK {
-			t.Fatalf("update status = %d, body = %s", response.Code, response.Body.String())
-		}
-		fixture.exec(t, `UPDATE workflow_run SET status = 'succeeded' WHERE workflow_code = ?`, sourcePresenceCheckWorkflowCode)
-	}
-	want := []string{"source_change:source_enabled", "source_change:source_endpoint_changed"}
-	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
-		t.Fatalf("source change checks = %v, want %v (a rename asks nothing, a new root asks again)", runs, want)
-	}
-}
-
 func TestDeletingRemoteSourceRemovesItsScheduledChecks(t *testing.T) {
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)

@@ -35,15 +35,19 @@ server's signed download addresses on the same origin; they carry no token and
 are fetched through the source's transport, whose host rules apply to every
 redirect hop to the storage the server reads from. Download paths and their
 signs use the full server path: the account's base path from `/api/me`, read
-once per sign-in, joined with the listing path. A root crawl keeps at most
-four directory listings waiting, which the source's request lanes send one at
-a time per origin (with the remote request delay when a background check
-starts the crawl); it lists at most 20,000 directories within two hours, and
-one work folder's tree at most 20,000 entries and 16 levels. A crawl or tree
-above its bound fails rather than answering from a partial listing. The
-crawled index is fresh for 15 minutes and answered while a refresh runs for
-up to an hour; a failed crawl is answered from memory for two minutes before
-the root is listed again.
+once per sign-in, joined with the listing path. Browsing and work lookups
+read the source's [index](../workflows/source-availability.md#openlist-index)
+and send no request; an index run lists one folder at a time, a background
+run through the source's crawl lane with the remote request delay and a
+one-folder refresh asked in Settings through the interactive lane. One
+listing request is bounded at one minute, the wait for its lane included, and
+reads at most 100,000 entries. A refresh or rebuild run sets OpenList's
+`refresh` flag on the first page of each listing so the server reads the
+folder from its storage again; OpenList answers code 403 when the account may
+not write to the folder, and the folder is then listed from the server's
+cache, as is every later folder of that run. A work folder's tree lists at
+most 20,000 entries and 16 levels. A listing or tree above its bound fails
+rather than answering from a partial listing.
 
 A DLTree source's requests (health, entry pages, and lookups under
 `{base}/work-index/v1/`) go only to its configured address through the

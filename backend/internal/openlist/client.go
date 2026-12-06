@@ -72,6 +72,15 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound
 }
 
+func isForbidden(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == http.StatusForbidden
+	}
+	var statusErr StatusError
+	return errors.As(err, &statusErr) && statusErr.Code == http.StatusForbidden
+}
+
 // Credentials sign a client in. An empty username uses guest access.
 type Credentials struct {
 	Username string
@@ -188,15 +197,40 @@ func NewClient(baseURL string, httpClient *http.Client, creds Credentials, token
 
 // Health lists the root directory's first entry.
 func (c *Client) Health(ctx context.Context, root string) error {
-	_, _, err := c.listPage(ctx, root, 1, 1)
+	_, _, err := c.listPage(ctx, root, 1, 1, false)
 	return err
 }
 
-// List returns every entry of a directory, reading it page by page.
+// List returns every entry of a directory, reading it page by page. The
+// server may answer from its own cache of the storage behind it.
 func (c *Client) List(ctx context.Context, dir string) ([]Entry, error) {
+	return c.list(ctx, dir, false)
+}
+
+// ListRefreshed lists a directory after asking the server to read it from its
+// storage again instead of from its cache. A server answers that request only
+// for an account that may write to the folder; one that refuses it is listed
+// from its cache, and refreshed reports which one happened.
+func (c *Client) ListRefreshed(ctx context.Context, dir string) (entries []Entry, refreshed bool, err error) {
+	entries, err = c.list(ctx, dir, true)
+	if err == nil {
+		return entries, true, nil
+	}
+	// The server answers a refused refresh, like a folder the account may
+	// not read, with code 403. A plain listing tells the two apart.
+	if !isForbidden(err) {
+		return nil, false, err
+	}
+	entries, err = c.list(ctx, dir, false)
+	return entries, false, err
+}
+
+func (c *Client) list(ctx context.Context, dir string, refresh bool) ([]Entry, error) {
 	entries := []Entry{}
 	for page := 1; page <= maxListPages; page++ {
-		content, total, err := c.listPage(ctx, dir, page, listPageSize)
+		// Only the first page asks for a refresh: the server reads the
+		// whole directory then and serves later pages from it.
+		content, total, err := c.listPage(ctx, dir, page, listPageSize, refresh && page == 1)
 		if err != nil {
 			return nil, err
 		}
@@ -205,7 +239,7 @@ func (c *Client) List(ctx context.Context, dir string) ([]Entry, error) {
 			return entries, nil
 		}
 	}
-	return nil, fmt.Errorf("openlist directory has more than %d entries", maxListPages*listPageSize)
+	return nil, fmt.Errorf("openlist directory has more than %d entries: %w", maxListPages*listPageSize, ErrTooLarge)
 }
 
 type listRequest struct {
@@ -221,9 +255,9 @@ type listData struct {
 	Total   int     `json:"total"`
 }
 
-func (c *Client) listPage(ctx context.Context, dir string, page, perPage int) ([]Entry, int, error) {
+func (c *Client) listPage(ctx context.Context, dir string, page, perPage int, refresh bool) ([]Entry, int, error) {
 	var data listData
-	if err := c.call(ctx, http.MethodPost, "/api/fs/list", listRequest{Path: CleanPath(dir), Page: page, PerPage: perPage}, &data); err != nil {
+	if err := c.call(ctx, http.MethodPost, "/api/fs/list", listRequest{Path: CleanPath(dir), Page: page, PerPage: perPage, Refresh: refresh}, &data); err != nil {
 		return nil, 0, err
 	}
 	if data.Content == nil {
@@ -325,11 +359,11 @@ func (c *Client) token(ctx context.Context) (string, error) {
 	}
 	var data loginData
 	if err := c.send(ctx, http.MethodPost, "/api/auth/login", "", loginRequest{Username: c.creds.Username, Password: c.creds.Password}, &data); err != nil {
-		return "", fmt.Errorf("sign in to openlist: %w", err)
+		return "", &SignInError{Err: err}
 	}
 	token := strings.TrimSpace(data.Token)
 	if token == "" {
-		return "", fmt.Errorf("sign in to openlist: the server returned no token")
+		return "", &SignInError{Err: &APIError{Code: http.StatusUnauthorized, Message: "the server returned no token"}}
 	}
 	c.tokens.set(c.tokenKey, token)
 	return token, nil

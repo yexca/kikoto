@@ -46,6 +46,9 @@ export function SourcePresenceCheckLine({
       workflowCopy(run.status === "partial" ? "sourceCheck.partial" : "sourceCheck.checked", { time: at?.text ?? "" }),
     );
     parts.push(workflowCopy("sourceCheck.available", { count: run.availableWorks }));
+    if (run.indexIncompleteWorks > 0) {
+      parts.push(workflowCopy("sourceCheck.indexIncomplete", { count: run.indexIncompleteWorks }));
+    }
     if (run.status === "partial") tone = "text-warning-foreground";
   } else {
     parts.push(workflowCopy("sourceCheck.failed", { time: at?.text ?? "" }));

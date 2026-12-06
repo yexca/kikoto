@@ -38,6 +38,23 @@ success and attempt, the attempt's status, and the mirror's entry count. A
 mirror row is not presence: it never creates a `work`, never writes
 `work_source_presence`, and is deleted with its source.
 
+An OpenList source's folder index lives in three tables, each keyed by the
+source and deleted with it. `openlist_index_dir` holds one row per folder
+below the root and above the folder depth, the root included: its parent and
+depth, its listing status (`pending`, `listed`, or `failed` with an
+`error_kind`), when it was last listed and last attempted, and how many
+subfolders and work folders its last listing held. `openlist_index_work`
+holds one row per work folder: its path, parent, catalog code, name,
+modification time, and the work id derived from the code, so a code in
+several folders has several rows. `openlist_index_state` holds the settings
+the rows were listed under (`scope_key`, a fingerprint of the address,
+username, and root, and `scan_depth`), the last complete listing and last
+attempt, how the last run ended, whether the server honored a refresh, a
+source change waiting for the index to be complete, and the run a shutdown
+interrupted. The index is complete when its root and every folder row are
+`listed`. Like a DLTree mirror, an index row is not presence: it never
+creates a `work` and never writes `work_source_presence`.
+
 Presence can describe that a source knows about a work. Concrete playback,
 download, local, and cache paths belong in media file locations.
 
