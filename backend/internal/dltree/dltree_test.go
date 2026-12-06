@@ -394,6 +394,65 @@ func TestSnapshotLargerThanOneWriteBatchReplacesTheWholeMirror(t *testing.T) {
 	}
 }
 
+// restartedReader is a server whose history started again below the stored
+// revision and that answers any since with its own empty change listing.
+type restartedReader struct{ onePageReader }
+
+func (reader restartedReader) Entries(ctx context.Context, since *int64, cursor string) (Page, error) {
+	if since != nil {
+		return Page{Revision: reader.revision}, nil
+	}
+	return reader.onePageReader.Entries(ctx, since, cursor)
+}
+
+func TestSyncTakesASnapshotWhenTheServerRevisionFellBelowTheStoredOne(t *testing.T) {
+	store, _, sourceID := newTestStore(t)
+	if _, err := store.Sync(context.Background(), sourceID, onePageReader{revision: 50, codes: []string{"RJ00000001", "RJ00000002"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	result, err := store.Sync(context.Background(), sourceID, restartedReader{onePageReader{revision: 2, codes: []string{"RJ00000003"}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Snapshot || *result.State.Revision != 2 || listedCodes(t, store, allCodes...) != "RJ00000003" {
+		t.Fatalf("result = %+v, listed = %s; want a snapshot of the restarted server", result, listedCodes(t, store, allCodes...))
+	}
+}
+
+func TestALookupDoesNotWaitForASyncReadingItsListing(t *testing.T) {
+	store, _, sourceID := newTestStore(t)
+	reader := enteringReader{entered: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		_, _ = store.Sync(ctx, sourceID, reader, time.Now())
+	}()
+	defer func() {
+		cancel()
+		<-finished
+	}()
+	<-reader.entered
+
+	lookupCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	applied := make(chan error, 1)
+	go func() {
+		applied <- store.ApplyLookup(lookupCtx, sourceID, LookupResult{Found: []Entry{{Code: "RJ00000001", ChangedRevision: 1}}}, time.Now())
+	}()
+	select {
+	case err := <-applied:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-lookupCtx.Done():
+		t.Fatal("a lookup waited for a sync that was still reading")
+	}
+	if got := listedCodes(t, store, allCodes...); got != "RJ00000001" {
+		t.Fatalf("listed after the lookup = %s", got)
+	}
+}
+
 func TestSyncStartsTheListingAgainWhenTheRevisionMoves(t *testing.T) {
 	fake, client := newFakeIndex(t, "")
 	store, _, sourceID := newTestStore(t)

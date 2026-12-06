@@ -36,10 +36,14 @@ failure of the source, and leaves the source's health alone.
 An OpenList source keeps an index of its folders in the database (see
 [File Availability](../data-model/file-availability.md)). Browsing its tab and
 work lookups read the index and never wait for the server; only a work's file
-tree and the health probe ask the server. A work whose folder the server no
-longer has leaves the index when its tree is read, and its parent folder is
-marked pending and a `refresh` run of that folder starts unless another run
-is active, so the index is not complete until that folder is listed again.
+tree and the health probe ask the server. OpenList answers a storage that is
+down as it answers a path it does not have, so a tree the server answers as
+missing settles nothing alone: the nearest folder above it that the server
+lists decides. While that listing still holds the work folder, the work stays
+indexed and the tree read answers an error, not an absence. Once it no longer
+does, the work leaves the index, its parent folder is marked pending, and a
+`refresh` run of that folder starts unless another run is active, so the
+index is not complete until that folder is listed again.
 Search words match work codes and folder names in the index, each word on
 its own; catalog clauses such as `circle:` or `tag:` match no indexed work,
 and Library-only clauses such as `mytag:` filter pages read from the index up
@@ -54,7 +58,11 @@ and subfolder trees it no longer holds. The folder is marked `listed` last,
 so a run stopped partway leaves it pending. A listing that fails marks the
 folder `failed` with the kind of failure (`unauthorized`, `forbidden`,
 `not_found`, `timeout`, `rate_limited`, `too_large`, or `unavailable`)
-and keeps the rows it had. A run stops at the first refused sign-in or
+and keeps the rows it had. A folder below the root answered `not_found` is
+settled by the nearest folder above it that the server lists: when that
+listing no longer holds the folder, it is written as that folder's listing,
+which removes the missing folder's tree, and only while it still holds the
+folder is the folder marked `failed`. A run stops at the first refused sign-in or
 answer to send later, after five failed folders in a row, when the index
 would hold more than 50,000 folders, or when it is stopped, and keeps what it
 wrote. A run kind is one of:
@@ -77,7 +85,9 @@ deleting it stops its run and deletes its index. A source that is created or
 switched on, or whose address, username, root, or depth changed while
 enabled, records that a source change is waiting, and its source presence
 check is queued once, when the index is next complete, or at once if it
-already is. Starting from the job runner a minute after the server starts,
+already is. One that is created or switched on, or whose address, username,
+or root changed, marks its root pending before listing it, so its check waits
+for that listing rather than an index kept while the source was off. Starting from the job runner a minute after the server starts,
 and after a running layout migration, a run that a shutdown interrupted
 resumes where it stopped, and an enabled source without an index lists its
 root.
@@ -113,9 +123,10 @@ A DLTree source answers only whether its server lists a code, so it takes no
 part in source availability, presence checks, or Availability Watch. Each
 source keeps a mirror (`dltree_entry`) that a sync brings to the server's
 revision: it reads the health probe, stops when the revision is unchanged,
-reads the changes since the stored revision or, without one or when the
-server answers `since_expired`, the snapshot, and writes the listing after its
-last page. The database has one writer, so the listing is written in
+reads the changes since the stored revision or, without one, when the server
+answers `since_expired`, or when the server's revision is below the stored one
+because its history started again, the snapshot, and writes the listing after
+its last page. The database has one writer, so the listing is written in
 transactions of 500 rows with other writes between them; a snapshot deletes
 the codes the server no longer lists instead of emptying the mirror first, and
 the revision is recorded last. A sync stopped partway leaves rows of the new
@@ -129,7 +140,9 @@ the source, its health and sync state included. A source syncs on its own only
 with `config.autoSync`, which a new source leaves off: after a save that adds
 or enables it, turns `autoSync` on, or changes its address or token, and from
 a job-runner check every 15 minutes once its interval has passed since its
-last attempt. One sync per source runs at a time. The sync state reports
+last attempt. One sync per source runs at a time. Recording a lookup's answer
+for one code waits only for a sync's writes, not for the pages it reads. The sync
+state reports
 `syncing` while a sync of the source is started or running in the process. A
 save marks the sync it starts before answering, so its answer shows it and
 Settings reads the source list again until the sync ends, as it does while a

@@ -200,9 +200,8 @@ func (c *openListSourceClient) FindWorkByCode(ctx context.Context, code string) 
 }
 
 // Tracks lists the work folder of the indexed work with the id. A folder the
-// server no longer has is a work the source no longer has: it leaves the
-// index, and its parent folder is refreshed in the background, so the index is
-// complete again once that listing ends.
+// server no longer has is a work the source no longer has (see
+// dropMissingWork).
 func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.Track, json.RawMessage, error) {
 	if c.err != nil {
 		return nil, nil, c.err
@@ -218,14 +217,7 @@ func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.
 	nodes, err := openlist.Tree(ctx, c.client, folder.Path)
 	if err != nil {
 		if openlist.IsNotFound(err) {
-			parent, dropErr := c.server.openListIndex.DropWork(context.WithoutCancel(ctx), scope, folder.Path)
-			if dropErr != nil {
-				return nil, nil, errors.Join(err, dropErr)
-			}
-			if parent != "" {
-				c.server.refreshOpenListFolderSoon(context.WithoutCancel(ctx), c.source, parent)
-			}
-			return nil, nil, kikoeru.StatusError{Code: http.StatusNotFound}
+			return nil, nil, c.dropMissingWork(ctx, scope, folder.Path, err)
 		}
 		return nil, nil, err
 	}
@@ -238,6 +230,31 @@ func (c *openListSourceClient) Tracks(ctx context.Context, id int64) ([]kikoeru.
 	tracks := c.tracks(nodes, base)
 	raw, err := json.Marshal(tracks)
 	return tracks, raw, err
+}
+
+// dropMissingWork settles a work whose tree the server answered as missing.
+// That answer alone keeps the work: a storage that is down answers the same,
+// and so does a file removed while the tree was read, so the tree's error
+// stands. Only a listing that no longer holds the work folder (see
+// openlist.FolderGone) makes it a work the source no longer has: it leaves
+// the index and the answer is not found, and its parent folder is refreshed
+// in the background, so the index is complete again once that listing ends.
+func (c *openListSourceClient) dropMissingWork(ctx context.Context, scope openlist.Scope, folderPath string, treeErr error) error {
+	gone, err := openlist.FolderGone(ctx, c.client, scope.Root, folderPath)
+	if err != nil {
+		return errors.Join(treeErr, err)
+	}
+	if !gone {
+		return treeErr
+	}
+	parent, err := c.server.openListIndex.DropWork(context.WithoutCancel(ctx), scope, folderPath)
+	if err != nil {
+		return errors.Join(treeErr, err)
+	}
+	if parent != "" {
+		c.server.refreshOpenListFolderSoon(context.WithoutCancel(ctx), c.source, parent)
+	}
+	return kikoeru.StatusError{Code: http.StatusNotFound}
 }
 
 func (c *openListSourceClient) tracks(nodes []openlist.TreeNode, base string) []kikoeru.Track {

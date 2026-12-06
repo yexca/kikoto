@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -152,4 +153,64 @@ func tree(ctx context.Context, lister Lister, dir string, depth int, count *int)
 		return nodes[i].Name < nodes[j].Name
 	})
 	return nodes, nil
+}
+
+// An answer that a folder is missing does not say the folder is gone: a
+// storage that is down answers the same way, and so does a file removed while
+// a tree was read. Only a listing that no longer holds the folder says so.
+
+// ancestorListing is the listing of the nearest ancestor of a folder that the
+// server still answers for.
+type ancestorListing struct {
+	Dir string
+	// Child is Dir's child on the way down to the folder: the folder itself,
+	// or the highest of its ancestors that the server answered as missing.
+	Child string
+	// Levels is how far above the folder Dir is: 1 for its parent.
+	Levels  int
+	Entries []Entry
+}
+
+// listNearestAncestor lists the folder's parent and, while the server answers
+// a folder as missing, the folder above it, up to root. found is false when
+// none up to root answered.
+func listNearestAncestor(ctx context.Context, list func(context.Context, string) ([]Entry, error), root, folder string) (listing ancestorListing, found bool, err error) {
+	root, child := CleanPath(root), CleanPath(folder)
+	for levels := 1; child != root && strings.HasPrefix(child, childPrefix(root)); levels++ {
+		parent := path.Dir(child)
+		entries, err := list(ctx, parent)
+		if IsNotFound(err) {
+			child = parent
+			continue
+		}
+		if err != nil {
+			return ancestorListing{}, false, err
+		}
+		return ancestorListing{Dir: parent, Child: child, Levels: levels, Entries: entries}, true, nil
+	}
+	return ancestorListing{}, false, nil
+}
+
+// holdsChild reports whether the listing still holds the folder on the way
+// down.
+func (listing ancestorListing) holdsChild() bool {
+	for _, entry := range listing.Entries {
+		name := strings.TrimSpace(entry.Name)
+		if entry.IsDir && name != "" && !strings.ContainsAny(name, "/\\") && JoinPath(listing.Dir, name) == listing.Child {
+			return true
+		}
+	}
+	return false
+}
+
+// FolderGone reports whether the server no longer has a folder below root: the
+// listing of its nearest ancestor that the server answers for lacks the
+// branch that held it. An error, or no ancestor up to root that answers,
+// leaves the question open, which is false.
+func FolderGone(ctx context.Context, lister Lister, root, folder string) (bool, error) {
+	listing, found, err := listNearestAncestor(ctx, lister.List, root, folder)
+	if err != nil || !found {
+		return false, err
+	}
+	return !listing.holdsChild(), nil
 }

@@ -353,6 +353,29 @@ func TestOpenListWorkGoneFromTheServerIsNotFoundAndItsFolderIsListedAgain(t *tes
 	}
 }
 
+func TestOpenListWorkStaysIndexedWhileTheFolderAboveItStillListsIt(t *testing.T) {
+	upstream, server, actor, id := indexedOpenListSource(t)
+	// The work folder cannot be read, but its parent still lists it, as when
+	// the storage behind it is briefly unmounted.
+	upstream.mu.Lock()
+	delete(upstream.dirs, "/Media/ASMR/RJ00000001 First Work")
+	upstream.mu.Unlock()
+
+	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works/RJ00000001/tracks", "", actor)
+	request.SetPathValue("id", strconv.FormatInt(id, 10))
+	request.SetPathValue("code", "RJ00000001")
+	response := httptest.NewRecorder()
+	server.getRemoteSourceWorkTracks(response, request)
+	if response.Code == http.StatusOK || response.Code == http.StatusNotFound {
+		t.Fatalf("tracks of an unreadable work folder: status %d, body %s; want an error that is not an absence", response.Code, response.Body.String())
+	}
+	waitOpenListIndexIdle(t, server, id)
+	status, total, codes, index := listOpenListSourceWorks(t, server, actor, id)
+	if status != "ok" || total != 2 || strings.Join(codes, ",") != "RJ00000001,RJ00000002" || index == nil || index.Status != openlist.IndexComplete {
+		t.Fatalf("after the failed read: status %q, total %d, codes %v, index %+v", status, total, codes, index)
+	}
+}
+
 func TestOpenListIndexPanelAnswersFoldersWorksAndRunRequests(t *testing.T) {
 	upstream := newFakeOpenListServer(t)
 	server, db := newOpenListTestServer(t)
@@ -468,6 +491,24 @@ func TestOpenListSourceIsCheckedOnceItsIndexIsComplete(t *testing.T) {
 	want = append(want, "source_change:source_endpoint_changed")
 	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
 		t.Fatalf("checks = %v, want %v", runs, want)
+	}
+	fixture.exec(t, `UPDATE workflow_run SET status = 'succeeded' WHERE workflow_code = ?`, sourcePresenceCheckWorkflowCode)
+
+	// A source enabled again lists its root again before its check: the index
+	// it kept while disabled may be stale, so a root that fails to list holds
+	// the check back.
+	update(strings.Replace(body("Example OpenList Renamed", "/Media"), `"enabled":true`, `"enabled":false`, 1))
+	upstream.failRoot.Store(true)
+	update(body("Example OpenList Renamed", "/Media"))
+	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
+		t.Fatalf("checks after enabling while the root fails = %v, want none until it lists", runs)
+	}
+	upstream.failRoot.Store(false)
+	openListIndexCall(t, fixture.server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, fixture.server, created.ID)
+	want = append(want, "source_change:source_enabled")
+	if runs := fixture.presenceCheckRuns(t, created.ID); !slices.Equal(runs, want) {
+		t.Fatalf("checks once the root lists = %v, want %v", runs, want)
 	}
 }
 

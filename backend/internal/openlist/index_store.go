@@ -585,6 +585,15 @@ func (s *Store) readDir(ctx context.Context, scope Scope, dirPath string) (Dir, 
 	return dir, err == nil, err
 }
 
+func (s *Store) hasDir(ctx context.Context, sourceID int64, dirPath string) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM openlist_index_dir WHERE file_source_id = ? AND path = ?`, sourceID, dirPath).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) childDirs(ctx context.Context, scope Scope, dirPath string) ([]Dir, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+dirColumns+` FROM openlist_index_dir
 		WHERE file_source_id = ? AND parent_path = ? ORDER BY path`, scope.SourceID, dirPath)

@@ -67,18 +67,24 @@ type Listing struct {
 }
 
 // Store keeps the mirrors in the database. One sync runs per source at a
-// time.
+// time. A sync reads its whole listing before it writes, which can take as
+// long as its bound, so a lookup waits only for a sync's writes, never for its
+// reads.
 type Store struct {
-	db    *sqlutil.DB
-	mu    sync.Mutex
-	locks map[int64]*sync.Mutex
+	db *sqlutil.DB
+	mu sync.Mutex
+	// syncLocks holds one source's sync, its reads included.
+	syncLocks map[int64]*sync.Mutex
+	// writeLocks holds one source's mirror writes. A sync takes it inside its
+	// sync lock; a lookup takes it alone.
+	writeLocks map[int64]*sync.Mutex
 	// syncing counts each source's syncs that are started or running.
 	syncing map[int64]int
 }
 
 // NewStore returns a store over db.
 func NewStore(db *sqlutil.DB) *Store {
-	return &Store{db: db, locks: map[int64]*sync.Mutex{}, syncing: map[int64]int{}}
+	return &Store{db: db, syncLocks: map[int64]*sync.Mutex{}, writeLocks: map[int64]*sync.Mutex{}, syncing: map[int64]int{}}
 }
 
 // BeginSync marks a sync of the source as started until done is called, so
@@ -106,12 +112,16 @@ func (s *Store) isSyncing(sourceID int64) bool {
 	return s.syncing[sourceID] > 0
 }
 
-func (s *Store) lock(sourceID int64) func() {
+func (s *Store) syncLock(sourceID int64) func() { return s.lockIn(s.syncLocks, sourceID) }
+
+func (s *Store) writeLock(sourceID int64) func() { return s.lockIn(s.writeLocks, sourceID) }
+
+func (s *Store) lockIn(locks map[int64]*sync.Mutex, sourceID int64) func() {
 	s.mu.Lock()
-	lock := s.locks[sourceID]
+	lock := locks[sourceID]
 	if lock == nil {
 		lock = &sync.Mutex{}
-		s.locks[sourceID] = lock
+		locks[sourceID] = lock
 	}
 	s.mu.Unlock()
 	lock.Lock()
@@ -172,7 +182,7 @@ func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now tim
 }
 
 func (s *Store) syncLocked(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
-	unlock := s.lock(sourceID)
+	unlock := s.syncLock(sourceID)
 	defer unlock()
 	stamp := now.UTC().Format(time.RFC3339)
 	result, err := s.sync(ctx, sourceID, reader, stamp)
@@ -199,12 +209,20 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 		return Result{}, err
 	}
 	if state.Revision != nil && *state.Revision == health.Revision {
+		unlock := s.writeLock(sourceID)
+		defer unlock()
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE dltree_sync_state SET last_success_at = ?, last_attempt_at = ?, last_status = ?
 			WHERE file_source_id = ?`, stamp, stamp, StatusOK, sourceID)
 		return Result{Unchanged: true, Revision: health.Revision}, err
 	}
 	since := state.Revision
+	// A revision below the stored one is a server that started its history
+	// again, such as after a rebuild: the changes since the stored revision
+	// say nothing about it, so the sync reads a snapshot.
+	if since != nil && health.Revision < *since {
+		since = nil
+	}
 	for restarts := 0; ; {
 		listing, err := readListing(ctx, reader, since)
 		switch {
@@ -285,6 +303,8 @@ const applyBatchSize = 500
 // revision beside the old revision's state; the next sync reads the changes
 // since that revision again, or a snapshot, and settles them.
 func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string) error {
+	unlock := s.writeLock(sourceID)
+	defer unlock()
 	writes := make([]Entry, 0, len(listed.entries))
 	for _, entry := range listed.entries {
 		writes = append(writes, entry)
@@ -415,7 +435,9 @@ func Clear(ctx context.Context, db Execer, sourceID int64) error {
 // ClearAfterSync clears a source once no sync of it is running, so a sync
 // that started against the old address cannot leave its listing behind.
 func (s *Store) ClearAfterSync(ctx context.Context, sourceID int64) error {
-	unlock := s.lock(sourceID)
+	unlockSync := s.syncLock(sourceID)
+	defer unlockSync()
+	unlock := s.writeLock(sourceID)
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -429,6 +451,8 @@ func (s *Store) ClearAfterSync(ctx context.Context, sourceID int64) error {
 }
 
 func (s *Store) recordFailure(ctx context.Context, sourceID int64, status, stamp string) error {
+	unlock := s.writeLock(sourceID)
+	defer unlock()
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO dltree_sync_state (file_source_id, last_attempt_at, last_status)
 		VALUES (?, ?, ?)
@@ -452,10 +476,12 @@ func failureStatus(err error) string {
 
 // ApplyLookup records a live answer for a few codes: a found code is listed
 // with its fields, a missing one is no longer listed. The stored revision is
-// unchanged, so the next sync still reads every change after it.
+// unchanged, so the next sync still reads every change after it. A sync that
+// is reading its listing does not hold it up; one that is writing does, until
+// its listing is written.
 func (s *Store) ApplyLookup(ctx context.Context, sourceID int64, result LookupResult, now time.Time) error {
 	stamp := now.UTC().Format(time.RFC3339)
-	unlock := s.lock(sourceID)
+	unlock := s.writeLock(sourceID)
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

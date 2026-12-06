@@ -127,6 +127,21 @@ func (s *Store) deleteInBatches(ctx context.Context, query string, args ...any) 
 	}
 }
 
+// MarkRootPending marks the listed root of a source's index pending, for a
+// root about to be listed again that a source change must wait for: a source
+// switched back on is checked against a new listing of its root, not the one
+// it kept while it was off. The index is not complete until a run lists the
+// root. A failed root keeps its status, which leaves the index incomplete as
+// well.
+func (s *Store) MarkRootPending(ctx context.Context, scope Scope) error {
+	scope = scope.normalized()
+	_, err := s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?
+		WHERE file_source_id = ? AND path = ? AND status = ? AND EXISTS (
+			SELECT 1 FROM openlist_index_state WHERE file_source_id = ? AND scope_key = ?)`,
+		DirPending, scope.SourceID, scope.Root, DirListed, scope.SourceID, scope.Key)
+	return err
+}
+
 // AwaitComplete records a source change whose work check waits for the index
 // to be complete, then settles it.
 func (s *Store) AwaitComplete(ctx context.Context, scope Scope, reason string) error {

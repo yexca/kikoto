@@ -273,8 +273,9 @@ func (s *Server) applyOpenListSettings(ctx context.Context, previous, saved file
 // listOpenListRootSoon lists a source's root in the background, as its
 // index's first level, and records the source change reason names, whose work
 // check waits for the index to be complete. A source never waits on its
-// index: the check is queued once the index is complete, at once when it
-// already is. An empty reason records no change.
+// index: the check is queued once the index is complete, which includes this
+// listing of the root, so a source switched back on is not checked against
+// the index it kept while it was off. An empty reason records no change.
 func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reason string) {
 	source, err := s.loadRemoteSourceForUse(ctx, sourceID)
 	if err != nil {
@@ -283,6 +284,11 @@ func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reaso
 	}
 	if source.SourceType != sourceTypeOpenList || !source.Enabled {
 		return
+	}
+	if reason != "" {
+		if err := s.openListIndex.MarkRootPending(ctx, openListScope(source)); err != nil {
+			slog.Warn("openlist root was not marked for listing", "source_id", sourceID, "error", err)
+		}
 	}
 	runSource, err := s.openListRunSource(source, sourceRequestCrawl)
 	if err == nil {

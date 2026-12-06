@@ -141,6 +141,79 @@ func TestIndexFailedFolderKeepsTheIndexIncompleteWhileOthersAreListed(t *testing
 	}
 }
 
+func TestIndexDropsAMissingFolderOnlyWhenAListingAboveItLacksIt(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/":    {dir("A"), dir("B")},
+		"/A":   {dir("RJ00000001")},
+		"/B":   {dir("RJ00000002"), dir("C")},
+		"/B/C": {dir("RJ00000003")},
+	}}
+	store, id := newIndexStore(t)
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	source := RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}
+	runAndWait(t, store, source, RunRequest{Kind: RunRoot})
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	if summary := summaryOf(t, store, scope); summary.Status != IndexComplete || summary.Works != 3 {
+		t.Fatalf("before the removal = %+v", summary)
+	}
+
+	// The server no longer has the B branch; listing C finds it missing, and
+	// so does listing B, so the root's listing settles it.
+	fake.set("/", []Entry{dir("A")})
+	fake.set("/B", nil)
+	fake.set("/B/C", nil)
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/B/C"})
+	if summary := summaryOf(t, store, scope); summary.Status != IndexComplete || summary.Works != 1 || summary.Dirs.Failed != 0 {
+		t.Fatalf("after the branch is gone = %+v, want a complete index of one work", summary)
+	}
+	if _, _, err := store.Dir(context.Background(), scope, "/B"); !errors.Is(err, ErrDirNotIndexed) {
+		t.Fatalf("the gone branch: %v, want it out of the index", err)
+	}
+	if found, complete := lookup(t, store, scope, "RJ00000003"); found || !complete {
+		t.Fatalf("a work of the gone branch: found %v, complete %v", found, complete)
+	}
+
+	// A folder its parent still lists, such as one whose storage is down,
+	// answers missing too; it stays with its works and fails.
+	fake.set("/A", nil)
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/A"})
+	if found, complete := lookup(t, store, scope, "RJ00000001"); !found || !complete {
+		t.Fatalf("a work below a folder its parent still lists: found %v, complete %v", found, complete)
+	}
+	_, children, err := store.Dir(context.Background(), scope, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(children) != 1 || children[0].Status != DirFailed || children[0].ErrorKind == nil || *children[0].ErrorKind != ErrorNotFound {
+		t.Fatalf("children = %+v, want A kept and failed as not found", children)
+	}
+}
+
+func TestFolderGoneOnlyWhenAListingAboveItLacksIt(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/Media": {dir("Down"), dir("RJ00000001 Kept")},
+	}}
+	client := newTestClient(t, fake, Credentials{}, nil)
+	for folder, want := range map[string]bool{
+		// Its parent lists it, though the folder itself answers missing.
+		"/Media/Down/RJ00000003": false,
+		"/Media/RJ00000001 Kept": false,
+		// Its parent no longer lists it.
+		"/Media/RJ00000004 Gone": true,
+		// Missing up to an ancestor that lacks the branch.
+		"/Media/Lost/Deeper/RJ00000005": true,
+	} {
+		gone, err := FolderGone(context.Background(), client, "/Media", folder)
+		if err != nil || gone != want {
+			t.Errorf("%s: gone %v, %v; want %v", folder, gone, err, want)
+		}
+	}
+	// Above the root nothing is listed, so a root that answers missing says nothing.
+	if gone, err := FolderGone(context.Background(), client, "/Other", "/Other/RJ00000006"); err != nil || gone {
+		t.Errorf("below a missing root: gone %v, %v; want false", gone, err)
+	}
+}
+
 func TestIndexRefreshReplacesAFolderInPlace(t *testing.T) {
 	fake := &fakeServer{dirs: map[string][]Entry{
 		"/":         {dir("Circle"), dir("Old"), dir("RJ00000001")},

@@ -391,6 +391,12 @@ func (r *runner) listOne(ctx context.Context, dir string, depth int, counted boo
 	if err != nil {
 		kind, stops := ClassifyError(err)
 		slog.Warn("openlist index listing failed", "source_id", r.source.SourceID, "path", dir, "kind", kind, "error", err)
+		if kind == ErrorNotFound {
+			gone, outcome := r.settleMissing(ctx, dir, depth, counted)
+			if gone || outcome.stopKind != "" || outcome.err != nil {
+				return outcome
+			}
+		}
 		if markErr := r.store.markFailed(ctx, r.source.SourceID, dir, kind); markErr != nil {
 			return runOutcome{err: markErr}
 		}
@@ -432,6 +438,53 @@ func (r *runner) listOne(ctx context.Context, dir string, depth int, counted boo
 		}
 	})
 	return runOutcome{}
+}
+
+// settleMissing settles a folder the server answered as missing. A folder
+// that is gone leaves the index only through a listing that no longer holds
+// it, so the nearest ancestor the server still answers for is listed and
+// written: one that lacks the branch drops it with its subtree, and the run
+// goes on as if the folder had been listed. Otherwise the folder stays to be
+// marked failed, as when its storage is down.
+func (r *runner) settleMissing(ctx context.Context, dir string, depth int, counted bool) (gone bool, outcome runOutcome) {
+	if depth == 0 {
+		return false, runOutcome{}
+	}
+	// A listing earlier in this run may have dropped it already, with the
+	// rest of a branch the server no longer has.
+	if indexed, err := r.store.hasDir(ctx, r.source.SourceID, dir); err != nil || !indexed {
+		if err == nil {
+			r.store.update(r.run, func(run *activeRun) { run.progress.DirsPending = max(run.progress.DirsPending-1, 0) })
+		}
+		return err == nil, runOutcome{err: err}
+	}
+	listing, found, err := listNearestAncestor(ctx, func(ctx context.Context, dir string) ([]Entry, error) {
+		entries, _, err := r.list(ctx, dir)
+		return entries, err
+	}, r.source.Root, dir)
+	if ctx.Err() != nil {
+		return false, runOutcome{err: ctx.Err()}
+	}
+	if err != nil || !found || listing.holdsChild() {
+		return false, runOutcome{}
+	}
+	newWorks, newDirs, err := r.store.apply(ctx, r.source.Scope, listing.Dir, depth-listing.Levels, listing.Entries)
+	if errors.Is(err, errTooManyDirs) {
+		slog.Warn("openlist index reached its folder bound", "source_id", r.source.SourceID, "bound", MaxIndexDirectories)
+		return false, runOutcome{stopKind: ErrorTooLarge}
+	}
+	if err != nil {
+		return false, runOutcome{err: err}
+	}
+	r.streak = 0
+	r.store.update(r.run, func(run *activeRun) {
+		run.progress.WorksFound += newWorks
+		run.progress.DirsPending = max(run.progress.DirsPending-1, 0)
+		if counted {
+			run.progress.DirsPending += newDirs
+		}
+	})
+	return true, runOutcome{}
 }
 
 func (r *runner) list(ctx context.Context, dir string) ([]Entry, bool, error) {
