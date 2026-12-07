@@ -4,7 +4,7 @@ import { claimShortcutKey, shortcutKeyClass, type ShortcutClaim } from "@/lib/sh
 import { isShortcutKeyEvent, shortcutFocus } from "@/lib/shortcutFocus";
 
 // Focus inside one of these owns Space and the arrows; an open modal layer anywhere does too.
-const layerSelector = "[aria-modal='true'], [role=menu], [role=listbox]";
+const layerSelector = "[aria-modal='true'], [role=dialog], [role=menu], [role=listbox]";
 
 function playerShortcutClaim(event: KeyboardEvent): ShortcutClaim | null {
   if (!isShortcutKeyEvent(event)) return null;

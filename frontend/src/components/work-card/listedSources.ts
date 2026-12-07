@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
-import { api, type DLTreeListing } from "@/lib/api";
+import { api, ApiError, type DLTreeListing } from "@/lib/api";
 
 import { sortSourceBadges } from "./sourceBadges";
 import type { WorkCardBadge, WorkCardViewModel } from "./WorkCardShell";
@@ -62,10 +62,11 @@ async function flush() {
       const listings = response.listings.filter((listing) => listing.code === code);
       answers.set(code, { listings: listings.length > 0 ? listings : NONE, at });
     }
-  } catch {
-    // Listings are a hint on a card: a viewer who may not read them, or a
-    // failed request, leaves the cards as they are.
-    stopped = true;
+  } catch (error) {
+    // Listings are a hint on a card: a failed request leaves the cards as
+    // they are and their codes unanswered, so a card shown later asks again.
+    // Only a viewer who may not read them stops asking.
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) stopped = true;
   } finally {
     codes.forEach((code) => {
       inFlight.delete(code);
