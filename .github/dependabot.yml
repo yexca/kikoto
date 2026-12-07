@@ -78,5 +78,10 @@ updates:
       # Vitest plugins pin the exact vitest version as a peer dependency.
       vitest:
         patterns: ["vitest", "@vitest/*"]
+      # Dependabot ranks a group with update-types above a wildcard pattern
+      # group, so this group would take @vitest/* and @capacitor/* away from
+      # the groups above and split vitest from its plugins. The exclusions
+      # keep every package of those groups in its own group.
       npm-minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ["@capacitor/*", "@playwright/test", "vitest", "@vitest/*"]
