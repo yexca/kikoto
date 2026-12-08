@@ -44,9 +44,10 @@ func (s recordTestServer) runStatus(t *testing.T, runID int64) string {
 
 // A record scan ends once its walk does and leaves the files it found pending
 // without queueing their media details. A media details run started by hand
-// is a workflow of its own: it gives the executor to work queued meanwhile and
-// continues afterwards, and the Records page reads both runs from the root.
-func TestRecordScanLeavesMediaDetailsToARunOfTheirOwnThatYieldsToQueuedWork(t *testing.T) {
+// is a workflow of its own: a scan queued meanwhile needs none of its keys, so
+// the run keeps its job worker and the scan runs beside it, and the Records
+// page reads both runs from the root.
+func TestRecordScanLeavesMediaDetailsToARunOfTheirOwnBesideQueuedWork(t *testing.T) {
 	ctx := context.Background()
 	srv := newRecordTestServer(t)
 	s := srv.server
@@ -91,27 +92,18 @@ func TestRecordScanLeavesMediaDetailsToARunOfTheirOwnThatYieldsToQueuedWork(t *t
 		t.Fatalf("activity with the queued run = %+v probe %+v", activity, activity.Probe)
 	}
 
-	// The probe yields once the scan queued during it waits.
+	// The scan queued during the probe does not stop it.
 	if err := s.runNextQueuedWorkflowJob(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if status := srv.runStatus(t, probeRunID); status != "queued" || laterScan.RunID == 0 {
-		t.Fatalf("probe run after queued work = %s, later scan %+v", status, laterScan)
+	if status := srv.runStatus(t, probeRunID); status != "succeeded" || laterScan.RunID == 0 {
+		t.Fatalf("probe run beside queued work = %s, later scan %+v", status, laterScan)
 	}
 	if err := s.runNextQueuedWorkflowJob(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if status := srv.runStatus(t, laterScan.RunID); status != "succeeded" {
 		t.Fatalf("scan queued during the probe = %s", status)
-	}
-	if _, err := s.db.Exec(`UPDATE workflow_job SET available_at = NULL WHERE worker_type = ?`, recordProbeWorkerType); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.runNextQueuedWorkflowJob(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if status := srv.runStatus(t, probeRunID); status != "succeeded" {
-		t.Fatalf("resumed probe run = %s", status)
 	}
 	var summary struct {
 		Probed int `json:"probed"`

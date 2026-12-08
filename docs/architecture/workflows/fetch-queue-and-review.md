@@ -4,26 +4,57 @@ How workflow jobs are ordered and recovered across a restart, how Fetch publishe
 
 ## Queue Ordering
 
-`workflow_job.priority` is persisted with each job. One embedded executor claims
-the highest-priority queued job, preserving FIFO order by creation time and id
-within a priority, and runs only one workflow job at a time. A submission is
-persisted as `queued` before it is claimed as `running`; later submissions wait
-in the same durable queue, including jobs from different workflow definitions
-and resource keys. Playback-triggered cache fills use the highest tier, direct
-user work such as manual workflows and cleanup uses the middle tier, and
-scheduled/background work uses the default tier. Priority does not preempt a
-job that is already running.
+`workflow_job.priority` is persisted with each job. A submission is persisted
+as `queued` before it is claimed as `running`, and every job waits in one
+durable queue, ordered by priority and then by creation time and id.
+Playback-triggered cache fills use the highest tier, direct user work such as
+manual workflows and cleanup uses the middle tier, and scheduled/background
+work uses the default tier. Priority does not preempt a job that is already
+running.
+
+The embedded executor runs up to three jobs at once, each on a job worker. A
+free worker claims the first queued job, in queue order, that the running
+jobs admit. A job holds scheduling keys while it runs, and two jobs that share
+a key never run at once:
+
+- `workflow:<code>`: one run of a workflow runs at a time, and a second run
+  waits for it.
+- `resource:<resource key>`: the resource the job was queued for, such as
+  `metadata:provider` for every job that asks the metadata provider, or
+  `remote:<origin>` for the Fetches, Tracks, and cache fills of one source.
+- `library:folders`: scans, the file index, deletions, cleanups, and folder
+  edits change, scan, or index library folders, and run one at a time.
+- `lane:bulk`: a job that writes the database in long batches, such as a
+  scan, the file index, a metadata sync, or a cleanup, runs beside no other
+  such job, because SQLite admits one writer at a time. A Fetch, cache fill,
+  Track, bulk source action, work metadata sync, transcription, translation,
+  or Record media details spends most of its time on the network, a model, or
+  a media probe and writes in short bursts, so it holds no `lane:bulk` key and
+  runs beside a bulk job.
+
+While a job and an API request both wait to write, the request writes first;
+[Concurrency](../../operations/database.md#concurrency) has the order.
+
+Database optimize and backup run only while no other job runs. While one of
+them waits, the jobs queued after it wait too, so later jobs cannot keep it
+from starting.
+
+A job that works in steps, such as a transcription, Translate with AI, or
+Record media details, gives up its job worker between steps when a queued job
+waits for that worker or for one of its keys, and continues from its
+checkpoint when it is claimed again.
 
 Each executor records its own result, but the runner settles the job when the
 executor returns. A transient source failure within the retry budget is
 requeued with a delay. A job still running under the executor's lease after
 any other exit, including an error or panic that recorded nothing, is marked
 failed and its run records a `job.result_missing` event, so one faulty exit
-path cannot hold the single-executor queue.
+path cannot hold a job worker or its keys.
 
 A short operation an API request queues, such as a local file deletion or a
-cache-limit cleanup, runs within the request only while its job is at the head
-of the queue, and otherwise waits for the executor. When the request ends
+cache-limit cleanup, runs within the request only when the executor would start
+its job now, with every free job worker claiming a job in queue order, and
+otherwise waits for a job worker. When the request ends
 before the operation records a result, as when its client disconnects, the job
 returns to the queue without spending a resume and its run records a
 `job.requeued_after_disconnect` event; the executor then runs it.

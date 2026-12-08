@@ -16,6 +16,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -52,10 +53,14 @@ func (s *Server) StartJobRunner(ctx context.Context) {
 	}()
 
 	var workers sync.WaitGroup
-	for _, worker := range []func(context.Context){
+	loops := []func(context.Context){
 		s.runLocalMediaProbeWorker, s.runWorkflowCoordinator, s.runFilesystemTriggerCoordinator,
-		s.runMetadataTagQueueWorker, s.runWorkflowJobWorker, s.runDLTreeSyncWorker, s.runOpenListIndexStartup,
-	} {
+		s.runMetadataTagQueueWorker, s.runDLTreeSyncWorker, s.runOpenListIndexStartup,
+	}
+	for range workflowJobCapacity {
+		loops = append(loops, s.runWorkflowJobWorker)
+	}
+	for _, worker := range loops {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
@@ -174,7 +179,9 @@ func (s *Server) runNextQueuedWorkflowJob(ctx context.Context) error {
 	jobCtx, stopHeartbeat := s.startWorkflowJobHeartbeat(ctx, job)
 	defer stopHeartbeat()
 	s.workflowLeases.activate(lease, job.RunID, job.ID, stopHeartbeat)
-	runErr := s.executeClaimedWorkflowJobWithResources(jobCtx, job)
+	// Nobody waits on a queued job's writes, so they yield the writer to
+	// requests and other background writes; its settlement keeps the default.
+	runErr := s.executeClaimedWorkflowJobWithResources(sqlutil.WithWritePriority(jobCtx, sqlutil.WritePriorityBackground), job)
 	return s.handleWorkflowJobResult(ctx, jobCtx, job, runErr)
 }
 
@@ -374,8 +381,9 @@ func (s *Server) settleUnfinishedWorkflowJob(ctx context.Context, jobCtx context
 	return settled
 }
 
-// Short synchronous API operations may execute only if they are at the head
-// of the same durable queue. Otherwise the background worker owns execution.
+// Short synchronous API operations may execute only if the executor would
+// start them now, with every free job worker claiming a job in queue order.
+// Otherwise the background worker owns execution.
 // An operation that changes library folders holds Server.mediaCleanupMu until
 // it is settled, like a claimed job; while another job, a Fetch publication, or
 // a custom work holds it, the operation stays queued for the background worker.
@@ -385,25 +393,21 @@ func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobReco
 	if s.layoutMigrationActive.Load() {
 		return ctx, func() {}, errWorkflowJobQueued
 	}
-	var headID int64
-	var resourceKey, workerType string
-	err := s.db.QueryRowContext(ctx, `SELECT job.id, job.resource_key, job.worker_type FROM workflow_job AS job
-		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE job.status = 'queued' AND run.status = 'queued'
-			AND (job.available_at IS NULL OR job.available_at <= CURRENT_TIMESTAMP)
-		ORDER BY job.priority DESC, job.created_at ASC, job.id ASC LIMIT 1`).Scan(&headID, &resourceKey, &workerType)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && headID != job.ID) {
-		return ctx, func() {}, errWorkflowJobQueued
-	}
+	s.workflowClaimMu.Lock()
+	defer s.workflowClaimMu.Unlock()
+	next, ok, err := s.startableWorkflowJobLocked(ctx, job.ID)
 	if err != nil {
 		return ctx, func() {}, err
 	}
-	holdsLibrary := changesLibraryFolders(resourceKey, workerType)
+	if !ok {
+		return ctx, func() {}, errWorkflowJobQueued
+	}
+	holdsLibrary := changesLibraryFolders(next.ResourceKey, next.WorkerType)
 	if holdsLibrary && !s.mediaCleanupMu.TryLock() {
 		return ctx, func() {}, errWorkflowJobQueued
 	}
 	lease := s.workflowLeases.reserve()
-	claimed, ok, err := s.claimQueuedWorkflowJob(ctx, lease, job.ID)
+	claimed, ok, err := s.claimWorkflowJobLocked(ctx, lease, job.ID)
 	if err != nil || !ok {
 		s.workflowLeases.release(lease)
 		if holdsLibrary {
@@ -458,106 +462,6 @@ func (s *Server) releaseDisconnectedInlineJob(ctx context.Context, job workflowJ
 // whether one was working on it.
 func (s *Server) cancelActiveWorkflowJob(runID int64) bool {
 	return s.workflowLeases.cancelRun(runID)
-}
-
-func (s *Server) claimNextQueuedWorkflowJob(ctx context.Context, runnerID string) (workflowJobRecord, bool, error) {
-	var candidateID int64
-	err := s.db.QueryRowContext(ctx, `
-		SELECT job.id
-		FROM workflow_job AS job
-		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE job.status = 'queued'
-			AND run.status = 'queued'
-			AND (? = 0 OR (job.worker_type = 'local_library_scan' AND
-				job.workflow_run_id = (SELECT scan_run_id FROM library_layout_migration WHERE id = 1)))
-			AND (job.available_at IS NULL OR job.available_at <= CURRENT_TIMESTAMP)
-			AND NOT EXISTS (
-				SELECT 1 FROM workflow_job AS active
-				WHERE active.status = 'running'
-			)
-		ORDER BY job.priority DESC, job.created_at ASC, job.id ASC
-		LIMIT 1
-	`, s.layoutMigrationActive.Load()).Scan(&candidateID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return workflowJobRecord{}, false, nil
-	}
-	if err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	return s.claimQueuedWorkflowJob(ctx, runnerID, candidateID)
-}
-
-func (s *Server) claimQueuedWorkflowJob(ctx context.Context, runnerID string, candidateID int64) (workflowJobRecord, bool, error) {
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var job workflowJobRecord
-	err = tx.QueryRowContext(ctx, `
-		SELECT job.id, job.workflow_run_id, COALESCE(job.workflow_node_run_id, 0), job.worker_type, job.payload_json,
-			job.checkpoint_json, job.resume_count, job.retry_count, job.max_retries, job.priority, job.resource_key
-		FROM workflow_job AS job
-		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE job.status = 'queued'
-			AND run.status = 'queued'
-			AND job.id = ?
-			AND (job.available_at IS NULL OR job.available_at <= CURRENT_TIMESTAMP)
-			AND NOT EXISTS (
-				SELECT 1 FROM workflow_job AS active
-				WHERE active.status = 'running'
-			)
-		`, candidateID).Scan(&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType, &job.PayloadJSON, &job.CheckpointJSON, &job.ResumeCount, &job.RetryCount, &job.MaxRetries, &job.Priority, &job.ResourceKey)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return workflowJobRecord{}, false, tx.Commit()
-		}
-		return workflowJobRecord{}, false, err
-	}
-	result, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = 'running',
-			locked_by = ?,
-			locked_at = CURRENT_TIMESTAMP,
-			heartbeat_at = CURRENT_TIMESTAMP,
-			updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-			AND status = 'queued'
-	`, runnerID, job.ID)
-	if err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	if rows == 0 {
-		return workflowJobRecord{}, false, tx.Commit()
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_run
-		SET status = 'running',
-			started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
-		WHERE id = ?
-			AND status = 'queued'
-	`, job.RunID); err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run
-		SET status = 'running',
-			started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
-		WHERE id = ?
-			AND status = 'queued'
-	`, job.NodeRunID); err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return workflowJobRecord{}, false, err
-	}
-	job.LockedBy = runnerID
-	return job, true, nil
 }
 
 func isRetryableWorkflowError(runErr error) bool {

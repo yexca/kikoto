@@ -57,6 +57,26 @@
 </details>
 
 <details>
+<summary><strong>Workflows</strong></summary>
+
+- Runs of different workflows run at the same time, up to three jobs at
+  once, instead of one job across every workflow. A second run of a workflow
+  still waits for the first, as do two jobs that change, scan, or index
+  library folders, or that ask the same metadata provider or remote source;
+  database optimize and backup still run alone. Only one job that writes the
+  database in long batches, such as a scan, the file index, a metadata sync,
+  or a cleanup, runs at a time; a Fetch, cache fill, Track, transcription,
+  translation, or Record media details runs beside it. A playback cache fill no longer waits for a
+  long scan or sync to finish. A transcription, Translate with AI, or Record
+  media details pauses between steps only for a queued job that needs its
+  place.
+- The database writes of an API request go ahead of the writes of workflow
+  jobs that wait for the database, so pages and playback stay responsive
+  while jobs run; a job write that has waited two seconds goes next.
+
+</details>
+
+<details>
 <summary><strong>Playback</strong></summary>
 
 - The Android app loads audio and video streams, HLS segments, and remote

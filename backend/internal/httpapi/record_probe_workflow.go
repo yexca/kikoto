@@ -16,9 +16,9 @@ import (
 // record scan found new or changed, for the whole library at once: the length
 // of videos and audio files, and whether an audio file carries cover art. A
 // folder's files are read when it opens; this run is for the files nobody
-// opened yet, started by hand or by a startup or interval trigger. It gives
-// the executor to other queued work between files, so a large library does
-// not hold the queue.
+// opened yet, started by hand or by a startup or interval trigger. Between
+// files it gives up its job worker when a queued job waits for its slot or
+// keys, so a large library does not hold the queue.
 const (
 	recordProbeWorkflowCode      = "record_media_probe"
 	recordProbeWorkerType        = "record_media_probe"
@@ -172,7 +172,7 @@ func (s *Server) executeRecordProbeJob(ctx context.Context, job workflowJobRecor
 		Skip: checkpoint.TimedOutIDs,
 		Between: func(pass record.ProbeResult) error {
 			current = checkpoint.adding(pass)
-			if s.asrShouldYield(ctx, job.ID) {
+			if s.workflowJobShouldYield(ctx, job.ID) {
 				return errRecordProbeYield
 			}
 			if time.Since(lastProgress) >= recordProbeProgressEvery {

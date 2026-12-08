@@ -209,10 +209,10 @@ func TestCanceledMediaProgressPersistenceDoesNotBlockTheNextWriter(t *testing.T)
 
 	// The blocked write waits for the writer connection the blocker holds.
 	deadline := time.Now().Add(time.Second)
-	for db.Writer().Stats().WaitCount == 0 && time.Now().Before(deadline) {
+	for db.WriterStats().WaitCount == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	if db.Writer().Stats().WaitCount == 0 {
+	if db.WriterStats().WaitCount == 0 {
 		_ = blocker.Rollback()
 		t.Fatal("progress request did not reach the blocked database write")
 	}

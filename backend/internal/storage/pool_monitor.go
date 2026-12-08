@@ -102,15 +102,15 @@ func (r poolReport) log(logger *slog.Logger, pool string) {
 func MonitorPool(ctx context.Context, db *sqlutil.DB, interval time.Duration) {
 	type sampledPool struct {
 		name    string
-		db      *sql.DB
+		stats   func() sql.DBStats
 		monitor poolMonitor
 	}
-	pools := []*sampledPool{{name: "read", db: db.Readers()}}
+	pools := []*sampledPool{{name: "read", stats: db.Readers().Stats}}
 	if db.Writer() != db.Readers() {
-		pools = append(pools, &sampledPool{name: "write", db: db.Writer()})
+		pools = append(pools, &sampledPool{name: "write", stats: db.WriterStats})
 	}
 	for _, pool := range pools {
-		pool.monitor.previous = pool.db.Stats()
+		pool.monitor.previous = pool.stats()
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -120,7 +120,7 @@ func MonitorPool(ctx context.Context, db *sqlutil.DB, interval time.Duration) {
 			return
 		case <-ticker.C:
 			for _, pool := range pools {
-				pool.monitor.observe(pool.db.Stats()).log(slog.Default(), pool.name)
+				pool.monitor.observe(pool.stats()).log(slog.Default(), pool.name)
 			}
 		}
 	}

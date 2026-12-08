@@ -32,7 +32,11 @@ A file-backed database opens two connection pools:
   and leased connections use it. SQLite admits one writer at a time, so other
   writes wait for this connection in the server, where a request deadline or
   cancellation ends the wait, instead of each holding a pooled connection
-  while SQLite waits for the write lock.
+  while SQLite waits for the write lock. The waiting writes take the
+  connection by priority: an API request's writes first, then other server
+  writes, then the writes of workflow jobs, and within one priority the
+  longest waiting first. A write that has waited two seconds goes ahead of
+  every priority, so a steady stream of requests never stops a job.
 - **Readers**: `KIKOTO_DB_READ_CONNECTIONS` connections, 8 by default.
   Queries and read-only transactions use them. They are query-only, so a
   write sent to a reader fails instead of waiting for the write lock; a write

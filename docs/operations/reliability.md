@@ -113,8 +113,8 @@ bounded extension set documented in the [record library](../architecture/record-
 A scan ends with its walk and queues no reading of media details. An opened
 folder's pending files are read behind its listing; the durable
 `record_media_probe` run, started by hand or by a trigger, reads the whole
-library, resumes from its checkpoint after a restart, and yields the workflow
-executor to other queued jobs between files. Neither reads a file while the
+library, resumes from its checkpoint after a restart, and yields its job
+worker between files to a queued job that waits for it. Neither reads a file while the
 record root is unmounted or holds another disk.
 
 ## Limits

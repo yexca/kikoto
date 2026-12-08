@@ -66,8 +66,8 @@ Library and metadata:
 - `record_library_scan`: discover the independent record root's folders and
   files without changing audio works (see [Record library](../record-library.md)).
 - `record_media_probe`: read the length of every pending record video and
-  audio file, and whether audio files carry cover art, yielding to other
-  queued jobs between files; queued by hand, by an interval trigger, or by
+  audio file, and whether audio files carry cover art, [yielding its job
+  worker](fetch-queue-and-review.md#queue-ordering) between files; queued by hand, by an interval trigger, or by
   its After trigger, while opening a folder reads its own files (see
   [Record library](../record-library.md)).
 - `local_media_index`: index the media files of discovered local work folders
@@ -92,8 +92,9 @@ Library and metadata:
   rechecks, review and retry.
 - `asr_transcription`: transcribe one local audio track with a configured
   speech recognition service for review, one chunk per request. Between
-  chunks the job defers itself for a few seconds whenever another job is
-  waiting, so a long track shares the single executor instead of holding it.
+  chunks the job defers itself for a few seconds whenever a queued job waits
+  for its job worker or keys, so a long track does not hold them
+  ([Queue Ordering](fetch-queue-and-review.md#queue-ordering)).
   Retry continues after the last committed chunk. [Speech
   transcription](../data-model/speech-transcription.md#speech-transcription) defines the task,
   rechecks and publication.

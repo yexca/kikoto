@@ -104,8 +104,8 @@ func (s *Server) failASRJob(ctx context.Context, job workflowJobRecord, code str
 
 // executeASRTranscriptionJob transcribes a track one chunk at a time. Each
 // chunk's cues commit before the next request, so a restart or manual retry
-// continues after the last finished chunk. Between chunks the job yields the
-// single workflow executor to other queued work.
+// continues after the last finished chunk. Between chunks the job yields its
+// job worker when a queued job waits for its slot or keys.
 func (s *Server) executeASRTranscriptionJob(ctx context.Context, job workflowJobRecord) error {
 	return s.executeASRTranscriptionWithDecoder(ctx, job, extractASRChunk)
 }
@@ -285,7 +285,7 @@ func (s *Server) transcribeTrack(ctx context.Context, job workflowJobRecord, tas
 		if last {
 			break
 		}
-		if s.asrShouldYield(ctx, job.ID) {
+		if s.workflowJobShouldYield(ctx, job.ID) {
 			return asrYield, nil
 		}
 	}
@@ -327,18 +327,6 @@ func (s *Server) checkASRSend(ctx context.Context, task asrTask) (asr.Provider, 
 		return asr.Provider{}, "policy_blocked"
 	}
 	return provider, ""
-}
-
-// asrShouldYield reports whether another job is waiting for the executor.
-func (s *Server) asrShouldYield(ctx context.Context, jobID int64) bool {
-	var waiting bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM workflow_job AS job
-		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE job.status = 'queued' AND run.status = 'queued' AND job.id <> ?
-			AND (job.available_at IS NULL OR job.available_at <= CURRENT_TIMESTAMP)
-	)`, jobID).Scan(&waiting)
-	return err == nil && waiting
 }
 
 // extractASRChunk decodes up to seconds of the input's first audio stream,

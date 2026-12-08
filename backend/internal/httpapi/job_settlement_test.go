@@ -200,7 +200,7 @@ func TestManualRecoveryLeavesExecutingAndQueuedJobsAlone(t *testing.T) {
 		t.Fatalf("queued job=%s run=%s, want it still waiting", jobStatus, runStatus)
 	}
 	if next, ok, err := server.claimNextQueuedWorkflowJob(ctx, "second-claim"); err != nil || ok {
-		t.Fatalf("second claim = %+v, %v, %v; want the queue held by the executing job", next, ok, err)
+		t.Fatalf("second claim = %+v, %v, %v; want the workflow held by the executing job", next, ok, err)
 	}
 }
 

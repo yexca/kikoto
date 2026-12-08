@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // apiFirstResponseBudget bounds how long an API request may run before it
@@ -37,6 +39,14 @@ func withFirstResponseDeadline(next http.Handler, mux *http.ServeMux, budget tim
 		})
 		defer timer.Stop()
 		next.ServeHTTP(&firstResponseWriter{ResponseWriter: w, timer: timer}, r.WithContext(ctx))
+	})
+}
+
+// withInteractiveWrites lets a request's database writes go ahead of
+// background writes waiting for the writer connection.
+func withInteractiveWrites(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(sqlutil.WithWritePriority(r.Context(), sqlutil.WritePriorityInteractive)))
 	})
 }
 

@@ -94,6 +94,7 @@ type Server struct {
 	layoutMigrationActive          atomic.Bool
 	layoutMigrationScan            atomic.Bool
 	jobRunnerStarted               bool
+	workflowClaimMu                sync.Mutex
 	workflowLeases                 *workflowLeaseRegistry
 	creatorRefreshMu               sync.Mutex
 	fetchStagingCleanupMu          sync.Mutex
@@ -571,7 +572,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/rankings/{id}/metadata-sync", s.createRankingMetadataSyncRun)
 	mux.HandleFunc("POST /api/rankings/{id}/source-check", s.createRankingSourceCheckRun)
 	apiHandler := s.withCORS(withFirstResponseDeadline(
-		limitRequestBody(s.authMiddleware(s.anonymousAccessMiddleware(s.demoReadOnlyMiddleware(s.demoContentMiddleware(s.libraryMigrationMiddleware(mux))))), maxJSONRequestBytes),
+		withInteractiveWrites(limitRequestBody(s.authMiddleware(s.anonymousAccessMiddleware(s.demoReadOnlyMiddleware(s.demoContentMiddleware(s.libraryMigrationMiddleware(mux))))), maxJSONRequestBytes)),
 		mux, apiFirstResponseBudget, slowFirstResponsePatterns,
 	))
 	if strings.TrimSpace(s.cfg.StaticDir) == "" {

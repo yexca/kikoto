@@ -432,7 +432,7 @@ func TestASRTranscriptionYieldsBetweenChunksAndResumes(t *testing.T) {
 	fixture := newASRFixture(t, asrChunkSeconds+40)
 	ctx := context.Background()
 	_, id, runID := fixture.create(t, "ja-jp")
-	// Another job waiting for the single executor.
+	// Another job waiting for the transcription's resource.
 	tx, err := fixture.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -449,7 +449,7 @@ func TestASRTranscriptionYieldsBetweenChunksAndResumes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workflow.InsertJob(ctx, tx, otherRun, workflow.JobSpec{NodeRunID: otherNode, WorkerType: "example_waiting", Status: "queued"}); err != nil {
+	if _, err := workflow.InsertJob(ctx, tx, otherRun, workflow.JobSpec{NodeRunID: otherNode, WorkerType: "example_waiting", Status: "queued", ResourceKey: "asr:transcription"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -464,7 +464,7 @@ func TestASRTranscriptionYieldsBetweenChunksAndResumes(t *testing.T) {
 	if err := fixture.db.QueryRow("SELECT status FROM workflow_job WHERE workflow_run_id = ?", runID).Scan(&jobStatus); err != nil {
 		t.Fatal(err)
 	}
-	// One chunk, cut in its last minute, then the executor is handed back.
+	// One chunk, cut in its last minute, then the job worker is handed back.
 	if state != "pending" || jobStatus != "queued" || fixture.requests.Load() != 1 ||
 		offset <= (asrChunkSeconds-asrCutSearchSeconds)*1000 || offset > asrChunkSeconds*1000 {
 		t.Fatalf("state = %s, job = %s, requests = %d, offset = %d", state, jobStatus, fixture.requests.Load(), offset)

@@ -170,7 +170,7 @@ func TestOpenKeepsReadsAvailableWhileWritersQueue(t *testing.T) {
 			waiting <- err
 		}()
 	}
-	for db.Writer().Stats().WaitCount < 2 {
+	for db.WriterStats().WaitCount < 2 {
 		time.Sleep(time.Millisecond)
 	}
 
@@ -194,6 +194,62 @@ func TestOpenKeepsReadsAvailableWhileWritersQueue(t *testing.T) {
 		if err := <-waiting; err == nil {
 			t.Fatal("queued writer ran while the write transaction held the writer")
 		}
+	}
+}
+
+func TestOpenLetsARequestWriteGoAheadOfQueuedBackgroundWrites(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "write-priority.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("CREATE TABLE values_for_test (id INTEGER PRIMARY KEY, value TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	blocker, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocker.Rollback() }()
+	done := make(chan error, 2)
+	write := func(priority sqlutil.WritePriority, value string, waits int64) {
+		go func() {
+			_, err := db.ExecContext(sqlutil.WithWritePriority(ctx, priority), "INSERT INTO values_for_test (value) VALUES (?)", value)
+			done <- err
+		}()
+		for db.WriterStats().WaitCount < waits {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	write(sqlutil.WritePriorityBackground, "job", 1)
+	write(sqlutil.WritePriorityInteractive, "request", 2)
+	if err := blocker.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := db.Query("SELECT value FROM values_for_test ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var order []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		order = append(order, value)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 2 || order[0] != "request" || order[1] != "job" {
+		t.Fatalf("write order = %v, want the request before the earlier queued job", order)
 	}
 }
 

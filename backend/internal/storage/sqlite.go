@@ -54,8 +54,10 @@ func OpenWithOptions(path string, options OpenOptions) (*sqlutil.DB, error) {
 		readConnections = DefaultReadConnections
 	}
 	// The writer opens first so that a new database file is created and
-	// switched to WAL before any query-only connection opens it.
-	writer, err := openPool(sqliteDSN(path, false), 1)
+	// switched to WAL before any query-only connection opens it. Its gate lets
+	// a request's write go ahead of background writes waiting for it.
+	gate := sqlutil.NewWriteGate()
+	writer, err := openGatedPool(sqliteDSN(path, false), gate)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +66,7 @@ func OpenWithOptions(path string, options OpenOptions) (*sqlutil.DB, error) {
 		_ = writer.Close()
 		return nil, err
 	}
-	return sqlutil.NewDB(readers, writer), nil
+	return sqlutil.NewGatedDB(readers, writer, gate), nil
 }
 
 func openPool(dsn string, connections int) (*sql.DB, error) {
@@ -72,6 +74,22 @@ func openPool(dsn string, connections int) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return configurePool(db, dsn, connections)
+}
+
+// openGatedPool opens the single writer connection through gate.
+func openGatedPool(dsn string, gate *sqlutil.WriteGate) (*sql.DB, error) {
+	// sql.Open connects nothing; it only finds the registered driver.
+	registered, err := sql.Open("sqlite", "")
+	if err != nil {
+		return nil, err
+	}
+	drv := registered.Driver()
+	_ = registered.Close()
+	return configurePool(sql.OpenDB(sqlutil.GatedConnector(drv, dsn, gate)), dsn, 1)
+}
+
+func configurePool(db *sql.DB, dsn string, connections int) (*sql.DB, error) {
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	if !strings.HasPrefix(dsn, "file::memory:") {

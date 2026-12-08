@@ -104,8 +104,9 @@ crawl is created by the preview.
 Metadata sync run and trigger options can select that same source for existing
 works. Codes are validated, normalized and limited to 100 for explicit lists;
 fallback orders are limited to 16 enabled, capable sources. Submission and
-execution validate capability, and the single executor requests one work at a
-time through the same bounded transport. Source selection, fallback order and
+execution validate capability, and a sync requests one work at a time through
+the same bounded transport, never beside another job that asks the metadata
+provider. Source selection, fallback order and
 bonus detection are persisted with the run and retained by retries. The run
 does not change the stored `remote_metadata_fallback` setting or file
 availability.

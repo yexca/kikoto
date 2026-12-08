@@ -16,8 +16,9 @@ type aiTranslationJobPayload struct {
 	UserID int64 `json:"requested_by_user_id"`
 }
 
-// errAITranslationYield stops a job at a safe point so other queued work can
-// use the executor; the job continues from its items when it runs again.
+// errAITranslationYield stops a job at a safe point so a queued job waiting
+// for its slot or keys can start; the job continues from its items when it
+// runs again.
 var errAITranslationYield = errors.New("translation yields to other queued work")
 
 // executeAITranslationJob runs a Translate with AI run: it translates the
@@ -114,7 +115,7 @@ func (s *Server) translateQueuedItems(ctx context.Context, job workflowJobRecord
 		}
 	}
 	for _, batch := range nameBatches(translationSourceTexts(names)) {
-		if s.asrShouldYield(ctx, job.ID) {
+		if s.workflowJobShouldYield(ctx, job.ID) {
 			return errAITranslationYield
 		}
 		if err := s.translateNameItems(ctx, job, send, names[batch[0]:batch[1]]); err != nil {
@@ -122,7 +123,7 @@ func (s *Server) translateQueuedItems(ctx context.Context, job workflowJobRecord
 		}
 	}
 	for _, item := range lyrics {
-		if s.asrShouldYield(ctx, job.ID) {
+		if s.workflowJobShouldYield(ctx, job.ID) {
 			return errAITranslationYield
 		}
 		if err := s.translateLyricsItem(ctx, job, send, item); err != nil {
@@ -499,7 +500,7 @@ func (s *Server) translateLyricsItem(ctx context.Context, job workflowJobRecord,
 	translated := append([]string{}, item.Checkpoint...)
 	for index := item.RequestIndex; index < chunks; index++ {
 		if index > item.RequestIndex {
-			if s.asrShouldYield(ctx, job.ID) {
+			if s.workflowJobShouldYield(ctx, job.ID) {
 				return errAITranslationYield
 			}
 			if code := s.recheckTranslationSend(ctx, item, send); code != "" {
