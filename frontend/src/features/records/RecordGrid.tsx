@@ -101,16 +101,16 @@ export const RecordFolderTile = memo(function RecordFolderTile({
 }) {
   const { t } = useTranslation();
   const items = folder.childCount + folder.assetCount;
-  // A poster is the folder's cover; a folder with only a backdrop shows that
-  // instead. The square crop suits both portrait posters and wide backdrops.
-  const cover = folder.artwork.posterUrl ?? folder.artwork.backdropUrl;
+  // The wide tile matches a video's: a backdrop fills it, and a folder with
+  // only a poster shows the poster cropped instead.
+  const cover = folder.artwork.backdropUrl ?? folder.artwork.posterUrl;
   const tile = (
     <button
       type="button"
       className={`group flex w-full min-w-0 flex-col gap-2 ${tileFocus}`}
       onClick={() => onOpen(folder)}
     >
-      <span className="relative block aspect-square w-full overflow-hidden rounded-lg border bg-muted">
+      <span className="relative block aspect-video w-full overflow-hidden rounded-lg border bg-muted">
         {cover ? (
           <img
             src={assetURL(cover)}

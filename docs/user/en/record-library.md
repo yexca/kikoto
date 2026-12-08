@@ -57,8 +57,9 @@ the same place; Backspace also steps up one folder.
 Items are ordered naturally by name: subfolders first, then videos, then
 photos, then the folder's other files. Group headings appear when a folder
 holds more than one kind of item.
-Subfolders appear as square tiles that show their poster, their backdrop when
-they have no poster, or a folder icon when they have neither; videos as wide
+Subfolders appear as wide tiles, two to a row on a phone, that show their
+backdrop, their poster when they have no backdrop, or a folder icon when they
+have neither; videos as wide
 tiles with a frame from the video, their length, and a bar for how much you
 have watched; photos as square thumbnails. Beside a video's name, **Play as
 audio** plays its sound in the global audio player from where you stopped, with

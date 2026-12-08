@@ -7,6 +7,8 @@
   hue slider whose hue the style turns into its own light and dark accent,
   keeping the style's saturation and text color and darkening or lightening
   only as far as the text on it needs to stay readable.
+- Record subfolders appear as wide tiles in the video tiles' columns, two to a
+  row on a phone, and show the folder's backdrop before its poster.
 
 </details>
 

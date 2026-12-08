@@ -347,7 +347,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   };
 
   const foldersGrid = sections && sections.folders.total > 0 && (
-    <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 2xl:grid-cols-8">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
       {sections.folders.items.map((folder) => (
         <RecordFolderTile
           key={folder.id}
