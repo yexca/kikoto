@@ -68,8 +68,23 @@ notifications page (`page` and `pageSize`, as the notification list takes
 them; null without `library:read`), and the workflow attention state (the
 newest five runs needing attention with their total, the count of queued and
 running runs, and the newest of them; null without `workflows:run`). A dot
-marks running work. It polls every 30 seconds, every 5 seconds while open over
-a running job, and skips hidden documents.
+marks running work.
+
+The bell reads the summary when it changes instead of on a timer. While the
+document is visible it holds the server event stream, `GET /api/events` with
+the bell's `page` and `pageSize`, which sends a `notifications` event carrying
+the bell's version when it opens and again whenever a commit changes it. The
+version covers the badge, the notifications page, and which runs need
+attention or run, but not a running job's progress, so a long job does not
+send events. The bell reads the summary when a version differs from the last
+one it saw, so a stream reopened after the document was hidden reads nothing
+when nothing changed. A hidden document closes the stream. The server ends a
+stream after 10 minutes and the bell opens another at once. A failed stream
+reads the summary once and opens again after a delay that grows from 1 second
+to 1 minute. A server without the stream (404), or a stream that stays silent for
+10 seconds twice, as a buffering proxy holds it, is polled every 30 seconds
+instead, skipping hidden documents. While open over a running job the panel
+also reads every 5 seconds for its progress.
 
 The bottom navigation shows one icon per tab, named by its accessible label:
 Library, Favorites, Circles, and Voice Actors, with Record as the second of

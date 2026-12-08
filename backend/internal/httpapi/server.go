@@ -122,7 +122,10 @@ type Server struct {
 	updateHTTPClient               *http.Client
 	appUpdateEndpoints             appUpdateEndpoints
 	lifetime                       *serverLifetime
-	startupRepairsOnce             sync.Once
+	// commits tells server event streams that the database may have changed.
+	commits            *storage.CommitWatcher
+	serverEvents       serverEventTiming
+	startupRepairsOnce sync.Once
 	// translationReviewMu settles translation reviews one at a time.
 	translationReviewMu sync.Mutex
 }
@@ -163,6 +166,8 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 		filesystemTriggerConfigChanged: make(chan struct{}, 1),
 		appUpdateEndpoints:             defaultAppUpdateEndpoints(),
 		lifetime:                       newServerLifetime(),
+		commits:                        storage.NewCommitWatcher(db, storage.DefaultCommitWatchInterval),
+		serverEvents:                   defaultServerEventTiming,
 	}
 	server.recordThumbnails = server.newRecordThumbnailer(record.FFmpeg)
 	server.demoRecordFFmpeg = runDemoRecordFFmpeg
@@ -223,6 +228,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/access-policy", s.updateAccessPolicy)
 	mux.HandleFunc("GET /api/notifications", s.listNotifications)
 	mux.HandleFunc("GET /api/notifications/summary", s.notificationSummary)
+	mux.HandleFunc("GET /api/events", s.endsOnShutdown(s.streamServerEvents))
 	mux.HandleFunc("POST /api/notifications/clear-succeeded", s.clearSucceededNotifications)
 	mux.HandleFunc("DELETE /api/notifications/{id}", s.dismissNotification)
 	mux.HandleFunc("GET /api/remote-track-runs/{id}", s.getRemoteTrackRunStatus)

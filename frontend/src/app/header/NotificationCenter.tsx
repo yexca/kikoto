@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { HeaderPopover, PopoverHeader, trayButtonClass } from "@/app/header/HeaderPopover";
+import { useBellUpdates } from "@/app/header/useBellUpdates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
@@ -34,9 +35,6 @@ import { cn } from "@/lib/tailwindClassNames";
 type Tab = "updates" | "attention";
 
 const NOTIFICATION_PAGE_SIZE = 50;
-const IDLE_POLL_MS = 30_000;
-// While the panel shows a running job, its progress refreshes at the Activity cadence.
-const RUNNING_POLL_MS = 5_000;
 
 /**
  * The header bell: personal workflow notifications plus, for workflow operators,
@@ -73,8 +71,8 @@ export function NotificationCenter({
   // The badge, as the server counts it.
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // Stable so the polling effect re-subscribes only when its inputs change,
-  // while each poll reads the current page and open state. A failed refresh
+  // Stable so the update effects re-subscribe only when their inputs change,
+  // while each read uses the current page and open state. A failed refresh
   // keeps the notifications and counts already shown until the next one.
   const refresh = useStableCallback((requestedPage: number = notificationPage) =>
     api
@@ -96,26 +94,13 @@ export function NotificationCenter({
       .catch(() => undefined),
   );
 
-  const userId = user.id;
-  const pollFast = open && runningCount > 0;
-  useEffect(() => {
-    refresh();
-    // Background tabs and a backgrounded native app skip polling and catch up on return.
-    const timer = window.setInterval(
-      () => {
-        if (document.visibilityState === "visible") refresh();
-      },
-      pollFast ? RUNNING_POLL_MS : IDLE_POLL_MS,
-    );
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [canViewWorkflows, notificationPage, pollFast, refresh, userId]);
+  useBellUpdates({
+    refresh,
+    page: notificationPage,
+    pageSize: NOTIFICATION_PAGE_SIZE,
+    pollFast: open && runningCount > 0,
+    sessionKey: `${user.id}:${canViewWorkflows}`,
+  });
 
   const openChange = (next: boolean) => {
     setOpen(next);

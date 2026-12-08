@@ -7,6 +7,12 @@
   hue slider whose hue the style turns into its own light and dark accent,
   keeping the style's saturation and text color and darkening or lightening
   only as far as the text on it needs to stay readable.
+- The header bell no longer polls the server every 30 seconds. It holds an
+  event stream while the page is visible and reads its notifications only
+  when they change, so new notifications and runs that need attention appear
+  within a few seconds. A running job's progress sends nothing until the
+  panel is open over it. A server without the stream, or a reverse proxy that
+  buffers it, is polled as before.
 - Record subfolders appear as wide tiles in the video tiles' columns, two to a
   row on a phone, and show the folder's backdrop before its poster.
 

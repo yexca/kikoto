@@ -1,16 +1,5 @@
-import {
-  assertResponseCurrent,
-  completeResponse,
-  deleteJSON,
-  fetchAPI,
-  getJSON,
-  patchJSONBody,
-  postJSON,
-  postJSONBody,
-  putJSONBody,
-  responseError,
-  responseSignal,
-} from "@/lib/apiTransport";
+import { deleteJSON, getJSON, patchJSONBody, postJSON, postJSONBody, putJSONBody } from "@/lib/apiTransport";
+import { readEventStream } from "@/lib/eventStream";
 import type { RemoteMetadataFallbackSettings } from "@/lib/settingsApi";
 
 export type WorkflowRun = {
@@ -456,95 +445,52 @@ async function streamWorkflowRunEvents(
   onMessage: (message: WorkflowRunEventStreamMessage) => void,
 ) {
   const query = afterId > 0 ? `?afterId=${encodeURIComponent(String(afterId))}` : "";
-  const path = `/api/workflow-runs/${id}/events/stream${query}`;
-  const response = await fetchAPI(path, {
-    signal,
-    headers: { Accept: "text/event-stream" },
-  });
-  if (!response.ok) {
-    throw await responseError(response, `GET ${path} failed with ${response.status}`);
-  }
-  if (!response.body) throw new Error("Workflow event stream is unavailable.");
-
-  assertResponseCurrent(response);
-  const reader = response.body.getReader();
-  const cancel = () => void reader.cancel().catch(() => undefined);
-  const current = responseSignal(response);
-  current.addEventListener("abort", cancel, { once: true });
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let eventName = "";
-  let eventID = "";
-  let dataLines: string[] = [];
-  let terminal = false;
-
-  const dispatch = () => {
-    if (dataLines.length === 0) return;
-    assertResponseCurrent(response);
-    const data = dataLines.join("\n");
-    const payload: unknown = JSON.parse(data);
-    if (eventName === "workflow" && typeof payload === "object" && payload !== null && "id" in payload) {
+  const ended = await readEventStream(`/api/workflow-runs/${id}/events/stream${query}`, signal, (event) => {
+    const payload: unknown = JSON.parse(event.data);
+    if (typeof payload !== "object" || payload === null) return;
+    if (event.name === "workflow" && "id" in payload) {
       onMessage({ type: "workflow", event: payload as WorkflowEvent });
-    } else if (eventName === "tick" && typeof payload === "object" && payload !== null) {
-      const tick = payload as { status?: unknown; lastEventId?: unknown };
-      const message: WorkflowRunEventStreamMessage = {
-        type: "tick",
-        status: typeof tick.status === "string" ? tick.status : "",
-        lastEventId: typeof tick.lastEventId === "number" ? tick.lastEventId : Number(eventID) || 0,
-      };
-      onMessage(message);
-      const status = message.status.trim().toLowerCase();
-      terminal = status !== "" && status !== "queued" && status !== "running";
-    }
-    eventName = "";
-    eventID = "";
-    dataLines = [];
-  };
-
-  const consumeLine = (rawLine: string) => {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (line === "") {
-      dispatch();
       return;
     }
-    if (line.startsWith(":")) return;
-    const separator = line.indexOf(":");
-    const field = separator >= 0 ? line.slice(0, separator) : line;
-    const value = separator >= 0 ? line.slice(separator + 1).replace(/^ /, "") : "";
-    if (field === "event") eventName = value;
-    if (field === "id") eventID = value;
-    if (field === "data") dataLines.push(value);
-  };
+    if (event.name !== "tick") return;
+    const tick = payload as { status?: unknown; lastEventId?: unknown };
+    const message: WorkflowRunEventStreamMessage = {
+      type: "tick",
+      status: typeof tick.status === "string" ? tick.status : "",
+      lastEventId: typeof tick.lastEventId === "number" ? tick.lastEventId : Number(event.id) || 0,
+    };
+    onMessage(message);
+    const status = message.status.trim().toLowerCase();
+    // A terminal status ends the run, and with it the stream.
+    return status !== "" && status !== "queued" && status !== "running";
+  });
+  if (ended === "closed") throw new Error("Workflow event stream closed.");
+}
 
-  try {
-    while (!terminal) {
-      const { value, done } = await reader.read();
-      assertResponseCurrent(response);
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
-        consumeLine(buffer.slice(0, newline));
-        buffer = buffer.slice(newline + 1);
-        newline = buffer.indexOf("\n");
-        if (terminal) break;
-      }
+/**
+ * Follows the server event stream for the header bell on its notifications
+ * page: `onNotifications` receives the bell's version when the stream opens
+ * and each time it changes. Resolves when the server ends a stream it kept
+ * for its lifetime.
+ */
+async function streamServerEvents(
+  page: number,
+  pageSize: number,
+  signal: AbortSignal,
+  onNotifications: (version: string) => void,
+) {
+  await readEventStream(`/api/events?page=${page}&pageSize=${pageSize}`, signal, (event) => {
+    if (event.name !== "notifications") return;
+    const payload: unknown = JSON.parse(event.data);
+    if (
+      typeof payload === "object" &&
+      payload !== null &&
+      "version" in payload &&
+      typeof payload.version === "string"
+    ) {
+      onNotifications(payload.version);
     }
-    if (!terminal) {
-      buffer += decoder.decode();
-      if (buffer) consumeLine(buffer);
-      dispatch();
-    }
-  } catch (error) {
-    assertResponseCurrent(response);
-    throw error;
-  } finally {
-    current.removeEventListener("abort", cancel);
-    reader.releaseLock();
-    completeResponse(response);
-  }
-  if (terminal) return;
-  throw new Error("Workflow event stream closed.");
+  });
 }
 
 export const workflowApi = {
@@ -610,6 +556,7 @@ export const workflowApi = {
   getWorkflowRun: (id: number) => getJSON<WorkflowRunDetail>(`/api/workflow-runs/${id}`),
   listWorkflowRunEvents: (id: number, afterId = 0) =>
     getJSON<WorkflowEvent[]>(`/api/workflow-runs/${id}/events${afterId > 0 ? `?afterId=${afterId}` : ""}`),
+  streamServerEvents,
   streamWorkflowRunEvents: (
     id: number,
     afterId: number,

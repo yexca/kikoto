@@ -39,6 +39,10 @@ A file-backed database opens two connection pools:
   that returns rows outside a transaction uses the writer explicitly. Because
   of WAL, readers keep reading the last committed state while a write is in
   progress or queued.
+- **Commit watch**: one further query-only connection, open only while a
+  client holds the server event stream. It reads SQLite's `data_version` once
+  a second, which changes when another connection commits, so a stream reads
+  what it reports only after a commit. It is never taken from the reader pool.
 
 The writer uses an immediate lock for explicit write transactions. A writer
 therefore waits before establishing a read snapshot, avoiding failed
