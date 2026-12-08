@@ -3,6 +3,7 @@ package kikoeru
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -216,6 +217,58 @@ func TestListWorksFallsBackToLocalFilterWhenSearchFails(t *testing.T) {
 	}
 	if got := WorkCode(page.Works[0]); got != "RJ00000002" {
 		t.Fatalf("filtered work code = %q, want RJ00000002", got)
+	}
+}
+
+func TestFindWorkByCodeTrustsCompleteSearchWithoutReadingPages(t *testing.T) {
+	worksRequested := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/search/RJ00000002":
+			writeTestJSON(t, w, WorksPage{
+				Works:      []Work{{Title: "other", SourceID: "RJ00000001"}},
+				Pagination: Pagination{Page: 1, PageSize: 20, TotalCount: 1},
+			})
+		case "/api/works":
+			worksRequested = true
+			writeTestJSON(t, w, WorksPage{Works: []Work{{SourceID: "RJ00000001"}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	_, _, err := NewNumber178Client(server.URL, server.Client()).FindWorkByCode(context.Background(), "RJ00000002")
+	if !errors.Is(err, ErrWorkNotFound) {
+		t.Fatalf("FindWorkByCode() error = %v, want ErrWorkNotFound", err)
+	}
+	if worksRequested {
+		t.Fatal("FindWorkByCode() read the catalog pages after a complete search")
+	}
+}
+
+func TestFindWorkByCodeReadsPagesWhenSearchFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/search/RJ00000002":
+			http.Error(w, "search unavailable", http.StatusInternalServerError)
+		case "/api/works":
+			writeTestJSON(t, w, WorksPage{
+				Works:      []Work{{SourceID: "RJ00000001"}, {SourceID: "RJ00000002"}},
+				Pagination: Pagination{Page: 1, PageSize: 100, TotalCount: 2},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	work, _, err := NewNumber178Client(server.URL, server.Client()).FindWorkByCode(context.Background(), "RJ00000002")
+	if err != nil {
+		t.Fatalf("FindWorkByCode() error = %v", err)
+	}
+	if got := WorkCode(work); got != "RJ00000002" {
+		t.Fatalf("found work code = %q, want RJ00000002", got)
 	}
 }
 

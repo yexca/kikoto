@@ -39,8 +39,9 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &status) && status.Code == http.StatusNotFound
 }
 
-// ErrWorkNotFound reports that the source listed its works and none carries
-// the requested code. A listing that could not be read is not this error.
+// ErrWorkNotFound reports that the source's search, or else its listing, holds
+// no work with the requested code. A search or listing that could not be read
+// is not this error.
 var ErrWorkNotFound = errors.New("remote source has no matching work")
 
 // ErrResponseTooLarge reports a response body above the client's bound.
@@ -433,9 +434,15 @@ func (c *Client) FindWorkByCode(ctx context.Context, code string) (Work, json.Ra
 	if code == "" {
 		return Work{}, nil, fmt.Errorf("work code is required")
 	}
-	work, raw, found, searchErr := c.findWorkBySearch(ctx, code)
+	work, raw, found, complete, searchErr := c.findWorkBySearch(ctx, code)
 	if found {
 		return work, raw, nil
+	}
+	// The source's own search answering with every match it has is its whole
+	// answer: reading its catalog page by page would ask it up to 50 more
+	// times for a work it does not have.
+	if searchErr == nil && complete {
+		return Work{}, nil, fmt.Errorf("%w for %s", ErrWorkNotFound, code)
 	}
 	work, raw, found, pagesErr := c.findWorkByPages(ctx, code)
 	if found {
@@ -447,13 +454,18 @@ func (c *Client) FindWorkByCode(ctx context.Context, code string) (Work, json.Ra
 	return Work{}, nil, fmt.Errorf("%w for %s", ErrWorkNotFound, code)
 }
 
-func (c *Client) findWorkBySearch(ctx context.Context, code string) (Work, json.RawMessage, bool, error) {
-	page, err := c.ListWorks(ctx, 1, 20, code)
+// findWorkBySearch asks the source's search endpoint only: the compatibility
+// fallback filters one unfiltered page, which is no answer about the catalog,
+// and the page scan covers that page when the search fails. complete reports
+// that the answer held every match the search found.
+func (c *Client) findWorkBySearch(ctx context.Context, code string) (work Work, raw json.RawMessage, found bool, complete bool, err error) {
+	const pageSize = 20
+	page, err := c.SearchWorksSortedSeeded(ctx, 1, pageSize, code, "create_date", "desc", "")
 	if err != nil {
-		return Work{}, nil, false, err
+		return Work{}, nil, false, false, err
 	}
-	work, raw, found := findWorkInPage(page.Works, code)
-	return work, raw, found, nil
+	work, raw, found = findWorkInPage(page.Works, code)
+	return work, raw, found, len(page.Works) < pageSize || workPageComplete(page, 1), nil
 }
 
 func (c *Client) findWorkByPages(ctx context.Context, code string) (Work, json.RawMessage, bool, error) {

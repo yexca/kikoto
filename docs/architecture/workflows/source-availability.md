@@ -14,8 +14,10 @@ work checks is skipped. An OpenList source queues that check only once its
 [index](#openlist-index) is complete.
 
 A check reports a work `not_found` only when the source answered that it has no
-such work: its lookup returned 404 and its listing, read in full, holds no such
-code. A lookup answered 404 whose listing cannot be read, a timeout, or any
+such work: its lookup returned 404 and its search, answered with every match,
+holds no such code. Only when the search fails or answers with a full page is
+the listing read page by page instead. A lookup answered 404 whose search and
+listing cannot be read, a timeout, or any
 other failure is an `error`, whatever the error text says. Only an answer
 changes the work's stored `source` presence: `available` or `missing`. An
 `error` keeps the presence the source last reported and only advances when the
