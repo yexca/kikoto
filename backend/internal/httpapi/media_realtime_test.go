@@ -45,6 +45,30 @@ func TestDirectPlaybackContentTypeRequiresMatchingContainerCodecAndCapability(t 
 	}
 }
 
+func TestDirectAudioPlaybackSkipsMovingPicturesButNotCoverArt(t *testing.T) {
+	capabilities := map[string]bool{capAudioMP4AAC: true}
+	video := playbackProbe{
+		Format: playbackProbeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2"},
+		Streams: []playbackProbeStream{
+			{CodecType: "video", CodecName: "h264"},
+			{CodecType: "audio", CodecName: "aac"},
+		},
+	}
+	if _, ok := directPlaybackContentType(video, playbackProfileAudio, capabilities); ok {
+		t.Fatal("the audio of a video should be encoded on its own")
+	}
+	withCover := playbackProbe{
+		Format: playbackProbeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2"},
+		Streams: []playbackProbeStream{
+			{CodecType: "audio", CodecName: "aac"},
+			{CodecType: "video", CodecName: "mjpeg", Disposition: playbackProbeDisposition{AttachedPic: 1}},
+		},
+	}
+	if contentType, ok := directPlaybackContentType(withCover, playbackProfileAudio, capabilities); !ok || contentType != "audio/mp4" {
+		t.Fatalf("audio with cover art = %q/%t, want audio/mp4/true", contentType, ok)
+	}
+}
+
 func TestDirectPlaybackContentTypeSupportsNativeFLACOggWAVAudio(t *testing.T) {
 	cases := []struct {
 		name       string

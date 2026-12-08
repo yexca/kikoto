@@ -84,7 +84,10 @@ a local or cached audio file, or the audio of a video, and answers
   `capabilities`, which serves the file itself with range support. The probed
   first audio stream and its container decide, never the extension: FLAC named
   `.mp3` plays directly for a client that declares `audio-flac` and is
-  converted for one that does not, and MP3 named `.wma` plays directly.
+  converted for one that does not, and MP3 named `.wma` plays directly. A
+  file with a video stream other than cover art never plays directly: a
+  phone pauses media that decodes a picture once the page is hidden, so the
+  audio of a video is always converted and keeps playing with the screen off.
 - `hls` names the audio HLS playlist of the file's revision. A client declares
   `audio-hls` when it plays one; the playlist is a conversion, so the transcode
   slots, failure memory, and cache quota apply as they do to video.

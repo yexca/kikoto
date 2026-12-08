@@ -404,11 +404,27 @@ func playbackFormatIncludes(probe playbackProbe, name string) bool {
 	return false
 }
 
+// playbackProbeHasMovingPicture reports whether a file holds a video stream
+// other than cover art.
+func playbackProbeHasMovingPicture(probe playbackProbe) bool {
+	for _, stream := range probe.Streams {
+		if strings.EqualFold(strings.TrimSpace(stream.CodecType), "video") && stream.Disposition.AttachedPic == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// directPlaybackContentType answers whether a client plays the file itself
+// under profile, and as what. The audio profile never plays a file with moving
+// pictures directly: a mobile browser pauses a media element that decodes a
+// picture once the page is hidden, so the audio of a video is always encoded
+// on its own and keeps playing with the screen off.
 func directPlaybackContentType(probe playbackProbe, profile string, capabilities map[string]bool) (string, bool) {
 	audio := firstPlaybackStream(probe, "audio")
 	video := firstPlaybackStream(probe, "video")
 	if profile == playbackProfileAudio {
-		if audio == nil {
+		if audio == nil || playbackProbeHasMovingPicture(probe) {
 			return "", false
 		}
 		switch strings.ToLower(strings.TrimSpace(audio.CodecName)) {

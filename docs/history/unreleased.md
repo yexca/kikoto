@@ -67,5 +67,9 @@
   reverse proxy that logs query strings records; covers, subtitles, and
   downloads keep the bearer session. An older server, or a ticket the server no longer accepts after a
   restart, falls back or renews on its own.
+- A video played as audio, from the Library or Record, keeps playing when a
+  phone's screen turns off. The audio player always gets the video's sound as
+  a conversion instead of the video file itself, which the phone paused once
+  the page was hidden.
 
 </details>
