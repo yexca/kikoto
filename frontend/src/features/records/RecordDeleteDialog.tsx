@@ -86,7 +86,7 @@ export function RecordDeleteDialog({
       reviewDescription={t(folder ? "records.delete.folderReviewDescription" : "records.delete.reviewDescription")}
       confirmDescription={t("records.delete.confirmDescription")}
       summary={t(folder ? "records.delete.folderSummary" : "records.delete.summary", { name })}
-      items={[{ key: `${target.kind}:${folder ? target.folder.id : target.asset.id}`, path }]}
+      items={[{ path, folder }]}
       removed={
         folder
           ? [t("records.delete.removedFolder"), t("records.delete.removedFolderState")]

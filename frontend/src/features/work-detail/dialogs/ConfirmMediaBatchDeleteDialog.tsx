@@ -1,5 +1,4 @@
 import { DeleteReviewDialog } from "@/components/delete-review";
-import { mediaDeleteTargetKey } from "@/features/work-detail/dialogs/mediaDeleteTargets";
 import { mediaDeleteTargetKindLabel } from "@/features/work-detail/dialogs/mediaFilePresentation";
 import type { MediaCleanupMode, MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
 import i18n from "@/i18n";
@@ -48,9 +47,9 @@ export function ConfirmMediaBatchDeleteDialog({
         </>
       }
       items={targets.map((target) => ({
-        key: mediaDeleteTargetKey(target),
         label: mediaDeleteTargetKindLabel(target),
         path: target.path,
+        folder: target.kind === "local_root",
       }))}
       removed={[
         i18n.t("libraryDetail.selectedFilesLocations"),
