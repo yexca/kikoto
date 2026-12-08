@@ -10,6 +10,7 @@ import type { PlayerTrack } from "./playerTypes";
 import { useAudioSource } from "./useAudioSource";
 import type { PlaybackEngine } from "./usePlaybackEngine";
 import { useNextTrackPreload } from "./useNextTrackPreload";
+import { useStableAssetURL } from "./useStableAssetURL";
 
 function assetSource(source: PlayerAudioSource): PlayerAudioSource {
   return { ...source, url: assetURL(source.url) };
@@ -61,7 +62,9 @@ export function usePlaybackSource(
   // change when the element really has to load something else. Until the server
   // has decided, a track has no source and the element holds nothing.
   const decidedSource = useAudioSource(currentTrack, compatibilityPlaybackEnabled, currentPlaybackInstanceKey ?? "");
-  const currentSourceURL = decidedSource ? assetURL(decidedSource.url) : null;
+  // The URL is built once per playback instance: a renewed media ticket must
+  // not reload a playing track.
+  const currentSourceURL = useStableAssetURL(decidedSource?.url ?? null, currentPlaybackInstanceKey);
   const currentSourceIsHls = decidedSource?.delivery === "hls";
 
   useEffect(() => {

@@ -379,6 +379,24 @@ Metadata sync may look up a purchase bonus's parent product (see
   not authorization.
 - Treat cookies and bearer sessions as credentials. Do not place them in URLs,
   logs, workflow payloads, or public diagnostics.
+- A media ticket is the only credential that goes in a URL. A native shell's
+  bearer session requests one with `POST /api/auth/media-ticket` and
+  `X-Kikoto-Mobile: 1`; cookie sessions, Demo, and development get none. The
+  ticket is `1.` + base64url(stored session digest || expiry) + `.` +
+  base64url(HMAC-SHA256), signed with a key that exists only in the server
+  process, so a restart ends every ticket and a copy of the database cannot
+  forge one. It lasts 12 hours and carries no user, path, or permission. The
+  server reads it, from a single `ticket` query parameter, only on a request
+  with neither a bearer token nor a session cookie, only for `GET` and `HEAD`,
+  and only on the media stream routes: `/api/media/{id}/stream`,
+  `/api/records/assets/{id}/stream`, their `hls/` playlist, initialization
+  section, and segments, and `/api/remote-sources/{id}/works/{code}/media`.
+  Each request loads the ticket's session and user again, so signing out,
+  a deleted session, a disabled account, or a permission change applies at
+  once; a ticket that fails is an anonymous request. A playlist read with a
+  ticket repeats it in its section URLs. The route list is kept in the
+  backend (`mediaTicketRoute`), the frontend (`lib/mediaTicket`), and the
+  Android asset policy, each with its own test. Never log a ticket.
 - Retry a mutation only when it is idempotent or carries a durable idempotency
   key. A generic client retry layer must not duplicate Fetch, cleanup, account,
   or workflow actions.

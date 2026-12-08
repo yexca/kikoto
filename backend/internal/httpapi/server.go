@@ -72,6 +72,7 @@ type Server struct {
 	remoteWorkTracksCacheCalls     map[string]*remoteWorkTracksCall
 	remoteTrackMu                  sync.Mutex
 	remoteImageTokens              remoteImageTokenSealer
+	mediaTickets                   mediaTicketSigner
 	cachePathLocks                 cachePathLocker
 	audioTranscodeLocks            cachePathLocker
 	hlsSessions                    hlsSessions
@@ -217,6 +218,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/auth/me", s.updateCurrentUser)
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("POST /api/auth/media-ticket", s.issueMediaTicket)
 	mux.HandleFunc("POST /api/auth/setup", s.completeInitialSetup)
 	mux.HandleFunc("PATCH /api/access-policy", s.updateAccessPolicy)
 	mux.HandleFunc("GET /api/notifications", s.listNotifications)

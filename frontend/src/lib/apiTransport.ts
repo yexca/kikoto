@@ -3,6 +3,7 @@ import { apiSessionSignal, apiSessionVersion, assertApiSession } from "@/lib/api
 import { SITE_MAINTENANCE_EVENT } from "@/lib/appEvents";
 import { DEMO_METADATA_LANGUAGES_HEADER, demoMetadataLanguagesHeaderValue } from "@/lib/demoMetadataLanguages";
 import { combineAbortSignals, retryInvalidatedRequest, sharedInflightRequests } from "@/lib/inflightRequests";
+import { withMediaTicket } from "@/lib/mediaTicket";
 import { recordApiError } from "@/lib/mobileDiagnostics";
 import { nativeAssetURL } from "@/lib/nativeAssetTransport";
 import { getStoredServerURL, getStoredSessionToken, isNativeApp } from "@/lib/serverConfig";
@@ -38,7 +39,8 @@ function addressesKikoto(path: string, base = API_BASE()) {
 
 export function assetURL(path: string) {
   if (!path) return "";
-  return nativeAssetURL(apiURL(path), API_BASE());
+  const base = API_BASE();
+  return nativeAssetURL(withMediaTicket(apiURL(path, base), base), base);
 }
 
 /** A text resource longer than the caller's `maxLength`. */

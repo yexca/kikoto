@@ -302,6 +302,11 @@ func (s *Server) serveHLSResource(w http.ResponseWriter, r *http.Request, source
 		if value := r.URL.Query().Get(videoAudioStreamQuery); value != "" {
 			segmentQuery.Set(videoAudioStreamQuery, value)
 		}
+		// A playlist read with a ticket hands the ticket to its sections,
+		// which the player requests without headers.
+		if ticket := requestMediaTicket(r.Context()); ticket != "" {
+			segmentQuery.Set(mediaTicketQuery, ticket)
+		}
 		playlist := buildHLSPlaylist(source.Duration, segmentQuery.Encode())
 		if source.Keyframes != nil {
 			playlist = buildHLSPlaylistOfSegments(source.Keyframes.durations(), segmentQuery.Encode(), profile.segmentFormat())

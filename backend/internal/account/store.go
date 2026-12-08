@@ -146,9 +146,16 @@ func (s *Store) load(ctx context.Context, predicate string, value any) (User, er
 }
 
 func (s *Store) UserForSession(ctx context.Context, sessionID string, now time.Time) (User, error) {
+	return s.UserForSessionKey(ctx, sessionKey(sessionID), now)
+}
+
+// UserForSessionKey loads the user of the session stored under key, the
+// SessionKey of its bearer token, with the same expiry handling as
+// UserForSession. A media ticket names its session this way.
+func (s *Store) UserForSessionKey(ctx context.Context, key string, now time.Time) (User, error) {
 	var userID int64
 	var expiresAt string
-	if err := s.db.QueryRowContext(ctx, "SELECT user_id, expires_at FROM user_session WHERE id = ?", sessionKey(sessionID)).Scan(&userID, &expiresAt); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT user_id, expires_at FROM user_session WHERE id = ?", key).Scan(&userID, &expiresAt); err != nil {
 		return User{}, err
 	}
 	parsed, err := time.Parse("2006-01-02 15:04:05", expiresAt)
@@ -156,7 +163,7 @@ func (s *Store) UserForSession(ctx context.Context, sessionID string, now time.T
 		parsed, err = time.Parse(time.RFC3339, expiresAt)
 	}
 	if err == nil && now.After(parsed) {
-		if _, err := s.db.ExecContext(ctx, "DELETE FROM user_session WHERE id = ?", sessionKey(sessionID)); err != nil && !errors.Is(err, context.Canceled) {
+		if _, err := s.db.ExecContext(ctx, "DELETE FROM user_session WHERE id = ?", key); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("expired session cleanup failed", "user_id", userID, "error", err)
 		}
 		return User{}, sql.ErrNoRows
@@ -293,6 +300,11 @@ func newSessionID() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(bytes), nil
+}
+
+// SessionKey returns the user_session.id stored for a bearer token.
+func SessionKey(token string) string {
+	return sessionKey(token)
 }
 
 // sessionKey is the user_session.id stored for a bearer token. The token

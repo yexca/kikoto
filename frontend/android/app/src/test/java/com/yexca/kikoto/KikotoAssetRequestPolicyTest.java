@@ -60,6 +60,27 @@ public class KikotoAssetRequestPolicyTest {
     }
 
     @Test
+    public void leavesTicketedMediaStreamsToTheWebView() {
+        String base = "https://server.example.invalid:8443/kikoto/api/";
+        assertFalse(policy.allows(base + "media/7/stream?ticket=1.payload.mac", "GET"));
+        assertFalse(policy.allows(base + "records/assets/7/stream?ticket=1.payload.mac", "HEAD"));
+        assertFalse(policy.allows(base + "media/7/hls/index.m3u8?v=revision&ticket=1.payload.mac", "GET"));
+        assertFalse(policy.allows(base + "records/assets/7/hls/init.m4s?v=revision&ticket=1.payload.mac", "GET"));
+        assertFalse(policy.allows(base + "media/7/hls/segment-000042.ts?v=revision&ticket=1.payload.mac", "GET"));
+        assertFalse(policy.allows(base + "remote-sources/7/works/RJ00000000/media?path=track.mp3&ticket=1.payload.mac", "GET"));
+
+        // Other resources keep the bearer transport even with a ticket, and a
+        // stream without a ticket, or with an empty one, keeps it too.
+        assertTrue(policy.allows(base + "media/7/download?ticket=1.payload.mac", "GET"));
+        assertTrue(policy.allows(base + "media/7/subtitles/2.vtt?ticket=1.payload.mac", "GET"));
+        assertTrue(policy.allows(base + "records/assets/7/thumbnail?ticket=1.payload.mac", "GET"));
+        assertTrue(policy.allows(base + "remote-sources/7/works/RJ00000000/text?path=lyrics.lrc&ticket=1.payload.mac", "GET"));
+        assertTrue(policy.allows(base + "assets/covers/example.jpg?ticket=1.payload.mac", "GET"));
+        assertTrue(policy.allows(base + "media/7/stream?ticket=", "GET"));
+        assertTrue(policy.allows(base + "media/7/stream?not-ticket=1.payload.mac", "GET"));
+    }
+
+    @Test
     public void identifiesOnlyTranscodingSegmentRequests() throws Exception {
         assertTrue(policy.isHLSSegment(new URI("https://server.example.invalid:8443/kikoto/api/media/7/hls/segment-000042.ts?v=revision")));
         assertTrue(policy.isHLSSegment(new URI("https://server.example.invalid:8443/kikoto/api/media/7/hls/segment-000042.m4s?v=revision")));

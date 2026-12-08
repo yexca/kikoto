@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api } from "@/lib/api";
+import { refreshMediaTicket, startMediaTicketLifecycle } from "@/lib/mediaTicket";
 import { serverFormFromURL, serverURLFromForm, type ServerProtocol } from "./serverConnectionForm";
 import {
   getStoredServerURL,
@@ -33,10 +34,14 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
   // The startup check runs once; it reads the current language when it settles.
   const translate = useStableCallback((key: string) => t(key));
 
+  // Declared before the hydration below, so the restored session's ticket is requested.
+  useEffect(() => startMediaTicketLifecycle(api.mediaTicket), []);
+
   useEffect(() => {
     if (!isNativeApp()) return;
     hydrateNativeConfig()
       .then(() => {
+        void refreshMediaTicket();
         const stored = getStoredServerURL();
         if (!stored) {
           setState("setup");

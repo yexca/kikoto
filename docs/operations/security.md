@@ -231,6 +231,14 @@ the app also clears its stored session. The app opts out of Android cloud
 backup and device-to-device transfer, so that session stays on the device; a
 restored or transferred install signs in again.
 
+The Android client loads audio and video streams with a media ticket in the
+URL's `ticket` query parameter instead of the bearer session, so a reverse
+proxy's access log that records query strings holds these tickets. A ticket
+reads only media streams with `GET` and `HEAD`, as the account it came from,
+for at most 12 hours; signing out of that session, disabling the account, or
+restarting Kikoto ends it. Treat such logs as private, or leave the query
+string out of them.
+
 The iOS client also permits cleartext HTTP. It keeps its bearer session in the
 Keychain with this-device-only access, so a backup restore or a new device
 signs in again.

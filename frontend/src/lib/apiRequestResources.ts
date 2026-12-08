@@ -22,8 +22,9 @@ export function apiMutationResources(path: string): {
   ) {
     return { forget: ["work-state"], interrupt: [] };
   }
-  // A For you draw writes only its own impressions.
+  // A For you draw writes only its own impressions; a media ticket writes nothing.
   if (
+    pathname === "/api/auth/media-ticket" ||
     pathname === "/api/recommendation-events" ||
     pathname === "/api/for-you/draw" ||
     /^\/api\/remote-sources\/\d+\/recommendations$/.test(pathname)

@@ -16,12 +16,13 @@ export type PlaybackSourceFailure = "transcode" | "busy" | "playFailed" | "hlsUn
  * Plays a source that playback info chose in a media element: a direct file,
  * or HLS natively where the browser prefers it and through hls.js otherwise.
  * hls.js starts loading at `startPosition`; a direct file starts wherever the
- * caller seeks once its metadata loads. Returns the cleanup that detaches the
- * source.
+ * caller seeks once its metadata loads.
  *
  * `onHlsJs` reports that hls.js took over the element, whose own error events
  * then belong to hls.js. `onRecover` runs before hls.js reloads the media after
  * a decode error, which pauses the element and loads its metadata again.
+ * The result names the URL the element loads and the cleanup that detaches
+ * the source.
  */
 export function attachPlaybackSource(
   media: HTMLMediaElement,
@@ -37,7 +38,7 @@ export function attachPlaybackSource(
     onHlsJs?: () => void;
     onRecover?: () => void;
   },
-): () => void {
+): { url: string; detach: () => void } {
   let active = true;
   let instance: Hls | null = null;
   const url = assetURL(playback.url);
@@ -48,9 +49,12 @@ export function attachPlaybackSource(
   // iOS and iPadOS play HLS natively, which keeps native fullscreen and AirPlay.
   if (playback.delivery === "direct" || prefersNativeVideoHls(media)) {
     media.src = url;
-    return () => {
-      active = false;
-      clear();
+    return {
+      url,
+      detach: () => {
+        active = false;
+        clear();
+      },
     };
   }
   void import("hls.js")
@@ -86,9 +90,12 @@ export function attachPlaybackSource(
     .catch(() => {
       if (active) onFailure("playerLoadFailed");
     });
-  return () => {
-    active = false;
-    instance?.destroy();
-    clear();
+  return {
+    url,
+    detach: () => {
+      active = false;
+      instance?.destroy();
+      clear();
+    },
   };
 }

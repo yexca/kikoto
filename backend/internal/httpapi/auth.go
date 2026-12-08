@@ -37,7 +37,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(withMetadataLanguageMemo(r.Context())))
 			return
 		}
-		user, err := s.currentUserFromRequest(r.Context(), r)
+		user, ticket, err := s.currentUserFromRequest(r.Context(), r)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				next.ServeHTTP(w, r.WithContext(withMetadataLanguageMemo(r.Context())))
@@ -47,6 +47,9 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), currentUserKey, user)
+		if ticket != "" {
+			ctx = withMediaTicket(ctx, ticket)
+		}
 		if s.cfg.IsDemo() {
 			w.Header().Add("Vary", demoMetadataLanguagesHeader)
 			ctx = withDemoMetadataLanguages(ctx, r)
@@ -55,34 +58,43 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) currentUserFromRequest(ctx context.Context, r *http.Request) (currentUser, error) {
+// currentUserFromRequest returns the request's user and, when a media ticket
+// authenticated it, that ticket. A ticket counts only on a request with
+// neither a bearer token nor a session cookie.
+func (s *Server) currentUserFromRequest(ctx context.Context, r *http.Request) (currentUser, string, error) {
 	if s.cfg.IsDemo() {
 		user, err := s.accountStore.LoadByUsername(ctx, account.DemoUsername)
 		if err != nil {
-			return currentUser{}, err
+			return currentUser{}, "", err
 		}
 		user.Permissions = account.DemoPermissions()
 		user.DemoMode = true
-		return s.withPasswordManagement(user), nil
+		return s.withPasswordManagement(user), "", nil
 	}
 	if s.cfg.IsDevelopment() {
 		user, err := s.accountStore.LoadByUsername(ctx, s.cfg.DevelopmentUsername())
 		if err != nil {
-			return currentUser{}, err
+			return currentUser{}, "", err
 		}
 		user.DevMode = true
-		return s.withPasswordManagement(user), nil
+		return s.withPasswordManagement(user), "", nil
 	}
 	if sessionID := bearerSessionID(r); sessionID != "" {
 		user, err := s.accountStore.UserForSession(ctx, sessionID, time.Now())
-		return s.withPasswordManagement(user), err
+		return s.withPasswordManagement(user), "", err
 	}
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return currentUser{}, sql.ErrNoRows
+	if cookie, err := r.Cookie(sessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+		user, err := s.accountStore.UserForSession(ctx, cookie.Value, time.Now())
+		return s.withPasswordManagement(user), "", err
 	}
-	user, err := s.accountStore.UserForSession(ctx, cookie.Value, time.Now())
-	return s.withPasswordManagement(user), err
+	if ticket := presentedMediaTicket(r); ticket != "" {
+		now := time.Now()
+		if key, ok := s.mediaTickets.sessionKey(ticket, now); ok {
+			user, err := s.accountStore.UserForSessionKey(ctx, key, now)
+			return s.withPasswordManagement(user), ticket, err
+		}
+	}
+	return currentUser{}, "", sql.ErrNoRows
 }
 
 func (s *Server) withPasswordManagement(user currentUser) currentUser {

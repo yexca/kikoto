@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useToast } from "@/components/ui/toast";
 import { assetURL } from "@/lib/api";
+import { carriesMediaTicket, refreshMediaTicket } from "@/lib/mediaTicket";
 import { originalFileNamesShown } from "@/lib/originalFileNames";
 
 import { audioSourceCheckURL, forgetAudioSource } from "./audioPlaybackSource";
@@ -42,6 +43,8 @@ export function usePlaybackRecovery(
   const toast = useToast();
   const { refs, currentTrack, carriedPlaybackPosition, reloadPlayback, setIsBuffering, updatePlayingState } = engine;
   const [locationFailures] = useState(createTrackLocationFailureState);
+  // The track location whose media ticket was already renewed after a failure.
+  const ticketRenewedFor = useRef<string | null>(null);
   const currentQueueItemId = currentTrack?.queueItemId;
   const currentMediaItemId = currentTrack?.mediaItemId;
 
@@ -49,6 +52,7 @@ export function usePlaybackRecovery(
 
   useEffect(() => {
     resetTrackLocationFailures(locationFailures);
+    ticketRenewedFor.current = null;
   }, [currentMediaItemId, currentQueueItemId, locationFailures]);
 
   /** Stops on the failed track with a notice whose action reloads it from the position it reached. */
@@ -174,6 +178,7 @@ export function usePlaybackRecovery(
     const elementSource = audio.currentSrc.startsWith("blob:") ? "" : audio.currentSrc;
     const compatibility = refs.compatibilityPlaybackEnabledRef.current;
     const sourceURL = elementSource || assetURL(audioSourceCheckURL(failedTrack, compatibility));
+    const wasPlaying = refs.isPlayingRef.current;
     // A retry asks the server again rather than reuse a decision that just failed.
     forgetAudioSource(failedTrack, compatibility);
     refs.sourceLoadingRef.current = false;
@@ -208,6 +213,29 @@ export function usePlaybackRecovery(
       )
         return;
       refs.playbackErrorAbortRef.current = null;
+      // A media ticket the server no longer accepts, after a restart or an
+      // expiry, is renewed once and the track loads again where it was.
+      const ticketKey = `${failedTrack.queueItemId ?? failedTrack.mediaItemId}:${failedTrack.locationId}`;
+      if (status === 401 && carriesMediaTicket(sourceURL) && ticketRenewedFor.current !== ticketKey) {
+        ticketRenewedFor.current = ticketKey;
+        const renewed = await refreshMediaTicket({ force: true });
+        if (
+          sequence !== refs.playbackErrorSequenceRef.current ||
+          refs.currentPlaybackInstanceKeyRef.current !== instanceKey
+        )
+          return;
+        if (renewed) {
+          if (failedTrack.queueItemId) {
+            refs.pendingPlaybackStartRef.current = {
+              queueItemId: failedTrack.queueItemId,
+              positionSeconds: carriedPlaybackPosition(),
+            };
+          }
+          reloadPlayback();
+          if (wasPlaying) updatePlayingState(true);
+          return;
+        }
+      }
       if (offline) {
         pauseForOfflineStorage(failedTrack, instanceKey, offline);
         return;
@@ -235,8 +263,10 @@ export function usePlaybackRecovery(
       switchAfterLocationFailure(failedTrack, instanceKey);
     })();
   }, [
+    carriedPlaybackPosition,
     pauseForOfflineStorage,
     refs,
+    reloadPlayback,
     setIsBuffering,
     setPlaybackCompatibility,
     switchAfterLocationFailure,

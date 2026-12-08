@@ -30,6 +30,13 @@ final class KikotoAssetRequestPolicy {
     private static final Pattern REMOTE_IMAGE_PATH = Pattern.compile(
         "^/api/remote-sources/[1-9][0-9]*/images/[^/]+$"
     );
+    // The server accepts a media ticket on these routes only; the frontend and
+    // the server keep the same list.
+    private static final Pattern TICKET_MEDIA_PATH = Pattern.compile(
+        "^/api/(?:(?:media|records/assets)/[1-9][0-9]*/(?:stream|hls/(?:index\\.m3u8|init\\.m4s|segment-[0-9]{6}\\.(?:ts|m4s)))" +
+            "|remote-sources/[1-9][0-9]*/works/[^/]+/media)$"
+    );
+    private static final String TICKET_QUERY = "ticket";
 
     private final String scheme;
     private final String host;
@@ -88,7 +95,21 @@ final class KikotoAssetRequestPolicy {
         String normalizedMethod = method == null ? "" : method.toUpperCase(Locale.ROOT);
         if (!"GET".equals(normalizedMethod) && !"HEAD".equals(normalizedMethod)) return false;
         String route = routePath(uri.getPath());
-        return route != null && isAllowedRoute(route);
+        if (route == null || !isAllowedRoute(route)) return false;
+        // A media stream that carries a media ticket authenticates itself, so
+        // the WebView loads it with its own network stack, which cancels a
+        // dropped range request at once.
+        return !(TICKET_MEDIA_PATH.matcher(route).matches() && hasTicket(uri.getRawQuery()));
+    }
+
+    private static boolean hasTicket(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) return false;
+        for (String parameter : rawQuery.split("&", -1)) {
+            int separator = parameter.indexOf('=');
+            String name = separator < 0 ? parameter : parameter.substring(0, separator);
+            if (TICKET_QUERY.equals(name) && separator >= 0 && separator < parameter.length() - 1) return true;
+        }
+        return false;
     }
 
     URI resolveRedirect(URI current, String location, String method) {

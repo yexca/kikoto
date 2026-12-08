@@ -10,6 +10,7 @@ import {
   responseError,
 } from "@/lib/apiTransport";
 import type { ForYouTemperature } from "@/lib/forYouApi";
+import type { MediaTicket } from "@/lib/mediaTicket";
 import type { RecommendationConfig } from "@/lib/libraryApi";
 import { clearStoredSessionToken, isNativeApp, setStoredSessionToken } from "@/lib/serverConfig";
 import type { DirectoryRoutingRule } from "@/lib/settingsApi";
@@ -157,6 +158,7 @@ export const accountApi = {
   login,
   completeInitialSetup,
   logout,
+  mediaTicket: () => postJSON<MediaTicket>("/api/auth/media-ticket"),
   listUsers: () => getJSON<ManagedUser[]>("/api/users"),
   createUser: (payload: {
     username: string;

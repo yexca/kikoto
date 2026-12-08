@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/AuthProvider";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { assetURL, type VideoEmbeddedSubtitle, type VideoPlaybackInfo } from "@/lib/api";
+import { carriesMediaTicket, renewRefusedMediaTicket } from "@/lib/mediaTicket";
 import { cn } from "@/lib/tailwindClassNames";
 import { attachPlaybackSource, type PlaybackSourceFailure } from "@/player/attachPlaybackSource";
 import { usePlaybackSeekPreferences } from "@/player/mediaControls";
@@ -147,6 +148,35 @@ export function VideoStage({
   const hlsJsRef = useRef(false);
   const generationRef = useRef(0);
   const lastPositionRef = useRef<number | null>(null);
+  // The URL the element loads, and the source whose media ticket was renewed
+  // once after it failed; a new attempt attaches the same source again.
+  const attachedURLRef = useRef("");
+  const ticketRenewedRef = useRef<VideoPlaybackInfo | null>(null);
+  const [sourceAttempt, setSourceAttempt] = useState(0);
+
+  // A source whose media ticket the server refused, after a restart or an
+  // expiry, attaches once more with a new ticket where it stopped; any other
+  // failure, or a second one, reaches the caller.
+  const failSource = useStableCallback((failure: VideoStageFailure) => {
+    const source = playback;
+    const url = attachedURLRef.current;
+    if (
+      !source ||
+      ticketRenewedRef.current === source ||
+      (failure !== "direct" && failure !== "playFailed") ||
+      !carriesMediaTicket(url)
+    ) {
+      fail(failure);
+      return;
+    }
+    ticketRenewedRef.current = source;
+    const generation = generationRef.current;
+    void renewRefusedMediaTicket(url).then((renewed) => {
+      if (generation !== generationRef.current) return;
+      if (renewed) setSourceAttempt((value) => value + 1);
+      else fail(failure);
+    });
+  });
 
   const displayedDuration = playback?.durationSeconds || fallbackDuration;
   const durationOf = useStableCallback(
@@ -207,7 +237,7 @@ export function VideoStage({
       pendingRef.current = position === undefined ? null : { position, playing: first?.playing ?? false };
       wantsPlaybackRef.current = first?.playing ?? false;
     }
-    const detach = attachPlaybackSource(video, playback, {
+    const { url, detach } = attachPlaybackSource(video, playback, {
       startPosition: pendingRef.current?.position,
       onHlsJs: () => {
         hlsJsRef.current = true;
@@ -218,14 +248,15 @@ export function VideoStage({
       },
       onFailure: (failure) => {
         remember();
-        fail(failure);
+        failSource(failure);
       },
     });
+    attachedURLRef.current = url;
     return () => {
       beginChange();
       detach();
     };
-  }, [fail, firstStart, playback, remember]);
+  }, [failSource, firstStart, playback, remember, sourceAttempt]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -367,14 +398,14 @@ export function VideoStage({
                 return;
               }
               remember();
-              fail("playFailed");
+              failSource("playFailed");
             });
           }}
           onPlaying={onPlaying}
           onError={() => {
             if (!playback || (playback.delivery === "hls" && hlsJsRef.current)) return;
             remember();
-            fail(
+            failSource(
               playback.delivery === "direct"
                 ? "direct"
                 : retriesRemuxAsTranscode(playback)

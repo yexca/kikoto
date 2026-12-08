@@ -47,3 +47,17 @@
   scanning it.
 
 </details>
+
+<details>
+<summary><strong>Playback</strong></summary>
+
+- The Android app loads audio and video streams, HLS segments, and remote
+  source media with its own WebView network stack instead of passing every
+  byte through the app, so the WebView cancels the stream of a closed or
+  seeked video itself and the next one does not wait behind it. These URLs
+  carry a short-lived, read-only media ticket from the server, which a
+  reverse proxy that logs query strings records; covers, subtitles, and
+  downloads keep the bearer session. An older server, or a ticket the server no longer accepts after a
+  restart, falls back or renews on its own.
+
+</details>

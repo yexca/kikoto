@@ -50,6 +50,28 @@ each route and redirect hop before streaming from the configured origin.
 When the asset transport session is removed or replaced, or the server
 changes, the Android shell clears the WebView HTTP cache.
 
+The Android shell loads media streams outside that interception: a direct
+file stream, an HLS playlist with its initialization section and segments,
+and a remote-source media stream. A request the shell intercepts becomes a
+Java stream that Chromium reads with blocking calls it cannot cancel, so a
+dropped range request of a large file would linger. For those routes the
+frontend (`lib/mediaTicket`) holds a media ticket from
+`POST /api/auth/media-ticket`, and `assetURL` adds it as a `ticket` query
+parameter; the policy leaves a ticketed stream URL to the WebView's own
+network stack. The ticket is requested once a native session is known and
+after every session change, dropped when the session changes, and replaced
+when less than 6 of its 12 hours remain, checked every 15 minutes and on
+return to the foreground. A player builds its source URL once per load, so a
+replaced ticket never reloads a playing source. When a ticketed source
+fails and the server answers `401` for its URL, the player gets a new ticket
+and loads the source again from where it stopped, once, before its usual
+failure handling. Without a ticket, such as on a server that does not issue
+one, `assetURL` returns the route unchanged and the shell intercepts it with
+the bearer session. Covers, thumbnails, subtitles, text, and downloads
+always go through the interception. iOS does not use media tickets. The
+server side of the ticket is in
+[Authentication and Mutations](../../development/security.md#authentication-and-mutations).
+
 Native shells hold the bearer session in memory and in a native credential
 store, never in WebView storage (`lib/nativeSessionCredential`): the iOS
 Keychain with after-first-unlock, this-device-only access, or Android's
