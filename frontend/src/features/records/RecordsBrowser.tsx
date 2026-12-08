@@ -498,6 +498,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           phone={phone}
           onStep={stepOverlay}
           onListen={(position) => listenToVideo(overlayVideo.id, position)}
+          onBackgroundListen={(position) => playSection("videos", overlayVideo.id, position)}
           onDelete={canDelete ? () => reviewDelete(overlayVideo) : undefined}
           onClose={closeOverlay}
           onProgressSaved={rememberProgress}

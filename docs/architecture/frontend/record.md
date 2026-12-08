@@ -80,7 +80,14 @@ locations, the `record` location type, the folder's name as its subtitle, and
 the asset's thumbnail as its cover, which for an audio file is its embedded
 cover art and otherwise absent. Selecting an audio row queues the folder's
 audio files; **Play as audio** in the video player queues the folder's videos
-as sound from the position the video reached and closes the overlay. The
+as sound from the position the video reached and closes the overlay.
+Background playback does the same while the overlay stays open: where
+`pausesHiddenVideo` holds (Android and iOS WebKit), a pause the system makes
+within moments of the page hiding (`pausedByHiddenPage`) queues the sound
+unless the account turned the switch off, and the page showing again pauses
+the sound and seeks and resumes the video at the sound's position, provided
+the global player still plays that file. The
+switch is a per-account local preference that defaults on. The
 files already listed play at once and the section's later pages join the
 queue as they arrive, unless something else plays by then. Such a
 track has no work, so listening history, lyrics, queue restoration, and

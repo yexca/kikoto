@@ -625,6 +625,7 @@ export const surfaceKorean = {
     exitFullscreen: "전체 화면 종료",
     pictureInPicture: "화면 속 화면",
     exitPictureInPicture: "화면 속 화면 종료",
+    backgroundPlayback: "백그라운드 재생",
     airPlay: "AirPlay",
     seekBackHint: "−{{seconds}}초",
     seekForwardHint: "+{{seconds}}초",

@@ -626,6 +626,7 @@ export const surfaceJapanese = {
     exitFullscreen: "全画面表示を終了",
     pictureInPicture: "ピクチャー・イン・ピクチャー",
     exitPictureInPicture: "ピクチャー・イン・ピクチャーを終了",
+    backgroundPlayback: "バックグラウンド再生",
     airPlay: "AirPlay",
     seekBackHint: "−{{seconds}} 秒",
     seekForwardHint: "+{{seconds}} 秒",

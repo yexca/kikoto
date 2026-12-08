@@ -1,5 +1,6 @@
 import {
   Airplay,
+  AudioLines,
   Captions,
   Check,
   Loader2,
@@ -55,6 +56,8 @@ type VideoControlsProps = {
   hasSource: boolean;
   subtitles: RenderedSubtitleTrack[];
   seekSteps: { backward: number; forward: number };
+  /** The background playback switch; absent where the player cannot continue the sound. */
+  backgroundPlayback?: { enabled: boolean; onChange: (enabled: boolean) => void };
   onToggleFullscreen: () => void;
   onRateChange: (rate: number) => void;
 };
@@ -78,8 +81,9 @@ type VTTCueLike = TextTrackCue & { line: number | "auto"; snapToLines: boolean }
 
 /**
  * The on-screen controls over the video: back, play, and forward in the
- * middle, and the seek bar, time, subtitle and speed menus, mute,
- * picture in picture, AirPlay, and fullscreen along the bottom. A touch tap
+ * middle, and the seek bar, time, subtitle and speed menus, mute, background
+ * playback where the player offers it, picture in picture, AirPlay, and
+ * fullscreen along the bottom. A touch tap
  * shows or hides them, and a double tap on either side seeks; a mouse click
  * plays or pauses, and a double click toggles fullscreen. While the video
  * plays they fade out a few seconds after the last interaction.
@@ -92,6 +96,7 @@ export function VideoControls({
   hasSource,
   subtitles,
   seekSteps,
+  backgroundPlayback,
   onToggleFullscreen,
   onRateChange,
 }: VideoControlsProps) {
@@ -396,6 +401,18 @@ export function VideoControls({
                 >
                   {state.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                 </GlyphButton>
+                {backgroundPlayback && (
+                  <GlyphButton
+                    className="h-10 w-10"
+                    aria-label={t("videoPlayback.backgroundPlayback")}
+                    title={t("videoPlayback.backgroundPlayback")}
+                    aria-pressed={backgroundPlayback.enabled}
+                    selected={backgroundPlayback.enabled}
+                    onClick={() => backgroundPlayback.onChange(!backgroundPlayback.enabled)}
+                  >
+                    <AudioLines className="h-5 w-5" />
+                  </GlyphButton>
+                )}
                 {pictureInPictureAvailable && (
                   <GlyphButton
                     className="hidden h-10 w-10 @md/video:inline-flex"

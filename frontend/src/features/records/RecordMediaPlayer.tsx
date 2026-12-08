@@ -1,7 +1,15 @@
 import { Headphones, Trash2 } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAuth } from "@/auth/AuthProvider";
 import { MediaOverlay } from "@/components/media-overlay";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -9,7 +17,8 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type RecordAsset, type RecordProgress, type VideoPlaybackInfo } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer } from "@/player/PlayerProvider";
+import { usePlayer, usePlayerTime } from "@/player/PlayerProvider";
+import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
 import { VideoPlayerStatus } from "@/player/video/VideoPlayerStatus";
 import {
@@ -51,6 +60,7 @@ export function RecordMediaPlayer({
   phone,
   onStep,
   onListen,
+  onBackgroundListen,
   onDelete,
   onClose,
   onProgressSaved,
@@ -71,6 +81,8 @@ export function RecordMediaPlayer({
   onStep: (id: number) => void;
   /** Plays the video's sound in the global player from `position`; the player closes. */
   onListen: (position: number) => void;
+  /** Plays the video's sound in the global player from `position` while the page is hidden; the player stays. */
+  onBackgroundListen: (position: number) => void;
   /** Reviews deleting the video, which pauses; absent for a viewer who may not delete files. */
   onDelete?: () => void;
   onClose: () => void;
@@ -142,6 +154,37 @@ export function RecordMediaPlayer({
   useEffect(() => {
     if (player.isPlaying) stage.current?.pause();
   }, [player.isPlaying]);
+
+  // Where the system pauses a video in a hidden page, its sound continues in
+  // the global player, unless the viewer turned that off. Back on the page,
+  // the video takes over again from where the sound reached.
+  const principalID = useAuth().user?.id ?? null;
+  const [backgroundPlayback, setBackgroundPlayback] = useVideoBackgroundPlayback(principalID);
+  const [offersBackground] = useState(pausesHiddenVideo);
+  const [handedOff, setHandedOff] = useState(false);
+  const soundPositionRef = useRef(0);
+  const continueInBackground = (position: number) => {
+    if (!offersBackground || !backgroundPlayback) return;
+    soundPositionRef.current = position;
+    setHandedOff(true);
+    onBackgroundListen(position);
+  };
+  const takeBack = useStableCallback(() => {
+    if (document.visibilityState !== "visible") return;
+    setHandedOff(false);
+    // The sound moved on to another file, or another queue replaced it.
+    if (player.currentTrack?.record?.assetId !== asset.id) return;
+    const playing = player.isPlaying;
+    player.pause();
+    stage.current?.seekTo(soundPositionRef.current);
+    if (playing) stage.current?.play();
+  });
+  useEffect(() => {
+    if (!handedOff) return;
+    document.addEventListener("visibilitychange", takeBack);
+    return () => document.removeEventListener("visibilitychange", takeBack);
+  }, [handedOff, takeBack]);
+
   const save = useStableCallback((progress: RecordProgress) => {
     if (!canSaveProgress) return;
     void api
@@ -275,7 +318,12 @@ export function RecordMediaPlayer({
         onFailure={failVideo}
         onPlay={pauseAudio}
         onPosition={trackVideo}
+        onHiddenPause={continueInBackground}
+        backgroundPlayback={
+          offersBackground ? { enabled: backgroundPlayback, onChange: setBackgroundPlayback } : undefined
+        }
       >
+        {handedOff && <SoundPosition into={soundPositionRef} />}
         <VideoPlayerStatus
           error={error ? t(error.busy ? "records.player.busy" : "records.player.unavailable") : null}
           loading={loading}
@@ -287,4 +335,13 @@ export function RecordMediaPlayer({
       </VideoStage>
     </MediaOverlay>
   );
+}
+
+/** Follows the global player's clock while it plays a video's sound, without re-rendering the player. */
+function SoundPosition({ into }: { into: RefObject<number> }) {
+  const { currentTime } = usePlayerTime();
+  useEffect(() => {
+    if (Number.isFinite(currentTime) && currentTime > 0) into.current = currentTime;
+  }, [currentTime, into]);
+  return null;
 }

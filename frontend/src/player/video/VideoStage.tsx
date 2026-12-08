@@ -20,6 +20,7 @@ import { usePlaybackSeekPreferences } from "@/player/mediaControls";
 import { retriesRemuxAsTranscode } from "@/player/videoPlaybackModel";
 
 import { useVideoSubtitleTracks } from "./useVideoSubtitleTracks";
+import { pausedByHiddenPage } from "./videoBackgroundPlayback";
 import { VideoControls } from "./VideoControls";
 import { formatVideoDuration } from "./videoControlsModel";
 import { toggleVideoFullscreen, useStageFullscreen, videoFullscreenMode } from "./videoFullscreen";
@@ -58,6 +59,8 @@ export type VideoStageHandle = {
   handleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Pauses, also for a source that is still loading. */
   pause: () => void;
+  /** Plays, also for a source that is still loading; a refused autoplay leaves it paused. */
+  play: () => void;
   /** Keeps the position and play state for the next source, and ignores the pause the change causes. */
   holdForNewSource: () => void;
   /** Moves to a position; before a source loads, it becomes where that source starts. */
@@ -100,6 +103,8 @@ export function VideoStage({
   onPlay,
   onPlaying,
   onPosition,
+  onHiddenPause,
+  backgroundPlayback,
   children,
 }: {
   ref?: Ref<VideoStageHandle>;
@@ -119,6 +124,13 @@ export function VideoStage({
   onPlay?: () => void;
   onPlaying?: () => void;
   onPosition?: (report: VideoStagePosition) => void;
+  /**
+   * The system paused the playing video because the page was hidden, as a
+   * phone does when its screen turns off; `position` is where it stopped.
+   */
+  onHiddenPause?: (position: number) => void;
+  /** The background playback switch in the controls; absent where the caller cannot continue the sound. */
+  backgroundPlayback?: { enabled: boolean; onChange: (enabled: boolean) => void };
   /** Shown over the video; it stays inside the stage in fullscreen. */
   children?: ReactNode;
 }) {
@@ -148,6 +160,9 @@ export function VideoStage({
   const hlsJsRef = useRef(false);
   const generationRef = useRef(0);
   const lastPositionRef = useRef<number | null>(null);
+  // When the page hid, until it shows again; a pause soon after it is the system's.
+  const hiddenAtRef = useRef<number | null>(null);
+  const hiddenPause = useStableCallback((position: number) => onHiddenPause?.(position));
   // The URL the element loads, and the source whose media ticket was renewed
   // once after it failed; a new attempt attaches the same source again.
   const attachedURLRef = useRef("");
@@ -210,7 +225,12 @@ export function VideoStage({
       report({ position, duration: video ? durationOf(video) : undefined, moment: "leave" });
     };
     const handleVisibility = () => {
-      if (document.visibilityState === "hidden") leave();
+      if (document.visibilityState !== "hidden") {
+        hiddenAtRef.current = null;
+        return;
+      }
+      hiddenAtRef.current = performance.now();
+      leave();
     };
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("pagehide", leave);
@@ -306,6 +326,15 @@ export function VideoStage({
       if (pendingRef.current) pendingRef.current.playing = false;
       videoRef.current?.pause();
     },
+    play: () => {
+      wantsPlaybackRef.current = true;
+      if (pendingRef.current) {
+        pendingRef.current.playing = true;
+        return;
+      }
+      // Without a gesture the browser may refuse; the controls still start playback.
+      void videoRef.current?.play().catch(() => undefined);
+    },
     holdForNewSource: () => {
       remember();
       changingSourceRef.current = true;
@@ -359,10 +388,19 @@ export function VideoStage({
           onPause={(event) => {
             const video = event.currentTarget;
             if (changingSourceRef.current || video.error) return;
+            // The pause event may come before or after the page's own visibility event.
+            const byTheSystem = pausedByHiddenPage({
+              wantedPlayback: wantsPlaybackRef.current,
+              ended: video.ended,
+              hidden: document.visibilityState === "hidden",
+              hiddenAt: hiddenAtRef.current,
+              now: performance.now(),
+            });
             wantsPlaybackRef.current = false;
             if (pendingRef.current) pendingRef.current.playing = false;
             // An ending reports itself.
             if (!video.ended) note(video, "pause");
+            if (byTheSystem) hiddenPause(Number.isFinite(video.currentTime) ? video.currentTime : 0);
           }}
           onEnded={(event) => {
             wantsPlaybackRef.current = false;
@@ -437,6 +475,7 @@ export function VideoStage({
               backward: seekPreferences.seekBackwardSeconds,
               forward: seekPreferences.seekForwardSeconds,
             }}
+            backgroundPlayback={backgroundPlayback}
             onToggleFullscreen={toggleFullscreen}
             onRateChange={changeRate}
           />

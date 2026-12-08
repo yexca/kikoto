@@ -611,6 +611,7 @@ export const surfaceHans = {
     exitFullscreen: "退出全屏",
     pictureInPicture: "画中画",
     exitPictureInPicture: "退出画中画",
+    backgroundPlayback: "后台播放",
     airPlay: "AirPlay",
     seekBackHint: "−{{seconds}} 秒",
     seekForwardHint: "+{{seconds}} 秒",

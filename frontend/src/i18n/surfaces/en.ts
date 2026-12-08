@@ -672,6 +672,7 @@ export const surfaceEnglish = {
     exitFullscreen: "Exit full screen",
     pictureInPicture: "Picture in picture",
     exitPictureInPicture: "Exit picture in picture",
+    backgroundPlayback: "Background playback",
     airPlay: "AirPlay",
     seekBackHint: "−{{seconds}} seconds",
     seekForwardHint: "+{{seconds}} seconds",

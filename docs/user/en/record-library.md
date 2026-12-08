@@ -142,6 +142,14 @@ continues the video's sound in the global audio player from the same moment,
 with the folder's other videos queued after it as sound. **More actions** beside it
 holds **Delete**.
 
+On Android and on iPhone or iPad, **Background playback** along the bottom of
+the video is on unless you turn it off, and the choice is kept for your
+account on this device. While it is on, turning the screen off or switching
+to another app continues the video's sound in the global audio player from
+the same moment, with the folder's other videos queued after it; coming back
+to Kikoto pauses the sound and continues the video from where the sound
+reached. While it is off, the video pauses.
+
 The position is saved per account about every ten seconds, on pause, at the
 end, and when the player closes. A video
 that starts playing pauses the global audio player, which stays paused after

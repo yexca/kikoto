@@ -611,6 +611,7 @@ export const surfaceHant = {
     exitFullscreen: "結束全螢幕",
     pictureInPicture: "子母畫面",
     exitPictureInPicture: "結束子母畫面",
+    backgroundPlayback: "背景播放",
     airPlay: "AirPlay",
     seekBackHint: "−{{seconds}} 秒",
     seekForwardHint: "+{{seconds}} 秒",

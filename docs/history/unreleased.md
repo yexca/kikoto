@@ -71,5 +71,10 @@
   phone's screen turns off. The audio player always gets the video's sound as
   a conversion instead of the video file itself, which the phone paused once
   the page was hidden.
+- The Record video player has a **Background playback** button on Android
+  and iPhone or iPad, on by default: when the screen turns off or another app
+  comes forward, the video's sound continues in the global audio player from
+  the same moment, and back in Kikoto the video takes over again from where
+  the sound reached.
 
 </details>
