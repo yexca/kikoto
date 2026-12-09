@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -102,6 +103,8 @@ func TestDemoRemoteSourceReplacesConfiguredSourcesWithRandomLocalCatalog(t *test
 	if _, err := db.Exec(`
 		INSERT INTO file_source (code, display_name, source_type, enabled) VALUES
 			('earlier_remote', 'Earlier Remote', 'kikoeru_compatible', 1),
+			('earlier_openlist', 'Earlier OpenList', 'openlist', 1),
+			('earlier_dltree', 'Earlier DLTree', 'dltree', 1),
 			('demo_showcase', 'Example Track (Demo)', 'demo_showcase', 0);
 		INSERT INTO file_source_endpoint (file_source_id, base_url, api_url)
 		VALUES ((SELECT id FROM file_source WHERE code = 'earlier_remote'),
@@ -126,6 +129,22 @@ func TestDemoRemoteSourceReplacesConfiguredSourcesWithRandomLocalCatalog(t *test
 	}
 	if sources != 1 || name != "Remote Kikoeru" || apiURL != demoRemoteSourceURL {
 		t.Fatalf("remote sources = %d, simulated source = %q at %q", sources, name, apiURL)
+	}
+	var simulated []string
+	rows, err := db.Query(`SELECT code FROM file_source WHERE source_type <> 'local_folder' ORDER BY priority`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			t.Fatal(err)
+		}
+		simulated = append(simulated, code)
+	}
+	_ = rows.Close()
+	if !slices.Equal(simulated, []string{demoRemoteSourceCode, demoOpenListSourceCode, demoDLTreeSourceCode}) {
+		t.Fatalf("remote sources after the seed = %v, want only the simulated ones", simulated)
 	}
 
 	eligible := map[string]bool{}
@@ -191,7 +210,10 @@ func TestDemoRemoteSourceReplacesConfiguredSourcesWithRandomLocalCatalog(t *test
 	}
 }
 
-func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
+// newDemoRemoteMediaFixture admits one work with one local audio file in a
+// subfolder and seeds Demo, so every simulated source holds that work.
+func newDemoRemoteMediaFixture(t *testing.T) (*sqlutil.DB, *Server, string, []byte) {
+	t.Helper()
 	db, s := newDemoRemoteFixture(t, 1)
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	relativePath := code + " Example/Disc 1/track.wav"
@@ -214,20 +236,35 @@ func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
 	if err := s.SeedDemoShowcase(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	return db, s, code, audio
+}
+
+// demoGet answers a GET through the Demo routes.
+func demoGet(t *testing.T, s *Server, target string, header http.Header) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	for key, values := range header {
+		request.Header[key] = values
+	}
+	response := httptest.NewRecorder()
+	s.Routes().ServeHTTP(response, request)
+	return response
+}
+
+func demoSourceWorksPath(t *testing.T, db *sqlutil.DB, code string) string {
+	t.Helper()
 	var sourceID int64
-	if err := db.QueryRow("SELECT id FROM file_source WHERE code = ?", demoRemoteSourceCode).Scan(&sourceID); err != nil {
+	if err := db.QueryRow("SELECT id FROM file_source WHERE code = ?", code).Scan(&sourceID); err != nil {
 		t.Fatal(err)
 	}
-	base := "/api/remote-sources/" + strconv.FormatInt(sourceID, 10) + "/works"
+	return "/api/remote-sources/" + strconv.FormatInt(sourceID, 10) + "/works"
+}
+
+func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
+	db, s, code, audio := newDemoRemoteMediaFixture(t)
+	base := demoSourceWorksPath(t, db, demoRemoteSourceCode)
 	get := func(target string, header http.Header) *httptest.ResponseRecorder {
-		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, target, nil)
-		for key, values := range header {
-			request.Header[key] = values
-		}
-		response := httptest.NewRecorder()
-		s.Routes().ServeHTTP(response, request)
-		return response
+		return demoGet(t, s, target, header)
 	}
 
 	var page remoteWorksResponse
@@ -261,6 +298,99 @@ func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
 	response = get(mediaURL, nil)
 	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), audio) {
 		t.Fatalf("media = %d with %d bytes, want %d", response.Code, response.Body.Len(), len(audio))
+	}
+}
+
+func TestDemoOpenListAndDLTreeSourcesHoldDrawnWorksInProcess(t *testing.T) {
+	db, s, code, audio := newDemoRemoteMediaFixture(t)
+	if _, err := db.Exec("UPDATE work SET release_date = '2024-05-01' WHERE primary_code = ?", code); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SeedDemoShowcase(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// OpenList: the index is complete at startup, its work folder sits in its
+	// release year's folder, and the folder's files play through the
+	// simulated server.
+	var openListID int64
+	if err := db.QueryRow("SELECT id FROM file_source WHERE code = ?", demoOpenListSourceCode).Scan(&openListID); err != nil {
+		t.Fatal(err)
+	}
+	response := demoGet(t, s, "/api/file-sources/"+strconv.FormatInt(openListID, 10)+"/openlist-index/works?path="+
+		url.QueryEscape(demoOpenListRootPath+"/2024"), nil)
+	var yearWorks struct {
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &yearWorks); err != nil || yearWorks.Total != 1 {
+		t.Fatalf("openlist 2024 folder = %d: %s", response.Code, response.Body.String())
+	}
+	response = demoGet(t, s, "/api/file-sources/"+strconv.FormatInt(openListID, 10)+"/openlist-index", nil)
+	var index struct {
+		Status string `json:"status"`
+		Works  int64  `json:"works"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &index); err != nil || index.Status != "complete" || index.Works != 1 {
+		t.Fatalf("openlist index = %d: %s", response.Code, response.Body.String())
+	}
+	base := demoSourceWorksPath(t, db, demoOpenListSourceCode)
+	var page remoteWorksResponse
+	response = demoGet(t, s, base, nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil || page.Status != "ok" ||
+		len(page.Works) != 1 || page.Works[0].RemoteCode != code || page.Works[0].WorkID == nil {
+		t.Fatalf("openlist browse = %d: %s", response.Code, response.Body.String())
+	}
+	var tracks remoteWorkTracksDetail
+	response = demoGet(t, s, base+"/"+code+"/tracks", nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &tracks); err != nil || len(tracks.Tracks) != 1 ||
+		tracks.Tracks[0].Title != "Disc 1" || len(tracks.Tracks[0].Children) != 1 || tracks.Tracks[0].Children[0].Title != "track.wav" {
+		t.Fatalf("openlist tracks = %d: %s", response.Code, response.Body.String())
+	}
+	response = demoGet(t, s, base+"/"+code+"/media?profile=audio&path="+url.QueryEscape("Disc 1/track.wav"), nil)
+	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), audio) {
+		t.Fatalf("openlist media = %d with %d bytes, want %d", response.Code, response.Body.Len(), len(audio))
+	}
+
+	// DLTree: the mirror lists the work with its title, without a presence.
+	response = demoGet(t, s, "/api/dltree-listings?codes="+code, nil)
+	var listings struct {
+		Enabled  bool `json:"enabled"`
+		Listings []struct {
+			DisplayName string  `json:"displayName"`
+			Code        string  `json:"code"`
+			Title       *string `json:"title"`
+			SizeBytes   *int64  `json:"sizeBytes"`
+		} `json:"listings"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &listings); err != nil || !listings.Enabled || len(listings.Listings) != 1 {
+		t.Fatalf("dltree listings = %d: %s", response.Code, response.Body.String())
+	}
+	listing := listings.Listings[0]
+	if listing.DisplayName != demoDLTreeSourceDisplayName || listing.Code != code || listing.Title == nil ||
+		*listing.Title != "Example Work" || listing.SizeBytes == nil || *listing.SizeBytes != int64(len(audio)) {
+		t.Fatalf("dltree listing = %+v", listing)
+	}
+	var dltreePresences int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM work_source_presence AS presence
+		INNER JOIN file_source AS source ON source.id = presence.file_source_id
+		WHERE source.code = ?`, demoDLTreeSourceCode).Scan(&dltreePresences); err != nil || dltreePresences != 0 {
+		t.Fatalf("dltree presences = %d, %v", dltreePresences, err)
+	}
+
+	// A new start draws again: the mirror and the index follow the new draw.
+	if _, err := db.Exec("UPDATE work SET is_permanently_free = NULL WHERE primary_code = ?", code); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SeedDemoShowcase(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	response = demoGet(t, s, "/api/dltree-listings?codes="+code, nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &listings); err != nil || len(listings.Listings) != 0 {
+		t.Fatalf("dltree listings after the work left Demo = %s", response.Body.String())
+	}
+	response = demoGet(t, s, "/api/file-sources/"+strconv.FormatInt(openListID, 10)+"/openlist-index", nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &index); err != nil || index.Status != "complete" || index.Works != 0 {
+		t.Fatalf("openlist index after the work left Demo = %s", response.Body.String())
 	}
 }
 

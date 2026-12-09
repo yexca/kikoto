@@ -47,6 +47,23 @@ func (s *Store) Active(sourceID int64) bool {
 	return s.runs[sourceID] != nil
 }
 
+// Wait waits until the source's active run, if any, has ended and recorded
+// its end, or until ctx ends.
+func (s *Store) Wait(ctx context.Context, sourceID int64) error {
+	s.mu.Lock()
+	run := s.runs[sourceID]
+	s.mu.Unlock()
+	if run == nil {
+		return nil
+	}
+	select {
+	case <-run.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (s *Store) progress(sourceID int64) *RunProgress {
 	s.mu.Lock()
 	defer s.mu.Unlock()

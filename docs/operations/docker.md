@@ -274,16 +274,30 @@ Provider eligibility is verified at startup; a continuously running Demo does
 not automatically revalidate a provider's later age or price changes.
 
 After that scan, Demo replaces any remote source in its database with one
-simulated Kikoeru-compatible source named Remote Kikoeru at the reserved
-`https://remote-kikoeru.invalid` endpoint. On every start it randomly selects
-half of the admitted local works, up to 24, as that source's catalog, and up to
-four of those for the Library's Tracked tab. The remaining admitted works are
-recorded as not found on the source. Browsing, work details, directory trees,
-and playback for Remote Kikoeru run through the normal remote-source code path,
-but an in-process transport answers them from the admitted local files and
-refuses every other destination, so no request leaves the container. The
-Library shows a notice above the source stating that it is simulated and not a
-real server. Demo also refreshes a completed example
+simulated source of each remote type, each at a reserved `.invalid` endpoint.
+On every start each source draws its own random half of the admitted local
+works, up to 24:
+
+- **Remote Kikoeru**, a Kikoeru-compatible source at
+  `https://remote-kikoeru.invalid`, holds its draw as its catalog. Up to four
+  of those works fill the Library's Tracked tab.
+- **Remote OpenList**, an OpenList source at `https://remote-openlist.invalid`,
+  holds its draw as work folders below `/Voice Works`, grouped in one folder
+  per release year. Demo rebuilds its index at startup, so the index is
+  complete before the first request.
+- **DLTree Index**, a DLTree source at `https://dltree-index.invalid`, lists
+  its draw with each work's title, circle, and size. Demo syncs its mirror at
+  startup.
+
+An admitted work outside a Kikoeru or OpenList draw is recorded as not found
+on that source; the DLTree source records no presence, as no DLTree source
+does. Browsing, work details, directory trees, and playback for Remote Kikoeru
+and Remote OpenList run through the normal remote-source code path, but an
+in-process transport answers them from the admitted local files and refuses
+every other destination, so no request leaves the container. Syncing or
+checking the DLTree source is a change, which Demo refuses. The Library shows a
+notice above each browsable source stating that it is simulated and not a real
+server. Demo also refreshes a completed example
 for each workflow, Translate with AI, file editing, database backup and
 optimization, and subscription refresh included, plus one running and three
 attention-needed examples with illustrative jobs. The example Fetches and

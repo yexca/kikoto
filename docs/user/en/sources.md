@@ -179,9 +179,11 @@ source management.
 - Compatible remote work responses map the source's current `price`. The value
   is not persisted as price history or treated as an authoritative regular
   price.
-- Demo mode never contacts a remote server. Its only remote source, Remote
-  Kikoeru, is simulated in process from a random selection of the admitted
-  local works, and the Library shows a notice above it saying so.
+- Demo mode never contacts a remote server. It has one simulated source of
+  each remote type: Remote Kikoeru, Remote OpenList, and DLTree Index. Each
+  holds its own random selection of the admitted local works, answered in
+  process, and the Library shows a notice above each browsable source saying
+  so. See [Demo Stack](../../operations/docker.md#demo-stack).
 - `kikoeru_compatible_number178` keeps its adapter for existing sources and is
   rejected by new source and configuration-seed inputs. A stored
   `kikoeru_compilable_number178` type is converted to

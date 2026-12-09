@@ -186,7 +186,7 @@ The Library is the main browsing surface for works.
 - When `KIKOTO_MODE=demo`, backend list, detail, and media responses admit
   only all-ages, permanently free works. Local works use normalized commercial
   metadata, where unknown metadata and temporary free promotions are excluded.
-  The simulated Remote Kikoeru source only republishes admitted local works.
+  The simulated remote sources only republish admitted local works.
   Demo sessions can play admitted full media but cannot mutate library,
   settings, or workflow state. Recommendation scores are simulated random
   values, labelled "Demo score, randomly generated" in explanations. They stay

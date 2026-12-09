@@ -75,10 +75,11 @@ func (s *Server) SeedDemoShowcase(ctx context.Context) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	works, err := s.seedDemoRemoteSource(ctx, tx)
+	catalogs, err := s.seedDemoRemoteSource(ctx, tx)
 	if err != nil {
 		return err
 	}
+	works := catalogs[demoRemoteSourceCode]
 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM workflow_run WHERE trigger_reason = ?", demoShowcaseRunReason); err != nil {
 		return err
@@ -140,7 +141,10 @@ func (s *Server) SeedDemoShowcase(ctx context.Context) error {
 	if err := seedDemoListening(ctx, tx, time.Now()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.prepareDemoSourceIndexes(ctx, catalogs)
 }
 
 // demoFetchNotification is the Updates entry of an example Fetch.
