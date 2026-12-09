@@ -24,7 +24,7 @@ import { pausedByHiddenPage } from "./videoBackgroundPlayback";
 import type { VideoCompatibilityControl } from "./videoCompatibility";
 import { VideoControls } from "./VideoControls";
 import { formatVideoDuration } from "./videoControlsModel";
-import { toggleVideoFullscreen, useStageFullscreen, videoFullscreenMode } from "./videoFullscreen";
+import { toggleVideoFullscreen, useStageFullscreen } from "./videoFullscreen";
 import { videoLandscapeLock, watchVideoFullscreenOrientation } from "./videoFullscreenOrientation";
 import { handleVideoStageKeyDown } from "./videoShortcuts";
 import type { VideoSubtitle } from "./videoSubtitles";
@@ -99,7 +99,6 @@ export function VideoStage({
   fallbackDuration,
   poster,
   controls = true,
-  enterFullscreen = false,
   onFailure,
   onPlay,
   onPlaying,
@@ -120,8 +119,6 @@ export function VideoStage({
   poster?: string;
   /** Whether the on-screen controls show. */
   controls?: boolean;
-  /** Enters fullscreen once when this turns true; the tap that caused it allows the request. */
-  enterFullscreen?: boolean;
   onFailure: (failure: VideoStageFailure) => void;
   onPlay?: () => void;
   onPlaying?: () => void;
@@ -288,16 +285,6 @@ export function VideoStage({
     if (!video || !landscape) return;
     return watchVideoFullscreenOrientation(video, document, landscape);
   }, []);
-
-  const enteredFullscreen = useRef(false);
-  useEffect(() => {
-    const stage = stageRef.current;
-    const video = videoRef.current;
-    if (!enterFullscreen || enteredFullscreen.current || !stage || !video) return;
-    if (videoFullscreenMode(stage, video) !== "stage" || document.fullscreenElement) return;
-    enteredFullscreen.current = true;
-    toggleVideoFullscreen(stage, video);
-  }, [enterFullscreen]);
 
   useEffect(() => {
     if (rateNotice === null) return;

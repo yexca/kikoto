@@ -103,5 +103,9 @@
   a broken picture, or stutters. The choice lasts for the current video and
   keeps the position; a switch after a playback failure shows briefly and
   in the menu.
+- On a phone, the work and Record video players play a video inside the
+  player instead of switching to fullscreen when it starts. **Full screen**
+  still turns a video wider than it is tall to landscape until fullscreen
+  ends.
 
 </details>

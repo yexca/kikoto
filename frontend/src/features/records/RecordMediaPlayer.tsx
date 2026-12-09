@@ -35,8 +35,8 @@ type Source = { forceTranscode: boolean; playback: VideoPlaybackInfo | null };
  * The full-screen Record video player. It asks whether to continue from a
  * saved position, plays what the server's playback info chooses (the file
  * itself, a remux, or a transcode) on the shared video stage, saves progress
- * while the video plays, and steps through the folder's videos. On a phone a
- * video enters fullscreen when it starts. The header plays the video's sound
+ * while the video plays, and steps through the folder's videos. It enters
+ * fullscreen only from its controls. The header plays the video's sound
  * as audio, which hands it to the global player from the moment it reached,
  * and keeps Delete behind More. Remount it per video (`key`) so each starts
  * with its own progress.
@@ -70,7 +70,7 @@ export function RecordMediaPlayer({
   /** Continue from the saved position without asking, as the Continue watching list does. */
   autoResume: boolean;
   canSaveProgress: boolean;
-  /** A phone layout, where a video enters fullscreen when it starts. */
+  /** A phone layout, which leaves out the keyboard shortcut list. */
   phone: boolean;
   onStep: (id: number) => void;
   /** Plays the video's sound in the global player from `position`; the player closes. */
@@ -314,7 +314,6 @@ export function RecordMediaPlayer({
         fallbackDuration={asset.durationSeconds ?? 0}
         poster={asset.thumbnailUrl}
         controls={controls}
-        enterFullscreen={phone && playing}
         onFailure={failVideo}
         onPlay={pauseAudio}
         onPosition={trackVideo}

@@ -125,8 +125,9 @@ its controls to the screen. It has the on-screen controls, touch gestures,
 Subtitles menu, and keyboard shortcuts of
 [a work's video player](work-detail.md#current-behavior); on a
 computer, the keyboard button at the top lists the shortcuts. On a phone,
-the video switches to fullscreen when it starts, and a video wider than it is
-tall turns the screen to landscape until fullscreen ends; on iPhone and iPad,
+the video plays inside the player until you choose **Full screen**, where a
+video wider than it is tall turns the screen to landscape until fullscreen
+ends; on iPhone and iPad,
 **Full screen** opens the system player. When you stopped part way through, Kikoto asks
 whether to continue from that time or start over. A video your browser cannot
 play as it is, such as an MPEG-TS (`.ts`) recording or HEVC on a browser

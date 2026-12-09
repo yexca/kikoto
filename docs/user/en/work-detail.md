@@ -579,9 +579,9 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   shows the file name and its place among the folder's videos, the
   **Audio track** menu when the video has several tracks, previous and next
   buttons that step through the folder's videos, and on a computer a keyboard
-  button that lists the shortcuts. The video starts playing when it opens, on
-  a phone it switches to fullscreen as it starts, and Back or Esc closes the
-  player. It has these on-screen controls:
+  button that lists the shortcuts. The video starts playing when it opens,
+  enters fullscreen only from its **Full screen** control, and Back or Esc
+  closes the player. It has these on-screen controls:
   - Back, play or pause, and forward sit in the middle of the picture, and the
     seek bar with the buffered part, the time, Subtitles, Playback speed (0.5×
     to 2×), Mute, and Full screen run along the bottom. Picture in picture and

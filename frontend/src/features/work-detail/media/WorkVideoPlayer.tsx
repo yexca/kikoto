@@ -68,7 +68,7 @@ const failureMessages: Record<Exclude<VideoStageFailure, "direct" | "transcode">
  * folder's videos, previous and next, and the audio track choice. It asks
  * whether to continue from the position this browser stored, plays what the
  * server's playback info chooses, and prepares a file the browser cannot play
- * again as a conversion. On a phone a video enters fullscreen when it starts.
+ * again as a conversion. It enters fullscreen only from its controls.
  * Remount it per video (`key`) so each starts with its own position.
  */
 export function WorkVideoPlayer({
@@ -246,7 +246,6 @@ export function WorkVideoPlayer({
         subtitles={subtitles}
         fallbackDuration={durationSeconds ?? 0}
         controls={controls}
-        enterFullscreen={phone && playing}
         onFailure={fail}
         onPlay={player.pause}
         onPosition={notePosition}
