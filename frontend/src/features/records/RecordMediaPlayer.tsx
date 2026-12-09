@@ -12,6 +12,7 @@ import { startLoad } from "@/lib/effectScope";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
 import { usePlayer, usePlayerTime } from "@/player/PlayerProvider";
 import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
+import { useVideoCompatibility } from "@/player/video/videoCompatibility";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
 import { VideoPlayerStatus } from "@/player/video/VideoPlayerStatus";
 import {
@@ -86,7 +87,8 @@ export function RecordMediaPlayer({
   const tracker = useRef<RecordProgressTracker | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [error, setError] = useState<{ busy: boolean } | null>(null);
-  const [forceTranscode, setForceTranscode] = useState(false);
+  const compatibility = useVideoCompatibility();
+  const forceTranscode = compatibility.forced;
   const [retryToken, setRetryToken] = useState(0);
   const [source, setSource] = useState<Source>({ forceTranscode: false, playback: null });
   const title = baseName(asset.name);
@@ -199,10 +201,7 @@ export function RecordMediaPlayer({
 
   // A file the browser cannot play, or a remux it cannot decode, is prepared again as a conversion.
   const failVideo = (failure: VideoStageFailure) => {
-    if ((failure === "transcode" || failure === "direct") && !forceTranscode) {
-      setForceTranscode(true);
-      return;
-    }
+    if ((failure === "transcode" || failure === "direct") && compatibility.fallBack()) return;
     setError({ busy: failure === "busy" });
   };
   const trackVideo = ({ position, duration, moment }: VideoStagePosition) => {
@@ -237,6 +236,14 @@ export function RecordMediaPlayer({
   const handleKeyDown = controls
     ? (event: ReactKeyboardEvent<HTMLDivElement>) => stage.current?.handleKeyDown(event)
     : undefined;
+
+  // Switching keeps the position and play state, as a failure recovery does.
+  const changeCompatibility = (forced: boolean) => {
+    if (forced === forceTranscode) return;
+    stage.current?.holdForNewSource();
+    setError(null);
+    compatibility.choose(forced);
+  };
 
   const retry = () => {
     setError(null);
@@ -315,6 +322,7 @@ export function RecordMediaPlayer({
         backgroundPlayback={
           offersBackground ? { enabled: backgroundPlayback, onChange: setBackgroundPlayback } : undefined
         }
+        compatibility={{ ...compatibility, onChange: changeCompatibility }}
       >
         {handedOff && <SoundPosition into={soundPositionRef} />}
         <VideoPlayerStatus

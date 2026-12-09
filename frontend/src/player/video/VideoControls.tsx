@@ -7,6 +7,7 @@ import {
   Maximize,
   Minimize,
   PictureInPicture2,
+  RefreshCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -24,10 +25,12 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
+import type { VideoPlaybackInfo } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { GlyphButton, PlayPauseGlyph, SeekBar, SeekIcon } from "@/player/mediaControls";
 import type { RenderedSubtitleTrack } from "@/player/video/useVideoSubtitleTracks";
 import { useVideoElementState } from "@/player/video/useVideoElementState";
+import { type VideoCompatibilityControl, videoCompatibilityOptions } from "@/player/video/videoCompatibility";
 import {
   CONTROLS_HIDE_MS,
   controlsStayVisible,
@@ -58,11 +61,13 @@ type VideoControlsProps = {
   seekSteps: { backward: number; forward: number };
   /** The background playback switch; absent where the player cannot continue the sound. */
   backgroundPlayback?: { enabled: boolean; onChange: (enabled: boolean) => void };
+  /** The compatibility playback choice and the source it chose; absent where the server cannot convert the video. */
+  compatibility?: VideoCompatibilityControl & { playback: VideoPlaybackInfo };
   onToggleFullscreen: () => void;
   onRateChange: (rate: number) => void;
 };
 
-type Menu = "subtitles" | "rate";
+type Menu = "subtitles" | "rate" | "compatibility";
 type SeekHint = { zone: "back" | "forward"; total: number };
 
 const trackSelector = "track[data-subtitle-key]";
@@ -81,7 +86,8 @@ type VTTCueLike = TextTrackCue & { line: number | "auto"; snapToLines: boolean }
 
 /**
  * The on-screen controls over the video: back, play, and forward in the
- * middle, and the seek bar, time, subtitle and speed menus, mute, background
+ * middle, and the seek bar, time, subtitle and speed menus, compatibility
+ * playback where the server can convert the video, mute, background
  * playback where the player offers it, picture in picture, AirPlay, and
  * fullscreen along the bottom. A touch tap
  * shows or hides them, and a double tap on either side seeks; a mouse click
@@ -97,6 +103,7 @@ export function VideoControls({
   subtitles,
   seekSteps,
   backgroundPlayback,
+  compatibility,
   onToggleFullscreen,
   onRateChange,
 }: VideoControlsProps) {
@@ -391,6 +398,24 @@ export function VideoControls({
                   }))}
                   onSelect={(key) => onRateChange(Number(key))}
                 />
+                {compatibility && (
+                  <ControlMenu
+                    label={t("player.compatibility")}
+                    trigger={<RefreshCw className="h-5 w-5" />}
+                    selected={compatibility.forced}
+                    open={menu === "compatibility"}
+                    onOpenChange={(open) => setMenu(open ? "compatibility" : null)}
+                    container={fullscreen ? stageRef.current : null}
+                    options={videoCompatibilityOptions(compatibility, compatibility.playback).map((option) => ({
+                      key: option.key,
+                      label: t(option.key === "auto" ? "videoPlayback.playbackAutomatic" : "player.compatibility"),
+                      checked: option.checked,
+                      disabled: option.disabled,
+                      hint: option.hint ? t(compatibilityHints[option.hint]) : undefined,
+                    }))}
+                    onSelect={(key) => compatibility.onChange(key === "compatible")}
+                  />
+                )}
                 <GlyphButton
                   className="h-10 w-10"
                   aria-label={state.muted ? t("videoPlayback.unmute") : t("videoPlayback.mute")}
@@ -463,7 +488,22 @@ export function VideoControls({
   );
 }
 
-type MenuOption = { key: string; label: string; checked: boolean; loading?: boolean; hint?: string };
+type MenuOption = {
+  key: string;
+  label: string;
+  checked: boolean;
+  loading?: boolean;
+  /** Shown but not chosen; it stays in the arrow-key order. */
+  disabled?: boolean;
+  hint?: string;
+};
+
+const compatibilityHints = {
+  direct: "videoPlayback.deliveryDirect",
+  remux: "videoPlayback.deliveryRemux",
+  transcode: "videoPlayback.deliveryTranscode",
+  afterFailure: "videoPlayback.compatibilityAfterFailure",
+} as const;
 
 /** A control that opens a single-choice menu above it, rendered into `container` while that is fullscreen. */
 function ControlMenu({
@@ -567,9 +607,14 @@ function ControlMenu({
               role="menuitemradio"
               aria-checked={option.checked}
               aria-busy={option.loading || undefined}
+              aria-disabled={option.disabled || undefined}
               tabIndex={-1}
-              className="flex min-h-11 w-full items-start gap-2 rounded px-2 py-2 text-left hover:bg-muted focus:bg-muted focus:outline-none sm:min-h-9"
+              className={cn(
+                "flex min-h-11 w-full items-start gap-2 rounded px-2 py-2 text-left hover:bg-muted focus:bg-muted focus:outline-none sm:min-h-9",
+                option.disabled && "cursor-default text-muted-foreground hover:bg-transparent",
+              )}
               onClick={() => {
+                if (option.disabled) return;
                 onSelect(option.key);
                 close(true);
               }}

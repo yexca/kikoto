@@ -19,6 +19,7 @@ import {
   type VideoStageHandle,
   type VideoStagePosition,
 } from "@/player/video/VideoStage";
+import { useVideoCompatibility } from "@/player/video/videoCompatibility";
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback, videoPlaybackFailureKey } from "@/player/videoPlaybackModel";
 import {
@@ -94,7 +95,8 @@ export function WorkVideoPlayer({
   const player = usePlayer();
   const stage = useRef<VideoStageHandle | null>(null);
   const [playback, setPlayback] = useState<VideoPlaybackInfo | null>(null);
-  const [forceTranscode, setForceTranscode] = useState(false);
+  const compatibility = useVideoCompatibility();
+  const forceTranscode = compatibility.forced;
   const [retryToken, setRetryToken] = useState(0);
   // The audio track chosen in this page session; null plays the default track.
   const [audioStream, setAudioStream] = useState(() => chosenVideoAudioStream(principalID, locationId));
@@ -170,10 +172,7 @@ export function WorkVideoPlayer({
   // A file the browser cannot play, or a remux it cannot decode, is prepared again as a conversion.
   const fail = (failure: VideoStageFailure) => {
     const convertible = failure === "transcode" || (failure === "direct" && canTranscode);
-    if (convertible && !forceTranscode) {
-      setForceTranscode(true);
-      return;
-    }
+    if (convertible && compatibility.fallBack()) return;
     setError(failure === "direct" || failure === "transcode" ? "videoPlayback.playFailed" : failureMessages[failure]);
   };
 
@@ -184,6 +183,14 @@ export function WorkVideoPlayer({
     chooseVideoAudioStream(principalID, locationId, streamIndex);
     setError(null);
     setAudioStream(streamIndex);
+  };
+
+  // Switching keeps the position and play state, as a failure recovery does.
+  const changeCompatibility = (forced: boolean) => {
+    if (forced === forceTranscode) return;
+    stage.current?.holdForNewSource();
+    setError(null);
+    compatibility.choose(forced);
   };
 
   const playing = phase.kind === "playing";
@@ -243,6 +250,7 @@ export function WorkVideoPlayer({
         onFailure={fail}
         onPlay={player.pause}
         onPosition={notePosition}
+        compatibility={canTranscode && locationId > 0 ? { ...compatibility, onChange: changeCompatibility } : undefined}
       >
         <VideoPlayerStatus
           error={error ? t(error) : null}

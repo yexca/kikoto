@@ -96,5 +96,12 @@
   comes forward, the video's sound continues in the global audio player from
   the same moment, and back in Kikoto the video takes over again from where
   the sound reached.
+- The work and Record video players have a **Compatibility playback** menu
+  beside Playback speed. **Automatic** names whether the file itself, a copy
+  of its video stream, or a conversion plays, and **Compatibility playback**
+  plays the server's conversion, for a video that plays without sound, with
+  a broken picture, or stutters. The choice lasts for the current video and
+  keeps the position; a switch after a playback failure shows briefly and
+  in the menu.
 
 </details>

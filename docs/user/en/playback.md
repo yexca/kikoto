@@ -105,9 +105,10 @@ Playback is handled by a global browser audio player.
   track of a video.
 - Temporary video preparation failures receive bounded retries. A remaining
   failure keeps an inline Retry action. A direct file or copied video that the
-  browser fails to decode is prepared again as a transcode; that recovery and
-  explicit retries retain the playback position and whether the video was
-  paused.
+  browser fails to decode is prepared again as a transcode, as the video
+  player's [Compatibility playback](work-detail.md#current-behavior) menu
+  also asks by hand; that recovery, explicit retries, and the menu retain
+  the playback position and whether the video was paused.
 - Generated video segments are rebuildable cache data under
   `/cache/transcodes/hls`, copied video segments under
   `/cache/transcodes/hls-remux` for H.264 and `/cache/transcodes/hls-remux-hevc`

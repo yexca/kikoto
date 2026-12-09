@@ -596,6 +596,16 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
     or a control has keyboard focus.
   - Full screen keeps these controls and menus. iPhone and iPad open the
     system player instead, with its own controls.
+  - For a local or cached video, the **Compatibility playback** menu beside
+    Playback speed chooses between **Automatic**, which names whether the
+    file itself, a copy of its video stream, or a conversion plays, and
+    **Compatibility playback**, which plays the server's conversion. Use it
+    when a video plays without sound, shows a broken picture, or stutters.
+    Switching keeps the position and whether the video was paused, and the
+    choice lasts until the player moves to another video or closes.
+    Compatibility playback cannot be chosen while the automatic choice is
+    already a conversion. When the browser fails to play a video, the player
+    switches to it, notes that briefly, and the menu says so.
   - WebVTT, SRT, ASS, and SSA files beside the video with the same name, such
     as `clip.vtt` or `clip.mp4.ass` for `clip.mp4`, load as subtitles. SRT
     keeps italic, bold, and underline and shows other text as written. ASS and

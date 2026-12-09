@@ -21,6 +21,7 @@ import { retriesRemuxAsTranscode } from "@/player/videoPlaybackModel";
 
 import { useVideoSubtitleTracks } from "./useVideoSubtitleTracks";
 import { pausedByHiddenPage } from "./videoBackgroundPlayback";
+import type { VideoCompatibilityControl } from "./videoCompatibility";
 import { VideoControls } from "./VideoControls";
 import { formatVideoDuration } from "./videoControlsModel";
 import { toggleVideoFullscreen, useStageFullscreen, videoFullscreenMode } from "./videoFullscreen";
@@ -105,6 +106,7 @@ export function VideoStage({
   onPosition,
   onHiddenPause,
   backgroundPlayback,
+  compatibility,
   children,
 }: {
   ref?: Ref<VideoStageHandle>;
@@ -131,6 +133,8 @@ export function VideoStage({
   onHiddenPause?: (position: number) => void;
   /** The background playback switch in the controls; absent where the caller cannot continue the sound. */
   backgroundPlayback?: { enabled: boolean; onChange: (enabled: boolean) => void };
+  /** The compatibility playback menu in the controls; absent where the server cannot convert the video. */
+  compatibility?: VideoCompatibilityControl;
   /** Shown over the video; it stays inside the stage in fullscreen. */
   children?: ReactNode;
 }) {
@@ -476,18 +480,23 @@ export function VideoStage({
               forward: seekPreferences.seekForwardSeconds,
             }}
             backgroundPlayback={backgroundPlayback}
+            compatibility={compatibility && playback ? { ...compatibility, playback } : undefined}
             onToggleFullscreen={toggleFullscreen}
             onRateChange={changeRate}
           />
         )}
-        {rateNotice !== null && (
-          <div
-            className="pointer-events-none absolute right-3 top-3 rounded-md bg-background/80 px-2.5 py-1 text-sm tabular-nums text-foreground backdrop-blur"
-            role="status"
-          >
-            {t("videoPlayback.playbackRate", { rate: rateNotice })}
-          </div>
-        )}
+        <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-2" role="status">
+          {rateNotice !== null && (
+            <div className="rounded-md bg-background/80 px-2.5 py-1 text-sm tabular-nums text-foreground backdrop-blur">
+              {t("videoPlayback.playbackRate", { rate: rateNotice })}
+            </div>
+          )}
+          {compatibility?.notice && (
+            <div className="rounded-md bg-background/80 px-2.5 py-1 text-sm text-foreground backdrop-blur">
+              {t("videoPlayback.compatibilityNotice")}
+            </div>
+          )}
+        </div>
       </div>
       {children}
     </div>
