@@ -620,6 +620,9 @@ func validateFileSourcePayload(payload *fileSourcePayload, allowLocal, allowLega
 		if strings.TrimSpace(payload.Config.RequestLanguage) == "" {
 			return errors.New("config.requestLanguage must be a valid BCP-47-like language tag")
 		}
+		if !filesource.ValidUserAgent(payload.Config.UserAgent) {
+			return fmt.Errorf("config.userAgent must be one line of printable ASCII, at most %d characters", filesource.MaxUserAgentLength)
+		}
 		if err := validateRemoteFileSourceEndpoint(&payload.Endpoint); err != nil {
 			return err
 		}

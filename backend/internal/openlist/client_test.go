@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -178,6 +179,38 @@ func TestAPICallsDoNotFollowRedirects(t *testing.T) {
 	}
 	if followed.Load() {
 		t.Fatal("the login was sent to the redirect target")
+	}
+}
+
+// A server behind a bot filter answers Go's default User-Agent with HTTP 403
+// before OpenList sees the request, so sign-in and listing name the client.
+func TestAPICallsNameTheClientPastABotFilter(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if agent := r.UserAgent(); !strings.HasPrefix(agent, "Kikoto/") || strings.Contains(agent, "Go-http-client") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/auth/login":
+			_, _ = io.WriteString(w, `{"code":200,"data":{"token":"synthetic-token"}}`)
+		case "/api/fs/list":
+			_, _ = io.WriteString(w, `{"code":200,"data":{"content":[{"name":"RJ00000001","is_dir":true}],"total":1}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, server.Client(), Credentials{Username: "reader", Password: "synthetic-password"}, nil, "source:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := client.List(context.Background(), "/")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name != "RJ00000001" {
+		t.Fatalf("entries = %+v", entries)
 	}
 }
 

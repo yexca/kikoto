@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -341,6 +342,47 @@ func TestSourceClientRejectsURLOutsideConfiguredOrigins(t *testing.T) {
 	defer server.sourceGate.mu.Unlock()
 	if len(server.sourceGate.lanes) != 0 || len(server.sourceGate.origins) != 0 {
 		t.Fatal("rejected URL allocated persistent source-gate state")
+	}
+}
+
+// A source's configured User-Agent replaces the one its client sets, on the
+// redirect hop too; without one the client's own is sent.
+func TestSourceClientSendsTheConfiguredUserAgent(t *testing.T) {
+	var mu sync.Mutex
+	seen := []string{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.UserAgent())
+		mu.Unlock()
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "/target", http.StatusFound)
+		}
+	}))
+	defer upstream.Close()
+	server := NewServer(openMigratedTestDB(t), config.Config{})
+	get := func(source remoteSourceForUse, path string) {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodGet, upstream.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("User-Agent", "Kikoto/0.0.0 test client")
+		response, err := server.sourceHTTPClient(source, time.Second).Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+	}
+
+	get(remoteSourceForUse{ID: 1, Endpoint: fileSourceEndpoint{APIURL: upstream.URL}}, "/plain")
+	get(remoteSourceForUse{ID: 2, Endpoint: fileSourceEndpoint{APIURL: upstream.URL},
+		Config: fileSourceConfig{UserAgent: "Example Browser/1.0"}}, "/moved")
+
+	want := []string{"Kikoto/0.0.0 test client", "Example Browser/1.0", "Example Browser/1.0"}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(seen, "|") != strings.Join(want, "|") {
+		t.Fatalf("User-Agents = %q, want %q", seen, want)
 	}
 }
 

@@ -199,6 +199,11 @@ privacy**, and read-only storage paths.
   configuration can enable **Restrict outbound hosts** to allow only the API,
   Public site, Fallback, and an editable list of exact or `*.example.invalid`
   public host patterns.
+- **User-Agent**, under **Network and storage** of a Kikoeru-compatible or
+  OpenList source, replaces the User-Agent of every request to that source:
+  listing, playback, downloads, covers, and lyrics. Empty sends Kikoto's own,
+  `Kikoto/<version>` followed by the client name. Set it when a server's front
+  end, such as a CDN bot filter, answers Kikoto with **Access denied**.
 - Storage paths are collapsed by default, read-only, and show the resolved data
   root, cache root, default cache/save previews, and per-source save previews.
   Remote source configuration shows the same resolved example instead of a

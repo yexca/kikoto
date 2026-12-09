@@ -206,6 +206,8 @@ export type FileSource = {
     capabilities?: string[];
     /** Server folder an OpenList source searches for work folders, below which scanDepth applies. */
     rootPath?: string;
+    /** User-Agent sent with every request to a remote source; absent keeps Kikoto's own. */
+    userAgent?: string;
     /** Whether a DLTree source syncs its mirror on its own: once when saved usable, then every interval. */
     autoSync?: boolean;
     /** Hours between a DLTree source's automatic mirror syncs. */

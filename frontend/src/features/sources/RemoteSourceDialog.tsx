@@ -391,6 +391,19 @@ export function RemoteSourceDialog({
                   description={t("sourceSetup.networkStorageDescription")}
                 >
                   <div className="grid gap-4 py-4 pl-6 text-sm">
+                    <label className="grid gap-1.5">
+                      <span className="text-xs font-medium">{t("sourceSetup.userAgent")}</span>
+                      <Input
+                        className="font-mono text-xs"
+                        value={source.config.userAgent ?? ""}
+                        readOnly={readOnly}
+                        spellCheck={false}
+                        autoComplete="off"
+                        maxLength={512}
+                        onChange={(event) => patch({ config: { ...source.config, userAgent: event.target.value } })}
+                      />
+                      <span className="text-xs text-muted-foreground">{t("sourceSetup.userAgentHint")}</span>
+                    </label>
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <div className="font-medium">{t("maintenance.library.restrictOutboundHosts")}</div>

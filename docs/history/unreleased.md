@@ -50,6 +50,10 @@
   DLTree source as listed or not, with a **Check now** that asks the server
   about that work. A DLTree source has no files: nothing is played, tracked,
   or fetched from it, and listing a work adds nothing to the Library.
+- A Kikoeru-compatible or OpenList source can set its own **User-Agent**
+  under **Network and storage**, sent with every request to that source, for
+  a server whose front end refuses Kikoto with **Access denied**. Empty keeps
+  Kikoto's own.
 
 </details>
 

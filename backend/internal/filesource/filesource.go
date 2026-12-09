@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -83,6 +85,10 @@ type Config struct {
 	// RootPath is the server folder an OpenList source reads below; work
 	// folders are searched ScanDepth levels below it.
 	RootPath string `json:"rootPath,omitempty"`
+	// UserAgent replaces the User-Agent of every request to a remote source,
+	// for a server whose front end refuses clients it does not know. Empty
+	// keeps each client's own Kikoto User-Agent.
+	UserAgent string `json:"userAgent,omitempty"`
 	// AutoSync lets a DLTree source's mirror sync on its own: once when the
 	// source is added or enabled, then every SyncIntervalHours. Without it the
 	// mirror changes only through Sync now.
@@ -310,8 +316,10 @@ func NormalizeConfig(config *Config, sourceType string) {
 	}
 	if !IsRemoteType(sourceType) {
 		config.Capabilities = nil
+		config.UserAgent = ""
 		return
 	}
+	config.UserAgent = strings.TrimSpace(config.UserAgent)
 	if !HasCatalog(sourceType) {
 		config.Capabilities = &[]string{}
 	} else if config.Capabilities != nil {
@@ -331,6 +339,24 @@ func NormalizeConfig(config *Config, sourceType string) {
 	config.RequestLanguage = NormalizeRequestLanguage(raw)
 }
 
+// MaxUserAgentLength bounds a configured User-Agent.
+const MaxUserAgentLength = 512
+
+// ValidUserAgent reports whether a configured User-Agent can be sent as one
+// header line: printable ASCII and spaces, at most MaxUserAgentLength bytes.
+// The empty value, which keeps the client's own, is valid.
+func ValidUserAgent(value string) bool {
+	if len(value) > MaxUserAgentLength {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		if value[index] < 0x20 || value[index] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
 // NormalizeSyncIntervalHours returns an interval between one hour and
 // MaxSyncIntervalHours, the default for an unset value.
 func NormalizeSyncIntervalHours(hours int) int {
@@ -341,9 +367,18 @@ func NormalizeSyncIntervalHours(hours int) int {
 }
 
 // NormalizeRootPath returns a clean absolute server path, "/" for an empty
-// value.
+// value. A path copied from a browser's address bar arrives percent-encoded,
+// while the OpenList API takes the plain folder names, so a value that
+// decodes to valid UTF-8 is decoded; one that does not decode, like a name
+// holding a bare "%", is kept as typed.
 func NormalizeRootPath(value string) string {
-	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
+	value = strings.TrimSpace(value)
+	if strings.Contains(value, "%") {
+		if decoded, err := url.PathUnescape(value); err == nil && utf8.ValidString(decoded) {
+			value = decoded
+		}
+	}
+	value = strings.ReplaceAll(value, "\\", "/")
 	return path.Clean("/" + value)
 }
 

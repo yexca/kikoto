@@ -266,8 +266,24 @@ func (s *Server) sourceClient(source remoteSourceForUse, timeout time.Duration, 
 	if err != nil {
 		return &http.Client{Transport: sourcePolicyErrorTransport{err: err}, Timeout: timeout}
 	}
-	transport := &sourceGateTransport{server: s, base: base, policy: policy, class: class}
+	var transport http.RoundTripper = &sourceGateTransport{server: s, base: base, policy: policy, class: class}
+	if userAgent := source.Config.UserAgent; userAgent != "" {
+		transport = sourceUserAgentTransport{base: transport, userAgent: userAgent}
+	}
 	return policy.Client(transport, timeout)
+}
+
+// sourceUserAgentTransport sends a source's configured User-Agent in place of
+// the one its client set, on every request and redirect hop to that source.
+type sourceUserAgentTransport struct {
+	base      http.RoundTripper
+	userAgent string
+}
+
+func (transport sourceUserAgentTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.Header.Set("User-Agent", transport.userAgent)
+	return transport.base.RoundTrip(request)
 }
 
 // sourceOutboundPolicy constrains a source's requests to its configured

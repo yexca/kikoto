@@ -20,6 +20,8 @@ import (
 	"path"
 	"strings"
 	"sync"
+
+	"github.com/yexca/kikoto/backend/internal/buildinfo"
 )
 
 const (
@@ -328,6 +330,11 @@ func EscapePath(value string) string {
 	return strings.Join(segments, "/")
 }
 
+// userAgent is the User-Agent of every OpenList API request.
+func userAgent() string {
+	return buildinfo.UserAgent() + " OpenList client"
+}
+
 type loginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -399,6 +406,10 @@ func (c *Client) send(ctx context.Context, method, apiPath string, token string,
 		request.Header.Set("Content-Type", "application/json")
 	}
 	request.Header.Set("Accept", "application/json")
+	// A server behind a bot filter, such as a CDN in front of it, refuses
+	// Go's default User-Agent with HTTP 403, so the client names itself like
+	// every other Kikoto source client does.
+	request.Header.Set("User-Agent", userAgent())
 	if token != "" {
 		request.Header.Set("Authorization", token)
 	}
