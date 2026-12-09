@@ -2398,6 +2398,20 @@ export const surfaceEnglish = {
     metadataKept: "Work metadata and every other source or unselected file.",
     deleteFilesForget: "Delete files and forget work",
     deleteFilesOnly: "Delete files only",
+    mediaCleanup: {
+      queued_one: "File deletion for {{count}} item is queued as workflow run #{{runId}}.",
+      queued_other: "File deletion for {{count}} items is queued as workflow run #{{runId}}.",
+      queuedForget_one:
+        "Deleting files and forgetting the work for {{count}} item is queued as workflow run #{{runId}}.",
+      queuedForget_other:
+        "Deleting files and forgetting the work for {{count}} items is queued as workflow run #{{runId}}.",
+      deleted: "Files deleted in workflow #{{runId}}.",
+      forgotten: "Files deleted and work forgotten in workflow #{{runId}}.",
+      partial: "Files were deleted, but workflow #{{runId}} kept the work because another source is still available.",
+      runEnded: "Delete workflow #{{runId}} ended as {{status}}.",
+      refreshFailed: "Files were deleted, but the work detail could not be refreshed.",
+      submitFailed: "The deletion could not be queued.",
+    },
     deleting: "Deleting",
     deleteLocal: "Delete local",
     deleteCache: "Delete cache",

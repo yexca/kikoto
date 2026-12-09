@@ -2353,6 +2353,21 @@ export const surfaceJapanese = {
     metadataKept: "作品メタデータと、その他のソースまたは未選択ファイル。",
     deleteFilesForget: "ファイルを削除して作品を忘れる",
     deleteFilesOnly: "ファイルのみ削除",
+    mediaCleanup: {
+      queued_one: "{{count}} 件のファイル削除をワークフロー実行 #{{runId}} としてキューに追加しました。",
+      queued_other: "{{count}} 件のファイル削除をワークフロー実行 #{{runId}} としてキューに追加しました。",
+      queuedForget_one:
+        "{{count}} 件のファイル削除と作品を忘れる操作をワークフロー実行 #{{runId}} としてキューに追加しました。",
+      queuedForget_other:
+        "{{count}} 件のファイル削除と作品を忘れる操作をワークフロー実行 #{{runId}} としてキューに追加しました。",
+      deleted: "ワークフロー #{{runId}} でファイルを削除しました。",
+      forgotten: "ワークフロー #{{runId}} でファイルを削除し、作品を忘れました。",
+      partial:
+        "ファイルは削除されましたが、ほかに利用できるソースがあるため、ワークフロー #{{runId}} は作品を残しました。",
+      runEnded: "削除ワークフロー #{{runId}} は {{status}} で終了しました。",
+      refreshFailed: "ファイルは削除されましたが、作品の詳細を更新できませんでした。",
+      submitFailed: "削除をキューに追加できませんでした。",
+    },
     deleting: "削除中",
     deleteLocal: "ローカルを削除",
     deleteCache: "キャッシュを削除",

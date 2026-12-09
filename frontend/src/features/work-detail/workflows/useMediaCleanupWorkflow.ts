@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { isActiveWorkflowStatus, useWorkflowRunWatcher } from "@/hooks/useWorkflowRunWatcher";
@@ -32,6 +33,7 @@ export function useMediaCleanupWorkflow({
   onAccepted: () => void;
   onCompleted: (completion: MediaCleanupCompletion) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeRunId, setActiveRunId] = useState<number | null>(null);
@@ -57,31 +59,34 @@ export function useMediaCleanupWorkflow({
       if (completion.partial) {
         toast.notify({
           kind: "warning",
-          message: `Files were deleted, but workflow #${run.id} kept the work because another source is still available.`,
-          actionLabel: "Activity",
+          message: t("libraryDetail.mediaCleanup.partial", { runId: run.id }),
+          actionLabel: t("notifications.openActivity"),
           onAction: () => openWorkflowRun(run.id),
         });
       } else if (workForgotten) {
-        toast.success(`Files deleted and work forgotten in workflow #${run.id}.`);
+        toast.success(t("libraryDetail.mediaCleanup.forgotten", { runId: run.id }));
       } else {
-        toast.success(`Files deleted in workflow #${run.id}.`);
+        toast.success(t("libraryDetail.mediaCleanup.deleted", { runId: run.id }));
       }
       void (async () => {
         try {
           await onCompleted(completion);
         } catch (error) {
-          toast.notify(toastFromError(error, "Deleted files, but work detail could not be refreshed."));
+          toast.notify(toastFromError(error, t("libraryDetail.mediaCleanup.refreshFailed")));
         }
       })();
       return;
     }
     toast.notify({
       kind: "error",
-      message: `Delete workflow #${run.id} ${run.status}.`,
-      actionLabel: "Activity",
+      message: t("libraryDetail.mediaCleanup.runEnded", {
+        runId: run.id,
+        status: t(`workflowActivity.status.${run.status}`, run.status),
+      }),
+      actionLabel: t("notifications.openActivity"),
       onAction: () => openWorkflowRun(run.id),
     });
-  }, [activeRunId, onCompleted, toast, watchedRun.run]);
+  }, [activeRunId, onCompleted, t, toast, watchedRun.run]);
 
   const submit = async (targets: MediaDeleteTarget[], mode: MediaCleanupMode = "files_only") => {
     if (targets.length === 0) return;
@@ -104,12 +109,17 @@ export function useMediaCleanupWorkflow({
       onAccepted();
       toast.notify({
         kind: "success",
-        message: `${mode === "files_and_forget_work" ? "Deletion and work-forget" : "File deletion"} queued for ${targets.length} ${targets.length === 1 ? "item" : "items"} as workflow run #${result.runId}.`,
-        actionLabel: "Activity",
+        message: t(
+          mode === "files_and_forget_work"
+            ? "libraryDetail.mediaCleanup.queuedForget"
+            : "libraryDetail.mediaCleanup.queued",
+          { count: targets.length, runId: result.runId },
+        ),
+        actionLabel: t("notifications.openActivity"),
         onAction: () => openWorkflowRun(result.runId),
       });
     } catch (error) {
-      toast.notify(toastFromError(error, "Delete submission failed."));
+      toast.notify(toastFromError(error, t("libraryDetail.mediaCleanup.submitFailed")));
     } finally {
       setIsSubmitting(false);
     }

@@ -2376,6 +2376,20 @@ export const surfaceKorean = {
     metadataKept: "작품 메타데이터와 다른 소스 또는 선택하지 않은 파일입니다.",
     deleteFilesForget: "파일 삭제 후 작품 잊기",
     deleteFilesOnly: "파일만 삭제",
+    mediaCleanup: {
+      queued_one: "{{count}}개 항목의 파일 삭제가 워크플로 실행 #{{runId}}(으)로 대기열에 추가되었습니다.",
+      queued_other: "{{count}}개 항목의 파일 삭제가 워크플로 실행 #{{runId}}(으)로 대기열에 추가되었습니다.",
+      queuedForget_one:
+        "{{count}}개 항목의 파일 삭제 후 작품 잊기가 워크플로 실행 #{{runId}}(으)로 대기열에 추가되었습니다.",
+      queuedForget_other:
+        "{{count}}개 항목의 파일 삭제 후 작품 잊기가 워크플로 실행 #{{runId}}(으)로 대기열에 추가되었습니다.",
+      deleted: "워크플로 #{{runId}}에서 파일을 삭제했습니다.",
+      forgotten: "워크플로 #{{runId}}에서 파일을 삭제하고 작품을 잊었습니다.",
+      partial: "파일은 삭제되었지만 사용할 수 있는 다른 소스가 있어 워크플로 #{{runId}}이(가) 작품을 남겼습니다.",
+      runEnded: "삭제 워크플로 #{{runId}}이(가) {{status}} 상태로 종료되었습니다.",
+      refreshFailed: "파일은 삭제되었지만 작품 상세를 새로 고치지 못했습니다.",
+      submitFailed: "삭제를 대기열에 추가하지 못했습니다.",
+    },
     deleting: "삭제 중",
     deleteLocal: "로컬 삭제",
     deleteCache: "캐시 삭제",
