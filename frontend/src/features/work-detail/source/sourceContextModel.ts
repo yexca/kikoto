@@ -2,6 +2,7 @@ import { remoteSourceVisibilityKey, type SourceVisibilityKey } from "@/component
 import i18n from "@/i18n";
 import type { LibrarySource, MediaItem, RemoteWorkDetail, SourceAvailabilitySource, WorkDetail } from "@/lib/api";
 import { isLocalOffline } from "@/lib/localAvailability";
+import { remoteSourceServesFiles } from "@/lib/remoteSourceCapabilities";
 
 export type DetailSourceIntent = "local" | "tracked" | `remote-source:${number}`;
 
@@ -47,6 +48,38 @@ export type ReforkTarget = {
   current: RemoteSourceAvailability | null;
   next: RemoteSourceAvailability;
 };
+
+/**
+ * One unchecked entry for each remote source that holds files, the detail
+ * page's remote source tabs before availability answers. A source without
+ * files, such as a DLTree index, gets no tab.
+ */
+export function seedRemoteSourceAvailability(
+  sources: LibrarySource[],
+  workCode: string,
+  preview?: { title: string; coverUrl: string } | null,
+): RemoteSourceAvailability[] {
+  return sources.filter(remoteSourceServesFiles).map((source) => ({
+    source,
+    summary: {
+      sourceId: source.id,
+      sourceCode: source.code,
+      displayName: source.displayName,
+      status: "unknown" as const,
+      remoteId: "",
+      primaryCode: workCode,
+      title: preview?.title ?? "",
+      coverUrl: preview?.coverUrl ?? "",
+      workId: null,
+      hasRemote: false,
+      hasTracked: false,
+      hasCache: false,
+      hasLocal: false,
+      error: "",
+      elapsedMs: 0,
+    },
+  }));
+}
 
 export function sourceTabStatusClass(status: SourceTabInfo["status"]) {
   if (status === "available") return "bg-success";

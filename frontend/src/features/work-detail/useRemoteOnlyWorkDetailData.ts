@@ -8,7 +8,10 @@ import {
 } from "@/lib/remoteTrackWorkflows";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { loadRemoteOnlyDetail } from "@/features/work-detail/remoteOnlyWorkDetailModel";
-import type { RemoteSourceAvailability } from "@/features/work-detail/source/sourceContextModel";
+import {
+  seedRemoteSourceAvailability,
+  type RemoteSourceAvailability,
+} from "@/features/work-detail/source/sourceContextModel";
 import type { RemoteWorkPreview } from "@/features/work-detail/workDetailShared";
 import {
   api,
@@ -19,35 +22,6 @@ import {
 } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { combineAbortSignals } from "@/lib/inflightRequests";
-
-function initialRemoteAvailability(
-  sources: LibrarySource[],
-  code: string,
-  preview: RemoteWorkPreview | null,
-): RemoteSourceAvailability[] {
-  return sources
-    .filter((candidate) => candidate.sourceType.startsWith("kikoeru"))
-    .map((candidate) => ({
-      source: candidate,
-      summary: {
-        sourceId: candidate.id,
-        sourceCode: candidate.code,
-        displayName: candidate.displayName,
-        status: "unknown" as const,
-        remoteId: "",
-        primaryCode: code,
-        title: preview?.title ?? "",
-        coverUrl: preview?.coverUrl ?? "",
-        workId: null,
-        hasRemote: false,
-        hasTracked: false,
-        hasCache: false,
-        hasLocal: false,
-        error: "",
-        elapsedMs: 0,
-      },
-    }));
-}
 
 /**
  * What a remote-only work detail shows: the remote source's metadata and
@@ -84,7 +58,7 @@ export function useRemoteOnlyWorkDetailData({
   const [treeError, setTreeError] = useState("");
   const [remoteRetryToken, setRemoteRetryToken] = useState(0);
   const [remoteAvailability, setRemoteAvailability] = useState<RemoteSourceAvailability[]>(() =>
-    initialRemoteAvailability(sources, code, preview),
+    seedRemoteSourceAvailability(sources, code, preview),
   );
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
 

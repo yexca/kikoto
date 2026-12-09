@@ -5,6 +5,7 @@ import {
   buildSourceTabs,
   buildTrackedPresenceOptions,
   currentRemoteSourceWorkCode,
+  seedRemoteSourceAvailability,
   trackedPresenceKey,
 } from "./sourceContextModel";
 
@@ -100,6 +101,26 @@ describe("sourceContextModel", () => {
       { key: "remote:7", autoVisible: true, statusLabel: "Not found" },
       { key: "remote:8", autoVisible: false, statusLabel: "Disabled" },
       { key: "remote:9", autoVisible: false, statusLabel: "Disabled" },
+    ]);
+  });
+
+  it("gives every remote source that holds files a tab, and an index source none", () => {
+    const source = (id: number, sourceType: string) => ({
+      id,
+      code: `remote_${id}`,
+      displayName: `Remote ${id}`,
+      sourceType,
+      enabled: true,
+    });
+    const seeded = seedRemoteSourceAvailability(
+      [source(7, "kikoeru_compatible"), source(8, "openlist"), source(9, "dltree")],
+      "RJ00000000",
+    );
+    const available = seeded.map((item) => ({ ...item, summary: { ...item.summary, status: "available" as const } }));
+    const tabs = buildSourceTabs([localMediaItem(1, 3, "Main local library")], available);
+    expect(tabs.filter((tab) => tab.kind === "remote").map((tab) => [tab.key, tab.status])).toEqual([
+      ["remote-source:7", "available"],
+      ["remote-source:8", "available"],
     ]);
   });
 

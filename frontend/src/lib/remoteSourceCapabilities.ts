@@ -5,6 +5,14 @@ export const METADATA_CAPABILITY = "metadata";
 
 const METADATA_SOURCE_TYPES = new Set(["kikoeru_compatible", "kikoeru_compatible_number178"]);
 
+/** Remote source types that hold a work's files; an index source such as DLTree holds none. */
+const FILE_SOURCE_TYPES = new Set([...METADATA_SOURCE_TYPES, "openlist"]);
+
+/** Whether a remote source holds files a viewer can browse, play, track, cache, and fetch. */
+export function remoteSourceServesFiles(source: Pick<LibrarySource, "sourceType">): boolean {
+  return FILE_SOURCE_TYPES.has(source.sourceType);
+}
+
 /**
  * Whether a source describes works: lists them with covers, tags, circles, and
  * voice actors, and ranks popular works. A source without a catalog, such as

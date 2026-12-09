@@ -18,6 +18,7 @@ import {
   remoteSourceCanBrowse,
   remoteSourceForTrackedPresence,
   remoteSourceTabKey,
+  seedRemoteSourceAvailability,
   trackedPresenceForked,
   trackedPresenceSourceID,
   type DetailSourceIntent,
@@ -40,7 +41,7 @@ export function useWorkSourceContext({
   initialRemoteCode: string;
 }) {
   const [remoteSources, setRemoteSources] = useState<RemoteSourceAvailability[]>(() =>
-    seedRemoteSources(sources, code),
+    seedRemoteSourceAvailability(sources, code),
   );
   const [isCheckingSources, setIsCheckingSources] = useState(false);
   const [sourceCheckedAt, setSourceCheckedAt] = useState("");
@@ -92,14 +93,10 @@ export function useWorkSourceContext({
 
   const applyAvailability = useCallback(
     (result: SourceAvailabilityResponse) => {
-      const knownSources = sources
-        .filter((source) => source.sourceType.startsWith("kikoeru"))
-        .map((source) => ({
-          source,
-          summary:
-            result.sources.find((summary) => summary.sourceId === source.id) ??
-            seedRemoteSources([source], result.workCode)[0].summary,
-        }));
+      const knownSources = seedRemoteSourceAvailability(sources, result.workCode).map((seed) => ({
+        source: seed.source,
+        summary: result.sources.find((summary) => summary.sourceId === seed.source.id) ?? seed.summary,
+      }));
       setRemoteSources((current) =>
         knownSources.map((next) => {
           const previous = current.find((item) => item.source.id === next.source.id);
@@ -255,12 +252,12 @@ export function useWorkSourceContext({
   // Before the work loads, remote tabs are seeded with the requested code.
   const seedCode = work?.primaryCode ?? code;
   useEffect(() => {
-    setRemoteSources(seedRemoteSources(sources, seedCode));
+    setRemoteSources(seedRemoteSourceAvailability(sources, seedCode));
     setSourceCheckedAt("");
     if (!availabilityCode || sources.length === 0) return;
     return startLoad(() => api.getSourceAvailability(availabilityCode), {
       onSuccess: applyAvailability,
-      onError: () => setRemoteSources(seedRemoteSources(sources, availabilityCode)),
+      onError: () => setRemoteSources(seedRemoteSourceAvailability(sources, availabilityCode)),
     });
   }, [applyAvailability, availabilityCode, seedCode, sources]);
 
@@ -426,29 +423,4 @@ export function useWorkSourceContext({
     sourceCheckedAt,
     refreshAvailability,
   };
-}
-
-function seedRemoteSources(sources: LibrarySource[], workCode: string): RemoteSourceAvailability[] {
-  return sources
-    .filter((source) => source.sourceType.startsWith("kikoeru"))
-    .map((source) => ({
-      source,
-      summary: {
-        sourceId: source.id,
-        sourceCode: source.code,
-        displayName: source.displayName,
-        status: "unknown" as const,
-        remoteId: "",
-        primaryCode: workCode,
-        title: "",
-        coverUrl: "",
-        workId: null,
-        hasRemote: false,
-        hasTracked: false,
-        hasCache: false,
-        hasLocal: false,
-        error: "",
-        elapsedMs: 0,
-      },
-    }));
 }
