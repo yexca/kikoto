@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/tailwindClassNames";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 /**
  * The quiet look of a creator summary's personal actions: a muted ghost
@@ -50,8 +51,10 @@ export function CreatorFavoriteButton({ favorite, onToggle }: { favorite: boolea
  */
 export function CreatorMoreMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
   const { t } = useTranslation();
+  const sheet = useMobileNavigationLayout();
   return (
     <ActionMenu
+      sheet={sheet}
       label={label}
       buttonLabel={t("detailActions.more")}
       items={items}

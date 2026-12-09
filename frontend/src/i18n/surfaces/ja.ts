@@ -3429,7 +3429,7 @@ export const surfaceJapanese = {
     all: "すべてのお気に入り",
     allShort: "すべて",
     lists: "お気に入りリスト",
-    listTabs: "お気に入りリストのタブ",
+    shelfMenuLabel: "お気に入りリスト: {{list}}",
     exitSelection: "選択を終了",
     selectWorks: "作品を選択",
     editLists: "リストを管理",

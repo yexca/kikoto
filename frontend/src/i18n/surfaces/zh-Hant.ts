@@ -3278,7 +3278,7 @@ export const surfaceHant = {
     all: "全部收藏",
     allShort: "全部",
     lists: "收藏清單",
-    listTabs: "收藏清單標籤",
+    shelfMenuLabel: "收藏清單：{{list}}",
     exitSelection: "結束選取",
     selectWorks: "選取作品",
     editLists: "管理清單",

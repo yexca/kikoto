@@ -48,6 +48,8 @@ export const recordsHant = {
     notScannedNeedsWrite: "需要具有資料庫權限的使用者先掃描記錄根目錄。",
     breadcrumb: "資料夾路徑",
     unknownFolder: "資料夾",
+    hiddenFolders_one: "顯示另外 {{count}} 層資料夾",
+    hiddenFolders_other: "顯示另外 {{count}} 層資料夾",
     refresh: "重新整理",
     scan: "掃描",
     scanStatus: {

@@ -3470,7 +3470,7 @@ export const surfaceEnglish = {
     all: "All Favorites",
     allShort: "All",
     lists: "Favorite lists",
-    listTabs: "Favorite list tabs",
+    shelfMenuLabel: "Favorite list: {{list}}",
     exitSelection: "Exit selection",
     selectWorks: "Select works",
     editLists: "Edit lists",

@@ -48,9 +48,12 @@ record/
 
 ## Browsing
 
-Record shows one folder at a time. The path bar at the top names the folder and
-leads back to any folder that contains it, with **Continue watching** and
-**Refresh** at the right end. The
+Record shows one folder at a time. The path bar at the top stays on one line,
+with **Continue watching** and **Refresh** at the right end: the Record icon
+leads back to the root, the folders above lead back to themselves, and the open
+folder's name comes last. A phone shows the folder above the open one and a
+wide screen the four nearest; the folders between fold into **…**, which lists
+them, and a name too long for the line is shortened. The
 address keeps the open folder, so browser Back, Forward, and reload return to
 the same place; Backspace also steps up one folder.
 
@@ -181,7 +184,9 @@ out of the queue the player restores after a reload.
 An account with file management access (`downloads:manage`) can delete Record
 files and folders. **Delete** is in a **More actions** menu: at the top right
 of the video player, at the top of the photo viewer, at the end of each row under
-**Files**, and beside the name of each video and folder tile. A review names the file or
+**Files**, and beside the name of each video and folder tile. On a phone the menu
+rises from the bottom of the screen and names the file or folder at its top, with
+a video's length and size. A review names the file or
 folder by its path inside the record root and lists what goes and what stays;
 **Continue**, then **Move to trash**, deletes it. After a file is deleted, the
 viewer moves on to the next video or photo, or closes when there is none.

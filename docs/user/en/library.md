@@ -234,7 +234,7 @@ an ordinary list, makes all of them favorites, and removes the rule. A tag that
 is later hidden or deleted stays in the rule, crossed out, and matches no work.
 
 Switching lists keeps the
-full favorite-list row stable while results load, and Shelved is the final
+controls and works in place while results load, and Shelved is the final
 listening-state option. Playback cursors alone never add a work to Favorites.
 **Filters** holds both work filters. The listening status shows how many of the
 shelf's works carry each mark. The resource narrows favorite works by the
@@ -258,14 +258,16 @@ place of a top page bar; a description shows as the name's tooltip. Search and
 the Filters, sort, display, and selection buttons sit beside the header, or
 below it on a narrower page. **Hide shelves** at the start of the header row
 hides the shelf list so the works fill the width, and **Show shelves** brings it
-back; this device remembers the choice. Phones show the same shelves as one scrollable row whose selected chip names
-the open shelf in place of the header, then one row with the named sort and the Search, Filters,
+back; this device remembers the choice. On phones the app header names the open
+shelf in place of the page name, followed by its works count; the shelf opens a
+menu of every shelf with its count, then **Add list** and **Edit lists**. Below
+the header come one row with the named sort and the Search, Filters,
 display, and selection buttons, and the Quick mark statuses with their counts as
 a scrollable chip row. Search opens a field above that row, which stays open
 while it holds a query; on phones Filters holds only the resource. Display options switch works
 between cards and a denser list with each work's resume point.
 
-**Add list** in the shelves and **Edit list** on a list's shelf open one list's
+**Add list** in the shelves or the phone shelf menu and **Edit list** on a list's shelf open one list's
 editor: its name with the icon beside it, an optional description, the rule of a
 smart list with **Convert to regular list**, and **Delete list**. A name another list already uses is pointed out
 but allowed. **Edit lists** shows every list; **Move up** and **Move down**

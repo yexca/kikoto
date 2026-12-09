@@ -1,57 +1,108 @@
 import type { TFunction } from "i18next";
-import { AlertTriangle, Check, ChevronRight, Clapperboard, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Clapperboard, Folder, Loader2, RefreshCw } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { RecordAsset, RecordRoot } from "@/lib/api";
+import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowPath, workflowRunPath } from "@/lib/workflowLinks";
 
 import { RecordContinuePicker } from "./RecordContinuePicker";
 import type { RecordCrumb } from "./recordsLocation";
 import type { RecordScanState } from "./useRecordScan";
 
-/** The folder path from the root; every step but the current folder opens it. */
+const crumbButton =
+  "flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:min-h-9";
+
+const separator = <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />;
+
+/**
+ * The folder path from the root on one line; every step but the current
+ * folder opens it. Below the root, which shows only its icon, a phone keeps
+ * the parent and the current folder and a wide layout the last four steps;
+ * the folders between fold into a menu. Names truncate instead of scrolling.
+ */
 export function RecordBreadcrumb({
   trail,
+  phone,
   onOpenCrumb,
 }: {
   trail: readonly RecordCrumb[];
+  phone: boolean;
   /** The index of the trail step to open; -1 opens the root. */
   onOpenCrumb: (index: number) => void;
 }) {
   const { t } = useTranslation();
-  const steps = [{ id: 0, name: t("nav.record") }, ...trail];
+  const rootName = t("nav.record");
+  const shown = phone ? 2 : 4;
+  const hiddenCount = Math.max(0, trail.length - shown);
+  const name = (step: RecordCrumb) => step.name || t("records.unknownFolder");
   return (
-    <nav
-      aria-label={t("records.breadcrumb")}
-      className="app-scrollbar min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
-    >
-      <ol className="flex w-max items-center gap-0.5 text-sm">
-        {steps.map((step, index) => {
-          const current = index === steps.length - 1;
-          const name = step.name || t("records.unknownFolder");
+    <nav aria-label={t("records.breadcrumb")} className="min-w-0 flex-1">
+      <ol className="flex min-w-0 items-center gap-0.5 text-sm">
+        <li className="flex shrink-0 items-center">
+          {trail.length === 0 ? (
+            <span aria-current="page" className="flex min-h-11 items-center gap-1.5 px-1.5 font-semibold sm:min-h-9">
+              <Clapperboard className="h-4 w-4 text-primary" aria-hidden="true" />
+              {rootName}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={cn(crumbButton, "w-9 justify-center px-0")}
+              aria-label={rootName}
+              title={rootName}
+              onClick={() => onOpenCrumb(-1)}
+            >
+              <Clapperboard className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </li>
+        {hiddenCount > 0 && (
+          <li className="flex shrink-0 items-center gap-0.5">
+            {separator}
+            <ActionMenu
+              sheet={phone}
+              quiet
+              label={t("records.hiddenFolders", { count: hiddenCount })}
+              buttonLabel={t("records.hiddenFolders", { count: hiddenCount })}
+              buttonLabelClassName="hidden"
+              triggerClassName="h-8 w-8 text-muted-foreground"
+              subject={{ title: t("records.breadcrumb") }}
+              items={trail.slice(0, hiddenCount).map((step, index) => ({
+                key: `${step.id}-${index}`,
+                label: name(step),
+                icon: <Folder className="h-4 w-4" />,
+                onSelect: () => onOpenCrumb(index),
+              }))}
+            />
+          </li>
+        )}
+        {trail.slice(hiddenCount).map((step, offset) => {
+          const index = hiddenCount + offset;
+          const current = index === trail.length - 1;
           return (
-            <li key={`${step.id}-${index}`} className="flex items-center gap-0.5">
-              {index > 0 && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            <li
+              key={`${step.id}-${index}`}
+              // The current folder keeps its room; the folders above it truncate first.
+              className={cn("flex min-w-0 items-center gap-0.5", current ? "shrink" : "min-w-14 max-w-[40%] shrink")}
+            >
+              {separator}
               {current ? (
                 <span
                   aria-current="page"
-                  className="flex min-h-11 items-center gap-1.5 px-1.5 font-semibold sm:min-h-9"
+                  className="min-h-11 min-w-0 truncate px-1.5 font-semibold leading-[2.75rem] sm:min-h-9 sm:leading-9"
+                  title={name(step)}
                 >
-                  {index === 0 && <Clapperboard className="h-4 w-4 text-primary" aria-hidden="true" />}
-                  {name}
+                  {name(step)}
                 </span>
               ) : (
-                <button
-                  type="button"
-                  className="flex min-h-11 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:min-h-9"
-                  onClick={() => onOpenCrumb(index - 1)}
-                >
-                  {index === 0 && <Clapperboard className="h-4 w-4" aria-hidden="true" />}
-                  {name}
+                <button type="button" className={crumbButton} title={name(step)} onClick={() => onOpenCrumb(index)}>
+                  <span className="truncate">{name(step)}</span>
                 </button>
               )}
             </li>
@@ -175,7 +226,7 @@ export function RecordsToolbar({
 
   return (
     <div className="flex items-center gap-2">
-      <RecordBreadcrumb trail={trail} onOpenCrumb={onOpenCrumb} />
+      <RecordBreadcrumb trail={trail} phone={phone} onOpenCrumb={onOpenCrumb} />
       <div className="flex shrink-0 items-center gap-2">
         <RecordScanStatus scan={scan} canOpenRun={canOpenRun} />
         <RecordContinuePicker assets={continueAssets} phone={phone} onOpen={onOpenContinue} />

@@ -53,6 +53,8 @@ export const recordsEnglish = {
     notScannedNeedsWrite: "Someone with library access must scan the record root first.",
     breadcrumb: "Folder path",
     unknownFolder: "Folder",
+    hiddenFolders_one: "Show {{count}} more folder",
+    hiddenFolders_other: "Show {{count}} more folders",
     refresh: "Refresh",
     scan: "Scan",
     scanStatus: {

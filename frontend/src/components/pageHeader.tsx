@@ -69,8 +69,9 @@ export function PageHeaderProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Where a browse page's own phone title, such as the Library source menu,
- * renders in the app header beside the app icon. It collapses while empty.
+ * Where a browse page's own phone title, such as the Library source menu, or
+ * what it adds to its name, such as a count, renders in the app header. It
+ * collapses while empty.
  */
 export function PageHeaderTitleSlot({ className }: { className?: string }) {
   const context = useContext(PageHeaderTitleSlotContext);
@@ -78,15 +79,23 @@ export function PageHeaderTitleSlot({ className }: { className?: string }) {
 }
 
 /**
- * Renders its children in the header title slot while the calling page is the
- * visible one. The children keep the page's own state and context; nothing
- * renders while a detail page holds the header's back button.
+ * Renders its children in the header title slot, after the page name, while
+ * the calling page is the visible one. With `replacesTitle` the children are
+ * the page's own title control and the page name gives way to them. The
+ * children keep the page's own state and context; nothing renders while a
+ * detail page holds the header's back button.
  */
-export function PageHeaderTitle({ children }: { children: ReactNode }) {
+export function PageHeaderTitle({ children, replacesTitle = false }: { children: ReactNode; replacesTitle?: boolean }) {
   const context = useContext(PageHeaderTitleSlotContext);
   const active = useContext(PageActiveContext);
   if (!active || !context?.slot) return null;
-  return createPortal(children, context.slot);
+  return createPortal(
+    <>
+      {replacesTitle && <span data-replaces-page-title hidden />}
+      {children}
+    </>,
+    context.slot,
+  );
 }
 
 /**

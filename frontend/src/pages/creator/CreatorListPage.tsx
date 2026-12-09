@@ -11,11 +11,14 @@ import {
   creatorCollectionClassName,
 } from "@/components/creator/CreatorCard";
 import { CreatorListToolbar } from "@/components/creator/CreatorListToolbar";
+import { PageHeaderTitle } from "@/components/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { useBrowseHistoryState } from "@/hooks/useBrowseHistoryState";
+import { numberFormat } from "@/i18n/format";
+import { useLocale } from "@/i18n/LocaleProvider";
 import { currentInternalLocation } from "@/lib/browserHistory";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { startLoad } from "@/lib/effectScope";
@@ -82,6 +85,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
   };
 }) {
   const { t } = useTranslation();
+  const { resolvedLocale } = useLocale();
   const auth = useAuth();
   const toast = useToast();
   const storageScope = currentClientStorageScope(auth.user?.id ?? null);
@@ -245,6 +249,14 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
 
   return (
     <div ref={resultsScroll.anchorRef} className="relative scroll-mt-24 space-y-5">
+      {hasLoaded && (
+        // The phone header follows the page name with the count; the pagination row reads it out.
+        <PageHeaderTitle>
+          <span aria-hidden="true" className="shrink-0 text-sm tabular-nums text-muted-foreground">
+            {numberFormat(resolvedLocale).format(total)}
+          </span>
+        </PageHeaderTitle>
+      )}
       {message && <div className="rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground">{message}</div>}
 
       <section className="space-y-3">

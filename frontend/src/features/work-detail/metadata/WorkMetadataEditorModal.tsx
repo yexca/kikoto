@@ -38,6 +38,7 @@ import {
 } from "./metadataLanguageScope";
 import { MetadataPreviewDialog, type MetadataPreviewSelections } from "./MetadataPreviewDialog";
 import type { WorkMetadataPreview, WorkMetadataPreviewValues } from "@/lib/api";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import {
   coverFieldStatus,
   metadataEditorInitialState,
@@ -108,6 +109,7 @@ export function WorkMetadataEditorModal({
   onTranslateWithAI?: () => void;
 }) {
   const { t } = useTranslation();
+  const sheet = useMobileNavigationLayout();
   const toast = useToast();
   // A custom work has no provider product to link, bundle, or fetch from.
   const sections = work.customWork ? allSections.filter((item) => item.id !== "source") : allSections;
@@ -504,6 +506,7 @@ export function WorkMetadataEditorModal({
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {refreshActions}
                 <ActionMenu
+                  sheet={sheet}
                   label={t("metadataEditor.moreActions")}
                   buttonLabel={t("metadataEditor.more")}
                   items={moreActions}

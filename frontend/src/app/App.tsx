@@ -332,10 +332,6 @@ function AuthenticatedApp() {
       return inBottomNavigation(item.id) ? [] : [{ item, placement: "compact" }];
     });
   }, [mobileNavItems, visibleNavItems]);
-  // The bottom navigation names its own tabs, so they show the Kikoto mark. A
-  // page that only fills a slot an account cannot use, such as About for an
-  // anonymous visitor, keeps its title.
-  const showMobilePageTitle = !mobileNavItems.some((item) => item.id === page && preferredMobileTabs.includes(item.id));
   const activeItem = useMemo(() => visibleNavItems.find((item) => item.id === page), [page, visibleNavItems]);
   const canAccessCurrentPage =
     page !== "not-found" && canAccessPage(page, authState, navigationHasPermission, viewsAdministration);
@@ -555,7 +551,6 @@ function AuthenticatedApp() {
                       ? navigationLabel(activeItem, t)
                       : t("nav.library")
                 }
-                showMobileTitle={showMobilePageTitle}
               />
               <HeaderActions
                 user={auth.user}
@@ -758,7 +753,7 @@ function AuthenticatedApp() {
   );
 }
 
-function AppHeaderTitle({ title, showMobileTitle }: { title: string; showMobileTitle: boolean }) {
+function AppHeaderTitle({ title }: { title: string }) {
   const back = usePageHeaderBackState();
   if (back) {
     return (
@@ -789,13 +784,14 @@ function AppHeaderTitle({ title, showMobileTitle }: { title: string; showMobileT
       </div>
     );
   }
+  // A phone shows the Kikoto mark and the page name, followed by what the page
+  // adds, such as a count; a page whose own title control names it, such as
+  // the Library source menu, takes the name's place.
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      {!showMobileTitle && <img src="/kikoto-icon-64.png" alt="Kikoto" className="h-7 w-7 shrink-0 lg:hidden" />}
-      <h1 className={cx("truncate text-base font-semibold lg:text-2xl", !showMobileTitle && "hidden lg:block")}>
-        {title}
-      </h1>
-      <PageHeaderTitleSlot className="flex min-w-0 items-center gap-1 empty:hidden lg:hidden" />
+    <div className="flex min-w-0 items-center gap-1.5 max-lg:[&:has([data-replaces-page-title])>h1]:hidden">
+      <img src="/kikoto-icon-64.png" alt="Kikoto" className="mr-0.5 h-7 w-7 shrink-0 lg:hidden" />
+      <h1 className="min-w-0 truncate text-base font-semibold lg:text-2xl">{title}</h1>
+      <PageHeaderTitleSlot className="flex min-w-0 items-center gap-1.5 empty:hidden lg:hidden" />
     </div>
   );
 }

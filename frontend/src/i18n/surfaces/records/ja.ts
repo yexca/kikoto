@@ -55,6 +55,8 @@ export const recordsJapanese = {
     notScannedNeedsWrite: "ライブラリ権限を持つユーザーが先に記録ルートをスキャンする必要があります。",
     breadcrumb: "フォルダーのパス",
     unknownFolder: "フォルダー",
+    hiddenFolders_one: "ほかのフォルダー {{count}} 件を表示",
+    hiddenFolders_other: "ほかのフォルダー {{count}} 件を表示",
     refresh: "更新",
     scan: "スキャン",
     scanStatus: {

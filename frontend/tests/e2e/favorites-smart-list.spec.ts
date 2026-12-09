@@ -181,7 +181,7 @@ test("@desktop a smart list is created from tags and reports its new works until
   await expect(rule).toHaveCount(0);
 });
 
-test("a phone shelf strip with new works off screen keeps the page and its bottom navigation in view", async ({
+test("the phone shelf menu names a smart list's new works and keeps the page and its bottom navigation in view", async ({
   page,
 }) => {
   const userLists = Array.from({ length: 4 }, (_, index) =>
@@ -197,7 +197,13 @@ test("a phone shelf strip with new works off screen keeps the page and its botto
   await mockSmartLists(page, [...userLists, smartList]);
   await page.goto("/favorites");
 
-  const smartShelf = page.getByRole("button", { name: /Example smart list/ });
+  await page
+    .locator("header")
+    .getByRole("button", { name: /^Favorite list:/ })
+    .click();
+  const smartShelf = page.getByRole("menu", { name: "Favorite lists" }).getByRole("menuitemradio", {
+    name: /Example smart list/,
+  });
   await expect(smartShelf).toHaveAccessibleName(/1 new work/);
   const fitsViewport = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

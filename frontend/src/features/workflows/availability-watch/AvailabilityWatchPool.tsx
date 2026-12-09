@@ -23,6 +23,7 @@ import { useArmedConfirm } from "@/hooks/useArmedConfirm";
 import { api, type AvailabilityWatch, type AvailabilityWatchTarget } from "@/lib/api";
 import { deviceKey, localStore } from "@/lib/clientStorage";
 import { cn } from "@/lib/tailwindClassNames";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 import { AvailabilityWatchFamilyDialog } from "./AvailabilityWatchFamilyDialog";
 import { AvailabilityWatchLoadState } from "./AvailabilityWatchPanel";
@@ -72,6 +73,7 @@ export function WatchPoolActionMenu({
   permissions: WatchCardPermissions | null;
   actions: WatchTargetActions;
 }) {
+  const sheet = useMobileNavigationLayout();
   const targets = watch?.targets ?? [];
   const fetchable = targets.filter((target) => watchTargetAllows(target, "fetch"));
   const { inLibrary, done } = cleanableWatchTargets(targets);
@@ -118,6 +120,7 @@ export function WatchPoolActionMenu({
     : [];
   return (
     <ActionMenu
+      sheet={sheet}
       label={workflowCopy("watchView.actions")}
       buttonLabel={workflowCopy("watchView.actionsButton")}
       keepWhenEmpty

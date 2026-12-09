@@ -52,7 +52,7 @@ export function MobileLibraryToolbar({
   const totalPages = format.format(resultPage.totalPages);
   return (
     <div className="space-y-3" data-toast-avoid>
-      <PageHeaderTitle>
+      <PageHeaderTitle replacesTitle>
         <LibrarySourceMenu {...source} />
         {/* The source name truncates before the count and page do. */}
         <p className="flex shrink-0 flex-col text-xs leading-4 text-muted-foreground">

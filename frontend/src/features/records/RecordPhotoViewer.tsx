@@ -7,6 +7,7 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { type ImageZoom, ZoomableImage } from "@/components/zoomable-image";
 import { assetURL, type RecordAsset } from "@/lib/api";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 import { baseName } from "./recordsModel";
 
@@ -35,6 +36,7 @@ export function RecordPhotoViewer({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const sheet = useMobileNavigationLayout();
   const [zoomState, setZoomState] = useState<{ id: number; zoom: ImageZoom }>({ id: photo.id, zoom: "fit" });
   const zoom = zoomState.id === photo.id ? zoomState.zoom : "fit";
   const title = baseName(photo.name);
@@ -81,11 +83,14 @@ export function RecordPhotoViewer({
         </div>
         {onDelete && (
           <ActionMenu
+            sheet={sheet}
             quiet
             label={t("records.actions.more")}
             buttonLabel={t("records.actions.more")}
             buttonLabelClassName="hidden"
             triggerClassName="h-11 w-11"
+            align="end"
+            subject={{ title }}
             items={[
               {
                 key: "delete",

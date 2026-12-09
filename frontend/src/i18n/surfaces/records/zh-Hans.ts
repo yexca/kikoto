@@ -48,6 +48,8 @@ export const recordsHans = {
     notScannedNeedsWrite: "需要有资料库权限的用户先扫描记录根目录。",
     breadcrumb: "文件夹路径",
     unknownFolder: "文件夹",
+    hiddenFolders_one: "显示另外 {{count}} 层文件夹",
+    hiddenFolders_other: "显示另外 {{count}} 层文件夹",
     refresh: "刷新",
     scan: "扫描",
     scanStatus: {

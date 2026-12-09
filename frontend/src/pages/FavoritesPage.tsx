@@ -26,7 +26,7 @@ import { FavoriteShelfHeader } from "@/features/favorites/FavoriteShelfHeader";
 import {
   FavoriteShelfListToggle,
   FavoriteShelfSidebar,
-  FavoriteShelfStrip,
+  FavoriteShelfHeaderMenu,
   type FavoriteShelfNavigation,
 } from "@/features/favorites/FavoriteShelfNavigator";
 import { EmptyFavorites, FavoriteLoadError } from "@/features/favorites/FavoriteStates";
@@ -626,10 +626,8 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
         <div ref={resultsScroll.anchorRef} className="@container min-w-0 flex-1 scroll-mt-24 space-y-5">
           {mobileNavigationLayout ? (
             <div className="space-y-3">
-              <div data-toast-avoid>
-                <FavoriteShelfStrip navigation={navigation} />
-              </div>
-              {/* The shelf row above names the open shelf, so a phone draws no header line. */}
+              <FavoriteShelfHeaderMenu navigation={navigation} worksTotal={hasWorksSnapshot ? totalWorks : null} />
+              {/* The header menu names the open shelf, so a phone draws no header line. */}
               <h2 className="sr-only">{shelfTitle}</h2>
               <FavoriteMobileControls
                 query={query}

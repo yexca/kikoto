@@ -3271,7 +3271,7 @@ export const surfaceHans = {
     all: "全部收藏",
     allShort: "全部",
     lists: "收藏列表",
-    listTabs: "收藏列表标签",
+    shelfMenuLabel: "收藏列表：{{list}}",
     exitSelection: "退出选择",
     selectWorks: "选择作品",
     editLists: "管理列表",

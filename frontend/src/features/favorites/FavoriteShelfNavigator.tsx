@@ -1,12 +1,26 @@
-import { Heart, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Zap, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  Check,
+  ChevronDown,
+  Heart,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Plus,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { favoriteListIcon } from "@/components/favorite-list/favoriteListIcons";
+import { PageHeaderTitle } from "@/components/pageHeader";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubNavActiveMark, SubNavColumn, SubNavHeading, subNavItemClassName } from "@/components/ui/sub-nav";
 import type { FavoriteList } from "@/lib/api";
+import { numberFormat } from "@/i18n/format";
+import { useLocale } from "@/i18n/LocaleProvider";
 import { cn } from "@/lib/tailwindClassNames";
 
 export type FavoriteShelfNavigation = {
@@ -271,99 +285,120 @@ function ShelfSkeletonRows() {
   );
 }
 
-/** The compact shelf row: one scrollable strip of every shelf, ending with list editing. */
-export function FavoriteShelfStrip({ navigation }: { navigation: FavoriteShelfNavigation }) {
+const shelfMenuItemClassName =
+  "flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * The phone shelf picker in the app header, in place of the page name: the
+ * open shelf with its works count, opening a menu of every shelf followed by
+ * Add list and Edit lists.
+ */
+export function FavoriteShelfHeaderMenu({
+  navigation,
+  worksTotal,
+}: {
+  navigation: FavoriteShelfNavigation;
+  /** The open shelf's works count, once it is known. */
+  worksTotal: number | null;
+}) {
   const { t } = useTranslation();
+  const { resolvedLocale } = useLocale();
   const { all, lists } = useShelfItems(navigation);
-  const stripRef = useRef<HTMLDivElement>(null);
-  const activeKey = [all, ...lists].find((item) => item.active)?.key ?? "";
-
-  // Only the strip scrolls, e.g. after a deep link to a later list; the page keeps its position.
-  useEffect(() => {
-    const strip = stripRef.current;
-    const chip = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !chip || strip.scrollWidth <= strip.clientWidth) return;
-    const row = strip.getBoundingClientRect();
-    const box = chip.getBoundingClientRect();
-    // A sub-pixel overlap is not worth moving the row the user just tapped in.
-    if (box.left < row.left - 1) strip.scrollLeft -= Math.ceil(row.left - box.left);
-    else if (box.right > row.right + 1) strip.scrollLeft += Math.ceil(box.right - row.right);
-  }, [activeKey, navigation.listsLoading]);
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const items = [all, ...lists];
+  const current = items.find((item) => item.active);
+  const choose = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
 
   return (
-    <div className="flex items-center gap-2">
-      {/* Relative, so the badges' screen reader text is clipped with the row and never widens the page. */}
-      <div
-        ref={stripRef}
-        className="relative -mx-1 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 scrollbar-hidden"
-        role="region"
-        aria-label={t("favorites.listTabs")}
-      >
-        <div className="flex w-max min-w-full items-center gap-1.5 py-1" role="group" aria-label={t("favorites.lists")}>
-          {navigation.listsLoading ? (
-            Array.from({ length: 4 }, (_, index) => (
-              <Skeleton key={index} reveal className="h-9 w-24 shrink-0 rounded-[var(--badge-radius)]" />
-            ))
-          ) : (
+    <PageHeaderTitle replacesTitle>
+      <div className="relative min-w-0 max-w-[11rem]" ref={anchorRef}>
+        <button
+          type="button"
+          className="inline-flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-[var(--control-radius)] px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={t("favorites.shelfMenuLabel", { list: current?.label ?? t("favorites.lists") })}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {current ? (
             <>
-              {[all, ...lists].map((item) => (
-                <ShelfChip key={item.key} item={item} />
-              ))}
+              <current.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0 truncate">{current.label}</span>
             </>
+          ) : (
+            <Skeleton className="h-4 w-20" />
           )}
-        </div>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+        <AnchoredPopover
+          open={open}
+          anchorRef={anchorRef}
+          onOpenChange={setOpen}
+          bottomCollisionPadding={168}
+          className="w-max min-w-48 max-w-[min(18rem,calc(100vw-1.5rem))] p-1 text-sm"
+        >
+          <div role="menu" aria-label={t("favorites.lists")}>
+            {items.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={item.active}
+                title={item.title}
+                className={cn(shelfMenuItemClassName, item.active && "bg-primary/10 font-medium text-primary")}
+                onClick={() => choose(item.onSelect)}
+              >
+                <span
+                  className={cn(
+                    "relative grid h-5 w-5 shrink-0 place-items-center",
+                    !item.active && "text-muted-foreground",
+                  )}
+                >
+                  <item.icon className="h-4 w-4" aria-hidden="true" />
+                  {item.smart && <SmartListMark />}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {Boolean(item.newCount) && <SmartListNewCount count={item.newCount ?? 0} />}
+                {item.count !== null && (
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.count}</span>
+                )}
+                {item.active && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              </button>
+            ))}
+            {navigation.listsLoading && <ShelfSkeletonRows />}
+            <div role="separator" className="mx-2 my-1 h-px bg-border" />
+            <button
+              type="button"
+              role="menuitem"
+              className={shelfMenuItemClassName}
+              disabled={navigation.listsLoading}
+              onClick={() => choose(navigation.onAddList)}
+            >
+              <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {t("favorites.addList")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={shelfMenuItemClassName}
+              disabled={navigation.listsLoading}
+              onClick={() => choose(navigation.onEditLists)}
+            >
+              <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {t("favorites.editLists")}
+            </button>
+          </div>
+        </AnchoredPopover>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="group -m-1 h-11 w-11 shrink-0 hover:bg-transparent"
-        disabled={navigation.listsLoading}
-        onClick={navigation.onEditLists}
-        aria-label={t("favorites.editLists")}
-        title={t("favorites.editLists")}
-      >
-        <span className="grid h-9 w-9 place-items-center rounded-[var(--badge-radius)] border border-input bg-card transition-colors group-hover:bg-muted">
-          <Pencil className="h-4 w-4" />
-        </span>
-      </Button>
-    </div>
-  );
-}
-
-function ShelfChip({ item }: { item: ShelfItem }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      className="group -my-1 inline-flex h-11 shrink-0 items-center rounded-[var(--badge-radius)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[var(--press-scale)] motion-reduce:active:scale-100"
-      aria-pressed={item.active}
-      title={item.title}
-      onClick={item.onSelect}
-    >
-      <span
-        className={cn(
-          "inline-flex h-9 items-center gap-1.5 rounded-[var(--badge-radius)] border px-3 text-sm font-medium transition-colors",
-          item.active
-            ? "border-primary bg-primary text-primary-foreground"
-            : "bg-card text-foreground/80 group-hover:bg-muted group-hover:text-foreground",
-        )}
-      >
-        <item.icon className="h-4 w-4 shrink-0" />
-        <span className="max-w-40 truncate">{item.label}</span>
-        {item.smart && <Zap className="h-3 w-3 shrink-0 opacity-75" aria-label={t("favorites.smart.kind")} />}
-        {Boolean(item.newCount) && (
-          <span
-            className={cn(
-              "rounded-[calc(var(--badge-radius)-2px)] px-1.5 text-2xs font-semibold leading-4 tabular-nums",
-              item.active ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
-            )}
-          >
-            <span aria-hidden="true">{item.newCount}</span>
-            <span className="sr-only">{t("favorites.smart.newCount", { count: item.newCount ?? 0 })}</span>
-          </span>
-        )}
-        {item.count !== null && <span className="text-xs tabular-nums opacity-75">{item.count}</span>}
-      </span>
-    </button>
+      {worksTotal !== null && (
+        <p className="min-w-0 shrink-0 truncate text-xs text-muted-foreground">
+          {t("library.resultCount", { value: numberFormat(resolvedLocale).format(worksTotal) })}
+        </p>
+      )}
+    </PageHeaderTitle>
   );
 }

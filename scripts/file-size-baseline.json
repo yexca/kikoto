@@ -18,7 +18,7 @@
   "backend/internal/outbound/policy.go": 838,
   "backend/internal/record/store.go": 1009,
   "backend/internal/storage/migration.go": 985,
-  "frontend/src/app/App.tsx": 1152,
+  "frontend/src/app/App.tsx": 1148,
   "frontend/src/components/work-card/WorkCardShell.tsx": 1529,
   "frontend/src/features/listening-history/ListeningHistoryPage.tsx": 838,
   "frontend/src/features/maintenance/WorkMaintenance.tsx": 812,
@@ -28,7 +28,7 @@
   "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1503,
   "frontend/src/features/work-detail/workflows/RemoteFetchWorkspaceDialog.tsx": 1071,
   "frontend/src/pages/circle/CircleDetailPage.tsx": 1001,
-  "frontend/src/pages/FavoritesPage.tsx": 810,
+  "frontend/src/pages/FavoritesPage.tsx": 808,
   "frontend/src/pages/LibraryPage.tsx": 927,
   "frontend/src/pages/MaintenancePage.tsx": 951,
   "frontend/src/pages/voice/VoiceDetailPage.tsx": 983

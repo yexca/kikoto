@@ -285,11 +285,14 @@ export function RecordMediaPlayer({
         </Button>
         {onDelete && (
           <ActionMenu
+            sheet={phone}
             quiet
             label={t("records.actions.more")}
             buttonLabel={t("records.actions.more")}
             buttonLabelClassName="hidden"
             triggerClassName="h-11 w-11"
+            align="end"
+            subject={{ title }}
             items={[
               {
                 key: "delete",

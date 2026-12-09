@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import type { ShownWorksAction, ShownWorksActions } from "@/hooks/useShownWorksActions";
 import type { ShownWorksActionResult } from "@/lib/api";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 /**
  * The menu of actions on the shown works. An action without a request is one
@@ -18,6 +19,7 @@ export function ShownWorksActionMenu({
   requests: Partial<Record<ShownWorksAction, () => Promise<ShownWorksActionResult>>>;
 }) {
   const { t } = useTranslation();
+  const sheet = useMobileNavigationLayout();
   const item = (action: ShownWorksAction, icon: ActionMenuItem["icon"]): ActionMenuItem[] => {
     const request = requests[action];
     if (!request) return [];
@@ -34,6 +36,7 @@ export function ShownWorksActionMenu({
   };
   return (
     <ActionMenu
+      sheet={sheet}
       label={t("subscriptions.actions.label")}
       buttonLabel={t("subscriptions.actions.button")}
       keepWhenEmpty

@@ -15,6 +15,16 @@
   buffers it, is polled as before.
 - Record subfolders appear as wide tiles in the video tiles' columns, two to a
   row on a phone, and show the folder's backdrop before its poster.
+- On a phone, **More** menus open as a sheet from the bottom of the screen; a
+  Record file's or folder's menu names it at the top, with a video's length
+  and size. On every screen a delete action stands apart after a divider.
+- The Record path bar stays on one line instead of scrolling: the root shows
+  as its icon, the folders between fold into **…**, and long names are
+  shortened.
+- On a phone, every page's header shows its name beside the Kikoto mark. The
+  Circles and Voice Actors headers follow it with their count, and Favorites
+  names the open shelf there, with a menu that switches shelves and adds or
+  edits lists, in place of the shelf row.
 
 </details>
 

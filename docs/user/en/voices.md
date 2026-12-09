@@ -26,7 +26,8 @@ Voice pages present persisted person and credit data.
   `Available`, `Local`, `Remote`, and `Missing`, and the pressed chip names
   the current view. On a phone the chips scroll sideways with **Search** and
   page size at the row's end; **Search** opens the search field above the
-  row, and closing it clears the search. User tags remain
+  row, and closing it clears the search. On a phone the app header follows the page
+  name with how many voice actors the view lists. User tags remain
   visible and searchable, but the list does not expose a tag filter.
 - Shows favorite and user tag state.
 - Shows confirmed aliases under the detail title. Alias review, duplicate
