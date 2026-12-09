@@ -164,7 +164,7 @@ func (s *Server) stageAndPublishRemoteFetch(ctx context.Context, manifest remote
 	if err != nil {
 		return 0, err
 	}
-	if manifest.State == "published" || manifest.State == "registered" || manifest.State == "completed" {
+	if remoteFetchManifestPublished(manifest.State) {
 		return countPromotedFetchItems(plan.Items), nil
 	}
 	if countPromotedFetchItems(plan.Items) == 0 {
@@ -407,14 +407,16 @@ func (files distinctFetchFiles) claim(info os.FileInfo, relativePath string) str
 // replaced file stays recoverable until the Fetch completes. Cancellation may
 // prevent publication from starting, but once started it must record where
 // the files are, so a service stop cannot leave finished renames marked as
-// still publishing. No custom work renames a folder while files are placed;
-// a scan or cleanup may hold the lock for a long time, so the wait stays
-// cancellable and the time limit covers only the placement.
+// still publishing. No scan, folder edit, cleanup, or custom work changes
+// library folders while files are placed; a scan or cleanup may hold them for
+// a long time, so the wait stays cancellable and the time limit covers only
+// the placement.
 func (s *Server) publishRemoteFetchFiles(ctx context.Context, manifest remoteFetchManifestRecord, paths remoteFetchPublishPaths) error {
-	if err := s.mediaCleanupMu.LockContext(ctx); err != nil {
+	release, err := s.holdLibraryFoldersForFetch(ctx)
+	if err != nil {
 		return err
 	}
-	defer s.mediaCleanupMu.Unlock()
+	defer release()
 	root, scoped, err := s.openRemoteFetchPublishPaths(paths)
 	if err != nil {
 		return err
@@ -782,10 +784,77 @@ func (s *Server) settleInterruptedRemoteFetchPublication(ctx context.Context, ma
 	if err := s.ensureLibraryPathOnline(ctx, manifest.TargetRoot); err != nil {
 		return manifest, err
 	}
-	if err := s.reconcilePublishingRemoteFetch(ctx, manifest); err != nil {
+	release, err := s.holdLibraryFoldersForFetch(ctx)
+	if err != nil {
 		return manifest, err
 	}
-	return s.loadRemoteFetchManifest(ctx, manifest.WorkflowRunID)
+	defer release()
+	if err := s.reconcilePublishingRemoteFetch(ctx, manifest); err != nil {
+		s.endRemoteFetchFolderHold(ctx)
+		return manifest, err
+	}
+	settled, err := s.loadRemoteFetchManifest(ctx, manifest.WorkflowRunID)
+	if err != nil || !remoteFetchManifestPublished(settled.State) {
+		// Nothing waits to be registered: the Fetch stages again, and the
+		// library folders stay free while it does.
+		s.endRemoteFetchFolderHold(ctx)
+	}
+	return settled, err
+}
+
+func remoteFetchManifestPublished(state string) bool {
+	return state == "published" || state == "registered" || state == "completed"
+}
+
+// remoteFetchFolderHold keeps Server.mediaCleanupMu from the first file a
+// Fetch places until its files are registered, so no scan, folder edit, or
+// cleanup sees a published target before the Fetch records it. The hold is
+// taken at the first placement, so staging and downloads never wait for it,
+// and it belongs to one goroutine.
+type remoteFetchFolderHold struct {
+	mu   *contextMutex
+	held bool
+}
+
+type remoteFetchFolderHoldKey struct{}
+
+// withRemoteFetchFolderHold returns a context in which publication and
+// registration share one hold of the library folders, and the release that
+// ends it. Release is safe to call more than once.
+func (s *Server) withRemoteFetchFolderHold(ctx context.Context) (context.Context, func()) {
+	hold := &remoteFetchFolderHold{mu: &s.mediaCleanupMu}
+	ctx = context.WithValue(ctx, remoteFetchFolderHoldKey{}, hold)
+	return ctx, func() { s.endRemoteFetchFolderHold(ctx) }
+}
+
+// holdLibraryFoldersForFetch takes the library folders for a Fetch step that
+// places or registers files, waiting until ctx ends. Within a context from
+// withRemoteFetchFolderHold the folders stay held after the step, and the
+// returned release does nothing; otherwise it frees them.
+func (s *Server) holdLibraryFoldersForFetch(ctx context.Context) (func(), error) {
+	hold, scoped := ctx.Value(remoteFetchFolderHoldKey{}).(*remoteFetchFolderHold)
+	if !scoped {
+		if err := s.mediaCleanupMu.LockContext(ctx); err != nil {
+			return nil, err
+		}
+		return s.mediaCleanupMu.Unlock, nil
+	}
+	if !hold.held {
+		if err := hold.mu.LockContext(ctx); err != nil {
+			return nil, err
+		}
+		hold.held = true
+	}
+	return func() {}, nil
+}
+
+// endRemoteFetchFolderHold frees the library folders a context from
+// withRemoteFetchFolderHold holds.
+func (s *Server) endRemoteFetchFolderHold(ctx context.Context) {
+	if hold, ok := ctx.Value(remoteFetchFolderHoldKey{}).(*remoteFetchFolderHold); ok && hold.held {
+		hold.held = false
+		hold.mu.Unlock()
+	}
 }
 
 func (s *Server) reconcilePublishingRemoteFetch(ctx context.Context, manifest remoteFetchManifestRecord) error {

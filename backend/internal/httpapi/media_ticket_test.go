@@ -109,6 +109,7 @@ func TestMediaTicketIsIssuedToNativeBearerSessionsOnly(t *testing.T) {
 	var payload struct {
 		Ticket    string `json:"ticket"`
 		ExpiresAt string `json:"expiresAt"`
+		ExpiresIn int64  `json:"expiresIn"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
@@ -116,6 +117,10 @@ func TestMediaTicketIsIssuedToNativeBearerSessionsOnly(t *testing.T) {
 	expiresAt, err := time.Parse(time.RFC3339, payload.ExpiresAt)
 	if err != nil || expiresAt.Before(before.Add(mediaTicketLifetime-time.Minute)) || expiresAt.After(time.Now().Add(mediaTicketLifetime)) {
 		t.Fatalf("expiresAt = %q, want about %s ahead", payload.ExpiresAt, mediaTicketLifetime)
+	}
+	// A client times the ticket from expiresIn, on its own clock.
+	if lifetime := time.Duration(payload.ExpiresIn) * time.Second; lifetime <= mediaTicketLifetime-time.Minute || lifetime > mediaTicketLifetime {
+		t.Fatalf("expiresIn = %d, want about %s", payload.ExpiresIn, mediaTicketLifetime)
 	}
 	if !strings.HasPrefix(payload.Ticket, "1.") || strings.Contains(payload.Ticket, s.session.ID) || strings.Contains(payload.Ticket, account.SessionKey(s.session.ID)) {
 		t.Fatalf("ticket %q must be a version 1 ticket that carries neither the token nor its hex key", payload.Ticket)

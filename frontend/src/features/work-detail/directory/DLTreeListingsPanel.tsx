@@ -1,5 +1,5 @@
 import { ListChecks, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -23,10 +23,14 @@ export function DLTreeListingsPanel({ code }: { code: string }) {
   const auth = useAuth();
   const toast = useToast();
   const [listings, setListings] = useState<DLTreeWorkListings | null>(null);
-  const [checking, setChecking] = useState(false);
+  // The code a check is running for; the panel stays mounted across works.
+  const [checkingCode, setCheckingCode] = useState<string | null>(null);
+  const currentCode = useRef(code);
+  const checking = checkingCode === code;
   const canCheck = !auth.demoMode && auth.hasPermission("remote:track");
 
   useEffect(() => {
+    currentCode.current = code;
     setListings(null);
     if (!code) return;
     // The panel is a hint: a viewer who may not read listings sees nothing.
@@ -36,16 +40,18 @@ export function DLTreeListingsPanel({ code }: { code: string }) {
   if (!listings || listings.sources.length === 0) return null;
 
   const checkNow = async () => {
-    setChecking(true);
+    const checked = code;
+    setCheckingCode(checked);
     try {
-      const result = await api.checkWorkDLTreeListings(code);
-      setListings(result);
+      const result = await api.checkWorkDLTreeListings(checked);
+      // The work may have changed while the sources answered; the cards still learn the answer.
+      if (currentCode.current === checked) setListings(result);
       forgetListedSources();
       if (result.sources.some((source) => source.checkError)) toast.warning(t("libraryDetail.dltreeCheckFailed"));
     } catch (error) {
       toast.notify(toastFromError(error, t("libraryDetail.dltreeCheckFailed")));
     } finally {
-      setChecking(false);
+      setCheckingCode((current) => (current === checked ? null : current));
     }
   };
 

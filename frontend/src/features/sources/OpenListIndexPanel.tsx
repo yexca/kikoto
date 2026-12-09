@@ -71,6 +71,8 @@ export function OpenListIndexPanel({
   const [stopping, setStopping] = useState(false);
   const changed = useRef(false);
   const rootOpened = useRef(false);
+  // The newest read of each folder; an older one that lands later is dropped.
+  const newestRead = useRef(new Map<string, number>());
   // Reads the panel starts outside an effect end with it.
   const lifetime = useRef<EffectScope | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
@@ -95,12 +97,17 @@ export function OpenListIndexPanel({
   const loadDir = useStableCallback((path?: string) => {
     const scope = lifetime.current;
     if (!scope) return Promise.resolve();
+    const readKey = path ?? "<root>";
+    const read = (newestRead.current.get(readKey) ?? 0) + 1;
+    newestRead.current.set(readKey, read);
+    const newest = () => newestRead.current.get(readKey) === read;
     if (path !== undefined)
       setNodes((current) =>
         current[path] ? { ...current, [path]: { ...current[path], loading: true, failed: false } } : current,
       );
     return scope.load((signal) => api.getOpenListIndexDir(sourceId, path, signal), {
       onSuccess: (listing) => {
+        if (!newest()) return;
         setNodes((current) => mergeOpenListIndexListing(current, listing));
         if (path !== undefined) return;
         setRootPath(listing.dir.path);
@@ -114,6 +121,7 @@ export function OpenListIndexPanel({
         setSelected((current) => current ?? listing.dir.path);
       },
       onError: (error) => {
+        if (!newest()) return;
         const missing = error instanceof ApiError && error.status === 404;
         if (path === undefined) {
           if (missing) setRootMissing(true);

@@ -126,6 +126,8 @@ type Server struct {
 	// commits tells server event streams that the database may have changed.
 	commits            *storage.CommitWatcher
 	serverEvents       serverEventTiming
+	bellChangesOnce    sync.Once
+	bellChanges        *storage.StampWatcher
 	startupRepairsOnce sync.Once
 	// translationReviewMu settles translation reviews one at a time.
 	translationReviewMu sync.Mutex

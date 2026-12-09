@@ -20,9 +20,12 @@ import { assetURL } from "./apiTransport";
 import { changeApiSession } from "./apiSession";
 import {
   currentMediaTicket,
+  mayRenewRefusedTicket,
+  mediaTicketOf,
   refreshMediaTicket,
   renewRefusedMediaTicket,
   startMediaTicketLifecycle,
+  withTicket,
   type MediaTicket,
 } from "./mediaTicket";
 
@@ -154,6 +157,43 @@ describe("media tickets", () => {
     await vi.advanceTimersByTimeAsync(HOUR + 15 * 60 * 1000);
     expect(request).toHaveBeenCalledTimes(2);
     expect(currentMediaTicket()).toBe("1.second.mac");
+  });
+
+  it("times the ticket on the device clock whatever the server's clock says", async () => {
+    // The server's clock is 13 hours behind the device's, then 13 hours ahead.
+    request.mockResolvedValueOnce({
+      ticket: "1.first.mac",
+      expiresAt: new Date(Date.now() - HOUR).toISOString(),
+      expiresIn: 12 * 60 * 60,
+    });
+    await start();
+    expect(currentMediaTicket()).toBe("1.first.mac");
+    request.mockResolvedValue({
+      ticket: "1.second.mac",
+      expiresAt: new Date(Date.now() + 25 * HOUR).toISOString(),
+      expiresIn: 12 * 60 * 60,
+    });
+
+    await vi.advanceTimersByTimeAsync(6 * HOUR + 15 * 60 * 1000);
+    expect(currentMediaTicket()).toBe("1.second.mac");
+    await vi.advanceTimersByTimeAsync(6 * HOUR + 15 * 60 * 1000);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it("checks a failed source with the ticket it loaded with and renews each later refusal", () => {
+    const loaded = `${SERVER}/api/media/7/hls/index.m3u8?v=revision&ticket=1.old.mac`;
+    expect(withTicket(`${SERVER}/api/media/7/stream?profile=audio&ticket=1.new.mac`, mediaTicketOf(loaded))).toBe(
+      `${SERVER}/api/media/7/stream?profile=audio&ticket=1.old.mac`,
+    );
+    expect(withTicket(`${SERVER}/api/media/7/stream`, mediaTicketOf(`${SERVER}/api/media/7/stream`))).toBe(
+      `${SERVER}/api/media/7/stream`,
+    );
+
+    const renewal = { source: "track", at: Date.now() };
+    expect(mayRenewRefusedTicket(null, "track")).toBe(true);
+    expect(mayRenewRefusedTicket(renewal, "track", renewal.at + 5000)).toBe(false);
+    expect(mayRenewRefusedTicket(renewal, "other", renewal.at + 5000)).toBe(true);
+    expect(mayRenewRefusedTicket(renewal, "track", renewal.at + 7 * HOUR)).toBe(true);
   });
 
   it("checks the ticket when the app returns to the foreground", async () => {

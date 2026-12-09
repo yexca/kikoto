@@ -26,6 +26,10 @@ function createPlaybackRefs() {
     currentPlaybackInstanceKeyRef: { current: null as string | null },
     compatibilityPlaybackEnabledRef: { current: false },
     sourceLoadingRef: { current: false },
+    // The URL the element was given for the current source, or "" without one.
+    // An HLS playlist played through Media Source Extensions shows the element
+    // a blob: source instead, while its sections keep this URL's media ticket.
+    loadedSourceURLRef: { current: "" },
     // The playback instance whose start position has been applied.
     restoredMediaItemRef: { current: null as string | null },
     pendingPlaybackStartRef: { current: null as PendingPlaybackStart | null },

@@ -258,7 +258,14 @@ func (s *Server) prepareDemoOpenListIndex(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, demoOpenListIndexTimeout)
 	defer cancel()
-	if err := s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRebuild}); err != nil {
+	// A run never applies settings, so the index follows the seeded source
+	// first. The simulated server holds exactly the drawn works, so a root it
+	// lists as empty is a draw without dated or undated works, not a storage
+	// that is down.
+	if _, err := s.openListIndex.Configure(ctx, runSource.Scope); err != nil {
+		return err
+	}
+	if err := s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRebuild, AcceptEmpty: true}); err != nil {
 		return err
 	}
 	if err := s.openListIndex.Wait(ctx, sourceID); err != nil {

@@ -3,7 +3,8 @@ import { ApiError } from "@/lib/apiTransport";
 // Waits before reopening a failed stream; the last one repeats.
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000, 60_000];
 // A stream the server ends sooner than this counts as a failure, so a proxy
-// that closes it at once is not reopened in a tight loop.
+// that closes it at once is not reopened in a tight loop. One that lived this
+// long starts the reconnect delays over, however it ended.
 const STREAM_HEALTHY_MS = 30_000;
 // The server sends the bell's version as soon as a stream opens. A stream
 // that stays silent this long is held back by a buffering proxy, and after a
@@ -58,8 +59,11 @@ export function followBellStream({
         onUnsupported();
         return;
       }
-      if (outcome === "closed" && Date.now() - openedAt >= STREAM_HEALTHY_MS) {
-        failures = 0;
+      // A stream that lived its time was healthy, however it ended: the next
+      // failure waits from the shortest delay again.
+      const healthy = Date.now() - openedAt >= STREAM_HEALTHY_MS;
+      if (healthy) failures = 0;
+      if (outcome === "closed" && healthy) {
         connect();
         return;
       }

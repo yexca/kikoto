@@ -57,7 +57,7 @@ func TestServerEventsStreamSendsTheBellVersionWhenItChanges(t *testing.T) {
 	runID, _ := runResult.LastInsertId()
 	server := NewServer(db, config.Config{})
 	server.commits = storage.NewCommitWatcher(db, 20*time.Millisecond)
-	server.serverEvents = serverEventTiming{Spacing: 20 * time.Millisecond, Heartbeat: time.Hour, Lifetime: time.Minute}
+	server.serverEvents = serverEventTiming{Spacing: 20 * time.Millisecond, Fallback: time.Hour, Heartbeat: time.Hour, Lifetime: time.Minute}
 	actor := currentUser{ID: userID, Permissions: []string{"library:read"}}
 
 	refused := httptest.NewRecorder()

@@ -151,8 +151,10 @@ the video is on unless you turn it off, and the choice is kept for your
 account on this device. While it is on, turning the screen off or switching
 to another app continues the video's sound in the global audio player from
 the same moment, with the folder's other videos queued after it; coming back
-to Kikoto pauses the sound and continues the video from where the sound
-reached. While it is off, the video pauses.
+to Kikoto continues the video from where the sound reached, and the global
+audio player gets back the queue it had before, paused where it was. If the
+sound has moved on to another video by then, it keeps playing there. While it
+is off, the video pauses.
 
 The position is saved per account about every ten seconds, on pause, at the
 end, and when the player closes. A video

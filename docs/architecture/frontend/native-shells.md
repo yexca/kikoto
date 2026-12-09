@@ -61,11 +61,18 @@ parameter; the policy leaves a ticketed stream URL to the WebView's own
 network stack. The ticket is requested once a native session is known and
 after every session change, dropped when the session changes, and replaced
 when less than 6 of its 12 hours remain, checked every 15 minutes and on
-return to the foreground. A player builds its source URL once per load, so a
-replaced ticket never reloads a playing source. When a ticketed source
-fails and the server answers `401` for its URL, the player gets a new ticket
-and loads the source again from where it stopped, once, before its usual
-failure handling. Without a ticket, such as on a server that does not issue
+return to the foreground. Its remaining time is counted on the device's clock
+from the lifetime the server gives (`expiresIn`), so a device clock that
+disagrees with the server's neither discards a fresh ticket nor keeps an
+expired one. A player builds its source URL once per load, so a replaced
+ticket never reloads a playing source. When a ticketed source fails and the
+server answers `401` for the ticket the source loaded with, the player gets a
+new ticket and loads the source again from where it stopped, before its usual
+failure handling. An HLS playlist played through hls.js shows the media
+element a `blob:` source, so the check asks with the ticket its playlist URL
+carried. A source refused again within a minute of its renewal goes on to the
+usual failure handling; a later refusal, such as a second expiry in a long
+session, renews again. Without a ticket, such as on a server that does not issue
 one, `assetURL` returns the route unchanged and the shell intercepts it with
 the bearer session. Covers, thumbnails, subtitles, text, and downloads
 always go through the interception. iOS does not use media tickets. The

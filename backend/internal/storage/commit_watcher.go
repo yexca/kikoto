@@ -118,6 +118,109 @@ func (w *CommitWatcher) watch(ctx context.Context) {
 	}
 }
 
+// StampWatcher narrows a CommitWatcher to the commits its listeners care
+// about. A stamp is a cheap read that changes whenever what the listeners
+// show would; after commits the watcher reads it at most once per spacing,
+// however many listeners there are, and signals them only when the stamp
+// changed or could not be read. While commits keep coming without a change,
+// it still signals once per fallback period, which bounds how long a change
+// the stamp does not see waits. With no listener it reads nothing.
+type StampWatcher struct {
+	commits  *CommitWatcher
+	read     func(context.Context) (string, error)
+	spacing  time.Duration
+	fallback time.Duration
+
+	mu        sync.Mutex
+	listeners map[uint64]chan struct{}
+	next      uint64
+	stop      context.CancelFunc
+}
+
+// NewStampWatcher watches the stamp read returns after the commits that
+// commits reports.
+func NewStampWatcher(commits *CommitWatcher, read func(context.Context) (string, error), spacing, fallback time.Duration) *StampWatcher {
+	return &StampWatcher{commits: commits, read: read, spacing: spacing, fallback: fallback, listeners: map[uint64]chan struct{}{}}
+}
+
+// Subscribe returns a channel that receives a value after the stamp changes,
+// holding at most one undelivered value, and a function that ends the
+// subscription. A watch signals once after it reads its first stamp, since a
+// change committed while it started is already in that stamp.
+func (w *StampWatcher) Subscribe() (<-chan struct{}, func()) {
+	changes := make(chan struct{}, 1)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	id := w.next
+	w.next++
+	w.listeners[id] = changes
+	if w.stop == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		w.stop = cancel
+		go w.watch(ctx)
+	}
+	var once sync.Once
+	return changes, func() {
+		once.Do(func() {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			delete(w.listeners, id)
+			if len(w.listeners) == 0 && w.stop != nil {
+				w.stop()
+				w.stop = nil
+			}
+		})
+	}
+}
+
+func (w *StampWatcher) broadcast() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, changes := range w.listeners {
+		select {
+		case changes <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (w *StampWatcher) watch(ctx context.Context) {
+	// Subscribing first means a commit made while the first stamp is read is
+	// still seen afterwards.
+	commits, unsubscribe := w.commits.Subscribe()
+	defer unsubscribe()
+	stamp, err := w.read(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	w.broadcast()
+	lastRead, lastSignal := time.Now(), time.Now()
+	var due <-chan time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-commits:
+			if due == nil {
+				due = time.After(max(0, w.spacing-time.Since(lastRead)))
+			}
+		case <-due:
+			due = nil
+			next, nextErr := w.read(ctx)
+			lastRead = time.Now()
+			if ctx.Err() != nil {
+				return
+			}
+			// A failed read cannot tell whether anything changed, so it reports a change.
+			if nextErr != nil || err != nil || next != stamp || time.Since(lastSignal) >= w.fallback {
+				w.broadcast()
+				lastSignal = time.Now()
+			}
+			stamp, err = next, nextErr
+		}
+	}
+}
+
 // open connects to the database's main file, or returns nil for a database
 // with no file.
 func (w *CommitWatcher) open(ctx context.Context) (*sql.DB, error) {

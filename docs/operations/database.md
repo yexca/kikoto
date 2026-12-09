@@ -45,8 +45,12 @@ A file-backed database opens two connection pools:
   progress or queued.
 - **Commit watch**: one further query-only connection, open only while a
   client holds the server event stream. It reads SQLite's `data_version` once
-  a second, which changes when another connection commits, so a stream reads
-  what it reports only after a commit. It is never taken from the reader pool.
+  a second, which changes when another connection commits. After commits the
+  server reads one stamp of what the header bell is decided from, at most
+  every 2 seconds for all streams together, and a stream reads its bell only
+  when the stamp changed, or once a minute while other commits keep coming;
+  a running job's heartbeats and progress leave the stamp as it was. The
+  connection is never taken from the reader pool.
 
 The writer uses an immediate lock for explicit write transactions. A writer
 therefore waits before establishing a read snapshot, avoiding failed

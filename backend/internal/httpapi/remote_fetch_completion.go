@@ -13,29 +13,55 @@ import (
 // Both startup recovery and an executing retry reconcile publication before
 // consulting the remote source or cache. Once the target is published, only
 // local registration and completion remain, even if those inputs are gone.
+// The library folders stay held from the placements that finish an
+// interrupted publication until its files are registered.
 func (s *Server) resumeRemoteFetchPublication(ctx context.Context, manifest remoteFetchManifestRecord) (remoteWorkSaveResult, bool, error) {
+	ctx, release := s.withRemoteFetchFolderHold(ctx)
+	defer release()
 	manifest, err := s.settleInterruptedRemoteFetchPublication(ctx, manifest)
 	if err != nil {
 		return remoteWorkSaveResult{}, false, err
 	}
-	switch manifest.State {
-	case "published", "registered", "completed":
-		// Registration reads the published files, so it waits for their pool.
-		if err := s.ensureLibraryPathOnline(ctx, manifest.TargetRoot); err != nil {
-			return remoteWorkSaveResult{}, true, err
-		}
-		var plan remoteWorkSavePlan
-		if err := json.Unmarshal([]byte(manifest.PlanJSON), &plan); err != nil {
-			return remoteWorkSaveResult{}, true, err
-		}
-		result, err := s.finishPublishedRemoteFetch(ctx, manifest, plan, nil)
-		return result, true, err
-	default:
+	if !remoteFetchManifestPublished(manifest.State) {
 		return remoteWorkSaveResult{}, false, nil
 	}
+	// Registration reads the published files, so it waits for their pool.
+	if err := s.ensureLibraryPathOnline(ctx, manifest.TargetRoot); err != nil {
+		return remoteWorkSaveResult{}, true, err
+	}
+	var plan remoteWorkSavePlan
+	if err := json.Unmarshal([]byte(manifest.PlanJSON), &plan); err != nil {
+		return remoteWorkSaveResult{}, true, err
+	}
+	result, err := s.finishPublishedRemoteFetch(ctx, manifest, plan, nil)
+	return result, true, err
 }
 
+// finishPublishedRemoteFetch registers a published Fetch while it holds the
+// library folders, as its publication did, so a scan, folder edit, or cleanup
+// never sees its files half registered or a consolidated folder half
+// archived. The follow-up and the cache limit run once the folders are free.
 func (s *Server) finishPublishedRemoteFetch(ctx context.Context, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
+	release, err := s.holdLibraryFoldersForFetch(ctx)
+	if err != nil {
+		return remoteWorkSaveResult{}, err
+	}
+	result, err := s.registerPublishedRemoteFetch(ctx, manifest, plan, counts)
+	release()
+	s.endRemoteFetchFolderHold(ctx)
+	if err != nil {
+		return result, err
+	}
+	// The follow-up edits the folder this Fetch registered, so it is queued
+	// only once the Fetch run has finished.
+	s.startRemoteFetchFollowUp(context.WithoutCancel(ctx), manifest)
+	// Publication does not depend on cache inputs. Apply its global limit
+	// only after every selected file has been registered.
+	_, _ = s.runCacheLimitCleanup(ctx, manifest.RemoteSourceID, 0)
+	return result, nil
+}
+
+func (s *Server) registerPublishedRemoteFetch(ctx context.Context, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
 	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, manifest.WorkflowRunID)
 	if err != nil {
 		return remoteWorkSaveResult{}, err
@@ -109,12 +135,6 @@ func (s *Server) finishPublishedRemoteFetch(ctx context.Context, manifest remote
 	if err := s.completeRemoteFetchManifest(ctx, manifest, plan, summary, syncedLocations, removedCache); err != nil {
 		return remoteWorkSaveResult{}, err
 	}
-	// The follow-up edits the folder this Fetch registered, so it is queued
-	// only once the Fetch run has finished.
-	s.startRemoteFetchFollowUp(context.WithoutCancel(ctx), manifest)
-	// Publication does not depend on cache inputs. Apply its global limit
-	// only after every selected file has been registered.
-	_, _ = s.runCacheLimitCleanup(ctx, manifest.RemoteSourceID, 0)
 	return remoteWorkSaveResult{
 		RunID: manifest.WorkflowRunID, JobID: manifest.WorkflowJobID, WorkID: manifest.WorkID,
 		PrimaryCode: manifest.EditionCode, Status: "succeeded", SaveRoot: manifest.TargetRoot,

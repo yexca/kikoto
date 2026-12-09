@@ -14,9 +14,11 @@ work checks is skipped. An OpenList source queues that check only once its
 [index](#openlist-index) is complete.
 
 A check reports a work `not_found` only when the source answered that it has no
-such work: its lookup returned 404 and its search, answered with every match,
-holds no such code. Only when the search fails or answers with a full page is
-the listing read page by page instead. A lookup answered 404 whose search and
+such work: its lookup returned 404 and its search, which reports its
+pagination and holds every match in the answer, holds no such code. A search
+that fails, reports no pagination, or answers with fewer matches than its
+reported total, as a source that caps its pages or whose search does not match
+codes does, settles nothing: the listing is read page by page instead. A lookup answered 404 whose search and
 listing cannot be read, a timeout, or any
 other failure is an `error`, whatever the error text says. Only an answer
 changes the work's stored `source` presence: `available` or `missing`. An
@@ -41,11 +43,13 @@ work lookups read the index and never wait for the server; only a work's file
 tree and the health probe ask the server. OpenList answers a storage that is
 down as it answers a path it does not have, so a tree the server answers as
 missing settles nothing alone: the nearest folder above it that the server
-lists decides. While that listing still holds the work folder, the work stays
-indexed and the tree read answers an error, not an absence. Once it no longer
-does, the work leaves the index, its parent folder is marked pending, and a
-`refresh` run of that folder starts unless another run is active, so the
-index is not complete until that folder is listed again.
+lists decides. While that listing still holds the work folder, or holds
+nothing at all, as OpenList lists a storage whose disk is not mounted, the
+work stays indexed and the tree read answers an error, not an absence. Once
+it holds other entries but not the work folder, the work leaves the index,
+its parent folder is marked pending, and a `refresh` run of that folder
+starts unless another run is active, so the index is not complete until that
+folder is listed again.
 Search words match work codes and folder names in the index, each word on
 its own; catalog clauses such as `circle:` or `tag:` match no indexed work,
 and Library-only clauses such as `mytag:` filter pages read from the index up
@@ -57,14 +61,22 @@ folder depth. One folder's listing is written in transactions of 500 rows:
 its work folders, which the local scan's rule finds and which are not listed
 further; its new subfolders, as pending; and the removal of the work folders
 and subfolder trees it no longer holds. The folder is marked `listed` last,
-so a run stopped partway leaves it pending. A listing that fails marks the
+so a run stopped partway leaves it pending. Entry names are kept as the
+server gives them, spaces included. A listing that fails marks the
 folder `failed` with the kind of failure (`unauthorized`, `forbidden`,
 `not_found`, `timeout`, `rate_limited`, `too_large`, or `unavailable`)
-and keeps the rows it had. A folder below the root answered `not_found` is
-settled by the nearest folder above it that the server lists: when that
-listing no longer holds the folder, it is written as that folder's listing,
-which removes the missing folder's tree, and only while it still holds the
-folder is the folder marked `failed`. A run stops at the first refused sign-in or
+and keeps the rows it had. A listing is read page by page and each page
+reports the folder's total; pages whose totals differ, or that together hold
+another count, were read while the folder changed and may have skipped an
+entry, so the folder is read once more and otherwise fails as `unavailable`.
+A listing that holds nothing at all, of the root or of a folder that held
+work folders or folders, fails as `unavailable` as well, since a storage
+whose disk is not mounted lists that way; only a one-folder refresh asked in
+Settings writes it as the folder's listing. A folder below the root answered
+`not_found` is settled by the nearest folder above it that the server lists:
+when that listing holds other entries but not the folder, it is written as
+that folder's listing, which removes the missing folder's tree; otherwise the
+folder is marked `failed`. A run stops at the first refused sign-in or
 answer to send later, after five failed folders in a row, when the index
 would hold more than 50,000 folders, or when it is stopped, and keeps what it
 wrote. A run kind is one of:
@@ -75,10 +87,16 @@ wrote. A run kind is one of:
 - `refresh` lists one folder again, or with `recursive` each folder of its
   subtree, asking the server to bypass its cache (see
   [Outbound Requests](../backend/outbound-requests.md)), and replaces its rows
-  in place.
+  in place. A recursive refresh first marks the listed folders of its subtree
+  pending, so the index is not complete while it runs or after it stops
+  early: a work folder moved from a folder it listed already to one it has
+  not listed yet is in neither listing.
 - `rebuild` refreshes every folder from the root.
 
-One run per source runs at a time. A save that changes the address, username,
+One run per source runs at a time. A run never applies a source's settings;
+only a save does, so a run asked under settings the index no longer follows,
+by a caller that read the source before a save, does not start. A run asked
+in Settings brings the index to the source's settings first. A save that changes the address, username,
 or root deletes the index and lists the new root; one that changes only the
 folder depth keeps what the new depth still covers, deleting the folders and
 work folders below it or marking the folders at the old depth's last level
@@ -89,10 +107,12 @@ enabled, records that a source change is waiting, and its source presence
 check is queued once, when the index is next complete, or at once if it
 already is. One that is created or switched on, or whose address, username,
 or root changed, marks its root pending before listing it, so its check waits
-for that listing rather than an index kept while the source was off. Starting from the job runner a minute after the server starts,
+for that listing rather than an index kept while the source was off; while
+another run is active, the root is listed once that run ends, unless that run
+is stopped. Starting from the job runner a minute after the server starts,
 and after a running layout migration, a run that a shutdown interrupted
-resumes where it stopped, and an enabled source without an index lists its
-root.
+resumes where it stopped, and an enabled source without an index, or whose
+root is not listed, lists its root.
 
 The index endpoints require `sources:write` and answer 409
 `source_not_usable` for a source that is not an OpenList source:
@@ -111,7 +131,8 @@ The index endpoints require `sources:write` and answer 409
 - `POST /api/file-sources/{id}/openlist-index/runs` with
   `{action, path, recursive}` starts a run of an enabled source and answers
   202 with the state; a refresh needs a path, a path the index does not hold
-  answers 404, and a source with a run answers 409 `index_run_active`.
+  answers 404, a source with a run answers 409 `index_run_active`, and one
+  saved while the run was asked answers 409 `source_changed`.
 - `DELETE /api/file-sources/{id}/openlist-index/runs/current` stops the run
   and answers the state.
 
@@ -134,8 +155,10 @@ the codes the server no longer lists instead of emptying the mirror first, and
 the revision is recorded last. A sync stopped partway leaves rows of the new
 revision beside the old revision's state, which the next sync settles by
 reading the changes since that revision again, or a snapshot. A sync is
-bounded at 30 minutes; one that fails while reading or reaches the bound
-changes only the attempt and the source's health, and one cancelled at
+bounded at 30 minutes, and each request of it at 2 minutes, so a stalled page
+ends that request and not the sync's budget. A sync that fails while reading or
+reaches the bound changes only the attempt and the source's health. Every sync
+runs under the server's lifetime, so a stop ends it and a sync cancelled at
 shutdown records nothing. `POST /api/file-sources/{id}/dltree-sync` syncs any
 enabled source; it finishes even if the request is dropped and answers with
 the source, its health and sync state included. A source syncs on its own only
@@ -149,9 +172,12 @@ state reports
 save marks the sync it starts before answering, so its answer shows it and
 Settings reads the source list again until the sync ends, as it does while a
 work check runs, and shows the health each recorded. A save that changes the
-address deletes the mirror and sync state in its transaction and again once a
-sync started before the save has finished, so the next sync takes a snapshot
-of the new server.
+address deletes the mirror and sync state in its transaction and again once it
+has committed, which also ends the validity of every sync that read the source
+before: such a sync writes and records nothing and reports that the source
+changed, and a sync started by Sync now is read again against the new address
+once. The next sync takes a snapshot of the new server, so no sync reports
+success on the old server's revision or leaves its listing behind.
 
 `GET /api/dltree-listings?codes=...` reads the mirrors of enabled sources for
 up to 500 codes and says whether any DLTree source is enabled, so card badges

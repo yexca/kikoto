@@ -36,6 +36,11 @@ const (
 // ErrListingUnstable reports a listing whose revision kept moving.
 var ErrListingUnstable = errors.New("dltree listing changed on every attempt")
 
+// ErrSourceChanged reports a sync that read a source before its address
+// changed. It writes and records nothing: what it read describes the old
+// server.
+var ErrSourceChanged = errors.New("dltree source changed while it was syncing")
+
 // Reader is what a sync asks a server.
 type Reader interface {
 	Health(ctx context.Context) (Health, error)
@@ -69,7 +74,8 @@ type Listing struct {
 // Store keeps the mirrors in the database. One sync runs per source at a
 // time. A sync reads its whole listing before it writes, which can take as
 // long as its bound, so a lookup waits only for a sync's writes, never for its
-// reads.
+// reads. A source's epoch counts the times its mirror was invalidated; a sync
+// writes only while the epoch it started under is current.
 type Store struct {
 	db *sqlutil.DB
 	mu sync.Mutex
@@ -80,11 +86,22 @@ type Store struct {
 	writeLocks map[int64]*sync.Mutex
 	// syncing counts each source's syncs that are started or running.
 	syncing map[int64]int
+	// epochs counts each source's invalidations, which mu guards.
+	epochs map[int64]uint64
 }
 
 // NewStore returns a store over db.
 func NewStore(db *sqlutil.DB) *Store {
-	return &Store{db: db, syncLocks: map[int64]*sync.Mutex{}, writeLocks: map[int64]*sync.Mutex{}, syncing: map[int64]int{}}
+	return &Store{db: db, syncLocks: map[int64]*sync.Mutex{}, writeLocks: map[int64]*sync.Mutex{}, syncing: map[int64]int{}, epochs: map[int64]uint64{}}
+}
+
+// Epoch reads a source's epoch. A caller that loads the source's settings
+// reads it first and hands it to SyncAt, so a sync that read a source before
+// its address changed is discarded instead of writing the old server's listing.
+func (s *Store) Epoch(sourceID int64) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.epochs[sourceID]
 }
 
 // BeginSync marks a sync of the source as started until done is called, so
@@ -171,8 +188,15 @@ type Result struct {
 // page. A sync that fails while reading changes nothing but the attempt; one
 // stopped while writing is settled by the next, as apply describes.
 func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
+	return s.SyncAt(ctx, sourceID, reader, now, s.Epoch(sourceID))
+}
+
+// SyncAt is Sync for a reader built under the given epoch. It returns
+// ErrSourceChanged, having written and recorded nothing, once Invalidate ran
+// after that epoch was read.
+func (s *Store) SyncAt(ctx context.Context, sourceID int64, reader Reader, now time.Time, epoch uint64) (Result, error) {
 	done := s.BeginSync(sourceID)
-	result, err := s.syncLocked(ctx, sourceID, reader, now)
+	result, err := s.syncLocked(ctx, sourceID, reader, now, epoch)
 	done()
 	if err != nil {
 		return Result{}, err
@@ -181,16 +205,17 @@ func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now tim
 	return result, err
 }
 
-func (s *Store) syncLocked(ctx context.Context, sourceID int64, reader Reader, now time.Time) (Result, error) {
+func (s *Store) syncLocked(ctx context.Context, sourceID int64, reader Reader, now time.Time, epoch uint64) (Result, error) {
 	unlock := s.syncLock(sourceID)
 	defer unlock()
 	stamp := now.UTC().Format(time.RFC3339)
-	result, err := s.sync(ctx, sourceID, reader, stamp)
+	result, err := s.sync(ctx, sourceID, reader, stamp, epoch)
 	if err != nil {
 		// A sync that ran out of time is a failed attempt; only a cancelled
-		// one, such as at shutdown, records nothing.
-		if !errors.Is(ctx.Err(), context.Canceled) {
-			if recordErr := s.recordFailure(context.WithoutCancel(ctx), sourceID, failureStatus(err), stamp); recordErr != nil {
+		// one, such as at shutdown, records nothing, and a sync of a source
+		// whose address changed says nothing about the new server.
+		if !errors.Is(ctx.Err(), context.Canceled) && !errors.Is(err, ErrSourceChanged) {
+			if recordErr := s.recordFailure(context.WithoutCancel(ctx), sourceID, epoch, failureStatus(err), stamp); recordErr != nil {
 				return Result{}, errors.Join(err, recordErr)
 			}
 		}
@@ -199,7 +224,7 @@ func (s *Store) syncLocked(ctx context.Context, sourceID int64, reader Reader, n
 	return result, nil
 }
 
-func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp string) (Result, error) {
+func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp string, epoch uint64) (Result, error) {
 	state, err := s.State(ctx, sourceID)
 	if err != nil {
 		return Result{}, err
@@ -211,6 +236,9 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 	if state.Revision != nil && *state.Revision == health.Revision {
 		unlock := s.writeLock(sourceID)
 		defer unlock()
+		if s.Epoch(sourceID) != epoch {
+			return Result{}, ErrSourceChanged
+		}
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE dltree_sync_state SET last_success_at = ?, last_attempt_at = ?, last_status = ?
 			WHERE file_source_id = ?`, stamp, stamp, StatusOK, sourceID)
@@ -227,7 +255,7 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 		listing, err := readListing(ctx, reader, since)
 		switch {
 		case err == nil:
-			if err := s.apply(ctx, sourceID, listing, stamp); err != nil {
+			if err := s.apply(ctx, sourceID, listing, stamp, epoch); err != nil {
 				return Result{}, err
 			}
 			return Result{Snapshot: listing.snapshot, Revision: listing.revision}, nil
@@ -302,9 +330,12 @@ const applyBatchSize = 500
 // readable while it is written. A sync stopped partway leaves rows of the new
 // revision beside the old revision's state; the next sync reads the changes
 // since that revision again, or a snapshot, and settles them.
-func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string) error {
+func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string, epoch uint64) error {
 	unlock := s.writeLock(sourceID)
 	defer unlock()
+	if s.Epoch(sourceID) != epoch {
+		return ErrSourceChanged
+	}
 	writes := make([]Entry, 0, len(listed.entries))
 	for _, entry := range listed.entries {
 		writes = append(writes, entry)
@@ -432,11 +463,13 @@ func Clear(ctx context.Context, db Execer, sourceID int64) error {
 	return err
 }
 
-// ClearAfterSync clears a source once no sync of it is running, so a sync
-// that started against the old address cannot leave its listing behind.
-func (s *Store) ClearAfterSync(ctx context.Context, sourceID int64) error {
-	unlockSync := s.syncLock(sourceID)
-	defer unlockSync()
+// Invalidate clears a source's mirror and starts a new epoch, after a save
+// changed its address. A sync that started under an earlier epoch, such as one
+// reading the old server when the save committed, is discarded when it tries
+// to write, and no sync of the source reports success on state from before the
+// address changed. It waits only for a sync's writes, not its reads, and runs
+// once the save's transaction has committed.
+func (s *Store) Invalidate(ctx context.Context, sourceID int64) error {
 	unlock := s.writeLock(sourceID)
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -447,12 +480,21 @@ func (s *Store) ClearAfterSync(ctx context.Context, sourceID int64) error {
 	if err := Clear(ctx, tx, sourceID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.epochs[sourceID]++
+	s.mu.Unlock()
+	return nil
 }
 
-func (s *Store) recordFailure(ctx context.Context, sourceID int64, status, stamp string) error {
+func (s *Store) recordFailure(ctx context.Context, sourceID int64, epoch uint64, status, stamp string) error {
 	unlock := s.writeLock(sourceID)
 	defer unlock()
+	if s.Epoch(sourceID) != epoch {
+		return nil
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO dltree_sync_state (file_source_id, last_attempt_at, last_status)
 		VALUES (?, ?, ?)

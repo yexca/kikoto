@@ -95,6 +95,13 @@ var (
 	ErrRateLimited = errors.New("openlist source asked to retry later")
 	// ErrRunStopped is the cause of a run stopped on request.
 	ErrRunStopped = errors.New("openlist index run was stopped")
+	// ErrSettingsChanged reports a run asked under settings the index no
+	// longer follows: the source was saved since the caller read it.
+	ErrSettingsChanged = errors.New("the openlist source's settings changed")
+	// errEmptyListing is the failure of a listing that holds nothing for a
+	// folder that held work folders or folders, or for the root: OpenList
+	// lists a storage whose disk is not mounted as an empty folder.
+	errEmptyListing = errors.New("openlist listed a populated folder as empty")
 	// errTooManyDirs stops a run whose index would exceed its bound.
 	errTooManyDirs = errors.New("openlist index holds too many folders")
 )
@@ -109,7 +116,7 @@ type Scope struct {
 }
 
 func (scope Scope) normalized() Scope {
-	scope.Root = CleanPath(scope.Root)
+	scope.Root = CleanRootPath(scope.Root)
 	if scope.Depth <= 0 {
 		scope.Depth = DefaultScanDepth
 	}

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -353,6 +354,53 @@ func TestFetchRecoveryWaitsForAnOfflinePool(t *testing.T) {
 	}
 	assertFetchTestFile(t, filepath.Join(paths.targetRoot, "track.mp3"), "track")
 	assertFetchTestFile(t, filepath.Join(paths.targetRoot, "earlier.mp3"), "earlier")
+}
+
+// A retried Fetch that finishes an interrupted publication places files in a
+// library folder, so it waits while a scan, folder edit, or cleanup holds the
+// library folders, as a first publication does.
+func TestFetchRecoveryWaitsForTheLibraryFolders(t *testing.T) {
+	server, db, _ := newFetchPublishFixture(t)
+	paths := interruptFetchPublication(t, server, db)
+	manifest, err := server.loadRemoteFetchManifest(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.mediaCleanupMu.Lock()
+	ctx, cancel := context.WithCancel(context.Background())
+	settled := make(chan error, 1)
+	go func() {
+		_, err := server.settleInterruptedRemoteFetchPublication(ctx, manifest)
+		settled <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(paths.targetRoot, "track.mp3")); !os.IsNotExist(err) {
+		t.Fatalf("recovery placed a file while the library folders were held: %v", err)
+	}
+	cancel()
+	select {
+	case err := <-settled:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled recovery = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("recovery waiting for the library folders ignored cancellation")
+	}
+	server.mediaCleanupMu.Unlock()
+
+	if manifest, err = server.settleInterruptedRemoteFetchPublication(context.Background(), manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.State != "published" {
+		t.Fatalf("manifest state = %q, want published", manifest.State)
+	}
+	assertFetchTestFile(t, filepath.Join(paths.targetRoot, "track.mp3"), "track")
+	// The folders are free again once the recovery that took them returns.
+	if !server.mediaCleanupMu.TryLock() {
+		t.Fatal("recovery kept the library folders")
+	}
+	server.mediaCleanupMu.Unlock()
 }
 
 // Recovery decides from which roots exist. A link the user keeps in the

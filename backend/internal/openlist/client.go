@@ -231,17 +231,47 @@ func (c *Client) ListRefreshed(ctx context.Context, dir string) (entries []Entry
 	return entries, false, err
 }
 
+// ErrListingChanged reports a directory whose pages disagree: the folder
+// changed while it was read, so an entry may have moved between pages and
+// been skipped. Such a listing says nothing about what the folder lacks.
+var ErrListingChanged = errors.New("openlist directory changed while it was listed")
+
+// list reads every page of a directory. A storage the server does not cache
+// is read again for every page, so a change between pages shifts the entries
+// of later ones; a listing whose pages disagree is read once more, without a
+// refresh, and fails if they disagree again.
 func (c *Client) list(ctx context.Context, dir string, refresh bool) ([]Entry, error) {
+	entries, err := c.listPages(ctx, dir, refresh)
+	if errors.Is(err, ErrListingChanged) {
+		entries, err = c.listPages(ctx, dir, false)
+	}
+	return entries, err
+}
+
+// listPages reads a directory page by page. Every page reports the
+// directory's total, which must stay the same and match what the pages hold.
+func (c *Client) listPages(ctx context.Context, dir string, refresh bool) ([]Entry, error) {
 	entries := []Entry{}
+	total := 0
 	for page := 1; page <= maxListPages; page++ {
 		// Only the first page asks for a refresh: the server reads the
 		// whole directory then and serves later pages from it.
-		content, total, err := c.listPage(ctx, dir, page, listPageSize, refresh && page == 1)
+		content, pageTotal, err := c.listPage(ctx, dir, page, listPageSize, refresh && page == 1)
 		if err != nil {
 			return nil, err
 		}
+		if page == 1 {
+			total = pageTotal
+		} else if pageTotal != total {
+			return nil, ErrListingChanged
+		}
 		entries = append(entries, content...)
-		if len(content) == 0 || len(content) < listPageSize || (total > 0 && len(entries) >= total) {
+		if len(content) < listPageSize || (total > 0 && len(entries) >= total) {
+			// A server that reports no total is trusted to end with a short
+			// page.
+			if total > 0 && len(entries) != total {
+				return nil, ErrListingChanged
+			}
 			return entries, nil
 		}
 	}
@@ -310,9 +340,17 @@ func (c *Client) DownloadURL(filePath, sign string) string {
 	return target.String()
 }
 
+// CleanRootPath returns the clean server path of a root folder an
+// administrator typed: surrounding spaces are dropped and backslashes read as
+// slashes. "/" for an empty value.
+func CleanRootPath(value string) string {
+	return CleanPath(strings.ReplaceAll(strings.TrimSpace(value), "\\", "/"))
+}
+
 // CleanPath returns an absolute, clean server path: "/" for an empty value.
+// A name keeps its spaces, as the server gives it: a folder named "Foo " is
+// another folder than "Foo".
 func CleanPath(value string) string {
-	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
 	return path.Clean("/" + value)
 }
 

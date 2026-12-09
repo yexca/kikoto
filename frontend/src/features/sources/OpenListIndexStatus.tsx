@@ -22,15 +22,19 @@ import { useOpenListIndexPoll } from "./useOpenListIndexPoll";
 /**
  * An OpenList source's index on its card: how many works it holds and
  * whether every folder is listed, with the one run control the state calls
- * for. A run in progress is read again until it ends, so the card follows it.
+ * for. A run in progress is read again until it ends, so the card follows
+ * it, unless `panelOpen`: the open panel reads the same state and reports it.
  */
 export function OpenListIndexStatus({
   source,
   readOnly,
+  panelOpen = false,
   onSourceChanged,
 }: {
   source: FileSource & { openListIndex: OpenListIndexSummary };
   readOnly: boolean;
+  /** This source's index panel is open and follows its run. */
+  panelOpen?: boolean;
   onSourceChanged: (source: FileSource) => void;
 }) {
   const { t } = useTranslation();
@@ -39,7 +43,7 @@ export function OpenListIndexStatus({
   const summary = source.openListIndex;
   const applyState = (state: OpenListIndexState) =>
     onSourceChanged({ ...source, openListIndex: openListIndexSummaryOf(state) });
-  useOpenListIndexPoll(source.id, summary.running, applyState);
+  useOpenListIndexPoll(source.id, summary.running && !panelOpen, applyState);
 
   const run = async (action: "continue" | "stop") => {
     setRequesting(true);

@@ -54,7 +54,7 @@ func (s *Store) configure(ctx context.Context, scope Scope) (Change, error) {
 func (s *Store) reset(ctx context.Context, scope Scope, existing bool) error {
 	if existing {
 		for _, table := range []string{"openlist_index_work", "openlist_index_dir"} {
-			if err := s.deleteInBatches(ctx, `DELETE FROM `+table+` WHERE rowid IN (
+			if err := s.execInBatches(ctx, `DELETE FROM `+table+` WHERE rowid IN (
 				SELECT rowid FROM `+table+` WHERE file_source_id = ? LIMIT ?)`, scope.SourceID); err != nil {
 				return err
 			}
@@ -92,11 +92,11 @@ func (s *Store) changeDepth(ctx context.Context, scope Scope, previous int) erro
 			return err
 		}
 	} else {
-		if err := s.deleteInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
+		if err := s.execInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
 			SELECT rowid FROM openlist_index_dir WHERE file_source_id = ? AND depth >= ? LIMIT ?)`, scope.SourceID, scope.Depth); err != nil {
 			return err
 		}
-		if err := s.deleteInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
+		if err := s.execInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
 			SELECT work.rowid FROM openlist_index_work AS work
 			WHERE work.file_source_id = ? AND NOT EXISTS (
 				SELECT 1 FROM openlist_index_dir AS dir WHERE dir.file_source_id = work.file_source_id AND dir.path = work.parent_path)
@@ -112,10 +112,10 @@ func (s *Store) changeDepth(ctx context.Context, scope Scope, previous int) erro
 	return err
 }
 
-// deleteInBatches runs a delete whose last parameter is a row limit until it
-// deletes fewer rows than the limit, so no one transaction holds the writer
-// for long.
-func (s *Store) deleteInBatches(ctx context.Context, query string, args ...any) error {
+// execInBatches runs a delete or update whose last parameter is a row limit
+// until it changes fewer rows than the limit, so no one transaction holds the
+// writer for long. The statement must not select a row it already changed.
+func (s *Store) execInBatches(ctx context.Context, query string, args ...any) error {
 	for {
 		result, err := s.db.ExecContext(ctx, query, append(args, writeBatchSize)...)
 		if err != nil {

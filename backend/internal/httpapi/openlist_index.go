@@ -42,6 +42,10 @@ var errOpenListIndexRunActive = &requestError{
 	status: http.StatusConflict, code: "index_run_active", message: "an index run of the source is already active",
 }
 
+var errOpenListIndexSourceChanged = &requestError{
+	status: http.StatusConflict, code: "source_changed", message: "the source was saved while the run was asked; try again",
+}
+
 var errOpenListIndexDirNotFound = &requestError{
 	status: http.StatusNotFound, code: "not_found", message: "the folder is not in the source's index",
 }
@@ -178,6 +182,11 @@ func (s *Server) startOpenListIndexRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		run.Kind = openlist.RunRefresh
+		// A folder someone refreshes alone may be written as empty: that
+		// is how a folder whose works were all removed is settled, while
+		// every other run keeps the works of a folder that suddenly lists
+		// empty, as a storage whose disk is not mounted does.
+		run.AcceptEmpty = !request.Recursive
 	case "rebuild":
 		run = openlist.RunRequest{Kind: openlist.RunRebuild}
 	default:
@@ -198,10 +207,20 @@ func (s *Server) startOpenListIndexRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The run's own requests outlive this one; only its start is part of it.
-	err = s.openListIndex.Start(context.WithoutCancel(r.Context()), runSource, run)
+	// The source was read by this request, so its settings are brought to
+	// the index first, which mends an index a failed save left behind.
+	ctx := context.WithoutCancel(r.Context())
+	if _, err := s.openListIndex.Configure(ctx, runSource.Scope); err != nil {
+		writeError(w, err)
+		return
+	}
+	err = s.openListIndex.Start(ctx, runSource, run)
 	switch {
 	case errors.Is(err, openlist.ErrRunActive):
 		writeError(w, errOpenListIndexRunActive)
+		return
+	case errors.Is(err, openlist.ErrSettingsChanged):
+		writeError(w, errOpenListIndexSourceChanged)
 		return
 	case errors.Is(err, openlist.ErrDirNotIndexed):
 		writeError(w, errOpenListIndexDirNotFound)
@@ -275,7 +294,10 @@ func (s *Server) applyOpenListSettings(ctx context.Context, previous, saved file
 // check waits for the index to be complete. A source never waits on its
 // index: the check is queued once the index is complete, which includes this
 // listing of the root, so a source switched back on is not checked against
-// the index it kept while it was off. An empty reason records no change.
+// the index it kept while it was off. While another run is active the root
+// is listed once that run ends (see openlist.Store.ListRootSoon), so the check
+// is not left waiting on a root that run already passed. A source saved again
+// meanwhile is listed by that save instead. An empty reason records no change.
 func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reason string) {
 	source, err := s.loadRemoteSourceForUse(ctx, sourceID)
 	if err != nil {
@@ -292,9 +314,9 @@ func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reaso
 	}
 	runSource, err := s.openListRunSource(source, sourceRequestCrawl)
 	if err == nil {
-		err = s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRoot})
+		err = s.openListIndex.ListRootSoon(ctx, runSource)
 	}
-	if err != nil && !errors.Is(err, openlist.ErrRunActive) {
+	if err != nil && !errors.Is(err, openlist.ErrSettingsChanged) {
 		slog.Warn("openlist root listing did not start", "source_id", sourceID, "error", err)
 	}
 	if reason != "" {
@@ -305,14 +327,26 @@ func (s *Server) listOpenListRootSoon(ctx context.Context, sourceID int64, reaso
 // refreshOpenListFolderSoon lists one folder of a source's index again in
 // the background, as Settings' one-folder refresh does: after a work folder
 // it held turned out gone, the listing settles what the folder holds now, and
-// the index is complete again. While another run is active the folder stays
-// pending for a later run.
-func (s *Server) refreshOpenListFolderSoon(ctx context.Context, source remoteSourceForUse, dir string) {
+// the index is complete again. A listing that holds nothing does not settle
+// it (see openlist.RunRequest.AcceptEmpty). While another run is active the
+// folder stays pending for a later run. The source is read again first, so a
+// caller that read it before a save neither refreshes a source switched off
+// nor runs under settings the save replaced.
+func (s *Server) refreshOpenListFolderSoon(ctx context.Context, sourceID int64, dir string) {
+	source, err := s.loadRemoteSourceForUse(ctx, sourceID)
+	if err != nil {
+		slog.Warn("openlist source could not be read to refresh a folder", "source_id", sourceID, "error", err)
+		return
+	}
+	if source.SourceType != sourceTypeOpenList || !source.Enabled {
+		return
+	}
 	runSource, err := s.openListRunSource(source, sourceRequestInteractive)
 	if err == nil {
 		err = s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRefresh, Path: dir})
 	}
-	if err != nil && !errors.Is(err, openlist.ErrRunActive) {
+	if err != nil && !errors.Is(err, openlist.ErrRunActive) && !errors.Is(err, openlist.ErrSettingsChanged) &&
+		!errors.Is(err, openlist.ErrDirNotIndexed) {
 		slog.Warn("openlist folder refresh did not start", "source_id", source.ID, "error", err)
 	}
 }
@@ -327,7 +361,8 @@ func (s *Server) awaitOpenListIndex(ctx context.Context, source remoteSourceForU
 
 // runOpenListIndexStartup resumes the index runs a shutdown cut short, and
 // lists the root of an enabled source that has no index yet, such as one saved
-// before indexes were kept.
+// before indexes were kept, or whose root is not listed, such as one whose
+// root listing a shutdown dropped while it waited for another run.
 func (s *Server) runOpenListIndexStartup(ctx context.Context) {
 	timer := time.NewTimer(openListIndexStartupDelay)
 	defer timer.Stop()
@@ -369,10 +404,17 @@ func (s *Server) runOpenListIndexStartup(ctx context.Context) {
 		if resumed {
 			continue
 		}
-		if indexed, err := s.openListIndex.Indexed(ctx, record.ID); err == nil && !indexed {
-			if err := s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRoot}); err != nil && !errors.Is(err, openlist.ErrRunActive) {
-				slog.Warn("openlist root listing did not start", "source_id", record.ID, "error", err)
-			}
+		indexed, err := s.openListIndex.Indexed(ctx, record.ID)
+		listed := false
+		if err == nil && indexed {
+			listed, err = s.openListIndex.RootListed(ctx, runSource.Scope)
+		}
+		if err != nil || listed {
+			continue
+		}
+		if err := s.openListIndex.Start(ctx, runSource, openlist.RunRequest{Kind: openlist.RunRoot}); err != nil &&
+			!errors.Is(err, openlist.ErrRunActive) && !errors.Is(err, openlist.ErrSettingsChanged) {
+			slog.Warn("openlist root listing did not start", "source_id", record.ID, "error", err)
 		}
 	}
 }

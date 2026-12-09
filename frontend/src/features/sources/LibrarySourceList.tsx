@@ -27,6 +27,7 @@ import { DLTreeSyncStatus } from "./DLTreeSyncStatus";
 import { OpenListIndexPanel } from "./OpenListIndexPanel";
 import { OpenListIndexStatus } from "./OpenListIndexStatus";
 import { OPENLIST_SOURCE_TYPE, remoteSourceHealth, remoteSourceHost, sourceServesFiles } from "./remoteSourceModel";
+import { useForgetListedSourcesOnChange } from "./useForgetListedSourcesOnChange";
 
 const healthDotClassNames = {
   healthy: "bg-success",
@@ -93,6 +94,7 @@ export function LibrarySourceList({
 }) {
   const { t } = useTranslation();
   const [indexSourceId, setIndexSourceId] = useState<number | null>(null);
+  useForgetListedSourcesOnChange(sources);
   const indexSource = sources.find((source) => source.id === indexSourceId) ?? null;
   return (
     <SettingsSection title={t("maintenance.library.libraries")}>
@@ -172,6 +174,7 @@ export function LibrarySourceList({
                       <OpenListIndexStatus
                         source={{ ...source, openListIndex: source.openListIndex }}
                         readOnly={readOnly}
+                        panelOpen={indexSourceId === source.id}
                         onSourceChanged={onSourceChanged}
                       />
                     )}

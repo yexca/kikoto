@@ -24,6 +24,9 @@ import type { PlaybackEngine } from "./usePlaybackEngine";
 
 const LYRICS_OFFSET_SAVE_DELAY_MS = 700;
 
+/** A queue, its current item, and where playback stood in it, for restoreQueue. */
+export type QueueSnapshot = { queue: PlayerTrack[]; currentIndex: number; positionSeconds: number };
+
 /**
  * Queue and lyrics-preference operations. Every operation keeps a stable
  * identity and reads the latest queue state, so a caller that registered one
@@ -194,6 +197,32 @@ export function usePlayerQueueActions({
     clearSleepTimer();
   });
 
+  /** The queue as it stands now, to put back later with restoreQueue. */
+  const queueSnapshot = useStableCallback((): QueueSnapshot => ({
+    queue,
+    currentIndex,
+    positionSeconds: carriedPlaybackPosition(),
+  }));
+
+  /** Puts back a queue from queueSnapshot, paused at its item and position. */
+  const restoreQueue = useStableCallback((snapshot: QueueSnapshot) => {
+    const track = snapshot.queue[snapshot.currentIndex];
+    if (!track) {
+      clearQueue();
+      return;
+    }
+    resetTransientPlaybackCompatibility();
+    invalidatePlaybackRequests();
+    resetLocationFailures();
+    flushProgress();
+    refs.pendingPlaybackStartRef.current = track.queueItemId
+      ? { queueItemId: track.queueItemId, positionSeconds: normalizePlaybackStartPosition(snapshot.positionSeconds) }
+      : null;
+    setQueue(snapshot.queue);
+    setCurrentIndex(snapshot.currentIndex);
+    updatePlayingState(false);
+  });
+
   const selectLocation = useStableCallback((locationId: number) => {
     // Only a real switch reloads the source and consumes a start position.
     if (!currentTrack || !switchTrackLocation(currentTrack, locationId)) return;
@@ -295,6 +324,8 @@ export function usePlayerQueueActions({
     removeQueueItem,
     removeQueueItems,
     clearQueue,
+    queueSnapshot,
+    restoreQueue,
     selectLocation,
   };
 }

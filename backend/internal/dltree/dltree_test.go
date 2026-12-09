@@ -589,3 +589,57 @@ func TestClientRefusesRedirectsUnknownAPIsAndAMissingToken(t *testing.T) {
 		t.Fatal("an address with embedded credentials was accepted")
 	}
 }
+
+// gatedReader holds a sync at its health probe until release is closed.
+type gatedReader struct {
+	Reader
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (reader gatedReader) Health(ctx context.Context) (Health, error) {
+	close(reader.entered)
+	select {
+	case <-reader.release:
+	case <-ctx.Done():
+		return Health{}, ctx.Err()
+	}
+	return reader.Reader.Health(ctx)
+}
+
+func TestSyncThatReadAnOldAddressIsDiscardedAfterInvalidate(t *testing.T) {
+	_, client := newFakeIndex(t, "")
+	store, _, sourceID := newTestStore(t)
+	reader := gatedReader{Reader: client, entered: make(chan struct{}), release: make(chan struct{})}
+	outcome := make(chan error, 1)
+	go func() {
+		_, err := store.SyncAt(context.Background(), sourceID, reader, time.Now(), store.Epoch(sourceID))
+		outcome <- err
+	}()
+	<-reader.entered
+
+	// The address changes while the sync is reading the old server.
+	if err := store.Invalidate(context.Background(), sourceID); err != nil {
+		t.Fatal(err)
+	}
+	close(reader.release)
+	if err := <-outcome; !errors.Is(err, ErrSourceChanged) {
+		t.Fatalf("sync error = %v, want ErrSourceChanged", err)
+	}
+	state, err := store.State(context.Background(), sourceID)
+	if err != nil || state.LastStatus != StatusNever || state.Revision != nil || state.LastAttemptAt != nil {
+		t.Fatalf("state = %+v, %v, want nothing recorded for the discarded sync", state, err)
+	}
+	if got := listedCodes(t, store, allCodes...); got != "" {
+		t.Fatalf("listed after a discarded sync = %q", got)
+	}
+
+	// The next sync reads the new server from a snapshot.
+	result, err := store.Sync(context.Background(), sourceID, client, time.Now())
+	if err != nil || !result.Snapshot {
+		t.Fatalf("sync after invalidate = %+v, %v", result, err)
+	}
+	if got := listedCodes(t, store, allCodes...); got != "RJ00000001,RJ00000002,RJ00000003" {
+		t.Fatalf("listed after the new sync = %s", got)
+	}
+}

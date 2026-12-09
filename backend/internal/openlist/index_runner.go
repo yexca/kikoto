@@ -27,17 +27,27 @@ type RunRequest struct {
 	Kind      string
 	Path      string
 	Recursive bool
+	// AcceptEmpty writes a listing of Path that holds nothing as that
+	// folder's listing even when it is the root or held work folders or
+	// folders. Only a caller that knows the folder may be empty sets it, such
+	// as a one-folder refresh someone asked for; otherwise such a folder is
+	// marked failed (see errEmptyListing), and so is any other folder of the
+	// run.
+	AcceptEmpty bool
 }
 
-// activeRun is a run that is started and has not ended. Its progress and
-// current folder are guarded by Store.mu.
+// activeRun is a run that is started and has not ended. Its progress,
+// current folder, and queued root listing are guarded by Store.mu.
 type activeRun struct {
 	progress RunProgress
 	current  string
 	cancel   context.CancelCauseFunc
 	// stopRequested keeps a stop asked before the run took its context.
 	stopRequested bool
-	done          chan struct{}
+	// next is a root listing asked while the run was active (see
+	// ListRootSoon).
+	next *RunSource
+	done chan struct{}
 }
 
 // Active reports whether a run of the source is active.
@@ -128,9 +138,9 @@ func (s *Store) stopAndWait(sourceID int64) {
 func normalizedRequest(scope Scope, request RunRequest) RunRequest {
 	switch request.Kind {
 	case RunRoot:
-		return RunRequest{Kind: RunRoot, Path: scope.Root}
+		return RunRequest{Kind: RunRoot, Path: scope.Root, AcceptEmpty: request.AcceptEmpty}
 	case RunRebuild:
-		return RunRequest{Kind: RunRebuild, Path: scope.Root, Recursive: true}
+		return RunRequest{Kind: RunRebuild, Path: scope.Root, Recursive: true, AcceptEmpty: request.AcceptEmpty}
 	case RunContinue:
 		request.Recursive = true
 	}
@@ -142,9 +152,11 @@ func normalizedRequest(scope Scope, request RunRequest) RunRequest {
 }
 
 // Start starts a run in the background. It answers ErrRunActive while
-// another run of the source is active and ErrDirNotIndexed for a folder the
-// index does not hold. The source's settings are applied first (see
-// Configure).
+// another run of the source is active, ErrDirNotIndexed for a folder the
+// index does not hold, and ErrSettingsChanged for a source whose index
+// follows other settings. It never applies settings, so a caller holding a
+// source read before a save cannot revert it; only Configure does. A source
+// without an index gets an empty one.
 func (s *Store) Start(ctx context.Context, source RunSource, request RunRequest) error {
 	source.Scope = source.normalized()
 	unlock := s.lock(source.SourceID)
@@ -152,10 +164,77 @@ func (s *Store) Start(ctx context.Context, source RunSource, request RunRequest)
 	if s.Active(source.SourceID) {
 		return ErrRunActive
 	}
-	if _, err := s.configure(ctx, source.Scope); err != nil {
+	if err := s.ensure(ctx, source.Scope); err != nil {
 		return err
 	}
 	return s.start(ctx, source, normalizedRequest(source.Scope, request), "")
+}
+
+// ensure starts an empty index for a source that has none, and answers
+// ErrSettingsChanged for a scope the index does not follow.
+func (s *Store) ensure(ctx context.Context, scope Scope) error {
+	row, ok, err := readState(ctx, s.db, scope.SourceID)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return s.reset(ctx, scope, false)
+	case row.key != scope.Key || row.depth != scope.Depth:
+		return ErrSettingsChanged
+	}
+	return nil
+}
+
+// ListRootSoon lists the source's root now or, while another run is active,
+// once that run ends, unless it was stopped or the root is listed by then. A
+// root marked pending for a source change (see MarkRootPending) is so listed
+// even when the active run has passed it, and the change's check is not left
+// waiting for a run no one started. A run cut short by a shutdown leaves the
+// root to the next start (see RootListed).
+func (s *Store) ListRootSoon(ctx context.Context, source RunSource) error {
+	return s.listRoot(ctx, source, false)
+}
+
+// listRoot starts a root listing, or queues it on the active run. A queued
+// listing passes onlyUnlisted, so a root listed meanwhile is not listed again.
+func (s *Store) listRoot(ctx context.Context, source RunSource, onlyUnlisted bool) error {
+	source.Scope = source.normalized()
+	unlock := s.lock(source.SourceID)
+	defer unlock()
+	s.mu.Lock()
+	if run := s.runs[source.SourceID]; run != nil {
+		queued := source
+		run.next = &queued
+		s.mu.Unlock()
+		return nil
+	}
+	s.mu.Unlock()
+	if err := s.ensure(ctx, source.Scope); err != nil {
+		return err
+	}
+	if onlyUnlisted {
+		if listed, err := s.RootListed(ctx, source.Scope); err != nil || listed {
+			return err
+		}
+	}
+	return s.start(ctx, source, normalizedRequest(source.Scope, RunRequest{Kind: RunRoot}), "")
+}
+
+// RootListed reports whether the root of a source's index, read under scope,
+// is listed: false for a root that is pending or failed, or an index read
+// under other settings.
+func (s *Store) RootListed(ctx context.Context, scope Scope) (bool, error) {
+	scope = scope.normalized()
+	if _, ok, err := s.current(ctx, scope); err != nil || !ok {
+		return false, err
+	}
+	var status string
+	err := s.db.QueryRowContext(ctx, `SELECT status FROM openlist_index_dir WHERE file_source_id = ? AND path = ?`,
+		scope.SourceID, scope.Root).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return status == DirListed, err
 }
 
 // Resume starts again the run a shutdown cut short, if the source has one,
@@ -204,6 +283,11 @@ func (s *Store) start(ctx context.Context, source RunSource, request RunRequest,
 	if resumedAt == "" {
 		resumedAt = startedAt
 	}
+	if request.Recursive && request.Kind != RunContinue {
+		if err := s.markSubtreePending(ctx, source.SourceID, request.Path, resumedAt); err != nil {
+			return err
+		}
+	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE openlist_index_state SET last_attempt_at = ?, stop_reason = NULL,
 		run_kind = ?, run_path = ?, run_recursive = ?, run_started_at = ? WHERE file_source_id = ?`,
 		startedAt, request.Kind, request.Path, request.Recursive, resumedAt, source.SourceID); err != nil {
@@ -242,13 +326,32 @@ func (s *Store) start(ctx context.Context, source RunSource, request RunRequest,
 	return nil
 }
 
-func (s *Store) forget(sourceID int64, run *activeRun) {
+// markSubtreePending marks the listed folders of a subtree pending before a
+// recursive refresh lists them again, except those a resumed refresh listed
+// already (attempted at or after before). A refresh replaces each folder's
+// rows as it lists it, so a work folder moved from a folder listed already to
+// one not listed yet is in neither; while the refresh runs, and after it
+// stopped early, the folders it has not listed keep the index from being
+// complete, and no code is answered absent from it.
+func (s *Store) markSubtreePending(ctx context.Context, sourceID int64, dir, before string) error {
+	condition, args := subtreeRange("path", dir)
+	args = append(append([]any{DirPending, sourceID}, args...), DirListed, before)
+	return s.execInBatches(ctx, `UPDATE openlist_index_dir SET status = ? WHERE rowid IN (
+		SELECT rowid FROM openlist_index_dir WHERE file_source_id = ? AND `+condition+`
+			AND status = ? AND (attempted_at IS NULL OR attempted_at < ?) LIMIT ?)`, args...)
+}
+
+// forget ends a run and returns the root listing queued on it, if any.
+func (s *Store) forget(sourceID int64, run *activeRun) *RunSource {
 	s.mu.Lock()
 	if s.runs[sourceID] == run {
 		delete(s.runs, sourceID)
 	}
+	next := run.next
+	run.next = nil
 	s.mu.Unlock()
 	close(run.done)
+	return next
 }
 
 // runOutcome is how a run ended.
@@ -288,17 +391,31 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 	}
 	// The run reads as active until it has recorded its end and reported a
 	// source change waiting for a complete index.
-	defer s.forget(source.SourceID, run)
 	finishCtx := context.WithoutCancel(ctx)
-	if err := s.finish(finishCtx, source, ctx, outcome); err != nil {
+	s.end(finishCtx, ctx, source, outcome)
+	next := s.forget(source.SourceID, run)
+	if next == nil || ctx.Err() != nil {
+		// A run stopped on request drops its queued root listing; one cut
+		// short by a shutdown leaves the root to the next start.
+		return
+	}
+	if err := s.listRoot(finishCtx, *next, true); err != nil && !errors.Is(err, ErrSettingsChanged) {
+		slog.Warn("openlist root listing did not start", "source_id", source.SourceID, "error", err)
+	}
+}
+
+// end records how a run ended and settles a source change waiting for a
+// complete index.
+func (s *Store) end(ctx, runCtx context.Context, source RunSource, outcome runOutcome) {
+	if err := s.finish(ctx, source, runCtx, outcome); err != nil {
 		slog.Error("openlist index run was not recorded", "source_id", source.SourceID, "error", err)
 		return
 	}
-	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrRunStopped) {
+	if runCtx.Err() != nil && !errors.Is(context.Cause(runCtx), ErrRunStopped) {
 		// A shutdown: the run resumes on the next start.
 		return
 	}
-	if err := s.Settle(finishCtx, source.Scope); err != nil {
+	if err := s.Settle(ctx, source.Scope); err != nil {
 		slog.Error("openlist index completion was not settled", "source_id", source.SourceID, "error", err)
 	}
 }
@@ -393,8 +510,12 @@ func (r *runner) levelPaths(ctx context.Context, selection string, args []any, l
 
 // listOne lists one folder and writes what it found. A failed listing marks
 // the folder failed and the run goes on, unless the failure means the source
-// stopped answering. counted adds the folders the listing finds to the run's
-// pending count, for a run that will list them.
+// stopped answering. A listing that holds nothing fails too, as unavailable,
+// for the root or a folder that held work folders or folders, unless the run
+// accepts it (see RunRequest.AcceptEmpty): a storage whose disk is not
+// mounted lists that way, and its works are not gone. counted adds the
+// folders the listing finds to the run's pending count, for a run that will
+// list them.
 func (r *runner) listOne(ctx context.Context, dir string, depth int, counted bool) runOutcome {
 	if err := ctx.Err(); err != nil {
 		return runOutcome{err: err}
@@ -404,6 +525,15 @@ func (r *runner) listOne(ctx context.Context, dir string, depth int, counted boo
 	entries, refreshed, err := r.list(ctx, dir)
 	if ctx.Err() != nil {
 		return runOutcome{err: ctx.Err()}
+	}
+	if err == nil && len(entries) == 0 && (!r.request.AcceptEmpty || dir != r.request.Path) {
+		populated, popErr := r.store.populated(ctx, r.source.Scope, dir)
+		if popErr != nil {
+			return runOutcome{err: popErr}
+		}
+		if populated {
+			err = errEmptyListing
+		}
 	}
 	if err != nil {
 		kind, stops := ClassifyError(err)
@@ -482,7 +612,7 @@ func (r *runner) settleMissing(ctx context.Context, dir string, depth int, count
 	if ctx.Err() != nil {
 		return false, runOutcome{err: ctx.Err()}
 	}
-	if err != nil || !found || listing.holdsChild() {
+	if err != nil || !found || !listing.dropsChild() {
 		return false, runOutcome{}
 	}
 	newWorks, newDirs, err := r.store.apply(ctx, r.source.Scope, listing.Dir, depth-listing.Levels, listing.Entries)
@@ -510,6 +640,20 @@ func (r *runner) list(ctx context.Context, dir string) ([]Entry, bool, error) {
 	}
 	entries, err := r.source.Lister.List(ctx, dir)
 	return entries, false, err
+}
+
+// populated reports whether an empty listing of a folder would empty a
+// folder that is not empty: the root, which a source is not set up to list
+// as empty, or a folder the index holds work folders or folders in.
+func (s *Store) populated(ctx context.Context, scope Scope, dir string) (bool, error) {
+	if dir == scope.Root {
+		return true, nil
+	}
+	var held bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM openlist_index_dir WHERE file_source_id = ? AND parent_path = ?)
+		OR EXISTS (SELECT 1 FROM openlist_index_work WHERE file_source_id = ? AND parent_path = ?)`,
+		scope.SourceID, dir, scope.SourceID, dir).Scan(&held)
+	return held, err
 }
 
 func (s *Store) markFailed(ctx context.Context, sourceID int64, dir, kind string) error {
@@ -682,11 +826,11 @@ func (s *Store) dropWorks(ctx context.Context, sourceID int64, paths []string) e
 func (s *Store) dropSubtree(ctx context.Context, sourceID int64, dir string) error {
 	condition, args := subtreeRange("path", dir)
 	args = append([]any{sourceID}, args...)
-	if err := s.deleteInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
+	if err := s.execInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
 		SELECT rowid FROM openlist_index_work WHERE file_source_id = ? AND `+condition+` LIMIT ?)`, args...); err != nil {
 		return err
 	}
-	return s.deleteInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
+	return s.execInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
 		SELECT rowid FROM openlist_index_dir WHERE file_source_id = ? AND `+condition+` LIMIT ?)`, args...)
 }
 

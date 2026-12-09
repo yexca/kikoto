@@ -28,7 +28,7 @@ import { usePlaybackRecovery } from "./usePlaybackRecovery";
 import { usePlaybackSourcePreferences } from "./usePlaybackSourcePreferences";
 import { usePlaybackSource } from "./usePlaybackSource";
 import { usePlayerKeyboardShortcuts } from "./usePlayerKeyboardShortcuts";
-import { usePlayerQueueActions } from "./usePlayerQueueActions";
+import { usePlayerQueueActions, type QueueSnapshot } from "./usePlayerQueueActions";
 import { usePersistPlayerQueue, useRestoredPlayerQueue, useRestoredQueueRevalidation } from "./usePlayerQueueStorage";
 import { useQueueDisplayNameRefresh } from "./useQueueDisplayNameRefresh";
 import { usePlaybackSeekPreferences, usePlayerSeeking } from "./usePlayerSeeking";
@@ -48,6 +48,7 @@ export type {
   PlayMode,
   SleepTimerState,
 } from "./playerTypes";
+export type { QueueSnapshot } from "./usePlayerQueueActions";
 
 type PlayerContextValue = {
   queue: PlayerTrack[];
@@ -84,6 +85,10 @@ type PlayerContextValue = {
   /** Removes several queue items at once, as removing each in turn would. */
   removeQueueItems: (queueItemIds: Iterable<string>) => void;
   clearQueue: () => void;
+  /** The queue, its current item, and where playback stands, to put back with restoreQueue. */
+  queueSnapshot: () => QueueSnapshot;
+  /** Puts back a queue from queueSnapshot, paused at its item and position. */
+  restoreQueue: (snapshot: QueueSnapshot) => void;
   selectLocation: (locationId: number) => void;
   /** Whether this account lets the Now Playing source label switch locations. */
   sourceSwitchingEnabled: boolean;
@@ -231,6 +236,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     removeQueueItem,
     removeQueueItems,
     clearQueue,
+    queueSnapshot,
+    restoreQueue,
     selectLocation,
   } = usePlayerQueueActions({
     engine,
@@ -344,6 +351,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       removeQueueItem,
       removeQueueItems,
       clearQueue,
+      queueSnapshot,
+      restoreQueue,
       selectLocation,
       sourceSwitchingEnabled,
       setSleepTimerMinutes,
@@ -391,6 +400,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       removeQueueItem,
       removeQueueItems,
       clearQueue,
+      queueSnapshot,
+      restoreQueue,
       selectLocation,
       sourceSwitchingEnabled,
       setSleepTimerMinutes,

@@ -88,6 +88,7 @@ export function usePlaybackSource(
     clearPendingSeek();
     if (currentSourceURL === null || currentLocationId === null) {
       loadedSourceRef.current = null;
+      refs.loadedSourceURLRef.current = "";
       refs.sourceLoadingRef.current = false;
       audio.pause();
       audio.removeAttribute("src");
@@ -98,6 +99,7 @@ export function usePlaybackSource(
       return;
     }
     refs.sourceLoadingRef.current = true;
+    refs.loadedSourceURLRef.current = currentSourceURL;
     audio.pause();
     const hlsPlayback = currentSourceIsHls ? audioHlsPlayback() : null;
     let detach = () => {};

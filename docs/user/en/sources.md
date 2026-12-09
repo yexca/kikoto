@@ -83,7 +83,13 @@ A source runs one index run at a time, in the background and outside
 Workflows, and waits between requests as set under
 [Download Pacing](#download-pacing). A refresh replaces a folder's
 entries in place, so the index stays readable while it runs; works a folder
-no longer holds leave the index once the folder lists again. A run stops
+no longer holds leave the index once the folder lists again. **Refresh this
+folder and below** and **Rebuild** mark the folders they cover as not listed
+until they list each again, so the index stays incomplete while they run or
+after they stop early. A folder that held works or folders but lists as
+empty, and a root that lists as empty, fail and keep their works, because an
+OpenList server lists a disk that is not mounted that way; when such a folder
+really is empty, **Refresh this folder** on it lists it as empty. A run stops
 early when sign-in is refused, the server limits requests, or listings keep
 failing, and the folders left keep their state for **Continue**. A run
 interrupted by a server restart resumes after startup; a run that stopped

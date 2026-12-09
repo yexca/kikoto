@@ -69,6 +69,26 @@ describe("followBellStream", () => {
     stream.stop();
   });
 
+  it("reconnects promptly after a stream that lived long fails, however many blips came before", async () => {
+    const { open, connections } = scriptedStreams();
+    const stream = followBellStream({ open, refresh: vi.fn(), onUnsupported: vi.fn() });
+    stream.resume();
+    // Four quick failures grow the wait to the fifth delay.
+    for (const wait of [1_000, 2_000, 5_000, 15_000]) {
+      connections[connections.length - 1].fail(new TypeError("Failed to fetch"));
+      await vi.advanceTimersByTimeAsync(wait);
+    }
+    expect(connections).toHaveLength(5);
+
+    connections[4].send("a");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    connections[4].fail(new TypeError("Failed to fetch"));
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(connections).toHaveLength(6);
+    stream.stop();
+  });
+
   it("gives up on a server without the stream", async () => {
     const { open, connections } = scriptedStreams();
     const onUnsupported = vi.fn();

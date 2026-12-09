@@ -247,6 +247,46 @@ func TestFindWorkByCodeTrustsCompleteSearchWithoutReadingPages(t *testing.T) {
 	}
 }
 
+func TestFindWorkByCodeReadsPagesWhenSearchDoesNotShowEveryMatch(t *testing.T) {
+	cases := map[string]WorksPage{
+		// A source that caps its search pages below the 20 asked for.
+		"capped page": {
+			Works:      []Work{{SourceID: "RJ00000001"}},
+			Pagination: Pagination{Page: 1, PageSize: 12, TotalCount: 15},
+		},
+		// A source whose search matches no codes and reports nothing.
+		"empty without pagination": {Works: []Work{}},
+		// A short page with no total proves nothing either.
+		"short page without total": {Works: []Work{{SourceID: "RJ00000001"}}},
+	}
+	for name, searchPage := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/search/RJ00000002":
+					writeTestJSON(t, w, searchPage)
+				case "/api/works":
+					writeTestJSON(t, w, WorksPage{
+						Works:      []Work{{SourceID: "RJ00000001"}, {SourceID: "RJ00000002"}},
+						Pagination: Pagination{Page: 1, PageSize: 100, TotalCount: 2},
+					})
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+
+			work, _, err := NewNumber178Client(server.URL, server.Client()).FindWorkByCode(context.Background(), "RJ00000002")
+			if err != nil {
+				t.Fatalf("FindWorkByCode() error = %v, want the work found by the page scan", err)
+			}
+			if got := WorkCode(work); got != "RJ00000002" {
+				t.Fatalf("found work code = %q, want RJ00000002", got)
+			}
+		})
+	}
+}
+
 func TestFindWorkByCodeReadsPagesWhenSearchFails(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

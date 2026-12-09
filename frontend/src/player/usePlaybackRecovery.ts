@@ -3,7 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import { useToast } from "@/components/ui/toast";
 import { assetURL } from "@/lib/api";
-import { carriesMediaTicket, refreshMediaTicket } from "@/lib/mediaTicket";
+import {
+  carriesMediaTicket,
+  mayRenewRefusedTicket,
+  mediaTicketOf,
+  refreshMediaTicket,
+  withTicket,
+  type MediaTicketRenewal,
+} from "@/lib/mediaTicket";
 import { originalFileNamesShown } from "@/lib/originalFileNames";
 
 import { audioSourceCheckURL, forgetAudioSource } from "./audioPlaybackSource";
@@ -43,8 +50,8 @@ export function usePlaybackRecovery(
   const toast = useToast();
   const { refs, currentTrack, carriedPlaybackPosition, reloadPlayback, setIsBuffering, updatePlayingState } = engine;
   const [locationFailures] = useState(createTrackLocationFailureState);
-  // The track location whose media ticket was already renewed after a failure.
-  const ticketRenewedFor = useRef<string | null>(null);
+  // The track location whose media ticket was last renewed after a failure, and when.
+  const ticketRenewal = useRef<MediaTicketRenewal | null>(null);
   const currentQueueItemId = currentTrack?.queueItemId;
   const currentMediaItemId = currentTrack?.mediaItemId;
 
@@ -52,7 +59,7 @@ export function usePlaybackRecovery(
 
   useEffect(() => {
     resetTrackLocationFailures(locationFailures);
-    ticketRenewedFor.current = null;
+    ticketRenewal.current = null;
   }, [currentMediaItemId, currentQueueItemId, locationFailures]);
 
   /** Stops on the failed track with a notice whose action reloads it from the position it reached. */
@@ -174,10 +181,17 @@ export function usePlaybackRecovery(
       timedOut = true;
       controller.abort();
     }, 3_000);
-    // An HLS playlist played through Media Source Extensions has a blob: source.
+    // An HLS playlist played through Media Source Extensions has a blob: source;
+    // the check then asks with the media ticket its sections carry, which may
+    // be older than the one held now.
     const elementSource = audio.currentSrc.startsWith("blob:") ? "" : audio.currentSrc;
     const compatibility = refs.compatibilityPlaybackEnabledRef.current;
-    const sourceURL = elementSource || assetURL(audioSourceCheckURL(failedTrack, compatibility));
+    const sourceURL =
+      elementSource ||
+      withTicket(
+        assetURL(audioSourceCheckURL(failedTrack, compatibility)),
+        mediaTicketOf(refs.loadedSourceURLRef.current),
+      );
     const wasPlaying = refs.isPlayingRef.current;
     // A retry asks the server again rather than reuse a decision that just failed.
     forgetAudioSource(failedTrack, compatibility);
@@ -214,10 +228,11 @@ export function usePlaybackRecovery(
         return;
       refs.playbackErrorAbortRef.current = null;
       // A media ticket the server no longer accepts, after a restart or an
-      // expiry, is renewed once and the track loads again where it was.
+      // expiry, is renewed and the track loads again where it was. A track
+      // refused again straight after its renewal goes on to the usual handling.
       const ticketKey = `${failedTrack.queueItemId ?? failedTrack.mediaItemId}:${failedTrack.locationId}`;
-      if (status === 401 && carriesMediaTicket(sourceURL) && ticketRenewedFor.current !== ticketKey) {
-        ticketRenewedFor.current = ticketKey;
+      if (status === 401 && carriesMediaTicket(sourceURL) && mayRenewRefusedTicket(ticketRenewal.current, ticketKey)) {
+        ticketRenewal.current = { source: ticketKey, at: Date.now() };
         const renewed = await refreshMediaTicket({ force: true });
         if (
           sequence !== refs.playbackErrorSequenceRef.current ||

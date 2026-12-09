@@ -191,7 +191,8 @@ func TestIndexDropsAMissingFolderOnlyWhenAListingAboveItLacksIt(t *testing.T) {
 
 func TestFolderGoneOnlyWhenAListingAboveItLacksIt(t *testing.T) {
 	fake := &fakeServer{dirs: map[string][]Entry{
-		"/Media": {dir("Down"), dir("RJ00000001 Kept")},
+		"/Media":       {dir("Down"), dir("Empty"), dir("RJ00000001 Kept")},
+		"/Media/Empty": {},
 	}}
 	client := newTestClient(t, fake, Credentials{}, nil)
 	for folder, want := range map[string]bool{
@@ -202,6 +203,9 @@ func TestFolderGoneOnlyWhenAListingAboveItLacksIt(t *testing.T) {
 		"/Media/RJ00000004 Gone": true,
 		// Missing up to an ancestor that lacks the branch.
 		"/Media/Lost/Deeper/RJ00000005": true,
+		// Its parent lists nothing at all, as a storage whose disk is not
+		// mounted does.
+		"/Media/Empty/RJ00000007": false,
 	} {
 		gone, err := FolderGone(context.Background(), client, "/Media", folder)
 		if err != nil || gone != want {
@@ -404,6 +408,218 @@ func (lister *blockingLister) List(ctx context.Context, dir string) ([]Entry, er
 }
 
 func (lister *blockingLister) ListRefreshed(ctx context.Context, dir string) ([]Entry, bool, error) {
+	entries, err := lister.List(ctx, dir)
+	return entries, true, err
+}
+
+func TestIndexRefreshIsNotCompleteUntilItListsItsWholeSubtree(t *testing.T) {
+	entries := map[string][]Entry{"/": {dir("A"), dir("B")}, "/A": {dir("RJ00000001")}, "/B": {dir("RJ00000002")}}
+	store, id := newIndexStore(t)
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	runAndWait(t, store, RunSource{Scope: scope, Lister: &blockingLister{entries: entries}}, RunRequest{Kind: RunRebuild})
+	if summary := summaryOf(t, store, scope); summary.Status != IndexComplete {
+		t.Fatalf("before the move = %+v", summary)
+	}
+	completeAt := *summaryOf(t, store, scope).LastCompleteAt
+
+	// The work folder moves from A to B. A refresh lists A, which no longer
+	// holds it, before B; while it waits on B, and after it is stopped there,
+	// the index holds the work in neither folder and must not call it absent.
+	moved := &blockingLister{blocked: make(chan struct{}), block: "/B", entries: map[string][]Entry{
+		"/": {dir("A"), dir("B")}, "/A": {dir("RJ00000003")}, "/B": {dir("RJ00000002"), dir("RJ00000001")},
+	}}
+	source := RunSource{Scope: scope, Lister: moved}
+	if err := store.Start(context.Background(), source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true}); err != nil {
+		t.Fatal(err)
+	}
+	<-moved.blocked
+	if found, complete := lookup(t, store, scope, "RJ00000001"); found || complete {
+		t.Fatalf("during the refresh: found %v, complete %v; want undecided", found, complete)
+	}
+	store.Stop(id, 5*time.Second)
+	summary := summaryOf(t, store, scope)
+	if summary.Status != IndexPartial || summary.LastCompleteAt == nil || *summary.LastCompleteAt != completeAt {
+		t.Fatalf("after a stopped refresh = %+v, want partial and the last complete listing kept", summary)
+	}
+	if found, complete := lookup(t, store, scope, "RJ00000001"); found || complete {
+		t.Fatalf("after a stopped refresh: found %v, complete %v; want undecided", found, complete)
+	}
+
+	moved.block = ""
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	if found, complete := lookup(t, store, scope, "RJ00000001"); !found || !complete {
+		t.Fatalf("once B is listed: found %v, complete %v", found, complete)
+	}
+}
+
+func TestIndexKeepsTheWorksOfAFolderThatSuddenlyListsEmpty(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/":  {dir("A"), dir("RJ00000001")},
+		"/A": {dir("RJ00000002")},
+	}}
+	store, id := newIndexStore(t)
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	source := RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}
+	runAndWait(t, store, source, RunRequest{Kind: RunRebuild})
+
+	// The storage's disk is no longer mounted: OpenList lists its folders
+	// as empty. The source is switched off and on, which lists its root again.
+	fake.set("/", []Entry{})
+	fake.set("/A", []Entry{})
+	if err := store.MarkRootPending(context.Background(), scope); err != nil {
+		t.Fatal(err)
+	}
+	runAndWait(t, store, source, RunRequest{Kind: RunRoot})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/A", Recursive: true})
+	for _, code := range []string{"RJ00000001", "RJ00000002"} {
+		if found, _ := lookup(t, store, scope, code); !found {
+			t.Fatalf("%s left the index on an empty listing", code)
+		}
+	}
+	if found, complete := lookup(t, store, scope, "RJ00000003"); found || complete {
+		t.Fatalf("another code: found %v, complete %v; want undecided", found, complete)
+	}
+	root, children, err := store.Dir(context.Background(), scope, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.Status != DirFailed || root.ErrorKind == nil || *root.ErrorKind != ErrorUnavailable || len(children) != 1 || children[0].Status != DirFailed {
+		t.Fatalf("root = %+v, children = %+v; want both failed as unavailable", root, children)
+	}
+
+	// A folder whose works were really removed is settled by refreshing it
+	// alone.
+	fake.set("/", []Entry{dir("A"), dir("RJ00000001")})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/"})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/A", AcceptEmpty: true})
+	if found, complete := lookup(t, store, scope, "RJ00000002"); found || !complete {
+		t.Fatalf("a work of a folder refreshed as empty: found %v, complete %v", found, complete)
+	}
+
+	// A new root that lists nothing does not make a complete index either.
+	other := Scope{SourceID: id, Key: "scope-b", Root: "/A", Depth: 3}
+	if _, err := store.Configure(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	runAndWait(t, store, RunSource{Scope: other, Lister: source.Lister}, RunRequest{Kind: RunRoot})
+	if found, complete := lookup(t, store, other, "RJ00000002"); found || complete {
+		t.Fatalf("below an empty new root: found %v, complete %v; want undecided", found, complete)
+	}
+}
+
+func TestIndexRunNeverAppliesSettingsItWasNotSavedWith(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{"/": {dir("A")}, "/A": {dir("B")}, "/A/B": {dir("RJ00000001")}}}
+	store, id := newIndexStore(t)
+	stale := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 2}
+	saved := stale
+	saved.Depth = 3
+	if _, err := store.Configure(context.Background(), saved); err != nil {
+		t.Fatal(err)
+	}
+	client := newTestClient(t, fake, Credentials{}, nil)
+	runAndWait(t, store, RunSource{Scope: saved, Lister: client}, RunRequest{Kind: RunRebuild})
+
+	// A caller that read the source before its depth was saved asks for a
+	// refresh: the newer depth, and the work folder only it reaches, stay.
+	if err := store.Start(context.Background(), RunSource{Scope: stale, Lister: client}, RunRequest{Kind: RunRefresh, Path: "/"}); !errors.Is(err, ErrSettingsChanged) {
+		t.Fatalf("a run under the old depth: err = %v, want ErrSettingsChanged", err)
+	}
+	other := saved
+	other.Key = "scope-old"
+	if err := store.Start(context.Background(), RunSource{Scope: other, Lister: client}, RunRequest{Kind: RunRoot}); !errors.Is(err, ErrSettingsChanged) {
+		t.Fatalf("a run under an old address: err = %v, want ErrSettingsChanged", err)
+	}
+	state, err := store.State(context.Background(), saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != IndexComplete || state.Works != 1 {
+		t.Fatalf("state = %+v, want the index at the saved depth kept", state)
+	}
+}
+
+func TestIndexKeepsNamesAsTheServerGivesThem(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/":        {dir("Circle "), dir(" RJ00000001")},
+		"/Circle ": {dir("RJ00000002 ")},
+		"/Circle":  {dir("RJ00000003")},
+	}}
+	store, id := newIndexStore(t)
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	runAndWait(t, store, RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}, RunRequest{Kind: RunRebuild})
+	if summary := summaryOf(t, store, scope); summary.Status != IndexComplete || summary.Works != 2 {
+		t.Fatalf("summary = %+v, want a complete index of two works", summary)
+	}
+	folder, found, _, err := store.LookupCode(context.Background(), scope, "RJ00000002")
+	if err != nil || !found || folder.Path != "/Circle /RJ00000002 " {
+		t.Fatalf("folder = %+v, found %v, err %v", folder, found, err)
+	}
+}
+
+func TestIndexListsARootMarkedPendingOnceTheActiveRunEnds(t *testing.T) {
+	entries := map[string][]Entry{"/": {dir("A"), dir("B")}, "/A": {dir("RJ00000001")}, "/B": {dir("RJ00000002")}}
+	store, id := newIndexStore(t)
+	reported := make(chan string, 2)
+	store.OnComplete = func(_ context.Context, _ int64, reason string) { reported <- reason }
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	runAndWait(t, store, RunSource{Scope: scope, Lister: &blockingLister{entries: entries}}, RunRequest{Kind: RunRoot})
+
+	// A continue is past the root and waits on B when the source is switched
+	// on again: its root is marked pending and its check waits for the
+	// root's next listing.
+	gated := &gatedLister{entries: entries, gate: "/B", blocked: make(chan struct{}), release: make(chan struct{})}
+	source := RunSource{Scope: scope, Lister: gated}
+	if err := store.Start(context.Background(), source, RunRequest{Kind: RunContinue}); err != nil {
+		t.Fatal(err)
+	}
+	<-gated.blocked
+	if err := store.MarkRootPending(context.Background(), scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ListRootSoon(context.Background(), source); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AwaitComplete(context.Background(), scope, "source_enabled"); err != nil {
+		t.Fatal(err)
+	}
+	close(gated.release)
+	select {
+	case reason := <-reported:
+		if reason != "source_enabled" {
+			t.Fatalf("reported %q", reason)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiting source change was never reported")
+	}
+	waitIdle(t, store, id)
+	if summary := summaryOf(t, store, scope); summary.Status != IndexComplete {
+		t.Fatalf("summary = %+v", summary)
+	}
+}
+
+// gatedLister lists from a map and holds one folder's listing until release
+// is closed.
+type gatedLister struct {
+	entries map[string][]Entry
+	gate    string
+	blocked chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (lister *gatedLister) List(ctx context.Context, dir string) ([]Entry, error) {
+	if dir == lister.gate {
+		lister.once.Do(func() { close(lister.blocked) })
+		select {
+		case <-lister.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return lister.entries[dir], nil
+}
+
+func (lister *gatedLister) ListRefreshed(ctx context.Context, dir string) ([]Entry, bool, error) {
 	entries, err := lister.List(ctx, dir)
 	return entries, true, err
 }

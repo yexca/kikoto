@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -215,5 +217,41 @@ func TestDLTreeSyncIsDueAfterItsIntervalSinceTheLastAttempt(t *testing.T) {
 	}
 	if !dltreeSyncDue(dltree.SyncState{LastAttemptAt: &attempt}, 6, now) || !dltreeSyncDue(dltree.SyncState{}, 24, now) {
 		t.Fatal("a sync past its interval, or never attempted, is not due")
+	}
+}
+
+func TestServerShutdownEndsADLTreeSyncAndRecordsNothing(t *testing.T) {
+	entered := make(chan struct{})
+	var once sync.Once
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /work-index/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() { close(entered) })
+		<-r.Context().Done()
+	})
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{})
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
+	create := httptest.NewRecorder()
+	server.createFileSource(create, fileSourceCRUDRequest(http.MethodPost, "/api/file-sources", `{
+		"displayName":"Example Index","sourceType":"dltree","enabled":true,
+		"config":{"syncIntervalHours":12},"endpoint":{"baseUrl":"`+upstream.URL+`"}
+	}`, actor))
+	var created fileSourceSummary
+	if err := json.NewDecoder(create.Body).Decode(&created); err != nil || create.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, err = %v, body = %s", create.Code, err, create.Body.String())
+	}
+
+	server.syncDLTreeSourceSoon(context.Background(), created.ID, false, true)
+	<-entered
+	stopped, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(stopped); err != nil {
+		t.Fatalf("Shutdown() did not wait for the sync to end: %v", err)
+	}
+	state, err := server.dltree.State(context.Background(), created.ID)
+	if err != nil || state.LastAttemptAt != nil || state.Syncing {
+		t.Fatalf("state = %+v, %v, want a sync stopped by shutdown to leave nothing recorded", state, err)
 	}
 }

@@ -139,7 +139,16 @@ function OpenListIndexWorks({ sourceId, path, revision }: { sourceId: number; pa
     setFailed(false);
     return startLoad(
       (signal) => api.getOpenListIndexWorks(sourceId, path, page, OPENLIST_INDEX_WORKS_PAGE_SIZE, signal),
-      { onSuccess: setResult, onError: () => setFailed(true) },
+      {
+        onSuccess: (next) => {
+          // The folder may hold fewer works than when this page was chosen:
+          // land on its last page rather than on one that no longer exists.
+          const last = Math.max(1, Math.ceil(next.total / next.pageSize));
+          if (page > last) setPage(last);
+          else setResult(next);
+        },
+        onError: () => setFailed(true),
+      },
     );
   }, [sourceId, path, page, revision, attempt]);
 

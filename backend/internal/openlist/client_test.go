@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +30,9 @@ type fakeServer struct {
 	// may not write to the folder.
 	refuseRefresh bool
 	refreshes     atomic.Int32
+	// beforePage, if set, runs before a page is served, with mu held and the
+	// count of list requests so far, so it may change dirs.
+	beforePage func(request int32)
 }
 
 // set replaces a directory's entries, or removes it for nil.
@@ -56,7 +61,7 @@ func (fake *fakeServer) handler(t *testing.T) http.Handler {
 		writeEnvelope(w, 200, "success", map[string]string{"token": fake.validToken.Load().(string)})
 	})
 	mux.HandleFunc("POST /api/fs/list", func(w http.ResponseWriter, r *http.Request) {
-		fake.lists.Add(1)
+		request := fake.lists.Add(1)
 		if fake.username != "" && r.Header.Get("Authorization") != fake.validToken.Load().(string) {
 			writeEnvelope(w, 401, "token is expired", nil)
 			return
@@ -75,6 +80,9 @@ func (fake *fakeServer) handler(t *testing.T) http.Handler {
 		if body.Path == fake.failPath {
 			writeEnvelope(w, 500, "failed get storage", nil)
 			return
+		}
+		if fake.beforePage != nil {
+			fake.beforePage(request)
 		}
 		entries, ok := fake.dirs[body.Path]
 		if !ok {
@@ -127,6 +135,41 @@ func TestListReadsEveryPage(t *testing.T) {
 	}
 	if len(got) != len(entries) || fake.lists.Load() != 3 {
 		t.Fatalf("listed %d entries in %d requests", len(got), fake.lists.Load())
+	}
+}
+
+func TestListIsNotTrustedWhenTheFolderChangesBetweenPages(t *testing.T) {
+	entries := []Entry{}
+	for index := 0; index < listPageSize*2+1; index++ {
+		entries = append(entries, dir(fmt.Sprintf("RJ%08d", index+1)))
+	}
+	survivor := entries[listPageSize].Name
+	fake := &fakeServer{dirs: map[string][]Entry{"/": entries}}
+	// An entry of the first page is deleted before the second page is read,
+	// as a storage the server does not cache allows: every later entry moves
+	// one page position up, and the first one of the second page would be
+	// skipped.
+	fake.beforePage = func(request int32) {
+		if request == 2 {
+			fake.dirs["/"] = slices.Delete(slices.Clone(fake.dirs["/"]), 4, 5)
+		}
+	}
+	client := newTestClient(t, fake, Credentials{}, nil)
+	got, err := client.List(context.Background(), "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(entries)-1 || !slices.ContainsFunc(got, func(entry Entry) bool { return entry.Name == survivor }) {
+		t.Fatalf("listed %d entries, survivor kept %v; want the folder read again whole",
+			len(got), slices.ContainsFunc(got, func(entry Entry) bool { return entry.Name == survivor }))
+	}
+
+	// A folder that keeps changing is not listed at all.
+	fake.beforePage = func(request int32) {
+		fake.dirs["/"] = append(slices.Clone(fake.dirs["/"]), dir(fmt.Sprintf("RJ1%07d", request)))
+	}
+	if _, err := client.List(context.Background(), "/"); !errors.Is(err, ErrListingChanged) {
+		t.Fatalf("a folder changing on every page: err = %v, want ErrListingChanged", err)
 	}
 }
 

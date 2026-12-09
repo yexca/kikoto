@@ -346,6 +346,10 @@ func (s *Server) finalizeRemoteWorkFetch(
 			return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, runID, s.remoteFetchPublicationFailureNode(ctx, runID, execution.promoteNodeID), jobID, len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)
 		}
 	}
+	// The library folders stay held from the first placement until the
+	// published files are registered.
+	ctx, release := s.withRemoteFetchFolderHold(ctx)
+	defer release()
 	promoted, err := s.stageAndPublishRemoteFetch(ctx, manifest, execution.plan)
 	if err != nil {
 		return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, runID, s.remoteFetchPublicationFailureNode(ctx, runID, execution.promoteNodeID), jobID, len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)

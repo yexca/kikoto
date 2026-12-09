@@ -32,6 +32,11 @@ a key never run at once:
   a media probe and writes in short bursts, so it holds no `lane:bulk` key and
   runs beside a bulk job.
 
+Jobs of one workflow, worker, and resource hold the same keys, so the first
+of them in queue order is the only one that could start. Scheduling reads only
+that first job of each, so a long queue of one kind, such as a bulk Fetch from
+one source, never hides the jobs of other workflows queued after it.
+
 While a job and an API request both wait to write, the request writes first;
 [Concurrency](../../operations/database.md#concurrency) has the order.
 
@@ -149,6 +154,14 @@ never copied, moved, or rewritten: they keep their content, modification
 times, and hard links, a change made to them while the Fetch runs is kept,
 and a linked subfolder the Fetch does not write into does not stop it. New
 files appear one at a time rather than all at once.
+
+Publication holds the library folders (`media:cleanup`), as a scan, folder
+edit, or cleanup does, from its first placement until its files are
+registered and the folders it consolidated are archived, so none of them
+sees a target half published or half registered. A retry or startup recovery
+that finishes an interrupted publication holds them the same way. Staging and
+verification run without them, and the follow-up and the cache limit run
+after they are free.
 
 Each planned file's staged, target, and backup entries decide how its
 placement finishes, not what else the folder holds, so an interrupted

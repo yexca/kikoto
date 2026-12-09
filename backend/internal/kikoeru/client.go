@@ -465,7 +465,20 @@ func (c *Client) findWorkBySearch(ctx context.Context, code string) (work Work, 
 		return Work{}, nil, false, false, err
 	}
 	work, raw, found = findWorkInPage(page.Works, code)
-	return work, raw, found, len(page.Works) < pageSize || workPageComplete(page, 1), nil
+	return work, raw, found, searchPageComplete(page), nil
+}
+
+// searchPageComplete reports a search answer that demonstrably held every
+// match: the source reports its pagination and the page carries all of the
+// reported total. A page shorter than the one asked for proves nothing, since a
+// source may cap its pages or its search may not match codes at all, so
+// without reported pagination the page scan still runs.
+func searchPageComplete(page WorksPage) bool {
+	reported := page.Pagination.PageSize > 0 || page.Pagination.Page > 0 || page.Pagination.CurrentPage > 0
+	if len(page.Works) == 0 {
+		return reported && page.Pagination.TotalCount == 0
+	}
+	return page.Pagination.TotalCount > 0 && len(page.Works) >= page.Pagination.TotalCount
 }
 
 func (c *Client) findWorkByPages(ctx context.Context, code string) (Work, json.RawMessage, bool, error) {

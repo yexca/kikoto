@@ -183,20 +183,26 @@ func TestServeAutomaticLocalPlaybackForceDirectSkipsProbe(t *testing.T) {
 	}
 }
 
-func TestServeAutomaticLocalPlaybackForceDirectTranscodesUnknownExtension(t *testing.T) {
+// The extension is all a probe failure leaves to go by: an unknown one, and a
+// video container whose sound must never be served as the video file, both
+// convert.
+func TestServeAutomaticLocalPlaybackForceDirectTranscodesUnknownAndVideoExtensions(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
 	}
-	path := filepath.Join(t.TempDir(), "track.unknown")
-	if err := os.WriteFile(path, testWAVBytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	server := NewServer(nil, config.Config{CacheRoot: t.TempDir()})
-	request := httptest.NewRequest(http.MethodGet, "/api/media/1/stream?profile=audio&forceDirect=1", nil)
-	response := httptest.NewRecorder()
-	server.serveAutomaticLocalPlayback(response, request, mediaStreamTarget{Kind: "audio", RelativePath: "track.unknown"}, path)
-	if response.Code != http.StatusOK || len(response.Body.Bytes()) < 3 || string(response.Body.Bytes()[:3]) != "ID3" {
-		t.Fatalf("unknown extension transcode response = %d, %d bytes, prefix %q", response.Code, response.Body.Len(), response.Body.String())
+	for name, kind := range map[string]string{"track.unknown": "audio", "clip.mp4": "video", "clip.webm": "video"} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, testWAVBytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		server := NewServer(nil, config.Config{CacheRoot: t.TempDir()})
+		request := httptest.NewRequest(http.MethodGet, "/api/media/1/stream?profile=audio&forceDirect=1", nil)
+		response := httptest.NewRecorder()
+		server.serveAutomaticLocalPlayback(response, request, mediaStreamTarget{Kind: kind, RelativePath: name}, path)
+		if response.Code != http.StatusOK || len(response.Body.Bytes()) < 3 || string(response.Body.Bytes()[:3]) != "ID3" ||
+			response.Header().Get("X-Kikoto-Playback-Delivery") != "transcoded" {
+			t.Fatalf("%s transcode response = %d, %d bytes, prefix %q", name, response.Code, response.Body.Len(), response.Body.String())
+		}
 	}
 }
 

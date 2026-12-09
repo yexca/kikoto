@@ -97,8 +97,9 @@ a local or cached audio file, or the audio of a video, and answers
 
 `forceTranscode`, the player's compatibility playback, skips `direct`. The
 extension decides only when the probe cannot run or rejects the file: a known
-audio extension then plays directly through the stream route's `forceDirect`,
-which serves the file without probing, and any other file is converted. A
+audio-only extension then plays directly through the stream route's
+`forceDirect`, which serves the file without probing, and any other file,
+`.mp4` and `.webm` included since they may hold a picture, is converted. A
 playback info request converts nothing, since the conversion starts with the
 request for the URL it names, so the player may ask for the next track ahead
 of its turn. The probe result is cached for two minutes, so the stream

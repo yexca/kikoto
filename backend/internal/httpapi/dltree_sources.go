@@ -25,6 +25,9 @@ const (
 	// with the remote request delay, about a second each by default, so the
 	// bound leaves room for a first snapshot of a large index.
 	dltreeSyncTimeout = 30 * time.Minute
+	// dltreeRequestTimeout bounds one request of a sync, so a stalled page
+	// ends that request and not the whole sync's budget.
+	dltreeRequestTimeout = 2 * time.Minute
 	// dltreeLookupTimeout bounds one live lookup.
 	dltreeLookupTimeout = 20 * time.Second
 	// dltreeScheduleCheckPeriod is how often due syncs are looked for.
@@ -38,8 +41,21 @@ func (s *Server) dltreeClientForSource(source remoteSourceForUse, timeout time.D
 }
 
 // syncDLTreeSource syncs one enabled source and records the outcome as the
-// source's health. The protected log keeps the upstream failure.
+// source's health. The protected log keeps the upstream failure. A sync whose
+// source changed address while it read is discarded and run once more against
+// the new address.
 func (s *Server) syncDLTreeSource(ctx context.Context, sourceID int64) (dltree.Result, error) {
+	result, err := s.syncDLTreeSourceOnce(ctx, sourceID)
+	if errors.Is(err, dltree.ErrSourceChanged) {
+		return s.syncDLTreeSourceOnce(ctx, sourceID)
+	}
+	return result, err
+}
+
+func (s *Server) syncDLTreeSourceOnce(ctx context.Context, sourceID int64) (dltree.Result, error) {
+	// The epoch is read before the settings it describes, so a save that
+	// lands between the two makes this sync stale instead of mixing them.
+	epoch := s.dltree.Epoch(sourceID)
 	source, err := s.loadRemoteSourceForUse(ctx, sourceID)
 	if err != nil {
 		return dltree.Result{}, err
@@ -49,14 +65,15 @@ func (s *Server) syncDLTreeSource(ctx context.Context, sourceID int64) (dltree.R
 	}
 	ctx, cancel := context.WithTimeout(ctx, dltreeSyncTimeout)
 	defer cancel()
-	client, err := s.dltreeClientForSource(source, dltreeSyncTimeout)
+	client, err := s.dltreeClientForSource(source, dltreeRequestTimeout)
 	if err != nil {
 		return dltree.Result{}, err
 	}
-	result, syncErr := s.dltree.Sync(ctx, source.ID, client, time.Now())
-	// A cancelled sync, such as at shutdown, says nothing about the source; one
-	// that ran out of time is a failed attempt.
-	if errors.Is(ctx.Err(), context.Canceled) && syncErr != nil {
+	result, syncErr := s.dltree.SyncAt(ctx, source.ID, client, time.Now(), epoch)
+	// A cancelled sync, such as at shutdown, says nothing about the source, nor
+	// does one that read the source before its address changed; one that ran
+	// out of time is a failed attempt.
+	if syncErr != nil && (errors.Is(ctx.Err(), context.Canceled) || errors.Is(syncErr, dltree.ErrSourceChanged)) {
 		return dltree.Result{}, syncErr
 	}
 	status := "healthy"
@@ -75,31 +92,32 @@ var errDLTreeSourceNotUsable = &requestError{
 }
 
 // syncDLTreeSourceSoon brings a source that was just saved up to date, in the
-// background. clearFirst empties its mirror once any sync that started before
-// the save has finished, for a source whose address changed; syncAfter then
-// syncs it. A source that syncs reads as syncing before the save answers, so a
-// list read right after it shows the sync in progress.
+// background under the server's lifetime, so a stop ends the sync and records
+// nothing. clearFirst invalidates its mirror before the save answers, for a
+// source whose address changed: a sync that read the old server is discarded
+// when it writes. syncAfter then syncs it. A source that syncs reads as
+// syncing before the save answers, so a list read right after it shows the
+// sync in progress.
 func (s *Server) syncDLTreeSourceSoon(ctx context.Context, sourceID int64, clearFirst, syncAfter bool) {
-	done := func() {}
-	if syncAfter {
-		done = s.dltree.BeginSync(sourceID)
-	}
-	go func() {
-		defer done()
-		ctx := context.WithoutCancel(ctx)
-		if clearFirst {
-			if err := s.dltree.ClearAfterSync(ctx, sourceID); err != nil {
-				slog.Warn("dltree mirror was not cleared after an address change", "source_id", sourceID, "error", err)
-				return
-			}
-		}
-		if !syncAfter {
+	if clearFirst {
+		if err := s.dltree.Invalidate(context.WithoutCancel(ctx), sourceID); err != nil {
+			slog.Warn("dltree mirror was not cleared after an address change", "source_id", sourceID, "error", err)
 			return
 		}
-		if _, err := s.syncDLTreeSource(ctx, sourceID); err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errDLTreeSourceNotUsable) {
+	}
+	if !syncAfter {
+		return
+	}
+	done := s.dltree.BeginSync(sourceID)
+	if !s.Go(func(lifetime context.Context) {
+		defer done()
+		if _, err := s.syncDLTreeSource(lifetime, sourceID); err != nil && lifetime.Err() == nil &&
+			!errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errDLTreeSourceNotUsable) {
 			slog.Warn("dltree sync after save did not finish", "source_id", sourceID, "error", err)
 		}
-	}()
+	}) {
+		done()
+	}
 }
 
 // runDLTreeSyncWorker syncs each enabled DLTree source that syncs on its own
@@ -172,9 +190,28 @@ func (s *Server) syncDLTreeSourceNow(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid source id", false)
 		return
 	}
-	// The sync finishes even if the request is dropped, for example by a proxy
-	// timeout, so a long first snapshot is not thrown away.
-	result, err := s.syncDLTreeSource(context.WithoutCancel(r.Context()), id)
+	// The sync runs under the server's lifetime and finishes even if the request
+	// is dropped, for example by a proxy timeout, so a long first snapshot is
+	// not thrown away; a stop ends it.
+	type syncOutcome struct {
+		result dltree.Result
+		err    error
+	}
+	outcome := make(chan syncOutcome, 1)
+	if !s.Go(func(lifetime context.Context) {
+		result, err := s.syncDLTreeSource(lifetime, id)
+		outcome <- syncOutcome{result, err}
+	}) {
+		writeAPIError(w, http.StatusServiceUnavailable, "service_stopping", "The server is stopping.", true)
+		return
+	}
+	var finished syncOutcome
+	select {
+	case finished = <-outcome:
+	case <-r.Context().Done():
+		return
+	}
+	result, err := finished.result, finished.err
 	if errors.Is(err, sql.ErrNoRows) {
 		writeAPIError(w, http.StatusNotFound, "not_found", "source not found", false)
 		return

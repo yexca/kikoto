@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { changeApiSession } from "@/lib/apiSession";
 import { syntheticWorkCode } from "@/test-support/workCode";
 
-const mocks = vi.hoisted(() => ({ listings: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: { getDLTreeListings: mocks.listings } }));
+const mocks = vi.hoisted(() => ({
+  listings: vi.fn(),
+  ApiError: class extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+    ) {
+      super(message);
+    }
+  },
+}));
+vi.mock("@/lib/api", () => ({ api: { getDLTreeListings: mocks.listings }, ApiError: mocks.ApiError }));
 vi.mock("@/i18n", () => ({ default: { t: (key: string) => key } }));
 import { coverSourceMarks, forgetListedSources, listedSourcesOf, requestListedSources } from "./listedSources";
 
@@ -61,4 +72,51 @@ it("keeps the unavailable warning beside a listing, which never stands in for a 
 
   expect(marks.map((mark) => mark.key)).toEqual(["source:unavailable", "source:listed:7"]);
   expect(coverSourceMarks([], false, unavailable, []).length).toBe(0);
+});
+
+it("asks again after the viewer signs in, having stopped for a viewer who could not read", async () => {
+  mocks.listings.mockRejectedValueOnce(new mocks.ApiError("unauthorized", 401));
+  requestListedSources(first);
+  await vi.runAllTimersAsync();
+  requestListedSources(second);
+  await vi.runAllTimersAsync();
+  expect(mocks.listings).toHaveBeenCalledTimes(1);
+
+  changeApiSession();
+  mocks.listings.mockResolvedValue({ enabled: true, listings: [listing] });
+  requestListedSources(first);
+  await vi.runAllTimersAsync();
+
+  expect(mocks.listings).toHaveBeenCalledTimes(2);
+  expect(listedSourcesOf(first)).toEqual([listing]);
+});
+
+it("drops the answers of the signed-out viewer when the session changes", async () => {
+  mocks.listings.mockResolvedValue({ enabled: true, listings: [listing] });
+  requestListedSources(first);
+  await vi.runAllTimersAsync();
+  expect(listedSourcesOf(first)).toEqual([listing]);
+
+  changeApiSession();
+
+  expect(listedSourcesOf(first)).toEqual([]);
+});
+
+it("keeps no answer that was asked for before a sync finished", async () => {
+  let answerBeforeSync: (value: unknown) => void = () => undefined;
+  mocks.listings.mockReturnValueOnce(new Promise((resolve) => (answerBeforeSync = resolve)));
+  requestListedSources(first);
+  await vi.advanceTimersByTimeAsync(100);
+
+  forgetListedSources();
+  answerBeforeSync({ enabled: true, listings: [] });
+  await vi.runAllTimersAsync();
+  expect(listedSourcesOf(first)).toEqual([]);
+
+  mocks.listings.mockResolvedValue({ enabled: true, listings: [listing] });
+  requestListedSources(first);
+  await vi.runAllTimersAsync();
+
+  expect(mocks.listings).toHaveBeenCalledTimes(2);
+  expect(listedSourcesOf(first)).toEqual([listing]);
 });

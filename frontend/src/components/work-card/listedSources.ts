@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
 import { api, ApiError, type DLTreeListing } from "@/lib/api";
+import { subscribeApiSession } from "@/lib/apiSession";
 
 import { sortSourceBadges } from "./sourceBadges";
 import type { WorkCardBadge, WorkCardViewModel } from "./WorkCardShell";
@@ -12,7 +13,8 @@ import type { WorkCardBadge, WorkCardViewModel } from "./WorkCardShell";
  * the codes asked for within a moment are sent as one request, and answers
  * are kept for a while, so a page of cards makes one request and a page seen
  * again makes none. Once the server says no DLTree source is enabled, or the
- * viewer may not read listings, nothing more is asked until the page reloads.
+ * viewer may not read listings, nothing more is asked until a source changes,
+ * a sync or check finishes, or the viewer signs in or out.
  */
 
 const BATCH_DELAY_MS = 40;
@@ -27,6 +29,8 @@ const pending = new Set<string>();
 const inFlight = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
 let stopped = false;
+// Counts the times the kept answers were dropped.
+let generation = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function notify(code: string) {
@@ -54,8 +58,12 @@ async function flush() {
   });
   if (pending.size > 0) timer = setTimeout(() => void flush(), 0);
   if (codes.length === 0) return;
+  // A request that began before the answers were dropped says nothing about
+  // what the sources list now, so it is neither kept nor allowed to stop asking.
+  const round = generation;
   try {
     const response = await api.getDLTreeListings(codes);
+    if (round !== generation) return;
     if (!response.enabled) stopped = true;
     const at = Date.now();
     for (const code of codes) {
@@ -66,23 +74,36 @@ async function flush() {
     // Listings are a hint on a card: a failed request leaves the cards as
     // they are and their codes unanswered, so a card shown later asks again.
     // Only a viewer who may not read them stops asking.
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) stopped = true;
+    if (round === generation && error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      stopped = true;
+    }
   } finally {
+    // A dropped round's codes are asked for again by the drop itself.
     codes.forEach((code) => {
-      inFlight.delete(code);
+      if (round === generation) inFlight.delete(code);
       notify(code);
     });
   }
 }
 
-/** Drops kept answers, so cards ask again after a sync or a live check. */
+/**
+ * Drops kept answers and any request still on its way, so cards ask again
+ * after a sync, a live check, a source change, or another sign-in.
+ */
 export function forgetListedSources() {
+  generation += 1;
   answers.clear();
+  inFlight.clear();
   stopped = false;
   [...listeners.keys()].forEach((code) => {
+    notify(code);
     requestListedSources(code);
   });
 }
+
+// The answers belong to the viewer who asked, so a sign-in, a sign-out, or a
+// change of server starts them over.
+subscribeApiSession(forgetListedSources);
 
 /** The kept listings of a code; none until its answer arrives. */
 export function listedSourcesOf(code: string): DLTreeListing[] {

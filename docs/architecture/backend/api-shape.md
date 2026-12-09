@@ -116,8 +116,10 @@ instance.
 Authentication resolves a bearer session, then a session cookie, then, on a
 request with neither, a media ticket on a media stream route. A native
 shell's bearer session gets a ticket from `POST /api/auth/media-ticket` with
-`X-Kikoto-Mobile: 1`, answered `200` with `{ "ticket", "expiresAt" }` (RFC
-3339) and `Cache-Control: no-store`; any other caller gets `404`, or `401`
+`X-Kikoto-Mobile: 1`, answered `200` with `{ "ticket", "expiresAt",
+"expiresIn" }` (`expiresAt` in RFC 3339 on the server's clock, `expiresIn` in
+whole seconds, which a client times on its own clock) and
+`Cache-Control: no-store`; any other caller gets `404`, or `401`
 without a valid session. The ticket's format, routes, and lifetime are in
 [Authentication and Mutations](../../development/security.md#authentication-and-mutations).
 

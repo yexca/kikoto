@@ -457,7 +457,8 @@ cannot create an unchecked outbound path.
   target: on Linux, macOS, and Windows the rename itself refuses one, and
   elsewhere a check precedes it. The rename holds the `media:cleanup`
   resource, which every running job with that resource, every local scan, and
-  every Fetch publication hold too, and the server refuses a configured Fetch
+  every Fetch publication until its files are registered hold too, and the
+  server refuses a configured Fetch
   root, a folder inside or holding one, and a folder an active Fetch or Edit
   files run writes into or merges away. The server refuses creation until an
   administrator accepts the rename notice.

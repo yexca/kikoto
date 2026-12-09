@@ -79,7 +79,7 @@ func openListScope(source remoteSourceForUse) openlist.Scope {
 }
 
 func openListScopeOf(sourceID int64, apiURL, username string, config fileSourceConfig) openlist.Scope {
-	root := openlist.CleanPath(config.RootPath)
+	root := openlist.CleanRootPath(config.RootPath)
 	return openlist.Scope{
 		SourceID: sourceID,
 		Key:      openListFingerprint(strings.TrimSpace(apiURL), strings.TrimSpace(username), root),
@@ -116,7 +116,7 @@ func (c *openListSourceClient) Health(ctx context.Context) error {
 	if c.err != nil {
 		return c.err
 	}
-	return c.client.Health(ctx, c.source.Config.RootPath)
+	return c.client.Health(ctx, openListScope(c.source).Root)
 }
 
 func (c *openListSourceClient) ListWorks(ctx context.Context, page int, pageSize int, keyword string) (kikoeru.WorksPage, error) {
@@ -252,7 +252,7 @@ func (c *openListSourceClient) dropMissingWork(ctx context.Context, scope openli
 		return errors.Join(treeErr, err)
 	}
 	if parent != "" {
-		c.server.refreshOpenListFolderSoon(context.WithoutCancel(ctx), c.source, parent)
+		c.server.refreshOpenListFolderSoon(context.WithoutCancel(ctx), c.source.ID, parent)
 	}
 	return kikoeru.StatusError{Code: http.StatusNotFound}
 }

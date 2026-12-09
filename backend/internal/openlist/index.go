@@ -80,11 +80,12 @@ func WorkID(code string) int64 {
 // listedChildren splits one directory listing into the work folders it holds
 // and the other folders, by the local scan's rules: a folder whose name
 // carries a code is a work folder, and ignored folder names are skipped. A
+// name keeps its spaces, as the server gives it, so its path lists again; a
 // name the listing repeats counts once.
 func listedChildren(dir string, entries []Entry) (works []WorkFolder, dirs []string) {
 	seen := map[string]bool{}
 	for _, entry := range entries {
-		name := strings.TrimSpace(entry.Name)
+		name := entry.Name
 		if !entry.IsDir || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || localfs.IsIgnoredDirectoryName(name) {
 			continue
 		}
@@ -130,7 +131,7 @@ func tree(ctx context.Context, lister Lister, dir string, depth int, count *int)
 	}
 	nodes := []TreeNode{}
 	for _, entry := range entries {
-		name := strings.TrimSpace(entry.Name)
+		name := entry.Name
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
 			continue
 		}
@@ -157,7 +158,8 @@ func tree(ctx context.Context, lister Lister, dir string, depth int, count *int)
 
 // An answer that a folder is missing does not say the folder is gone: a
 // storage that is down answers the same way, and so does a file removed while
-// a tree was read. Only a listing that no longer holds the folder says so.
+// a tree was read. Only a listing that holds other entries but no longer the
+// folder says so.
 
 // ancestorListing is the listing of the nearest ancestor of a folder that the
 // server still answers for.
@@ -191,26 +193,31 @@ func listNearestAncestor(ctx context.Context, list func(context.Context, string)
 	return ancestorListing{}, false, nil
 }
 
-// holdsChild reports whether the listing still holds the folder on the way
-// down.
-func (listing ancestorListing) holdsChild() bool {
+// dropsChild reports whether the listing says the folder on the way down is
+// gone: it holds entries, and none of them is that folder. A listing that
+// holds nothing at all says nothing, since OpenList lists a storage whose
+// disk is not mounted as an empty folder.
+func (listing ancestorListing) dropsChild() bool {
+	if len(listing.Entries) == 0 {
+		return false
+	}
 	for _, entry := range listing.Entries {
-		name := strings.TrimSpace(entry.Name)
+		name := entry.Name
 		if entry.IsDir && name != "" && !strings.ContainsAny(name, "/\\") && JoinPath(listing.Dir, name) == listing.Child {
-			return true
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // FolderGone reports whether the server no longer has a folder below root: the
-// listing of its nearest ancestor that the server answers for lacks the
-// branch that held it. An error, or no ancestor up to root that answers,
-// leaves the question open, which is false.
+// listing of its nearest ancestor that the server answers for holds other
+// entries but not the branch that held it. An error, an empty listing, or no
+// ancestor up to root that answers leaves the question open, which is false.
 func FolderGone(ctx context.Context, lister Lister, root, folder string) (bool, error) {
 	listing, found, err := listNearestAncestor(ctx, lister.List, root, folder)
 	if err != nil || !found {
 		return false, err
 	}
-	return !listing.holdsChild(), nil
+	return listing.dropsChild(), nil
 }

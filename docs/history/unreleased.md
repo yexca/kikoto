@@ -11,7 +11,7 @@
   event stream while the page is visible and reads its notifications only
   when they change, so new notifications and runs that need attention appear
   within a few seconds. A running job's progress sends nothing until the
-  panel is open over it. A server without the stream, or a reverse proxy that
+  panel is open over it, and costs the server no read of an open bell. A server without the stream, or a reverse proxy that
   buffers it, is polled as before.
 - Record subfolders appear as wide tiles in the video tiles' columns, two to a
   row on a phone, and show the folder's backdrop before its poster.
@@ -38,7 +38,9 @@
   across restarts, and refreshes on request for one folder, a subtree, or the
   whole tree; its tab and work checks read the index without waiting on the
   server, and a work check never reports a work missing while the index is
-  incomplete. The source's index panel in System -> Library opens the folders
+  incomplete, while a refresh has not yet listed every folder it covers
+  again, or from a listing that shows a folder holding works as suddenly
+  empty, as OpenList lists a disk that is not mounted. The source's index panel in System -> Library opens the folders
   level by level with each folder's state and failure reason. Its works can be tracked, played, cached, and fetched like
   those of a Kikoeru-compatible source. Catalog features (circle and voice
   actor checks, rankings, recommendation scores, and work metadata) stay with
@@ -46,7 +48,9 @@
 - **DLTree** is an index source type. A source syncs the list of work codes a
   DLTree server has with **Sync now**, or on its own once saved and then daily
   by default when **Sync automatically** is on, and work cards show
-  **Listed in** with its name for a listed work. A work's page shows each
+  **Listed in** with its name for a listed work, and those marks follow the
+  signed-in account and any source change, sync, or check without a reload. A
+  work's page shows each
   DLTree source as listed or not, with a **Check now** that asks the server
   about that work. A DLTree source has no files: nothing is played, tracked,
   or fetched from it, and listing a work adds nothing to the Library.
@@ -58,6 +62,14 @@
   under **Network and storage**, sent with every request to that source, for
   a server whose front end refuses Kikoto with **Access denied**. Empty keeps
   Kikoto's own.
+- A Kikoeru-compatible source's work check reports a work missing from the
+  source's search only when the search reported its pagination and returned
+  every match; a source that caps its search pages, or whose search does not
+  match codes, has its catalog read page by page instead.
+- A DLTree sync stops with the server and records nothing when it is stopped,
+  a stalled request ends after two minutes instead of using the whole sync's
+  budget, and changing a source's address discards any sync that read the old
+  server, so Sync now right after saving no longer leaves an empty mirror.
 
 </details>
 
@@ -87,7 +99,11 @@
   translation, or Record media details runs beside it. A playback cache fill no longer waits for a
   long scan or sync to finish. A transcription, Translate with AI, or Record
   media details pauses between steps only for a queued job that needs its
-  place.
+  place. A long queue of one workflow's jobs, such as a bulk Fetch, never
+  holds back the scans, ranking pulls, backups, and other jobs queued after
+  it. A Fetch places its files, registers them, and archives the folders it
+  consolidated while no scan, folder edit, or cleanup runs, including a Fetch
+  that finishes a publication a restart interrupted.
 - The database writes of an API request go ahead of the writes of workflow
   jobs that wait for the database, so pages and playback stay responsive
   while jobs run; a job write that has waited two seconds goes next.
@@ -104,16 +120,21 @@
   carry a short-lived, read-only media ticket from the server, which a
   reverse proxy that logs query strings records; covers, subtitles, and
   downloads keep the bearer session. An older server, or a ticket the server no longer accepts after a
-  restart, falls back or renews on its own.
+  restart or an expiry, falls back or renews on its own, including a
+  conversion resumed hours after it was paused, and the app times its ticket
+  on its own clock, so a phone clock set differently from the server's does
+  not matter. `POST /api/auth/media-ticket` answers `expiresIn` beside
+  `expiresAt`.
 - A video played as audio, from the Library or Record, keeps playing when a
   phone's screen turns off. The audio player always gets the video's sound as
   a conversion instead of the video file itself, which the phone paused once
-  the page was hidden.
+  the page was hidden, also when the server cannot inspect the file.
 - The Record video player has a **Background playback** button on Android
   and iPhone or iPad, on by default: when the screen turns off or another app
   comes forward, the video's sound continues in the global audio player from
   the same moment, and back in Kikoto the video takes over again from where
-  the sound reached.
+  the sound reached while the global audio player gets back its previous
+  queue, paused.
 - The work and Record video players have a **Compatibility playback** menu
   beside Playback speed. **Automatic** names whether the file itself, a copy
   of its video stream, or a conversion plays, and **Compatibility playback**

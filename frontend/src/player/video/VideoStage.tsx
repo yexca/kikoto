@@ -13,7 +13,12 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/AuthProvider";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { assetURL, type VideoEmbeddedSubtitle, type VideoPlaybackInfo } from "@/lib/api";
-import { carriesMediaTicket, renewRefusedMediaTicket } from "@/lib/mediaTicket";
+import {
+  carriesMediaTicket,
+  mayRenewRefusedTicket,
+  renewRefusedMediaTicket,
+  type MediaTicketRenewal,
+} from "@/lib/mediaTicket";
 import { cn } from "@/lib/tailwindClassNames";
 import { attachPlaybackSource, type PlaybackSourceFailure } from "@/player/attachPlaybackSource";
 import { usePlaybackSeekPreferences } from "@/player/mediaControls";
@@ -164,28 +169,28 @@ export function VideoStage({
   // When the page hid, until it shows again; a pause soon after it is the system's.
   const hiddenAtRef = useRef<number | null>(null);
   const hiddenPause = useStableCallback((position: number) => onHiddenPause?.(position));
-  // The URL the element loads, and the source whose media ticket was renewed
-  // once after it failed; a new attempt attaches the same source again.
+  // The URL the element loads, and the source whose media ticket was last
+  // renewed after it failed; a new attempt attaches the same source again.
   const attachedURLRef = useRef("");
-  const ticketRenewedRef = useRef<VideoPlaybackInfo | null>(null);
+  const ticketRenewalRef = useRef<MediaTicketRenewal | null>(null);
   const [sourceAttempt, setSourceAttempt] = useState(0);
 
   // A source whose media ticket the server refused, after a restart or an
-  // expiry, attaches once more with a new ticket where it stopped; any other
-  // failure, or a second one, reaches the caller.
+  // expiry, attaches again with a new ticket where it stopped; any other
+  // failure, or one straight after a renewal, reaches the caller.
   const failSource = useStableCallback((failure: VideoStageFailure) => {
     const source = playback;
     const url = attachedURLRef.current;
     if (
       !source ||
-      ticketRenewedRef.current === source ||
+      !mayRenewRefusedTicket(ticketRenewalRef.current, source) ||
       (failure !== "direct" && failure !== "playFailed") ||
       !carriesMediaTicket(url)
     ) {
       fail(failure);
       return;
     }
-    ticketRenewedRef.current = source;
+    ticketRenewalRef.current = { source, at: Date.now() };
     const generation = generationRef.current;
     void renewRefusedMediaTicket(url).then((renewed) => {
       if (generation !== generationRef.current) return;

@@ -465,13 +465,18 @@ func directPlaybackContentType(probe playbackProbe, profile string, capabilities
 	return directVideoContentType(probe, video, audioCodec, capabilities)
 }
 
+// fallbackDirectPlaybackContentType decides direct playback from the file
+// extension alone, for a file the probe could not read. The audio profile
+// plays only audio-only extensions directly: an .mp4 or .webm may hold a
+// picture, and the sound of a video is always converted, never served as the
+// video file, which a phone pauses once the page is hidden.
 func fallbackDirectPlaybackContentType(path string, profile string) (string, bool) {
 	extension := strings.ToLower(filepath.Ext(path))
 	if profile == playbackProfileAudio {
 		switch extension {
 		case ".mp3":
 			return "audio/mpeg", true
-		case ".m4a", ".mp4":
+		case ".m4a":
 			return "audio/mp4", true
 		case ".wav":
 			return "audio/wav", true
@@ -479,8 +484,6 @@ func fallbackDirectPlaybackContentType(path string, profile string) (string, boo
 			return "audio/flac", true
 		case ".oga", ".ogg", ".opus":
 			return "audio/ogg", true
-		case ".webm":
-			return "audio/webm", true
 		}
 		return "", false
 	}

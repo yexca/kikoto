@@ -1,6 +1,68 @@
 package workflow
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
+
+// A long queue of one kind of job, such as a bulk Fetch that runs one at a
+// time, does not hide the jobs queued after it from scheduling.
+func TestQueuedJobSlotsListsOneJobOfEachKind(t *testing.T) {
+	db := openWorkflowTestDB(t)
+	ctx := context.Background()
+	queue := func(code, workerType, resourceKey string) int64 {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		definitionID, err := EnsureDefinition(ctx, tx, code, "Example", "", map[string]any{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runID, err := InsertRun(ctx, tx, definitionID, code, "Example", "queued", "manual", "synthetic", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodeID, err := InsertNodeRun(ctx, tx, runID, NodeRunSpec{NodeID: "run", NodeType: "example_type", DisplayName: "Run", Position: 1, Status: "queued"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobID, err := InsertJob(ctx, tx, runID, JobSpec{NodeRunID: nodeID, WorkerType: workerType, Status: "queued", ResourceKey: resourceKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return jobID
+	}
+	firstFetch := queue("example_fetch", "example_fetch_worker", "remote:source-a")
+	for range 9 {
+		queue("example_fetch", "example_fetch_worker", "remote:source-a")
+	}
+	otherSource := queue("example_fetch", "example_fetch_worker", "remote:source-b")
+	scan := queue("example_scan", "example_scan_worker", "local:scan")
+
+	slots, err := NewStore(db).QueuedJobSlots(ctx, QueuedJobFilter{Limit: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []int64{}
+	for _, slot := range slots {
+		got = append(got, slot.JobID)
+	}
+	want := []int64{firstFetch, otherSource, scan}
+	if len(got) != len(want) {
+		t.Fatalf("queued slots = %v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("queued slots = %v, want %v", got, want)
+		}
+	}
+}
 
 // The executor claims the first queued job, in queue order, that the running
 // jobs admit: a job sharing a key with a running one is passed over, a full

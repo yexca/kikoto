@@ -1,8 +1,12 @@
 import { apiSessionVersion, subscribeApiSession } from "@/lib/apiSession";
 import { getStoredSessionToken, isAndroidApp } from "@/lib/serverConfig";
 
-/** A short-lived credential the server derives from the native session for media streams. */
-export type MediaTicket = { ticket: string; expiresAt: string };
+/**
+ * A short-lived credential the server derives from the native session for
+ * media streams. `expiresIn` is its lifetime in seconds as issued; `expiresAt`,
+ * on the server's clock, is read only from a server that sends no `expiresIn`.
+ */
+export type MediaTicket = { ticket: string; expiresAt: string; expiresIn?: number };
 
 const MEDIA_TICKET_QUERY = "ticket";
 // A ticket lives 12 hours; one with less than half left is replaced, so a
@@ -10,11 +14,18 @@ const MEDIA_TICKET_QUERY = "ticket";
 const REFRESH_REMAINING_MS = 6 * 60 * 60 * 1000;
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 const REFUSAL_CHECK_TIMEOUT_MS = 3000;
+// A source refused again within this long of its renewal fails instead of
+// renewing in a loop; a later refusal, a ticket's expiry in a long session,
+// renews again.
+const REFUSAL_RENEWAL_INTERVAL_MS = 60 * 1000;
 // The server accepts a ticket on these routes only, and the Android shell
 // lets the WebView load them itself; all three keep the same list.
 const MEDIA_TICKET_ROUTE =
   /^\/api\/(?:(?:media|records\/assets)\/[1-9][0-9]*\/(?:stream|hls\/(?:index\.m3u8|init\.m4s|segment-[0-9]{6}\.(?:ts|m4s)))|remote-sources\/[1-9][0-9]*\/works\/[^/]+\/media)$/;
 
+// `expiresAt` is on the device clock: when the ticket arrived plus the
+// lifetime the server gave it, so a device clock that disagrees with the
+// server's neither discards a fresh ticket nor keeps an expired one.
 type HeldTicket = { ticket: string; expiresAt: number; version: number };
 
 let held: HeldTicket | null = null;
@@ -81,8 +92,8 @@ export function refreshMediaTicket({ force = false } = {}): Promise<boolean> {
   const promise = requester()
     .then(
       (result) => {
-        const expiresAt = Date.parse(result.expiresAt);
-        if (version !== apiSessionVersion() || !result.ticket || !Number.isFinite(expiresAt)) return false;
+        const expiresAt = localExpiry(result, Date.now());
+        if (version !== apiSessionVersion() || !result.ticket || expiresAt === null) return false;
         held = { ticket: result.ticket, expiresAt, version };
         return true;
       },
@@ -93,6 +104,51 @@ export function refreshMediaTicket({ force = false } = {}): Promise<boolean> {
     });
   pending = { version, promise };
   return promise;
+}
+
+function localExpiry(result: MediaTicket, receivedAt: number) {
+  if (typeof result.expiresIn === "number" && Number.isFinite(result.expiresIn) && result.expiresIn > 0) {
+    return receivedAt + result.expiresIn * 1000;
+  }
+  const expiresAt = Date.parse(result.expiresAt);
+  return Number.isFinite(expiresAt) ? expiresAt : null;
+}
+
+/** The ticket a media URL carries, or "". */
+export function mediaTicketOf(url: string) {
+  if (!url) return "";
+  try {
+    return new URL(url).searchParams.get(MEDIA_TICKET_QUERY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * `url` carrying `ticket` in place of its own, so a check asks about the
+ * ticket a failed source loaded with rather than the one held now. Without a
+ * ticket, `url` is returned unchanged.
+ */
+export function withTicket(url: string, ticket: string) {
+  if (!url || !ticket) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set(MEDIA_TICKET_QUERY, ticket);
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** A ticket renewal after a refusal: the source it was for, and when. */
+export type MediaTicketRenewal = { source: unknown; at: number };
+
+/**
+ * Whether a refusal on `source` may renew the ticket: the first time, and
+ * again once a minute has passed since the last renewal for it.
+ */
+export function mayRenewRefusedTicket(last: MediaTicketRenewal | null, source: unknown, now = Date.now()) {
+  return !last || last.source !== source || Math.abs(now - last.at) >= REFUSAL_RENEWAL_INTERVAL_MS;
 }
 
 /**

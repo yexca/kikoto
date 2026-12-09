@@ -10,7 +10,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type RecordAsset, type RecordProgress, type VideoPlaybackInfo } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer, usePlayerTime } from "@/player/PlayerProvider";
+import { usePlayer, usePlayerTime, type QueueSnapshot } from "@/player/PlayerProvider";
 import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
 import { useVideoCompatibility } from "@/player/video/videoCompatibility";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
@@ -28,6 +28,9 @@ import { RecordProgressTracker, resumePosition } from "./recordProgress";
 import { baseName } from "./recordsModel";
 
 type Phase = { kind: "checking" } | { kind: "prompt"; position: number } | { kind: "playing"; startAt: number };
+
+// How far from the paused moment the sound's first reported time may be.
+const SOUND_START_TOLERANCE_SECONDS = 2;
 
 type Source = { forceTranscode: boolean; playback: VideoPlaybackInfo | null };
 
@@ -152,25 +155,31 @@ export function RecordMediaPlayer({
 
   // Where the system pauses a video in a hidden page, its sound continues in
   // the global player, unless the viewer turned that off. Back on the page,
-  // the video takes over again from where the sound reached.
+  // the video takes over again from where the sound reached, and the global
+  // player gets back the queue it had before, paused where it was.
   const principalID = useAuth().user?.id ?? null;
   const [backgroundPlayback, setBackgroundPlayback] = useVideoBackgroundPlayback(principalID);
   const [offersBackground] = useState(pausesHiddenVideo);
-  const [handedOff, setHandedOff] = useState(false);
+  const [handedOff, setHandedOff] = useState<{ from: number } | null>(null);
   const soundPositionRef = useRef(0);
+  const queueBeforeRef = useRef<QueueSnapshot | null>(null);
   const continueInBackground = (position: number) => {
     if (!offersBackground || !backgroundPlayback) return;
     soundPositionRef.current = position;
-    setHandedOff(true);
+    if (!handedOff) queueBeforeRef.current = player.queueSnapshot();
+    setHandedOff({ from: position });
     onBackgroundListen(position);
   };
   const takeBack = useStableCallback(() => {
     if (document.visibilityState !== "visible") return;
-    setHandedOff(false);
+    setHandedOff(null);
+    const queueBefore = queueBeforeRef.current;
+    queueBeforeRef.current = null;
     // The sound moved on to another file, or another queue replaced it.
     if (player.currentTrack?.record?.assetId !== asset.id) return;
     const playing = player.isPlaying;
-    player.pause();
+    if (queueBefore) player.restoreQueue(queueBefore);
+    else player.pause();
     stage.current?.seekTo(soundPositionRef.current);
     if (playing) stage.current?.play();
   });
@@ -326,7 +335,7 @@ export function RecordMediaPlayer({
         }
         compatibility={{ ...compatibility, onChange: changeCompatibility }}
       >
-        {handedOff && <SoundPosition into={soundPositionRef} />}
+        {handedOff && <SoundPosition key={handedOff.from} from={handedOff.from} into={soundPositionRef} />}
         <VideoPlayerStatus
           error={error ? t(error.busy ? "records.player.busy" : "records.player.unavailable") : null}
           loading={loading}
@@ -340,11 +349,21 @@ export function RecordMediaPlayer({
   );
 }
 
-/** Follows the global player's clock while it plays a video's sound, without re-rendering the player. */
-function SoundPosition({ into }: { into: RefObject<number> }) {
+/**
+ * Follows the global player's clock while it plays a video's sound, without
+ * re-rendering the player. The sound starts where the video paused, so the
+ * clock counts once it reaches that moment: until then it may still hold the
+ * time of the track the player had before, or the sound never loaded, and
+ * the video resumes where it paused.
+ */
+function SoundPosition({ from, into }: { from: number; into: RefObject<number> }) {
   const { currentTime } = usePlayerTime();
+  const followingRef = useRef(false);
   useEffect(() => {
-    if (Number.isFinite(currentTime) && currentTime > 0) into.current = currentTime;
-  }, [currentTime, into]);
+    if (!Number.isFinite(currentTime) || currentTime <= 0) return;
+    if (!followingRef.current && Math.abs(currentTime - from) > SOUND_START_TOLERANCE_SECONDS) return;
+    followingRef.current = true;
+    into.current = currentTime;
+  }, [currentTime, from, into]);
   return null;
 }

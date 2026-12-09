@@ -149,20 +149,33 @@ const claimableQueuedJobCondition = `job.status = 'queued'
 	AND (job.available_at IS NULL OR job.available_at <= CURRENT_TIMESTAMP)`
 
 // QueuedJobSlots lists the queued jobs that are due, in queue order: highest
-// priority first, then by creation time and id.
+// priority first, then by creation time and id. It lists only the first job of
+// each workflow, worker type, and resource key. The jobs after it hold the
+// same scheduling keys, one of which names their workflow, so none of them
+// starts before it, and a long queue of one kind of job, such as a bulk Fetch,
+// cannot push the other jobs past the limit.
 func (s *Store) QueuedJobSlots(ctx context.Context, filter QueuedJobFilter) ([]JobSlot, error) {
 	limit := filter.Limit
 	if limit < 1 {
 		limit = 1
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT job.id, run.workflow_code, job.worker_type, job.resource_key
-		FROM workflow_job AS job
-		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE `+claimableQueuedJobCondition+`
-			AND (? = 0 OR (job.worker_type = 'local_library_scan' AND
-				job.workflow_run_id = (SELECT scan_run_id FROM library_layout_migration WHERE id = 1)))
-		ORDER BY job.priority DESC, job.created_at ASC, job.id ASC
+		SELECT id, workflow_code, worker_type, resource_key
+		FROM (
+			SELECT job.id, run.workflow_code, job.worker_type, job.resource_key,
+				job.priority, job.created_at,
+				ROW_NUMBER() OVER (
+					PARTITION BY run.workflow_code, job.worker_type, job.resource_key
+					ORDER BY job.priority DESC, job.created_at ASC, job.id ASC
+				) AS group_position
+			FROM workflow_job AS job
+			INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
+			WHERE `+claimableQueuedJobCondition+`
+				AND (? = 0 OR (job.worker_type = 'local_library_scan' AND
+					job.workflow_run_id = (SELECT scan_run_id FROM library_layout_migration WHERE id = 1)))
+		)
+		WHERE group_position = 1
+		ORDER BY priority DESC, created_at ASC, id ASC
 		LIMIT ?
 	`, filter.LayoutScanRunOnly, limit)
 	if err != nil {

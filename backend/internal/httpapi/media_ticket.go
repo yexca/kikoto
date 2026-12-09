@@ -167,11 +167,18 @@ func (s *Server) issueMediaTicket(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
 		return
 	}
-	expiresAt := time.Now().Add(mediaTicketLifetime).Truncate(time.Second)
+	now := time.Now()
+	expiresAt := now.Add(mediaTicketLifetime).Truncate(time.Second)
 	ticket, err := s.mediaTickets.issue(account.SessionKey(sessionID), expiresAt)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ticket": ticket, "expiresAt": expiresAt.UTC().Format(time.RFC3339)})
+	// expiresIn lets a client time the ticket on its own clock, which need not
+	// agree with the server's.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ticket":    ticket,
+		"expiresAt": expiresAt.UTC().Format(time.RFC3339),
+		"expiresIn": int64(expiresAt.Sub(now) / time.Second),
+	})
 }

@@ -13,7 +13,9 @@ import (
 const workflowJobCapacity = 3
 
 // workflowScheduleWindow bounds how many queued jobs one pick reads, in queue
-// order, looking for one the running jobs admit.
+// order, looking for one the running jobs admit. The read lists one job per
+// workflow, worker type, and resource key, so the window counts kinds of
+// queued work rather than jobs.
 const workflowScheduleWindow = 64
 
 const (

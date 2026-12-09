@@ -76,7 +76,10 @@ the bell's `page` and `pageSize`, which sends a `notifications` event carrying
 the bell's version when it opens and again whenever a commit changes it. The
 version covers the badge, the notifications page, and which runs need
 attention or run, but not a running job's progress, so a long job does not
-send events. The bell reads the summary when a version differs from the last
+send events. The server reads a stream's bell only after a commit changes
+what the bell is decided from, as
+[Concurrency](../../operations/database.md#concurrency) describes, so job
+progress costs no read of an open bell either. The bell reads the summary when a version differs from the last
 one it saw, so a stream reopened after the document was hidden reads nothing
 when nothing changed. A hidden document closes the stream. The server ends a
 stream after 10 minutes and the bell opens another at once. A failed stream
