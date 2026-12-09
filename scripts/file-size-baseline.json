@@ -7,7 +7,6 @@
   "backend/internal/httpapi/media_cleanup.go": 1198,
   "backend/internal/httpapi/ranking_pull.go": 843,
   "backend/internal/httpapi/ranking_view.go": 903,
-  "backend/internal/httpapi/remote_fetch_staging.go": 847,
   "backend/internal/httpapi/system_workflow_jobs.go": 901,
   "backend/internal/httpapi/voice_catalog_service.go": 840,
   "backend/internal/httpapi/voice_read_model.go": 1013,
