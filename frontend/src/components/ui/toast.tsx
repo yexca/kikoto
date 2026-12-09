@@ -173,20 +173,27 @@ function ToastNotice({ toast, onClose }: { toast: ToastItem; onClose: () => void
     >
       <div className="flex items-start gap-3 p-3 pr-10 text-sm">
         <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-        <div className="min-w-0 flex-1">{toast.message}</div>
-        {toast.actionLabel && toast.onAction && (
-          <button
-            className="shrink-0 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
-            onClick={() => {
-              toast.onAction?.();
-              onClose();
-            }}
-          >
-            {toast.actionLabel}
-          </button>
-        )}
+        {/* The action sits under the message, so the message keeps the full width. */}
+        <div className="min-w-0 flex-1">
+          <div className="break-words">{toast.message}</div>
+          {toast.actionLabel && toast.onAction && (
+            <div className="-mb-1.5 -mr-7 mt-1 flex justify-end">
+              <button
+                type="button"
+                className="min-h-9 rounded-md px-2.5 text-sm font-semibold text-primary hover:bg-primary/10"
+                onClick={() => {
+                  toast.onAction?.();
+                  onClose();
+                }}
+              >
+                {toast.actionLabel}
+              </button>
+            </div>
+          )}
+        </div>
         <button
-          className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          type="button"
+          className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t("errorFeedback.dismiss")}
           onClick={onClose}
         >

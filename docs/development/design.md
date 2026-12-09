@@ -358,6 +358,8 @@ that their decision needs.
   distinct states; do not collapse all of them into one toast.
 - A transient toast reports an event. A failure that still blocks the task needs
   a persistent inline state with a Retry or recovery action.
+- A toast's one action sits on its own line under the message, so the message
+  keeps the toast's full width; its action and Dismiss stay 36 px tall.
 - User-facing errors are concise and sanitized; what stays in protected
   diagnostics is listed in
   [Errors, Logs, and Diagnostics](security.md#errors-logs-and-diagnostics).
