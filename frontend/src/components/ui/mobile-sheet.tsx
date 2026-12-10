@@ -74,6 +74,31 @@ export function MobileSheet({
     };
   }, [open]);
 
+  // A modal sheet takes focus when it opens, unless its content already moved it inside,
+  // and hands it back to the element that had it when it closes with focus still inside.
+  useEffect(() => {
+    if (!open) return;
+    const returnTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let frame = 0;
+    let tries = 0;
+    let panel: HTMLDivElement | null = null;
+    const focusPanel = () => {
+      panel = panelRef.current;
+      if (!panel) {
+        if (tries++ < 10) frame = window.requestAnimationFrame(focusPanel);
+        return;
+      }
+      if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    };
+    frame = window.requestAnimationFrame(focusPanel);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      const active = document.activeElement;
+      const focusInside = !active || active === document.body || panel?.contains(active);
+      if (focusInside && returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const dismissWithEscape = (event: KeyboardEvent) => {
@@ -139,8 +164,9 @@ export function MobileSheet({
         aria-modal="true"
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledby}
+        tabIndex={-1}
         className={cn(
-          "theme-floating-surface app-scroll max-h-full min-h-0 w-full overflow-y-auto rounded-t-xl border bg-card shadow-xl transition-transform duration-200 ease-out will-change-transform motion-reduce:transition-none",
+          "theme-floating-surface app-scroll max-h-full min-h-0 w-full overflow-y-auto rounded-t-xl border bg-card shadow-xl transition-transform duration-200 ease-out will-change-transform focus:outline-none motion-reduce:transition-none",
           entered ? "translate-y-0" : "translate-y-full",
           dragging && "transition-none",
           className,

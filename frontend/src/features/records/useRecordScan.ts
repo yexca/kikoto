@@ -14,6 +14,7 @@ export type { RecordScanState };
 
 const scanPollMs = 2_500;
 const probePollMs = 5_000;
+const idlePollMs = 60_000;
 
 /**
  * Queues a record scan and follows the record workflows through the root
@@ -21,7 +22,8 @@ const probePollMs = 5_000;
  * or by a trigger. While either is queued or running the root is read again,
  * and the folder is listed again when a scan or a media details run ends. A
  * scan or a run started elsewhere, or before the page opened, is followed the
- * same way.
+ * same way: an idle page reads the root again every minute while visible and
+ * when it becomes visible, so it notices a run that starts later.
  */
 export function useRecordScan({
   activity,
@@ -48,10 +50,17 @@ export function useRecordScan({
 
   // Lists the folder again once for each scan that ends, and once for each
   // media details run that ends, so new files and their lengths appear.
-  const seen = useRef<{ scanRunId: number | null; endedScanRunId: number | null; probeRunId: number | null }>({
+  const seen = useRef<{
+    scanRunId: number | null;
+    endedScanRunId: number | null;
+    probeRunId: number | null;
+    /** The scan run of the last reading; undefined before the first. */
+    lastScanRunId: number | null | undefined;
+  }>({
     scanRunId: null,
     endedScanRunId: null,
     probeRunId: null,
+    lastScanRunId: undefined,
   });
   useEffect(() => {
     const watched = seen.current;
@@ -67,6 +76,18 @@ export function useRecordScan({
       watched.endedScanRunId = scan.runId;
       onFinishedRef.current();
     }
+    // A scan that started and ended between two readings of an idle page.
+    if (
+      scan &&
+      watched.lastScanRunId !== undefined &&
+      scan.runId !== watched.lastScanRunId &&
+      scan.runId !== watched.endedScanRunId &&
+      !isActive(scan)
+    ) {
+      watched.endedScanRunId = scan.runId;
+      onFinishedRef.current();
+    }
+    if (activity) watched.lastScanRunId = scan?.runId ?? null;
     const probe = activity?.probe;
     if (probe && isActive(probe)) {
       watched.probeRunId = probe.runId;
@@ -87,6 +108,19 @@ export function useRecordScan({
     );
     return () => window.clearTimeout(timer);
   }, [polling, scanActive, tick, reloadRoot]);
+
+  useEffect(() => {
+    if (polling) return;
+    const readIfVisible = () => {
+      if (document.visibilityState === "visible") void reloadRoot();
+    };
+    const timer = window.setInterval(readIfVisible, idlePollMs);
+    document.addEventListener("visibilitychange", readIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", readIfVisible);
+    };
+  }, [polling, reloadRoot]);
 
   const state = recordScanState(request, activity);
 

@@ -14,8 +14,9 @@ type PopoverPosition = {
   /** The anchor sits in a mobile sheet, whose layer is above the popover's default one. */
   inSheet: boolean;
 };
-// overlay-top on the shared stacking scale, above sheets.
-const aboveSheetZIndex = 80;
+// `sheet` on the shared stacking scale (tailwind.config.cjs): portaled after the sheet, the
+// popover paints above it at the same level and stays below toasts (`toast`, 80).
+const aboveSheetZIndex = 70;
 const openFloatingLayerSelector = "[data-app-floating-layer][data-state='open']";
 // Layers that are spawned from inside a popover but portaled elsewhere: modal dialogs
 // (panel and scrim), mobile sheets and the toast region.

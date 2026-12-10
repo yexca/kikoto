@@ -111,6 +111,8 @@ export function RemoteSourceDialog({
     // A detection still running answers for the old type's draft.
     detection.cancel();
     onChange({ ...template, displayName: source.displayName });
+    // The address belongs to the draft just discarded.
+    setAddress("");
     setDetect({ status: "idle" });
   };
   const picker: PresetPicker = {
