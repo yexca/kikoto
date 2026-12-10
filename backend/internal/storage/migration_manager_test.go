@@ -22,8 +22,8 @@ const latestNumberedMigrationVersion = 107
 // latestReleasedBaseline is the newest file in migrations/baseline/, which
 // production uses for a fresh database.
 const (
-	latestReleasedBaselineVersion  = 104
-	latestReleasedBaselineFilename = "baseline/104_v0.11.1.sql"
+	latestReleasedBaselineVersion  = 107
+	latestReleasedBaselineFilename = "baseline/107_v0.12.0.sql"
 )
 
 func TestMigrationChecksumNormalizesLineEndings(t *testing.T) {

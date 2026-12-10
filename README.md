@@ -58,8 +58,9 @@ and iOS apps.
   files, browsed by folder and played where you stopped.
 - **Metadata**: names per language, chosen by each account, and editors for
   titles, covers, tags, credits, and bundles.
-- **Remote sources**: browse Kikoeru-compatible sources, then **Track**,
-  **Cache**, or **Fetch** what you want.
+- **Remote sources**: browse Kikoeru-compatible and OpenList servers, then
+  **Track**, **Cache**, or **Fetch** what you want, and see which works a
+  DLTree index lists.
 - **Household**: roles for who may browse, fetch, edit, and administer, and
   long jobs as workflows you can follow and retry.
 
@@ -110,8 +111,8 @@ library** runs the first scan. See
 - It is designed only for DLsite works you have personally purchased. Follow
   the terms of the stores, sources, and AI services you connect.
 - The public demo shows only all-ages, permanently free works.
-- Kikoto is not affiliated with or endorsed by DLsite or Kikoeru; their names
-  only describe compatibility.
+- Kikoto is not affiliated with or endorsed by DLsite, Kikoeru, OpenList, or
+  DLTree; their names only describe compatibility.
 - Each instance's owner is responsible for the sources and services it uses
   and the files added to it.
 
