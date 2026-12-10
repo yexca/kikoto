@@ -5,7 +5,17 @@ import { cn } from "@/lib/tailwindClassNames";
 
 import { popoverLeft, type PopoverAlign } from "./anchoredPopoverPosition";
 
-type PopoverPosition = { left: number; top: number; maxHeight: number; anchorWidth: number; visible: boolean };
+type PopoverPosition = {
+  left: number;
+  top: number;
+  maxHeight: number;
+  anchorWidth: number;
+  visible: boolean;
+  /** The anchor sits in a mobile sheet, whose layer is above the popover's default one. */
+  inSheet: boolean;
+};
+// overlay-top on the shared stacking scale, above sheets.
+const aboveSheetZIndex = 80;
 const openFloatingLayerSelector = "[data-app-floating-layer][data-state='open']";
 // Layers that are spawned from inside a popover but portaled elsewhere: modal dialogs
 // (panel and scrim), mobile sheets and the toast region.
@@ -69,6 +79,7 @@ export function AnchoredPopover({
     maxHeight: 0,
     anchorWidth: 0,
     visible: false,
+    inSheet: false,
   });
 
   const updatePosition = useCallback(() => {
@@ -105,6 +116,7 @@ export function AnchoredPopover({
       maxHeight: availableHeight,
       anchorWidth: anchorRect.width,
       visible: true,
+      inSheet: anchor.closest("[data-mobile-sheet]") !== null,
     });
   }, [align, anchorRef, bottomCollisionPadding, collisionPadding, gap, matchAnchorWidth]);
 
@@ -175,7 +187,7 @@ export function AnchoredPopover({
         maxHeight: position.maxHeight > 0 ? position.maxHeight : undefined,
         minWidth: matchAnchorWidth && position.anchorWidth > 0 ? position.anchorWidth : undefined,
         visibility: position.visible ? "visible" : "hidden",
-        zIndex,
+        zIndex: zIndex ?? (position.inSheet ? aboveSheetZIndex : undefined),
       }}
       onPointerDown={(event) => event.stopPropagation()}
     >

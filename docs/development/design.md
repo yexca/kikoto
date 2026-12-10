@@ -406,7 +406,9 @@ destinations and no administration controls:
   layout, below the sidebar breakpoint the sidebar's
   other pages the bottom navigation does not carry and the Manage group behind
   one entry, Appearance on phones, Language, and the server connection in the
-  native shell.
+  native shell. An entry with more inside expands in place, one at a time,
+  instead of opening a view that replaces the panel; on a phone the panel is a
+  bottom sheet.
 - The header shows the page title without a description. Its tray holds
   Notifications and Appearance, and the avatar carries no role text.
 - A phone header holds two actions, Notifications and the avatar, so a page

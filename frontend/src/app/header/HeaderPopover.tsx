@@ -150,6 +150,7 @@ export function ActionItem({
   expanded,
   controls,
   current,
+  trailingInset,
   className,
   id,
   onClick,
@@ -167,6 +168,8 @@ export function ActionItem({
   controls?: string;
   /** Marks the destination of the page on screen. */
   current?: boolean;
+  /** Keeps room before the chevron for a control laid over the row, such as the mode switch. */
+  trailingInset?: boolean;
   className?: string;
   onClick: () => void;
 }) {
@@ -190,6 +193,7 @@ export function ActionItem({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{detail}</span>}
+      {trailingInset && <span aria-hidden="true" className="w-[6.5rem] shrink-0" />}
       {navigates && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
       {expanded !== undefined && (
         <ChevronDown

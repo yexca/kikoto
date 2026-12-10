@@ -1978,11 +1978,16 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   await page.getByRole("button", { name: "Account menu" }).click();
   const accountPopover = page.getByRole("dialog", { name: "Account" });
   await expect(accountPopover).toBeVisible();
-  expect(await accountPopover.evaluate((element) => getComputedStyle(element).zIndex)).toBe("50");
+  // A phone opens the account panel as a bottom sheet across the screen, within reach of the thumb.
+  await expect(accountPopover).toHaveAttribute("data-state", "open");
+  const sheetBox = await accountPopover.boundingBox();
+  expect(sheetBox).not.toBeNull();
+  expect(sheetBox!.width).toBeGreaterThan(page.viewportSize()!.width - 24);
+  expect(page.viewportSize()!.height - (sheetBox!.y + sheetBox!.height)).toBeLessThan(24);
   // A phone's account panel tiles For you, Discover, and Insights in one row like a wide screen, then lists
   // the pages the bottom navigation does not carry and the account's own entries.
   await expect(accountPopover.getByRole("button", { name: /^Review/ })).toHaveCount(0);
-  await expect(accountPopover.getByRole("group", { name: "Mode" })).toHaveCount(0);
+  await expect(accountPopover.getByRole("group", { name: "Style" })).toHaveCount(0);
   await expect(accountPopover.getByRole("combobox", { name: "UI language" })).toHaveCount(0);
   for (const name of ["For you", "Discover", "Insights", "Tags", "Settings", "About"]) {
     await expect(accountPopover.getByRole("button", { name, exact: true })).toBeVisible();
@@ -2011,28 +2016,34 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   expect(Math.abs(aboutBox!.y + aboutBox!.height / 2 - (noteBox!.y + noteBox!.height / 2))).toBeLessThan(2);
   expect(aboutBox!.x + aboutBox!.width).toBeLessThanOrEqual(noteBox!.x);
 
-  // The Manage pages sit behind one entry, which names the current page while it is one of them.
+  // The Manage pages fold into one entry, which names the current page while it is one of them.
   const manageEntry = accountPopover.getByRole("button", { name: /^Manage/ });
   await expect(manageEntry).toHaveAttribute("aria-current", "page");
   await expect(manageEntry).toContainText("Workflows");
+  // The entry expands in place, listing the Manage pages in the sidebar's order; nothing replaces the panel.
   await manageEntry.click();
-  await expect(accountPopover.getByRole("button", { name: "Back", exact: true })).toBeFocused();
-  await expect(accountPopover.getByRole("button", { name: "Workflows", exact: true })).toHaveAttribute(
+  await expect(manageEntry).toHaveAttribute("aria-expanded", "true");
+  const managePages = accountPopover.getByRole("group", { name: "Manage", exact: true });
+  await expect(managePages.getByRole("button", { name: "Workflows", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  // The view lists the Manage pages in the sidebar's order.
-  await expect(
-    accountPopover.getByRole("button", { name: /^(Workflows|Metadata|Translation|Cleanup|System)$/ }),
-  ).toHaveText(["Workflows", "Metadata", "Translation", "Cleanup", "System"]);
-  await accountPopover.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(manageEntry).toBeFocused();
+  await expect(managePages.getByRole("button")).toHaveText([
+    "Workflows",
+    "Metadata",
+    "Translation",
+    "Cleanup",
+    "System",
+  ]);
+  await expect(accountPopover.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
+  await expect(accountPopover.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
 
-  // Language expands in place under its entry.
+  // Language expands in place under its entry, and one expanded entry at a time folds the other.
   const languageEntry = accountPopover.getByRole("button", { name: /^Language/ });
   await languageEntry.click();
   await expect(languageEntry).toHaveAttribute("aria-expanded", "true");
-  await expect(accountPopover.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await expect(manageEntry).toHaveAttribute("aria-expanded", "false");
+  await expect(managePages).toHaveCount(0);
   // Before a choice the UI follows the browser, and the picker names that language; it offers no Auto entry.
   const uiLanguage = accountPopover.getByRole("combobox", { name: "UI language" });
   await expect(uiLanguage).toHaveText("English");
@@ -2048,8 +2059,9 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   await expect(accountPopover).toBeVisible();
   await expect(accountPopover.getByRole("combobox", { name: "UI language" })).toHaveCSS("box-shadow", "none");
 
+  // A press elsewhere in the sheet closes the list and keeps the sheet; the list opens above its picker here.
   await accountPopover.getByRole("combobox", { name: "UI language" }).click();
-  await accountPopover.getByText("UI language", { exact: true }).click();
+  await accountPopover.getByText("Preferred metadata language", { exact: true }).click();
   await expect(languageListbox).toBeHidden();
   await expect(accountPopover).toBeVisible();
 
@@ -2065,21 +2077,26 @@ test("mobile header keeps Notifications and the account panel, which holds the r
   await page.keyboard.press("Escape");
   await expect(accountPopover).toHaveCount(0);
 
-  // Appearance opens as a view of the account panel on phones.
-  const appearancePopover = await openAppearance(page);
-  await expect(appearancePopover.getByRole("button", { name: "Back", exact: true })).toBeFocused();
-  await expect(appearancePopover.getByRole("combobox", { name: "UI language" })).toHaveCount(0);
-
-  const modeGroup = appearancePopover.getByRole("group", { name: "Mode" });
+  // On phones the mode switch sits on the Appearance entry of the account panel: one tap, nothing to expand.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const appearanceEntry = accountPopover.getByRole("button", { name: /^Appearance/ });
+  await expect(appearanceEntry).toHaveAttribute("aria-expanded", "false");
+  const modeGroup = accountPopover.getByRole("radiogroup", { name: "Mode" });
   const modeBox = await modeGroup.boundingBox();
   expect(modeBox).not.toBeNull();
   expect(modeBox!.x).toBeGreaterThanOrEqual(0);
   expect(modeBox!.x + modeBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-
   await modeGroup.getByRole("radio", { name: "Dark", exact: true }).click();
   await expect(modeGroup.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
-  await expect(appearancePopover).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(appearanceEntry).toHaveAttribute("aria-expanded", "false");
+
+  // Style and color expand in place below the entry.
+  await appearanceEntry.click();
+  const appearancePopover = accountPopover;
+  await expect(appearancePopover.getByRole("group", { name: "Color", exact: true })).toBeVisible();
+  await expect(appearancePopover.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await expect(appearancePopover.getByRole("combobox", { name: "UI language" })).toHaveCount(0);
   await appearancePopover.getByRole("button", { name: "Apple", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme-preset", "apple");
   await appearancePopover.getByRole("button", { name: "Pink", exact: true }).click();
@@ -2098,8 +2115,9 @@ test("mobile header keeps Notifications and the account panel, which holds the r
 });
 
 /**
- * Opens Appearance: its own header control on wider screens, a view of the
- * account panel on phones. Returns the surface that holds the controls.
+ * Opens Appearance: its own header control on wider screens, an entry of the
+ * account panel expanded in place on phones. Returns the surface that holds the
+ * controls.
  */
 async function openAppearance(page: Page) {
   const headerControl = page.getByRole("button", { name: "Open appearance settings" });
@@ -2419,7 +2437,7 @@ test("demo settings keeps account and workflows read-only while allowing appeara
     await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
   }
   await page
-    .getByRole("group", { name: "Mode", exact: true })
+    .getByRole("radiogroup", { name: "Mode", exact: true })
     .getByRole("radio", { name: "Dark", exact: true })
     .click();
   await page.getByRole("button", { name: "Apple", exact: true }).click();

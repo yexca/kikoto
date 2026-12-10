@@ -77,7 +77,8 @@ export function MobileSheet({
   useEffect(() => {
     if (!open) return;
     const dismissWithEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onOpenChange(false);
+      // A popover opened from inside the sheet, such as a select's list, consumes its own Escape.
+      if (event.key === "Escape" && !event.defaultPrevented) onOpenChange(false);
     };
     window.addEventListener("keydown", dismissWithEscape);
     return () => window.removeEventListener("keydown", dismissWithEscape);

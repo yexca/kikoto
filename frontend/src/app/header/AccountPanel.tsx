@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Clipboard, Languages, LogIn, LogOut, Palette, RotateCcw, Server, type LucideIcon } from "lucide-react";
 
-import { ActionItem, MenuSection, PopoverHeader } from "@/app/header/HeaderPopover";
+import { ActionItem, MenuSection } from "@/app/header/HeaderPopover";
 import {
   accountShortcutIds,
   navigationGroupLabel,
@@ -39,7 +39,8 @@ const placementClass: Record<AccountDestination["placement"], string | undefined
 
 const isTile = (item: NavigationItem) => (accountShortcutIds as readonly string[]).includes(item.id);
 
-type AccountView = "main" | "appearance" | "server" | CollapsibleNavigationGroup;
+/** The one entry of the panel that is expanded in place; opening another folds it. */
+type ExpandedEntry = "appearance" | "language" | "server" | CollapsibleNavigationGroup;
 
 /**
  * The account surface behind the header avatar, or behind Sign in for anonymous
@@ -49,8 +50,9 @@ type AccountView = "main" | "appearance" | "server" | CollapsibleNavigationGroup
  * layout. A layout without the sidebar also lists the sidebar's other pages
  * that the bottom navigation does not carry, with the Manage group behind one
  * entry. On phones the list holds Appearance, which the phone header has no
- * button for, and in the native shell it holds
- * the server connection behind one entry.
+ * button for, and in the native shell it holds the server connection. Every
+ * entry with more inside expands in place, one at a time; nothing replaces the
+ * panel's content.
  */
 export function AccountPanel({
   user,
@@ -70,28 +72,31 @@ export function AccountPanel({
   destinations: readonly AccountDestination[];
   currentPage: string;
   onOpenPage: (id: PageID) => void;
-  /** Present where the header has no Appearance button of its own. */
-  appearance?: { detail: string; content: ReactNode };
+  /**
+   * Present where the header has no Appearance button of its own: the mode
+   * switch sits on the Appearance entry and the rest expands below it.
+   */
+  appearance?: { modeSwitch: ReactNode; content: ReactNode };
   onLogout: () => void;
   onOpenLogin: () => void;
 }) {
   const { t } = useTranslation();
-  const [view, setView] = useState<AccountView>("main");
-  const [languageOpen, setLanguageOpen] = useState(false);
-  const returnFocus = useRef<AccountView | null>(null);
-  const viewIds = useId();
-  const back = (from: AccountView) => () => {
-    returnFocus.current = from;
-    setView("main");
-  };
+  const [expanded, setExpanded] = useState<ExpandedEntry | null>(null);
+  const ids = useId();
+  const toggle = (entry: ExpandedEntry) => setExpanded((open) => (open === entry ? null : entry));
+  const disclosure = (entry: ExpandedEntry) => ({
+    expanded: expanded === entry,
+    controls: `${ids}-${entry}`,
+    onClick: () => toggle(entry),
+  });
 
-  const destinationItem = ({ item, placement }: AccountDestination) => (
+  const destinationItem = ({ item, placement }: AccountDestination, nested = false) => (
     <ActionItem
       key={item.id}
       icon={<item.icon className="h-4 w-4" />}
       label={navigationLabel(item, t)}
       current={currentPage === item.id}
-      className={placementClass[placement]}
+      className={cn(nested && "pl-9", placementClass[placement])}
       onClick={() => onOpenPage(item.id)}
     />
   );
@@ -106,33 +111,10 @@ export function AccountPanel({
     ({ item }) => item.group !== "app" && item.group !== "manage" && !isTile(item),
   );
   const aboutDestinations = groupDestinations("app");
-  if (view === "appearance" && appearance) {
-    return (
-      <NestedView title={t("appearance.title")} onBack={back("appearance")}>
-        {appearance.content}
-      </NestedView>
-    );
-  }
-  if (view === "server" && server) {
-    return (
-      <NestedView title={t("account.server")} onBack={back("server")}>
-        <ServerSection server={server} heading={false} />
-      </NestedView>
-    );
-  }
-  const openGroup = navigationGroups.find((group) => group.id === view);
-  if (openGroup) {
-    return (
-      <NestedView title={navigationGroupLabel(openGroup, t)} onBack={back(openGroup.id)}>
-        <MenuSection>{groupDestinations(openGroup.id).map(destinationItem)}</MenuSection>
-      </NestedView>
-    );
-  }
-
   const localeOption = UI_LOCALE_OPTIONS.find((option) => option.value === language.activeLocale);
 
   return (
-    <MainView focusReturn={returnFocus} idPrefix={viewIds}>
+    <>
       {user ? (
         <ProfileHeader user={user} />
       ) : (
@@ -162,69 +144,89 @@ export function AccountPanel({
       )}
 
       <MenuSection>
-        {listedDestinations.map(destinationItem)}
+        {listedDestinations.map((destination) => destinationItem(destination))}
         {navigationGroups.map((group) => {
           const entries = groupDestinations(group.id);
           if (group.accountPanel === "inline" || entries.length === 0) return null;
-          // A nested group is one entry that names the current page while it holds it.
+          // A folded group names the current page while it holds it.
           const current = entries.find((entry) => entry.item.id === currentPage);
+          const open = expanded === group.id;
+          // Its pages share the visibility of the group entry.
           return (
-            <ActionItem
-              key={group.id}
-              icon={<group.icon className="h-4 w-4" />}
-              label={navigationGroupLabel(group, t)}
-              detail={current ? navigationLabel(current.item, t) : undefined}
-              current={Boolean(current)}
-              navigates
-              id={`${viewIds}-${group.id}`}
-              className={placementClass.compact}
-              onClick={() => setView(group.id)}
-            />
+            <div key={group.id} className={placementClass.compact}>
+              <ActionItem
+                icon={<group.icon className="h-4 w-4" />}
+                label={navigationGroupLabel(group, t)}
+                detail={current && !open ? navigationLabel(current.item, t) : undefined}
+                current={Boolean(current) && !open}
+                {...disclosure(group.id)}
+              />
+              {open && (
+                <div id={`${ids}-${group.id}`} role="group" aria-label={navigationGroupLabel(group, t)}>
+                  {entries.map((destination) => destinationItem(destination, true))}
+                </div>
+              )}
+            </div>
           );
         })}
+      </MenuSection>
+
+      <MenuSection className="border-t">
         {appearance && (
-          <ActionItem
-            icon={<Palette className="h-4 w-4" />}
-            label={t("appearance.title")}
-            detail={appearance.detail}
-            navigates
-            id={`${viewIds}-appearance`}
-            onClick={() => setView("appearance")}
-          />
+          <>
+            <div className="relative">
+              <ActionItem
+                icon={<Palette className="h-4 w-4" />}
+                label={t("appearance.title")}
+                trailingInset
+                {...disclosure("appearance")}
+              />
+              {/* The mode switch sits on the row, so the most common change is one tap. */}
+              <div className="absolute right-[2.125rem] top-1/2 -translate-y-1/2">{appearance.modeSwitch}</div>
+            </div>
+            {expanded === "appearance" && (
+              <div id={`${ids}-appearance`} className="mx-1 mb-1 rounded-lg bg-muted/40">
+                {appearance.content}
+              </div>
+            )}
+          </>
         )}
         <ActionItem
           icon={<Languages className="h-4 w-4" />}
           label={t("account.language")}
           detail={localeOption ? t(localeOption.labelKey) : undefined}
-          expanded={languageOpen}
-          controls={`${viewIds}-language`}
-          onClick={() => setLanguageOpen((open) => !open)}
+          {...disclosure("language")}
         />
-        {languageOpen && (
-          <div id={`${viewIds}-language`} className="mx-1 mb-1 rounded-lg bg-muted/40">
+        {expanded === "language" && (
+          <div id={`${ids}-language`} className="mx-1 mb-1 rounded-lg bg-muted/40">
             <LanguageControls {...language} />
           </div>
         )}
         {server && (
-          <ActionItem
-            icon={
-              <span className="relative">
-                <Server className="h-4 w-4" />
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-card",
-                    connectionTone[server.connection.kind] ?? "bg-muted-foreground",
-                  )}
-                />
-              </span>
-            }
-            label={t("account.server")}
-            detail={getStoredServerURL() || t("common.notConfigured")}
-            navigates
-            id={`${viewIds}-server`}
-            onClick={() => setView("server")}
-          />
+          <>
+            <ActionItem
+              icon={
+                <span className="relative">
+                  <Server className="h-4 w-4" />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-card",
+                      connectionTone[server.connection.kind] ?? "bg-muted-foreground",
+                    )}
+                  />
+                </span>
+              }
+              label={t("account.server")}
+              detail={expanded === "server" ? undefined : getStoredServerURL() || t("common.notConfigured")}
+              {...disclosure("server")}
+            />
+            {expanded === "server" && (
+              <div id={`${ids}-server`}>
+                <ServerSection server={server} heading={false} className="p-0" />
+              </div>
+            )}
+          </>
         )}
       </MenuSection>
 
@@ -255,39 +257,7 @@ export function AccountPanel({
             ))}
         </MenuSection>
       )}
-    </MainView>
-  );
-}
-
-/** Returns focus to the entry of the view the user came back from. */
-function MainView({
-  focusReturn,
-  idPrefix,
-  children,
-}: {
-  focusReturn: { current: AccountView | null };
-  idPrefix: string;
-  children: ReactNode;
-}) {
-  useEffect(() => {
-    const from = focusReturn.current;
-    if (!from) return;
-    focusReturn.current = null;
-    document.getElementById(`${idPrefix}-${from}`)?.focus();
-  }, [focusReturn, idPrefix]);
-  return <>{children}</>;
-}
-
-function NestedView({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("button")?.focus();
-  }, []);
-  return (
-    <div ref={ref} className="contents">
-      <PopoverHeader title={title} onBack={onBack} />
-      {children}
-    </div>
+    </>
   );
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LogIn } from "lucide-react";
 
-import { AppearanceControls } from "@/app/AppearanceControls";
+import { AppearanceControls, AppearanceModeSwitch } from "@/app/AppearanceControls";
 import { AccountPanel, type AccountDestination } from "@/app/header/AccountPanel";
 import { HeaderPopover, PopoverHeader, trayButtonClass } from "@/app/header/HeaderPopover";
 import type { LanguageControl } from "@/app/header/LanguageControls";
@@ -34,6 +34,7 @@ import {
 import { ThemeTrigger } from "@/app/ThemeTrigger";
 import { useMetadataDisplayLanguage } from "@/features/maintenance/useMetadataDisplayLanguage";
 import { Button } from "@/components/ui/button";
+import { MobileSheet } from "@/components/ui/mobile-sheet";
 import type { CurrentUser } from "@/lib/api";
 import type { PageID } from "@/lib/appPages";
 import { cx } from "@/lib/classNames";
@@ -201,8 +202,9 @@ export function HeaderActions({
     />
   );
 
-  // One panel serves both triggers; `close` belongs to the popover it is in. The phone
-  // panel also holds Appearance, which its header has no button for.
+  // One panel serves both triggers; `close` belongs to the surface it is in. The phone
+  // panel also holds Appearance, which its header has no button for: the mode on the
+  // entry itself, style and color expanding below it.
   const accountPanel = (close: () => void, phone: boolean) => (
     <AccountPanel
       user={user}
@@ -214,7 +216,26 @@ export function HeaderActions({
         close();
         onOpenPage(id);
       }}
-      appearance={phone ? { detail: t(`appearance.${themeMode}`), content: appearanceControls } : undefined}
+      appearance={
+        phone
+          ? {
+              modeSwitch: <AppearanceModeSwitch mode={themeMode} onModeChange={setThemeMode} />,
+              content: (
+                <AppearanceControls
+                  includeMode={false}
+                  mode={themeMode}
+                  preset={themePreset}
+                  palette={themePalette}
+                  hue={themeHue}
+                  onModeChange={setThemeMode}
+                  onPresetChange={setThemePreset}
+                  onPaletteChange={setThemePalette}
+                  onHueChange={changeThemeHue}
+                />
+              ),
+            }
+          : undefined
+      }
       onLogout={() => {
         close();
         onLogout();
@@ -261,37 +282,38 @@ export function HeaderActions({
 
       <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
 
+      {/* Phones open the account panel as a bottom sheet, within reach of the thumb. */}
       <div className="sm:hidden">
-        <HeaderPopover
-          open={mobileAccountOpen}
-          onOpenChange={openAccount(setMobileAccountOpen)}
-          trigger={
-            user ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("account.accountMenu")}
-                title={t("account.accountMenu")}
-                className={cx("relative h-11 w-11 rounded-full aria-expanded:bg-muted", currentClass)}
-              >
-                <UserAvatar user={user} className="h-8 w-8 text-xs" />
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("account.signIn")}
-                title={t("account.signIn")}
-                className={cx(trayButtonClass, currentClass)}
-              >
-                <LogIn className="h-4 w-4" />
-              </Button>
-            )
-          }
-          ariaLabel={t("account.account")}
-        >
-          <div className="w-[min(20rem,calc(100vw-1rem))]">{accountPanel(() => setMobileAccountOpen(false), true)}</div>
-        </HeaderPopover>
+        {user ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("account.accountMenu")}
+            title={t("account.accountMenu")}
+            aria-haspopup="dialog"
+            aria-expanded={mobileAccountOpen}
+            className={cx("relative h-11 w-11 rounded-full aria-expanded:bg-muted", currentClass)}
+            onClick={() => openAccount(setMobileAccountOpen)(!mobileAccountOpen)}
+          >
+            <UserAvatar user={user} className="h-8 w-8 text-xs" />
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("account.signIn")}
+            title={t("account.signIn")}
+            aria-haspopup="dialog"
+            aria-expanded={mobileAccountOpen}
+            className={cx(trayButtonClass, currentClass)}
+            onClick={() => openAccount(setMobileAccountOpen)(!mobileAccountOpen)}
+          >
+            <LogIn className="h-4 w-4" />
+          </Button>
+        )}
+        <MobileSheet open={mobileAccountOpen} onOpenChange={setMobileAccountOpen} ariaLabel={t("account.account")}>
+          {accountPanel(() => setMobileAccountOpen(false), true)}
+        </MobileSheet>
       </div>
 
       <div className="hidden sm:block">

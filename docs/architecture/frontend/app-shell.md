@@ -25,11 +25,13 @@ rail that the sidebar collapses to keeps the same structure.
 ## Header and Panels
 
 On phones, the app header holds Notifications (when authenticated) and the
-account avatar, or Sign in for anonymous visitors; Appearance opens as a view
-of the account panel there (`HeaderActions` passes the controls in). Wider
+account avatar, or Sign in for anonymous visitors; Appearance is an entry of
+the account panel there (`HeaderActions` passes the controls in). Wider
 screens group Notifications and Appearance in one header tray before the
 avatar, which shows the display name on extra-wide screens but never the role.
-Notifications, Appearance, and the account panel are anchored popovers.
+Notifications, Appearance, and the account panel are anchored popovers, except
+that a phone opens the account panel as a bottom sheet
+(`components/ui/mobile-sheet`), within reach of the thumb.
 Appearance (`app/ThemeTrigger`) is one palette icon whose tooltip states the
 current mode, style, and color; its popover owns only those three choices.
 
@@ -41,13 +43,15 @@ layout (`accountShortcutIds` in `app/navigation`); where the sidebar is shown
 it keeps these pages in their own groups, so the tiles repeat them. One list
 follows: Tags and Settings on every layout (`accountListIds`), repeating the sidebar's
 Personal group where it is shown; below the sidebar breakpoint the sidebar's
-other pages the bottom navigation does not carry; one **Manage** entry that opens the
-Manage pages as a view of the panel and names the current page while it is
-one of them; **Appearance** on phones; **Language**; and in the native shell
-one server entry with a status dot that opens the connection details and
-recovery actions as a view. Appearance and the server each open a view of
-their own, and Language expands in place under its entry; each shows its
-current value on the entry. About and
+other pages the bottom navigation does not carry, and one **Manage** entry
+that lists the Manage pages below it and names the current page while it is
+one of them; then, after a divider, **Appearance** on phones, **Language**,
+and in the native shell one server entry with a status dot that lists the
+connection details and recovery actions below it. Every entry with more
+inside expands in place under itself, one at a time: opening one folds the
+other, and nothing replaces the panel's content. The Appearance entry carries
+the light, dark, and system switch on its own row and expands to style and
+color; Language and the server show their current value on the entry. About and
 Sign out share the closing row; a Dev or Demo session shows its note in place
 of Sign out. While a page or a tile is current, its entry and the account
 trigger carry the selected state. A signed-in user also chooses the personal preferred metadata language

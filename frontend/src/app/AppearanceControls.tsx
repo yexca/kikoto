@@ -25,7 +25,11 @@ export type AppearanceControl = {
   onHueChange: (hue: number) => void;
 };
 
-/** Mode, style, and color; the header popover and the phone account panel show them under Appearance. */
+/**
+ * Mode, style, and color; the header popover shows them under Appearance. The
+ * account panel puts the mode on its Appearance row instead (`includeMode`
+ * false) and expands style and color below it.
+ */
 export function AppearanceControls({
   mode,
   preset,
@@ -35,30 +39,33 @@ export function AppearanceControls({
   onPresetChange,
   onPaletteChange,
   onHueChange,
-}: AppearanceControl) {
+  includeMode = true,
+}: AppearanceControl & { includeMode?: boolean }) {
   const { t } = useTranslation();
   return (
     <>
-      <AppearanceGroup label={t("appearance.mode")}>
-        <div role="radiogroup" aria-label={t("appearance.mode")} className={segmentedListClassName("w-full")}>
-          {modeOptions.map(({ value, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              className={segmentedItemClassName(
-                mode === value,
-                "min-w-0 flex-auto justify-center gap-1 px-1.5 text-xs",
-              )}
-              onClick={() => onModeChange(value)}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{t(`appearance.${value}`)}</span>
-            </button>
-          ))}
-        </div>
-      </AppearanceGroup>
+      {includeMode && (
+        <AppearanceGroup label={t("appearance.mode")}>
+          <div role="radiogroup" aria-label={t("appearance.mode")} className={segmentedListClassName("w-full")}>
+            {modeOptions.map(({ value, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                className={segmentedItemClassName(
+                  mode === value,
+                  "min-w-0 flex-auto justify-center gap-1 px-1.5 text-xs",
+                )}
+                onClick={() => onModeChange(value)}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t(`appearance.${value}`)}</span>
+              </button>
+            ))}
+          </div>
+        </AppearanceGroup>
+      )}
       <AppearanceGroup label={t("appearance.style")}>
         <ThemePresetPicker value={preset} onChange={onPresetChange} />
       </AppearanceGroup>
@@ -72,6 +79,32 @@ export function AppearanceControls({
         />
       </AppearanceGroup>
     </>
+  );
+}
+
+/** Light, dark, and system as one icon-only switch that fits on a menu row. */
+export function AppearanceModeSwitch({ mode, onModeChange }: Pick<AppearanceControl, "mode" | "onModeChange">) {
+  const { t } = useTranslation();
+  return (
+    <div role="radiogroup" aria-label={t("appearance.mode")} className={segmentedListClassName("gap-0.5 p-0.5")}>
+      {modeOptions.map(({ value, icon: Icon }) => {
+        const label = t(`appearance.${value}`);
+        return (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            aria-label={label}
+            title={label}
+            className={segmentedItemClassName(mode === value, "h-7 w-8 justify-center px-0")}
+            onClick={() => onModeChange(value)}
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

@@ -18,6 +18,10 @@
 - On a phone, **More** menus open as a sheet from the bottom of the screen; a
   Record file's or folder's menu names it at the top, with a video's length
   and size. On every screen a delete action stands apart after a divider.
+- On a phone, the account menu opens as a sheet from the bottom of the
+  screen. Its **Manage**, **Appearance**, **Language**, and server entries
+  expand in place, one at a time, instead of replacing the menu, and the
+  Appearance entry switches between light, dark, and system on its own row.
 - The Record path bar stays on one line instead of scrolling: the root shows
   as its icon, the folders between fold into **…**, and long names are
   shortened.
