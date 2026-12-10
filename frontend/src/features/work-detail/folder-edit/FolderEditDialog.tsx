@@ -1,5 +1,6 @@
 import { FolderCog, RefreshCw, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -468,20 +469,23 @@ function ForgetWork({
         <ShieldAlert className="h-4 w-4" />
         {t("fileWorkspace.forget")}
       </Button>
-      {forgetting && (
-        <ConfirmMediaBatchDeleteDialog
-          targets={forgetting.targets}
-          mode="files_and_forget_work"
-          step={forgetting.step}
-          deleting={forget.deleting}
-          onCancel={() => setForgetting(null)}
-          onContinue={() => setForgetting({ ...forgetting, step: 2 })}
-          onConfirm={() => {
-            setForgetting(null);
-            forget.onConfirm(forgetting.targets, "files_and_forget_work");
-          }}
-        />
-      )}
+      {forgetting &&
+        // Portaled: the workspace panel's backdrop-filter would otherwise contain and clip this fixed overlay.
+        createPortal(
+          <ConfirmMediaBatchDeleteDialog
+            targets={forgetting.targets}
+            mode="files_and_forget_work"
+            step={forgetting.step}
+            deleting={forget.deleting}
+            onCancel={() => setForgetting(null)}
+            onContinue={() => setForgetting({ ...forgetting, step: 2 })}
+            onConfirm={() => {
+              setForgetting(null);
+              forget.onConfirm(forgetting.targets, "files_and_forget_work");
+            }}
+          />,
+          document.body,
+        )}
     </>
   );
 }

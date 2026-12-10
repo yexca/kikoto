@@ -10,5 +10,8 @@
 - Image thumbnails, in Records and work folders, show phone photos taken sideways
   upright and transparent pictures over black; Record thumbnails are made
   again once. Animated images still play in the viewer.
+- The Delete folder and forget work review in Manage files uses the whole
+  screen instead of being cut off at the workspace's edges, and dialogs with
+  only a title, such as Manage files, keep a compact header.
 
 </details>

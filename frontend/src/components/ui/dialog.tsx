@@ -269,11 +269,24 @@ export function DialogHeader({
     setHasDescription(hasDescription);
     return () => setHasDescription(false);
   }, [hasDescription, setHasDescription]);
+  // A title alone sits level with its icon, so the header leaves no room for a missing second line.
+  const titleOnly = Boolean(icon) && !hasDescription && !children;
   return (
-    <div className={cn("flex shrink-0 items-start justify-between gap-3 border-b px-5 py-4", className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <div
+      className={cn(
+        "flex shrink-0 justify-between gap-3 border-b px-5",
+        titleOnly ? "items-center py-3" : "items-start py-4",
+        className,
+      )}
+    >
+      <div className={cn("flex min-w-0 gap-3", titleOnly ? "items-center" : "items-start")}>
         {icon ? (
-          <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+          <div
+            className={cn(
+              "grid shrink-0 place-items-center rounded-full bg-muted text-muted-foreground",
+              titleOnly ? "h-8 w-8" : "mt-0.5 h-9 w-9",
+            )}
+          >
             {icon}
           </div>
         ) : null}
@@ -292,7 +305,10 @@ export function DialogHeader({
       {onClose ? (
         <button
           type="button"
-          className="-mr-1.5 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className={cn(
+            "-mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            !titleOnly && "-mt-1",
+          )}
           title={closeLabel}
           aria-label={closeLabel}
           onClick={onClose}
