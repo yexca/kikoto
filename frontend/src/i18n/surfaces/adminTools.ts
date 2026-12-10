@@ -14,7 +14,6 @@ export const adminToolsEnglish = {
     enableNamed: "Enable {{name}}",
     empty:
       "No remote sources yet. Add a Kikoeru-compatible or OpenList server to browse and fetch its works, or a DLTree index to see which works it lists.",
-    addDescription: "Paste an address and Kikoto will look for a compatible API.",
     address: "Address",
     addressHint: "A site address or API address both work.",
     detect: "Detect",
@@ -23,9 +22,10 @@ export const adminToolsEnglish = {
     notDetectedTitle: "No API was detected automatically",
     notDetectedDescription: "Check the address, or enter the API URL under Connection details.",
     detectError: "Detection could not run. Try again or enter the details manually.",
-    enterManually: "Enter details manually",
     sourceType: "Source type",
-    typeKikoeru: "Kikoeru-compatible",
+    typeKikoeru: "Kikoeru",
+    kikoeruDescription:
+      "Supports Kikoeru servers whose API Kikoto understands; some versions and forks are not compatible.",
     typeOpenList: "OpenList",
     typeDLTree: "DLTree",
     openListAddress: "Server address",

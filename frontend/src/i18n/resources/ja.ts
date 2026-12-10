@@ -341,7 +341,6 @@ const adminToolsJapanese = {
     enableNamed: "{{name}} を有効にする",
     empty:
       "リモートソースはまだありません。Kikoeru 互換サーバーか OpenList サーバーを追加すると、作品を閲覧・取得できます。DLTree インデックスを追加すると、収録されている作品を確認できます。",
-    addDescription: "アドレスを貼り付けると、Kikoto が互換 API を自動で探します。",
     address: "アドレス",
     addressHint: "サイトのアドレスでも API のアドレスでも構いません。",
     detect: "検出",
@@ -350,9 +349,10 @@ const adminToolsJapanese = {
     notDetectedTitle: "API を自動検出できませんでした",
     notDetectedDescription: "アドレスを確認するか、「接続の詳細」で API URL を入力してください。",
     detectError: "検出を実行できませんでした。再試行するか手動で入力してください。",
-    enterManually: "手動で入力",
     sourceType: "ソースの種類",
-    typeKikoeru: "Kikoeru 互換",
+    typeKikoeru: "Kikoeru",
+    kikoeruDescription:
+      "Kikoto が扱える API を持つ Kikoeru サーバーに対応します。一部のバージョンやフォークは互換性がありません。",
     typeOpenList: "OpenList",
     typeDLTree: "DLTree",
     openListAddress: "サーバーのアドレス",

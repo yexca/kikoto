@@ -1147,7 +1147,16 @@ test("remote sources toggle in place and new sources start from address detectio
 
   await page.getByRole("button", { name: "Add source", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Add remote source" });
-  await expect(dialog.getByLabel("Name")).toHaveCount(0);
+  await expect(dialog.getByLabel("Name")).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Add source", exact: true })).toBeDisabled();
+  // Choosing another type swaps the form without resizing the dialog under the pointer.
+  const types = dialog.getByRole("radiogroup", { name: "Source type", exact: true });
+  const dialogHeight = () => dialog.evaluate((element) => (element as HTMLElement).offsetHeight);
+  const openedHeight = await dialogHeight();
+  await types.getByRole("radio", { name: "OpenList", exact: true }).click();
+  await expect(dialog.getByLabel("Server address")).toBeVisible();
+  expect(await dialogHeight()).toBe(openedHeight);
+  await types.getByRole("radio", { name: "Kikoeru", exact: true }).click();
   await dialog.getByLabel("Address").fill("unknown.example.invalid");
   await dialog.getByRole("button", { name: "Detect", exact: true }).click();
   await expect(dialog.getByText("No API was detected automatically", { exact: true })).toBeVisible();

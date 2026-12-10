@@ -304,6 +304,12 @@ Settings, System, and Cleanup pages share the [content column](#app-shell), sect
 field rhythm, and destructive-action placement. No form, table, or section
 defines its own width.
 
+A dialog whose content changes with a choice made inside it, such as a type,
+preset, method, or tab, keeps one height: it opens at a fixed height and its
+body scrolls, so the choice never moves under the pointer and the dialog does
+not jump while it is centered. A dialog that adds a service or source of
+several kinds lists the kinds in a rail beside the form.
+
 A page of operations lists them in sections like settings sections, one row
 each. At rest a row holds only what answers "what is this, does it run on its
 own, how is it, and can I start it": a name, a line naming its automatic

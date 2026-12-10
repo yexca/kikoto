@@ -172,13 +172,15 @@ privacy**, and read-only storage paths.
   its index is incomplete; see [OpenList Index](sources.md#openlist-index).
   Renaming or reordering a source checks nothing. A DLTree source takes no part in checks; the same
   changes sync it instead when its automatic sync is on.
-- **Add source** first chooses the source type: Kikoeru-compatible, OpenList,
-  or DLTree. A Kikoeru-compatible source starts from one address. Kikoto
-  probes the address as entered, its origin, and the conventional `api.`
-  sibling for a Kikoeru-compatible works API, then fills the API URL, public
-  site, and name. When nothing is detected, **Connection details** opens for
-  manual entry. Below the name and address, each source lists its switches
-  and numbers, such as **Enable source** and **Priority**; the remaining
+- **Add source** lists the source types beside the form: Kikoeru, OpenList,
+  and DLTree. **Kikoeru** adds a Kikoeru server whose API Kikoto
+  understands; some versions and forks are not compatible. It starts from one
+  address and **Detect**. Kikoto probes the address as entered, its origin, and the
+  conventional `api.` sibling for a Kikoeru-compatible works API, then fills
+  the API URL, public site, and name; the line under the address says what it
+  found. When nothing is detected, **Connection details** opens for manual
+  entry. Below the address and name, each source lists its switches and
+  numbers, such as **Enable source** and **Priority**; the remaining
   endpoint fields and network/storage options stay in collapsed groups. An
   OpenList source takes a server address, root folder, folder levels, and an
   optional sign-in; its card shows its index with **Index all** or

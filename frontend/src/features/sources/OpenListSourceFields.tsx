@@ -7,8 +7,8 @@ import type { FileSource } from "@/lib/api";
 import { passwordFieldValue, storedPasswordKept, type StoredSignIn } from "./remoteSourceModel";
 
 /**
- * An OpenList source's connection: an address, the folder its works are in,
- * and an optional sign-in. The stored password is never shown: leaving the
+ * An OpenList source's connection below its address: the folder its works are
+ * in and an optional sign-in. The stored password is never shown: leaving the
  * field empty keeps it while the username and address stay the same. Folder
  * levels and priority are rows of the dialog's settings list.
  */
@@ -30,22 +30,6 @@ export function OpenListSourceFields({
     onChange({ ...source, credential: { ...credential, ...next } });
   return (
     <>
-      <Field label={t("sourceSetup.openListAddress")}>
-        <Input
-          id="remote-source-openlist-address"
-          value={source.endpoint.baseUrl}
-          readOnly={readOnly}
-          inputMode="url"
-          spellCheck={false}
-          placeholder="https://files.example.invalid"
-          onChange={(event) =>
-            onChange({
-              ...source,
-              endpoint: { ...source.endpoint, baseUrl: event.target.value, apiUrl: event.target.value },
-            })
-          }
-        />
-      </Field>
       <Field label={t("sourceSetup.rootPath")} hint={t("sourceSetup.rootPathHint")}>
         <Input
           id="remote-source-root-path"

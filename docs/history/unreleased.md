@@ -70,6 +70,12 @@
   a stalled request ends after two minutes instead of using the whole sync's
   budget, and changing a source's address discards any sync that read the old
   server, so Sync now right after saving no longer leaves an empty mirror.
+- **Add source** lists Kikoeru, OpenList, and DLTree beside one form that
+  keeps its height, so choosing a type or detecting an address no longer
+  makes the dialog jump. A Kikoeru source shows its whole form from the
+  start, with **Detect** reporting what it found under the address, and
+  notes that some Kikoeru versions and forks are not compatible. Editing a
+  source shows its type, locked.
 
 </details>
 

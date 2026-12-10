@@ -341,7 +341,6 @@ const adminToolsKorean = {
     enableNamed: "{{name}} 사용",
     empty:
       "아직 원격 소스가 없습니다. Kikoeru 호환 서버나 OpenList 서버를 추가하면 작품을 둘러보고 가져올 수 있고, DLTree 인덱스를 추가하면 어떤 작품이 등록되어 있는지 볼 수 있습니다.",
-    addDescription: "주소를 붙여 넣으면 Kikoto가 호환 API를 자동으로 찾습니다.",
     address: "주소",
     addressHint: "사이트 주소나 API 주소 모두 사용할 수 있습니다.",
     detect: "감지",
@@ -350,9 +349,10 @@ const adminToolsKorean = {
     notDetectedTitle: "API를 자동으로 감지하지 못했습니다",
     notDetectedDescription: "주소를 확인하거나 '연결 세부 정보'에서 API URL을 직접 입력하세요.",
     detectError: "감지를 실행할 수 없습니다. 다시 시도하거나 직접 입력하세요.",
-    enterManually: "직접 입력",
     sourceType: "소스 종류",
-    typeKikoeru: "Kikoeru 호환",
+    typeKikoeru: "Kikoeru",
+    kikoeruDescription:
+      "Kikoto가 처리할 수 있는 API를 제공하는 Kikoeru 서버를 지원합니다. 일부 버전과 포크는 호환되지 않습니다.",
     typeOpenList: "OpenList",
     typeDLTree: "DLTree",
     openListAddress: "서버 주소",

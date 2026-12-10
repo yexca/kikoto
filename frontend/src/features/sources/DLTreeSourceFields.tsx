@@ -15,9 +15,9 @@ import {
 } from "./remoteSourceModel";
 
 /**
- * A DLTree source's connection: an address and an optional access token. The
- * stored token is never shown: leaving the field empty keeps it while the
- * address stays the same.
+ * A DLTree source's access token below its address, optional. The stored
+ * token is never shown: leaving the field empty keeps it while the address
+ * stays the same.
  */
 export function DLTreeSourceFields({
   source,
@@ -37,22 +37,6 @@ export function DLTreeSourceFields({
     onChange({ ...source, credential: { ...credential, username: "", ...next } });
   return (
     <>
-      <Field label={t("sourceSetup.dltreeAddress")}>
-        <Input
-          id="remote-source-dltree-address"
-          value={source.endpoint.baseUrl}
-          readOnly={readOnly}
-          inputMode="url"
-          spellCheck={false}
-          placeholder="http://index.example.invalid:8080"
-          onChange={(event) =>
-            onChange({
-              ...source,
-              endpoint: { ...source.endpoint, baseUrl: event.target.value, apiUrl: event.target.value },
-            })
-          }
-        />
-      </Field>
       <Field label={t("sourceSetup.dltreeCredential")} hint={t("sourceSetup.dltreeCredentialHint")}>
         <Input
           id="remote-source-dltree-token"
