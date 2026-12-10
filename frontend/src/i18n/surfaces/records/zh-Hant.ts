@@ -50,11 +50,8 @@ export const recordsHant = {
     unknownFolder: "資料夾",
     hiddenFolders_one: "顯示另外 {{count}} 層資料夾",
     hiddenFolders_other: "顯示另外 {{count}} 層資料夾",
-    refresh: "重新整理",
     scan: "掃描",
     scanStatus: {
-      lastScanned: "上次掃描：{{time}}",
-      neverScanned: "尚未掃描",
       queueing: "正在加入掃描佇列…",
       queued: "掃描已排入佇列",
       running: "正在掃描…",

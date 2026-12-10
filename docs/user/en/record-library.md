@@ -49,7 +49,7 @@ record/
 ## Browsing
 
 Record shows one folder at a time. The path bar at the top stays on one line,
-with **Continue watching** and **Refresh** at the right end: the Record icon
+with **Continue watching** at the right end: the Record icon
 leads back to the root, the folders above lead back to themselves, and the open
 folder's name comes last. A phone shows the folder above the open one and a
 wide screen the four nearest; the folders between fold into **…**, which lists
@@ -88,10 +88,10 @@ A scan runs as the **Record scan** workflow: from its card on
 [Workflows](workflows.md#user-surfaces), or from its trigger at startup or on
 a schedule. Before the first scan, the empty Record page offers **Scan** too. Each
 needs library write access, and a scan coalesces with one already queued or
-running. Hovering **Refresh** shows when the root was last scanned. While a
+running. While a
 scan runs, the status beside **Continue watching** shows whether it is queued,
 running and how many files it has found, or finished; with access to
-Workflows, selecting it opens the run. **Refresh** lists the folder again.
+Workflows, selecting it opens the run.
 
 A scan indexes regular files by extension, skips links and Kikoto transaction
 directories, and keeps previous

@@ -15,7 +15,7 @@ lists the folder's audio, subtitle, metadata, and other files below them,
 where audio rows open the player. A visit reads the first page of each
 section; the end of a section with more to read reads the next page as it
 nears the viewport, and again while it stays near, and offers Retry when a
-page fails. A refresh reads each section again as far as it was read. A
+page fails. Listing the folder again reads each section as far as it was read. A
 section heading counts the whole section.
 
 The `/records` URL keeps the open folder and an open video (`?play=`) or photo
@@ -30,8 +30,10 @@ Demo browses and plays its generated sample library as usual, with a notice
 above it saying the files are samples. It saves no progress, and its delete
 review ends in the read-only warning instead of the trash.
 
-The single-row header places the breadcrumb on the left and the Continue
-watching picker and Scan (or Refresh without `library:write`) on the right.
+The single-row header places the breadcrumb on the left and the inline
+workflow status and the Continue watching picker on the right. It has no
+Scan or Refresh: a scan starts from Workflows or a trigger, or from the
+never-scanned empty page.
 The page follows the record workflows through the root's `activity`: while a
 scan or a media details run is queued or running, including one started
 elsewhere or before the page opened, it reads the root again, and the inline

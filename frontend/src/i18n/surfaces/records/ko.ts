@@ -55,11 +55,8 @@ export const recordsKorean = {
     unknownFolder: "폴더",
     hiddenFolders_one: "폴더 {{count}}개 더 보기",
     hiddenFolders_other: "폴더 {{count}}개 더 보기",
-    refresh: "새로 고침",
     scan: "스캔",
     scanStatus: {
-      lastScanned: "마지막 스캔: {{time}}",
-      neverScanned: "아직 스캔하지 않음",
       queueing: "스캔을 대기열에 추가하는 중…",
       queued: "스캔 대기 중",
       running: "스캔 중…",

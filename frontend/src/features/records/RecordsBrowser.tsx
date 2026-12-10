@@ -74,7 +74,6 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const {
     tree,
     trail,
-    pending,
     version,
     loadMore,
     readWhole,
@@ -288,10 +287,6 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const startScan = () => {
     void scan.start();
   };
-  const refresh = () => {
-    void reloadRoot();
-    reloadTree();
-  };
 
   useEffect(() => {
     if (!online || trail.length === 0 || location.overlay !== null) return;
@@ -404,15 +399,12 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
       )}
       <RecordsToolbar
         trail={trail}
-        root={root}
         continueAssets={continueAssets}
         phone={phone}
-        refreshing={pending}
         canOpenRun={canOpenRun}
         scan={scan.state}
         onOpenCrumb={openCrumb}
         onOpenContinue={openContinue}
-        onRefresh={refresh}
       />
 
       {tree.status === "error" ? (

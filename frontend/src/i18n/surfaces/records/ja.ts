@@ -57,11 +57,8 @@ export const recordsJapanese = {
     unknownFolder: "フォルダー",
     hiddenFolders_one: "ほかのフォルダー {{count}} 件を表示",
     hiddenFolders_other: "ほかのフォルダー {{count}} 件を表示",
-    refresh: "更新",
     scan: "スキャン",
     scanStatus: {
-      lastScanned: "最終スキャン：{{time}}",
-      neverScanned: "未スキャン",
       queueing: "スキャンをキューに追加中…",
       queued: "スキャンをキューに追加しました",
       running: "スキャン中…",

@@ -50,11 +50,8 @@ export const recordsHans = {
     unknownFolder: "文件夹",
     hiddenFolders_one: "显示另外 {{count}} 层文件夹",
     hiddenFolders_other: "显示另外 {{count}} 层文件夹",
-    refresh: "刷新",
     scan: "扫描",
     scanStatus: {
-      lastScanned: "上次扫描：{{time}}",
-      neverScanned: "尚未扫描",
       queueing: "正在加入扫描队列…",
       queued: "扫描已排队",
       running: "正在扫描…",

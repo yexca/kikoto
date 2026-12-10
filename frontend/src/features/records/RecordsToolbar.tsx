@@ -1,13 +1,10 @@
 import type { TFunction } from "i18next";
-import { AlertTriangle, Check, ChevronRight, Clapperboard, Folder, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Clapperboard, Folder, Loader2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ActionMenu } from "@/components/ui/action-menu";
-import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/i18n/format";
-import { useLocale } from "@/i18n/LocaleProvider";
-import type { RecordAsset, RecordRoot } from "@/lib/api";
+import type { RecordAsset } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowPath, workflowRunPath } from "@/lib/workflowLinks";
 
@@ -133,11 +130,6 @@ function scanStatusText(t: TFunction, scan: RecordScanState) {
   }
 }
 
-function lastScannedText(t: TFunction, root: RecordRoot, locale: ReturnType<typeof useLocale>["resolvedLocale"]) {
-  const time = root.lastScannedAt ? formatDateTime(root.lastScannedAt, locale) : "";
-  return time ? t("records.scanStatus.lastScanned", { time }) : t("records.scanStatus.neverScanned");
-}
-
 /**
  * What the record workflows are doing, while a scan or a media details run is
  * queued, running, or just ended. It opens that run on Workflows for an
@@ -196,50 +188,31 @@ function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; canOpen
   );
 }
 
-/** Single-row header: breadcrumb on the left; scan status, Continue watching, and Refresh on the right. */
+/** Single-row header: breadcrumb on the left; scan status and Continue watching on the right. */
 export function RecordsToolbar({
   trail,
-  root,
   continueAssets,
   phone,
-  refreshing,
   canOpenRun,
   scan,
   onOpenCrumb,
   onOpenContinue,
-  onRefresh,
 }: {
   trail: readonly RecordCrumb[];
-  root: RecordRoot;
   continueAssets: readonly RecordAsset[];
   phone: boolean;
-  refreshing: boolean;
   /** Whether the account may open a workflow run on Workflows. */
   canOpenRun: boolean;
   scan: RecordScanState;
   onOpenCrumb: (index: number) => void;
   onOpenContinue: (video: RecordAsset) => void;
-  onRefresh: () => void;
 }) {
-  const { t } = useTranslation();
-  const { resolvedLocale } = useLocale();
-
   return (
     <div className="flex items-center gap-2">
       <RecordBreadcrumb trail={trail} phone={phone} onOpenCrumb={onOpenCrumb} />
       <div className="flex shrink-0 items-center gap-2">
         <RecordScanStatus scan={scan} canOpenRun={canOpenRun} />
         <RecordContinuePicker assets={continueAssets} phone={phone} onOpen={onOpenContinue} />
-        <Button
-          variant="toolbar"
-          size="icon"
-          aria-label={t("records.refresh")}
-          title={`${t("records.refresh")}\n${lastScannedText(t, root, resolvedLocale)}`}
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
-        </Button>
       </div>
     </div>
   );

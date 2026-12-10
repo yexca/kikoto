@@ -55,11 +55,8 @@ export const recordsEnglish = {
     unknownFolder: "Folder",
     hiddenFolders_one: "Show {{count}} more folder",
     hiddenFolders_other: "Show {{count}} more folders",
-    refresh: "Refresh",
     scan: "Scan",
     scanStatus: {
-      lastScanned: "Last scanned {{time}}",
-      neverScanned: "Not scanned yet",
       queueing: "Queueing scan…",
       queued: "Scan queued",
       running: "Scanning…",

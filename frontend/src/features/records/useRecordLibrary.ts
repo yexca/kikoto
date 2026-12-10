@@ -97,7 +97,6 @@ function sectionsFromPages(pages: RecordSectionPages): RecordSections {
 export function useRecordTree(folderId: number, historyState: unknown, enabled: boolean) {
   const [tree, setTree] = useState<RecordTreeState>({ status: "idle" });
   const [reloadToken, setReloadToken] = useState(0);
-  const [pending, setPending] = useState(false);
   // The folder whose visit left media details pending, refreshed once.
   const [detailsRefreshFolder, setDetailsRefreshFolder] = useState<number | null>(null);
   const treeRef = useRef(tree);
@@ -117,7 +116,6 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
     const current = treeRef.current;
     const refreshing = current.status === "ready" && current.folderId === folderId;
     const readSoFar = refreshing ? current.sections : null;
-    setPending(true);
     if (!refreshing) setTree({ status: "loading", folderId });
     let detailsPending = false;
     const load = async (signal: AbortSignal): Promise<RecordTreeState> => {
@@ -148,7 +146,6 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
         if (!refreshing) setDetailsRefreshFolder(detailsPending ? folderId : null);
       },
       onError: () => setTree({ status: "error", folderId }),
-      onSettled: () => setPending(false),
     });
   }, [enabled, folderId, reloadToken]);
 
@@ -261,7 +258,6 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
   return {
     tree,
     trail,
-    pending,
     version: reloadToken,
     loadMore,
     readWhole,
