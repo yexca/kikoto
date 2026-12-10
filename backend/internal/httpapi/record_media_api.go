@@ -33,7 +33,7 @@ func (s *Server) newRecordThumbnailer(run record.FFmpegFunc) *record.Thumbnailer
 	}
 	dir := filepath.Join(s.cfg.CacheRoot, transcodeCacheRootRelative, recordThumbnailCacheDir)
 	return record.NewThumbnailer(dir, run, recordThumbnailConcurrency,
-		record.WithThumbnailWorkDir(s.cfg.TempDir), record.WithThumbnailGuard(s.guardRecordThumbnailWrite),
+		record.WithThumbnailWorkDir(s.cfg.TempDir), record.WithThumbnailGuard(s.guardThumbnailWrite),
 		record.WithThumbnailProbe(s.recordThumbnailProbe),
 		// A thumbnail is made only from an online root, whose files are the
 		// catalog's; the store is read on each request, as tests replace it.
@@ -56,10 +56,10 @@ func (s *Server) recordThumbnailProbe(ctx context.Context, assetID int64) record
 	return details
 }
 
-// guardRecordThumbnailWrite holds the transcode cache open and reserves bytes
-// under its quota, evicting the least recently used cache files first, while a
-// thumbnail is stored or pruned.
-func (s *Server) guardRecordThumbnailWrite(ctx context.Context, bytes int64) (func(), error) {
+// guardThumbnailWrite holds the transcode cache open and reserves bytes under
+// its quota, evicting the least recently used cache files first, while a
+// Record or work image thumbnail is stored or pruned.
+func (s *Server) guardThumbnailWrite(ctx context.Context, bytes int64) (func(), error) {
 	s.transcodeCacheActivityMu.RLock()
 	releaseReservation, err := s.reserveTranscodeCache(ctx, bytes)
 	if err != nil {

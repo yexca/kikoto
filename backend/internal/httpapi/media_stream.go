@@ -114,10 +114,9 @@ func serveRevalidatedFile(w http.ResponseWriter, r *http.Request, filePath strin
 	}
 	contentType := http.DetectContentType(prefix[:n])
 	setUntrustedFileHeaders(w)
-	switch contentType {
-	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-icon":
+	if isInlineRasterType(contentType) {
 		w.Header().Set("Content-Type", contentType)
-	default:
+	} else {
 		setAttachmentHeaders(w, identity)
 	}
 	setAssetRevisionHeaders(w, info, identity)

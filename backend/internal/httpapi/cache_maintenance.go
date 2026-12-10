@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -506,6 +507,15 @@ func (s *Server) executeCacheOrphanCleanupJob(ctx context.Context, job workflowJ
 	}
 	if stopped, err := s.stopMediaCleanupIfNeeded(ctx, statusCtx, job.RunID, finishCancelled); stopped {
 		return err
+	}
+	// Image thumbnails of media locations that are gone are orphans too; they
+	// are best-effort, as the transcode cache evicts them in time anyway.
+	if removed, err := s.pruneMediaThumbnails(ctx); err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("media thumbnail cleanup failed", "error", err)
+		}
+	} else {
+		checkpoint.DeletedFiles += removed
 	}
 	return s.finishCacheOrphanCleanup(statusCtx, job, checkpoint, finishCancelled)
 }

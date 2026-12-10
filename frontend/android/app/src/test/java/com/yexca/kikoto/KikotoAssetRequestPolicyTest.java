@@ -22,6 +22,7 @@ public class KikotoAssetRequestPolicyTest {
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/assets/manual/example.png", "HEAD"));
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/stream", "GET"));
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/asset?v=1", "GET"));
+        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/thumbnail?size=tile&v=1", "GET"));
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/text", "GET"));
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/download", "GET"));
         assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/index.m3u8?v=revision", "GET"));

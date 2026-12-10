@@ -63,9 +63,10 @@ Administrators manage the instance from the tabs of the System page:
   which is only the default.
 - **Cache & Fetch**: playback and transcode cache limits, the remote per-file
   download limit, failed Fetch staging retention, and remote download pacing.
-  The transcode cache limit also bounds Record thumbnails, which live in
-  `transcodes/record-thumbs/` and are evicted with the other transcode cache
-  files, least recently used first.
+  The transcode cache limit also bounds Record thumbnails and the scaled-down
+  work images of galleries and the image viewer, which live in
+  `transcodes/record-thumbs/` and `transcodes/media-thumbs/` and are evicted
+  with the other transcode cache files, least recently used first.
 - **Proxy**: outbound proxies and their scopes.
 - **ASR & LLM**: ASR services, LLM providers, the content safety policy, and the AI lyrics attribution
   that governs both.

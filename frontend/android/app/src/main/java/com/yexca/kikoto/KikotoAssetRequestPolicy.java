@@ -9,7 +9,7 @@ final class KikotoAssetRequestPolicy {
     private static final String COVER_PREFIX = "/api/assets/covers/";
     private static final String MANUAL_PREFIX = "/api/assets/manual/";
     private static final Pattern MEDIA_PATH = Pattern.compile(
-        "^/api/media/[1-9][0-9]*/(?:stream|asset|text|download|subtitles/[0-9]{1,4}\\.vtt)$"
+        "^/api/media/[1-9][0-9]*/(?:stream|asset|thumbnail|text|download|subtitles/[0-9]{1,4}\\.vtt)$"
     );
     private static final Pattern RECORD_ASSET_PATH = Pattern.compile(
         "^/api/records/assets/[1-9][0-9]*/(?:stream|thumbnail|subtitle|download|subtitles/[0-9]{1,4}\\.vtt)$"

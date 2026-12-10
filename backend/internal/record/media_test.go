@@ -425,6 +425,56 @@ func TestThumbnailerCachesPerRevisionAndRemembersFailures(t *testing.T) {
 	}
 }
 
+// One revision keeps a thumbnail per box, each fitting its own box without
+// enlarging a smaller picture, and a changed file replaces all of them.
+func TestThumbnailerKeepsEachBoxOfARevision(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "page.png")
+	if err := os.WriteFile(input, []byte("image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	var scales []string
+	run := fakeFFmpeg(&calls, tinyJPEG, nil)
+	thumbs := NewThumbnailer(t.TempDir(), func(ctx context.Context, args []string) error {
+		for index, arg := range args {
+			if arg == "-vf" {
+				scales = append(scales, args[index+1])
+			}
+		}
+		return run(ctx, args)
+	}, 1)
+	thumbnail := func(source ThumbnailSource) string {
+		t.Helper()
+		file, err := thumbs.Thumbnail(context.Background(), input, source)
+		if err != nil {
+			t.Fatalf("thumbnail %+v: %v", source, err)
+		}
+		_ = file.Close()
+		return file.Name()
+	}
+	tile := ThumbnailSource{AssetID: 7, Kind: "image", SizeBytes: 5, MtimeNs: 1, Box: 480}
+	screen := tile
+	screen.Box = 2048
+	tilePath, screenPath := thumbnail(tile), thumbnail(screen)
+	if tilePath == screenPath || calls.Load() != 2 {
+		t.Fatalf("boxes share %q, calls %d", tilePath, calls.Load())
+	}
+	if again := thumbnail(tile); again != tilePath || calls.Load() != 2 {
+		t.Fatalf("tile after screen = %q, calls %d", again, calls.Load())
+	}
+	if len(scales) != 2 || !strings.Contains(scales[0], "min(480,iw)") || !strings.Contains(scales[1], "min(2048,ih)") {
+		t.Fatalf("scales = %q", scales)
+	}
+	changed := tile
+	changed.MtimeNs = 2
+	thumbnail(changed)
+	for _, stale := range []string{tilePath, screenPath} {
+		if _, err := os.Stat(stale); !os.IsNotExist(err) {
+			t.Fatalf("stale box %q kept: %v", stale, err)
+		}
+	}
+}
+
 func TestThumbnailerFallsBackToFirstFrameAndRejectsOtherKinds(t *testing.T) {
 	input := filepath.Join(t.TempDir(), "short.mp4")
 	if err := os.WriteFile(input, []byte("video"), 0o600); err != nil {

@@ -397,7 +397,8 @@ capability and the writable runtime mounts.
 
 Work media assets only render recognized passive raster images inline. Other
 files, including HTML, SVG, or an HTML file named as an image, are served as
-downloads with `nosniff` and a sandbox CSP. Record image previews also require
+downloads with `nosniff` and a sandbox CSP, and only a recognized raster image
+is scaled down into a work image thumbnail. Record image previews also require
 the declared raster signature to match the file before they are served inline;
 an invalid record image is unavailable. Text previews remain JSON data rendered
 as text by the application. The application shell loads packaged scripts under

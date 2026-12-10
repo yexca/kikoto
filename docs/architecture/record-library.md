@@ -130,12 +130,18 @@ a walk, and only folders someone opens pay for `ffmpeg`. A video's
 thumbnail is the frame a tenth of the way in (one second in when the duration
 is still unknown after its probe, and the first frame when that seek finds nothing); an image's is
 the image itself; an audio file's is its embedded cover art, and an audio file
-without cover art has no thumbnail. Each fits a 640-pixel box as JPEG. At most two `ffmpeg`
+without cover art has no thumbnail. Each fits a 640-pixel box as JPEG, and a
+picture already inside the box keeps its size. A JPEG's EXIF orientation is
+applied, as browsers apply it, with `ffmpeg`'s own rotation off so no build
+turns it twice, and transparency is laid over black, the image viewer's stage.
+Every revision names the thumbnail version, which changes with the way
+thumbnails are made, so cached files and URLs move to the new pictures. At most two `ffmpeg`
 processes run, concurrent requests for one revision share one run, and at most
 64 requests wait before the server answers busy. `ffmpeg` writes into the
 [temporary directory](../operations/configuration.md#temporary-files); each
-result must carry a JPEG signature and stay within 2 MiB before it is cached
-or served.
+result must carry a JPEG signature and stay within 4 MiB before it is cached
+or served. Work folder images use the same thumbnailer in two sizes of their
+own ([Work Images](backend/media-playback.md#work-images)).
 
 Thumbnails are part of the transcode cache, under
 `transcodes/record-thumbs/` in the cache root. They share its quota and

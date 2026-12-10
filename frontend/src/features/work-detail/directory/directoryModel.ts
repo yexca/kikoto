@@ -345,10 +345,10 @@ export function folderSections(files: TreeTrack[]): FolderSections {
   return sections;
 }
 
-/** Local and cached images may render inline; remote images load only on request. */
+/** Local and cached images render inline as server-made tiles; remote images load only on request. */
 export function imageThumbnailURL(file: TreeTrack) {
-  if (file.kind !== "image" || file.availability !== "available" || !file.assetUrl) return "";
-  return file.locationType === "local" || file.locationType === "cache" ? file.assetUrl : "";
+  if (file.kind !== "image" || file.availability !== "available") return "";
+  return file.imageTileUrl ?? "";
 }
 
 export function isActiveTreeTrack(
@@ -481,7 +481,8 @@ export function previewForFile(file: TreeTrack): FilePreviewState | null {
       kind: "image",
       url: file.assetUrl,
       canSetCover: file.locationType === "local" && file.locationId > 0,
-      thumbnail: imageThumbnailURL(file) !== "",
+      thumbnailUrl: imageThumbnailURL(file),
+      previewUrl: file.availability === "available" ? (file.imagePreviewUrl ?? "") : "",
     };
   }
   if (file.kind === "video" && file.streamUrl) {

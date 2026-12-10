@@ -70,6 +70,9 @@ describe("native asset URLs", () => {
     expect(nativeAssetURL(`${SERVER}/api/media/7/subtitles/2.vtt`, SERVER)).toBe(
       "kikoto-asset://asset/api/media/7/subtitles/2.vtt",
     );
+    expect(nativeAssetURL(`${SERVER}/api/media/7/thumbnail?size=tile&v=revision`, SERVER)).toBe(
+      "kikoto-asset://asset/api/media/7/thumbnail?size=tile&v=revision",
+    );
     expect(nativeAssetURL(`${SERVER}/api/records/assets/7/thumbnail?v=revision`, SERVER)).toBe(
       "kikoto-asset://asset/api/records/assets/7/thumbnail?v=revision",
     );

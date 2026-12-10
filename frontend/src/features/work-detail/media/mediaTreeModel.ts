@@ -34,6 +34,10 @@ export type TreeTrack = {
   streamUrl: string;
   downloadUrl: string;
   assetUrl: string;
+  /** A local or cached image downscaled for a gallery tile. */
+  imageTileUrl?: string;
+  /** A local or cached image downscaled to fit a screen; absent for an animated format the viewer shows whole. */
+  imagePreviewUrl?: string;
   textPreviewUrl?: string;
   sizeBytes: number | null;
   durationSeconds: number | null;
@@ -121,11 +125,15 @@ export function buildTree(items: MediaItem[], fileSourceId: number | null): Tree
       // Any file below a folder carries the folder's display name.
       if (names[index] && !cursor.displayName) cursor.displayName = names[index];
     });
+    const stored = location.locationType === "local" || location.locationType === "cache";
     cursor.files.push({
       mediaItemId: item.id,
       locationId: location.id,
       title: fileName,
       ...(displayTitle ? { displayTitle } : {}),
+      ...(stored && item.kind === "image"
+        ? storedImageURLs(location.id, fileName, assetRevision(item.fingerprint, location.sizeBytes))
+        : {}),
       baseName: baseNameWithoutExtension(fileName),
       sourcePath: parts.length > 0 ? `${parts.join("/")}/${fileName}` : fileName,
       kind: item.kind,
@@ -133,10 +141,9 @@ export function buildTree(items: MediaItem[], fileSourceId: number | null): Tree
       locationType: location.locationType,
       streamUrl: locationStreamUrl,
       downloadUrl: location.downloadUrl,
-      assetUrl:
-        location.locationType === "local" || location.locationType === "cache"
-          ? versionedMediaAssetURL(location.id, item.fingerprint, location.sizeBytes)
-          : location.downloadUrl,
+      assetUrl: stored
+        ? `/api/media/${location.id}/asset?v=${encodeURIComponent(assetRevision(item.fingerprint, location.sizeBytes))}`
+        : location.downloadUrl,
       textPreviewUrl: "",
       sizeBytes: location.sizeBytes,
       durationSeconds: location.durationSeconds ?? item.durationSeconds,
@@ -199,6 +206,7 @@ export function buildRemoteTree(tracks: RemoteTrack[], identity?: RemoteTreeIden
         streamUrl: hasCache ? `/api/media/${node.cacheLocationId}/stream` : remoteStreamUrl,
         downloadUrl: node.downloadUrl,
         assetUrl: hasCache ? `/api/media/${node.cacheLocationId}/asset` : node.downloadUrl || node.streamUrl,
+        ...(hasCache && remoteKind === "image" ? storedImageURLs(node.cacheLocationId!, title) : {}),
         textPreviewUrl:
           identity && (node.type === "text" || mediaKindFromRemotePath(title) === "text")
             ? `/api/remote-sources/${identity.sourceId}/works/${encodeURIComponent(identity.workCode)}/text?path=${encodeURIComponent(sourcePath)}`
@@ -767,7 +775,19 @@ function remotePlayableKind(kind: string, path: string) {
   return normalizedKind || "file";
 }
 
-function versionedMediaAssetURL(locationId: number, fingerprint: string, sizeBytes: number | null) {
-  const revision = `${fingerprint}:${sizeBytes ?? "unknown"}`;
-  return `/api/media/${locationId}/asset?v=${encodeURIComponent(revision)}`;
+/** Names a stored file's revision in its URLs, so a changed file gets new ones. */
+function assetRevision(fingerprint: string, sizeBytes: number | null) {
+  return `${fingerprint}:${sizeBytes ?? "unknown"}`;
+}
+
+/**
+ * The downscaled JPEGs the server makes of a stored image: a tile for galleries
+ * and a screen-sized preview for the viewer. An animated GIF keeps no preview,
+ * so the viewer plays the file itself.
+ */
+function storedImageURLs(locationId: number, fileName: string, revision = "") {
+  const url = (size: "tile" | "screen") =>
+    `/api/media/${locationId}/thumbnail?size=${size}${revision ? `&v=${encodeURIComponent(revision)}` : ""}`;
+  const animated = fileName.toLowerCase().endsWith(".gif");
+  return { imageTileUrl: url("tile"), ...(animated ? {} : { imagePreviewUrl: url("screen") }) };
 }

@@ -8,7 +8,7 @@ struct KikotoAssetRequestPolicy {
     private static let coverPrefix = "/api/assets/covers/"
     private static let manualPrefix = "/api/assets/manual/"
     private static let mediaPath = try! NSRegularExpression(
-        pattern: "^/api/media/[1-9][0-9]*/(?:stream|asset|text|download|subtitles/[0-9]{1,4}\\.vtt)$"
+        pattern: "^/api/media/[1-9][0-9]*/(?:stream|asset|thumbnail|text|download|subtitles/[0-9]{1,4}\\.vtt)$"
     )
     private static let recordAssetPath = try! NSRegularExpression(
         pattern: "^/api/records/assets/[1-9][0-9]*/(?:stream|thumbnail|subtitle|download|subtitles/[0-9]{1,4}\\.vtt)$"

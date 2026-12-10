@@ -52,6 +52,7 @@ type Server struct {
 	libraryStore                   *library.Store
 	recordStore                    *record.Store
 	recordThumbnails               *record.Thumbnailer
+	mediaThumbnails                map[string]*record.Thumbnailer
 	workflowStore                  *workflow.Store
 	cfg                            config.Config
 	dlsiteEndpoints                dlsite.Endpoints
@@ -173,6 +174,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 		serverEvents:                   defaultServerEventTiming,
 	}
 	server.recordThumbnails = server.newRecordThumbnailer(record.FFmpeg)
+	server.mediaThumbnails = server.newMediaThumbnailers(record.FFmpeg)
 	server.demoRecordFFmpeg = runDemoRecordFFmpeg
 	server.proxyConfig = &proxyConfigStore{load: server.loadProxyConfig}
 	server.metadataTransport = newMetadataTransport(dlsiteEndpoints, func(ctx context.Context) (proxyRoute, error) {
@@ -447,6 +449,7 @@ func (s *Server) Routes() http.Handler {
 	handleSlowFirstResponse("POST /api/cache/cleanup", s.cleanupOrphanCache)
 	handleSlowFirstResponse("DELETE /api/cache/transcodes", s.clearTranscodeCache)
 	mux.HandleFunc("GET /api/media/{id}/asset", s.serveMediaAsset)
+	mux.HandleFunc("GET /api/media/{id}/thumbnail", s.serveMediaThumbnail)
 	mux.HandleFunc("GET /api/media/{id}/text", s.serveMediaText)
 	mux.HandleFunc("POST /api/lyrics/parse", s.parseLyricsText)
 	mux.HandleFunc("GET /api/media/{id}/download", s.downloadMedia)

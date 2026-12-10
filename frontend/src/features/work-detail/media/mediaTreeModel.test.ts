@@ -27,7 +27,7 @@ const exampleFolder = { id: 1, root: "library/RJ00000000" };
 
 function localMediaItem(
   id: number,
-  kind: "audio" | "text",
+  kind: "audio" | "text" | "image",
   path: string,
   folder: { id: number; root: string } = exampleFolder,
 ): MediaItem {
@@ -721,6 +721,28 @@ describe("mediaTreeModel", () => {
 
     expect(file.assetUrl).toBe(`/api/media/105/asset?v=${encodeURIComponent("fixture-5:1024")}`);
     expect(file.textPreviewUrl).toBe("");
+  });
+
+  it("offers stored images as server-made tiles and previews, and plays an animated GIF whole", () => {
+    const files = flattenTreeFiles(
+      buildTree(
+        [
+          localMediaItem(5, "image", "library/RJ00000000/art/page.png"),
+          localMediaItem(6, "image", "library/RJ00000000/art/loop.GIF"),
+        ],
+        null,
+      ),
+    );
+    const revision = encodeURIComponent("fixture-5:1024");
+
+    expect(files.find((file) => file.title === "page.png")).toMatchObject({
+      assetUrl: `/api/media/105/asset?v=${revision}`,
+      imageTileUrl: `/api/media/105/thumbnail?size=tile&v=${revision}`,
+      imagePreviewUrl: `/api/media/105/thumbnail?size=screen&v=${revision}`,
+    });
+    const gif = files.find((file) => file.title === "loop.GIF");
+    expect(gif?.imageTileUrl).toContain("size=tile");
+    expect(gif?.imagePreviewUrl).toBeUndefined();
   });
 
   it("shows one folder per copy when a work's local files lie in several folders", () => {

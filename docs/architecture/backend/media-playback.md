@@ -1,6 +1,6 @@
 # Media Playback
 
-How the backend measures loudness, shares conversion capacity, answers playback info for video and audio, chooses audio tracks, extracts subtitles for local and cached media, chooses where a track plays and resolves player queues, and reads lyrics and subtitle text.
+How the backend measures loudness, shares conversion capacity, answers playback info for video and audio, chooses audio tracks, extracts subtitles for local and cached media, chooses where a track plays and resolves player queues, reads lyrics and subtitle text, and scales work images down.
 
 ## Loudness
 
@@ -238,3 +238,32 @@ signed-in viewer only, and stays available in Demo.
 
 The same package renders WebVTT for speech recognition output and converts
 SubRip sidecars for Record.
+
+## Work Images
+
+`GET /api/media/{id}/thumbnail?size=tile|screen` answers a JPEG of a local or
+cached work image that fits a 480-pixel box for `tile` or a 2048-pixel box for
+`screen`; a picture already inside the box keeps its size. The directory
+gallery and the viewer's filmstrip show tiles, and the image viewer opens on
+the screen preview and loads `/api/media/{id}/asset` only when the image is
+zoomed in, so a folder of large scans never downloads or decodes a full-size
+picture to show it small. An animated image opens whole in the viewer.
+
+The location's storage is checked as for the image itself, and only a file
+whose content sniffs as a passive raster image reaches `ffmpeg`; anything else
+answers `404 media_thumbnail_unavailable` without running it. The image
+itself answers instead when a smaller copy would not help or cannot be had:
+its header says it already fits the box, it is an animated GIF, PNG, or WebP
+asked for as `screen`, `ffmpeg` cannot make a thumbnail of it, or the
+`screen` preview is busy.
+
+Generation, limits, failure markers, orientation, background, and caching
+follow [Record thumbnails](../record-library.md), in `transcodes/media-thumbs/`,
+where each size has two `ffmpeg` processes of its own, so the viewer's
+preview never waits behind the tiles of a large gallery. Each size of one file
+revision is cached apart, and a changed file replaces them all; orphan cache
+cleanup removes those of locations that no longer exist. Responses are
+`Cache-Control: private, no-cache` with an `ETag` for the revision, which
+names the thumbnail version, and the size. A tile that cannot be made yet
+answers `503 media_thumbnail_busy`, and a gallery or filmstrip tile asks again
+a few times, then shows its icon.

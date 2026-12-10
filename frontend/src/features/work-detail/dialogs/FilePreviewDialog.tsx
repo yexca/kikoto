@@ -21,6 +21,7 @@ import { countTextLines, formatLyricsTime, lyricsView } from "@/features/work-de
 import { WorkVideoPlayer } from "@/features/work-detail/media/WorkVideoPlayer";
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
+import { useThumbnailRetry } from "@/features/work-detail/media/useThumbnailRetry";
 import i18n from "@/i18n";
 import { ApiError, TextTooLargeError, api, assetURL, type TimedLyricsResult } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
@@ -38,8 +39,10 @@ export type FilePreviewState =
       kind: "image";
       url: string;
       canSetCover: boolean;
-      /** Local and cached images may load as filmstrip thumbnails; remote ones load only when shown. */
-      thumbnail?: boolean;
+      /** A local or cached image's server-made tile for the filmstrip; remote images load only when shown. */
+      thumbnailUrl?: string;
+      /** A local or cached image's screen-sized preview, shown until zooming in loads `url`. */
+      previewUrl?: string;
     })
   | (FilePreviewBase & {
       kind: "video";
@@ -161,10 +164,14 @@ export function FilePreviewDialog({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [step, videoOpen]);
 
-  // Neighboring local images load ahead so stepping through a gallery feels immediate.
+  // Neighboring local images load ahead, as the previews the stage shows first,
+  // so stepping through a gallery feels immediate.
   useEffect(() => {
     for (const neighbor of [items[current - 1], items[current + 1]]) {
-      if (neighbor?.kind === "image" && neighbor.thumbnail) new Image().src = assetURL(neighbor.url);
+      if (neighbor?.kind !== "image" || !neighbor.thumbnailUrl) continue;
+      const image = new Image();
+      image.decoding = "async";
+      image.src = assetURL(neighbor.previewUrl || neighbor.url);
     }
   }, [current, items]);
 
@@ -386,6 +393,9 @@ function ImageStage({
   onDetails: (details: string) => void;
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  // A preview the server cannot make falls back to the image itself.
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const showsPreview = Boolean(preview.previewUrl) && !previewFailed;
 
   const arrowClassName =
     "absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-background/60 text-foreground backdrop-blur transition-colors hover:bg-background/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:grid";
@@ -397,7 +407,9 @@ function ImageStage({
         </div>
       ) : (
         <ZoomableImage
-          src={assetURL(preview.url)}
+          key={showsPreview ? "preview" : "full"}
+          src={assetURL(showsPreview ? preview.previewUrl! : preview.url)}
+          detailSrc={showsPreview ? assetURL(preview.url) : undefined}
           alt={preview.title}
           zoom={zoom}
           onZoomChange={onZoomChange}
@@ -405,13 +417,16 @@ function ImageStage({
           className="flex-1"
           fitClassName="p-2 sm:p-6"
           imageClassName={cn("transition-opacity duration-200", status === "ready" ? "opacity-100" : "opacity-0")}
-          onLoad={(image) => {
+          onLoad={(image, full) => {
             setStatus("ready");
-            onDetails(
-              i18n.t("libraryDetail.imageDimensions", { width: image.naturalWidth, height: image.naturalHeight }),
-            );
+            // A preview's dimensions are not the image's.
+            if (full) {
+              onDetails(
+                i18n.t("libraryDetail.imageDimensions", { width: image.naturalWidth, height: image.naturalHeight }),
+              );
+            }
           }}
-          onError={() => setStatus("error")}
+          onError={() => (showsPreview ? setPreviewFailed(true) : setStatus("error"))}
         />
       )}
       {status === "loading" && (
@@ -463,7 +478,7 @@ function Filmstrip({
     <div className="app-scrollbar flex shrink-0 gap-1.5 overflow-x-auto overflow-y-hidden border-t bg-card px-3 pb-[max(0.5rem,var(--safe-area-bottom))] pt-2">
       {images.map((image) => {
         const selected = samePreview(image, current);
-        const thumbnail = image.kind === "image" && image.thumbnail ? image.url : "";
+        const thumbnail = image.kind === "image" ? (image.thumbnailUrl ?? "") : "";
         return (
           <button
             key={`${image.locationId}:${image.title}`}
@@ -478,23 +493,32 @@ function Filmstrip({
             title={image.title}
             onClick={() => onSelect(image)}
           >
-            {thumbnail ? (
-              <img
-                src={assetURL(thumbnail)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span className="grid h-full w-full place-items-center text-muted-foreground">
-                <ImageIcon className="h-4 w-4" />
-              </span>
-            )}
+            <FilmstripThumbnail url={thumbnail} />
           </button>
         );
       })}
     </div>
+  );
+}
+
+function FilmstripThumbnail({ url }: { url: string }) {
+  const thumbnail = useThumbnailRetry(url);
+  if (!thumbnail.src) {
+    return (
+      <span className="grid h-full w-full place-items-center text-muted-foreground">
+        <ImageIcon className="h-4 w-4" />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={assetURL(thumbnail.src)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="h-full w-full object-cover"
+      onError={thumbnail.onError}
+    />
   );
 }
 

@@ -558,36 +558,54 @@ test("@desktop image viewer zooms to any scale with the wheel and returns to fit
   await page.setViewportSize({ width: 1280, height: 800 });
   const mediaItems = [mediaFixture(1, "01.mp3", "RJ00000000/Main/01.mp3", "audio"), imageFixture(2, "scan.png")];
   await mockApplication(page, undefined, false, 1, 0, mediaItems, undefined, { authenticated: true });
-  await page.route("**/api/media/2/asset**", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="100%" height="100%" fill="#888"/></svg>',
-    }),
-  );
+  const picture = (width: number, height: number) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#888"/></svg>`;
+  const requested: string[] = [];
+  let busyTiles = 1;
+  await page.route("**/api/media/2/thumbnail**", (route) => {
+    const size = new URL(route.request().url()).searchParams.get("size") ?? "";
+    requested.push(size);
+    if (size === "tile" && busyTiles-- > 0) {
+      return route.fulfill({ status: 503, json: { error: { code: "media_thumbnail_busy", retryable: true } } });
+    }
+    return route.fulfill({ contentType: "image/svg+xml", body: picture(1200, 900) });
+  });
+  await page.route("**/api/media/2/asset**", (route) => {
+    requested.push("full");
+    return route.fulfill({ contentType: "image/svg+xml", body: picture(1600, 1200) });
+  });
   await page.goto("/RJ00000000");
   await page.getByRole("button", { name: "Show folders" }).click();
   await page
     .getByRole("dialog", { name: "Folders" })
     .getByRole("button", { name: /^Images/ })
     .click();
+  // A gallery tile the server is still busy making is asked for again.
+  await expect.poll(() => requested.filter((size) => size === "tile").length).toBeGreaterThanOrEqual(2);
   await page.getByTestId("directory-file-row").filter({ hasText: "scan.png" }).click();
 
+  // The viewer opens on the screen-sized preview and reports no size until the full image is shown.
   const viewer = page.getByRole("dialog", { name: "scan.png" });
   const image = viewer.getByRole("img", { name: "scan.png" });
-  await expect(viewer.getByText(/1600 × 1200/)).toBeVisible();
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(1200);
+  await expect(viewer.getByText(/×/)).toHaveCount(0);
+  expect(requested).not.toContain("full");
   // Layout width ignores the dialog's opening zoom transform.
   const layoutWidth = () => image.evaluate((element) => element.clientWidth);
   const fitted = await layoutWidth();
-  expect(fitted).toBeLessThan(1600);
+  expect(fitted).toBeLessThan(1200);
 
-  // Each wheel step zooms a little further, past the fitted size but not straight to actual size.
+  // Each wheel step zooms a little further, past the fitted size but not straight to actual size,
+  // and the full image takes the preview's place at the same size.
   const box = (await image.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -100);
   await expect(viewer.getByRole("button", { name: "Fit to window" })).toBeVisible();
+  await expect(viewer.getByText(/1600 × 1200/)).toBeVisible();
   await expect.poll(layoutWidth).toBeGreaterThan(fitted);
   const stepped = await layoutWidth();
-  expect(stepped).toBeLessThan(1600);
+  // One step is about a fifth larger; the larger full image did not make it jump.
+  expect(stepped).toBeLessThan(fitted * 1.4);
   await page.mouse.wheel(0, -100);
   await expect.poll(layoutWidth).toBeGreaterThan(stepped);
 
