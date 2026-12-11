@@ -785,6 +785,20 @@ function assetRevision(fingerprint: string, sizeBytes: number | null) {
  * and a screen-sized preview for the viewer. An animated GIF keeps no preview,
  * so the viewer plays the file itself.
  */
+/**
+ * The long side of a screen preview the server makes: it scales an image into
+ * a box of this side, so the preview's long side is exactly the box. The
+ * server answers with the image itself when it already fits the box, is
+ * animated, or cannot be scaled, so a "preview" of any other size is the whole
+ * image.
+ */
+const screenPreviewSide = 2048;
+
+/** Reports a screen preview that is the image itself, so it has the image's size and no larger copy to load. */
+export function isWholeImagePreview(width: number, height: number) {
+  return Math.max(width, height) !== screenPreviewSide;
+}
+
 function storedImageURLs(locationId: number, fileName: string, revision = "") {
   const url = (size: "tile" | "screen") =>
     `/api/media/${locationId}/thumbnail?size=${size}${revision ? `&v=${encodeURIComponent(revision)}` : ""}`;

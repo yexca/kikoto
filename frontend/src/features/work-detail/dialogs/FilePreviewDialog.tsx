@@ -20,7 +20,7 @@ import { type ImageZoom, ZoomableImage } from "@/components/zoomable-image";
 import { countTextLines, formatLyricsTime, lyricsView } from "@/features/work-detail/dialogs/textPreviewModel";
 import { WorkVideoPlayer } from "@/features/work-detail/media/WorkVideoPlayer";
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
-import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
+import { formatBytes, isWholeImagePreview } from "@/features/work-detail/media/mediaTreeModel";
 import { useThumbnailRetry } from "@/features/work-detail/media/useThumbnailRetry";
 import i18n from "@/i18n";
 import { ApiError, TextTooLargeError, api, assetURL, type TimedLyricsResult } from "@/lib/api";
@@ -396,6 +396,8 @@ function ImageStage({
   // A preview the server cannot make falls back to the image itself.
   const [previewFailed, setPreviewFailed] = useState(false);
   const showsPreview = Boolean(preview.previewUrl) && !previewFailed;
+  // The server answered the preview with the image itself, so zooming has nothing larger to load.
+  const [previewWhole, setPreviewWhole] = useState(false);
 
   const arrowClassName =
     "absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-background/60 text-foreground backdrop-blur transition-colors hover:bg-background/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:grid";
@@ -409,7 +411,7 @@ function ImageStage({
         <ZoomableImage
           key={showsPreview ? "preview" : "full"}
           src={assetURL(showsPreview ? preview.previewUrl! : preview.url)}
-          detailSrc={showsPreview ? assetURL(preview.url) : undefined}
+          detailSrc={showsPreview && !previewWhole ? assetURL(preview.url) : undefined}
           alt={preview.title}
           zoom={zoom}
           onZoomChange={onZoomChange}
@@ -419,8 +421,10 @@ function ImageStage({
           imageClassName={cn("transition-opacity duration-200", status === "ready" ? "opacity-100" : "opacity-0")}
           onLoad={(image, full) => {
             setStatus("ready");
-            // A preview's dimensions are not the image's.
-            if (full) {
+            // A preview's dimensions are not the image's, unless the server sent the image itself.
+            const whole = full || isWholeImagePreview(image.naturalWidth, image.naturalHeight);
+            if (!full && whole) setPreviewWhole(true);
+            if (whole) {
               onDetails(
                 i18n.t("libraryDetail.imageDimensions", { width: image.naturalWidth, height: image.naturalHeight }),
               );

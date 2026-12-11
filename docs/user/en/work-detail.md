@@ -564,8 +564,9 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
 - Opens image and text previews in a file viewer that steps through the
   folder's files of the same kind with header controls, arrow keys, swipes on
   phones, or an image filmstrip. Images sit on a dark stage that fits the window. A local or cached
-  image opens as a screen-sized preview, and the first zoom brings in the full image around the same
-  point; the viewer reports an image's dimensions once the full image shows. A click shows actual size around the clicked point and a second
+  image larger than the screen preview opens as that preview, and the first zoom brings in the full image around the same
+  point; the viewer reports an image's dimensions once the full image shows, which for a smaller
+  image is at once. A click shows actual size around the clicked point and a second
   click fits again; the mouse wheel, a trackpad or two-finger pinch, and the
   `+`, `-`, and `0` keys zoom to any size up to eight times actual size around
   the pointer or fingers, and dragging pans. Text

@@ -248,6 +248,9 @@ gallery and the viewer's filmstrip show tiles, and the image viewer opens on
 the screen preview and loads `/api/media/{id}/asset` only when the image is
 zoomed in, so a folder of large scans never downloads or decodes a full-size
 picture to show it small. An animated image opens whole in the viewer.
+A thumbnail scaled down to its box has a long side of exactly the box, so the
+viewer reads a `screen` answer of any other size as the image itself: it
+shows that image's dimensions at once and loads nothing more on zoom.
 
 The location's storage is checked as for the image itself, and only a file
 whose content sniffs as a passive raster image reaches `ffmpeg`; anything else

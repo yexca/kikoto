@@ -22,6 +22,8 @@ const (
 
 // mediaThumbnailBoxes are the sizes a work image is offered in: a tile for
 // galleries and filmstrips, and a screen-sized preview for the image viewer.
+// A made thumbnail's long side is exactly its box; the viewer reads a screen
+// preview of any other size as the image itself (isWholeImagePreview).
 var mediaThumbnailBoxes = map[string]int{"tile": 480, mediaThumbnailScreen: 2048}
 
 // newMediaThumbnailers caches downscaled work images in the transcode cache,
