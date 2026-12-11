@@ -129,20 +129,13 @@ export function LyricsAssignmentRow({
       className={cn(
         "relative px-3 py-2.5 transition-colors sm:px-4",
         panel && "cursor-default",
-        panel && selected
-          ? "bg-primary/[0.06]"
-          : state === "changed"
-            ? "bg-info-surface/40"
-            : panel && "hover:bg-muted/40",
+        // The row shown in the panel is tinted and an unsaved change carries a band, so the two
+        // primary-colored states stay apart and a row can show both.
+        panel && (selected ? "bg-primary/[0.08]" : "hover:bg-muted/40"),
       )}
       onClick={selectRow}
     >
-      {(state === "changed" || (panel && selected)) && (
-        <span
-          className={cn("absolute inset-y-0 left-0 w-0.5", state === "changed" ? "bg-info" : "bg-primary")}
-          aria-hidden="true"
-        />
-      )}
+      {state === "changed" && <span className="absolute inset-y-0 left-0 w-0.5 bg-info" aria-hidden="true" />}
       <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:grid-cols-[1rem_minmax(0,1fr)_minmax(0,20rem)_auto]">
         {effectiveLyrics ? (
           <CheckCircle2

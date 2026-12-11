@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/components/ui/badge";
+import { AiMarkBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { api, type LLMTranslationHistory } from "@/lib/api";
@@ -59,9 +59,7 @@ export function LLMTranslationHistoryPanel({
       {current.map((row) => (
         <div key={row.language} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="flex min-w-0 items-center gap-2">
-            <Badge variant="info" className="px-1.5 py-0 text-2xs">
-              {t("workTitles.llmBadge")}
-            </Badge>
+            <AiMarkBadge>{t("workTitles.llmBadge")}</AiMarkBadge>
             <span className="truncate">{languageName(row.language)}</span>
           </span>
           <Button

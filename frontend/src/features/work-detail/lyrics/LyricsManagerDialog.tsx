@@ -356,9 +356,9 @@ export function LyricsManagerDialog({
               {alignMessage && (
                 <p
                   role="status"
-                  className="flex items-center gap-1.5 rounded-md bg-info-surface px-2.5 py-1.5 text-xs text-info-foreground"
+                  className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground"
                 >
-                  <ListOrdered className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ListOrdered className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   {alignMessage}
                 </p>
               )}

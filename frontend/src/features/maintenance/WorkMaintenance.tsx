@@ -438,7 +438,7 @@ export function WorkMaintenance({
           )}
           <section id="metadata-records" aria-label={t("workMaintenance.title")} className="min-w-0 border-b">
             {runId && (
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-info-border bg-info-surface px-4 py-1.5 text-sm text-info-foreground">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/50 px-4 py-1.5 text-sm text-foreground">
                 <span>{t("metadataIssues.runFilter", { id: runId })}</span>
                 <Button size="sm" variant="ghost" onClick={() => onFilterChange("all")}>
                   {t("metadataIssues.showAll")}

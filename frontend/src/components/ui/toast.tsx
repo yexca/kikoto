@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/tailwindClassNames";
@@ -163,16 +163,13 @@ function ToastViewport({ items, onClose }: { items: ToastItem[]; onClose: (id: n
 
 function ToastNotice({ toast, onClose }: { toast: ToastItem; onClose: () => void }) {
   const { t } = useTranslation();
-  const Icon = toast.kind === "error" ? AlertCircle : toast.kind === "success" ? CheckCircle2 : Info;
+  const Icon = toastIcon(toast.kind);
+  // Every kind shares the popover surface; only the icon and the countdown carry the kind, so a
+  // notice never brings a color the preset and palette do not use.
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-lg border bg-card shadow-xl duration-200 animate-in fade-in-0 slide-in-from-bottom-2",
-        toastTone(toast.kind),
-      )}
-    >
+    <div className="relative overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl duration-200 animate-in fade-in-0 slide-in-from-bottom-2">
       <div className="flex items-start gap-3 p-3 pr-10 text-sm">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", toastIconTone(toast.kind))} aria-hidden="true" />
         {/* The action sits under the message, so the message keeps the full width. */}
         <div className="min-w-0 flex-1">
           <div className="break-words">{toast.message}</div>
@@ -290,11 +287,18 @@ function toastDuration(kind: ToastKind) {
   return 10000;
 }
 
-function toastTone(kind: ToastKind) {
-  if (kind === "error") return "border-error-border bg-error-surface text-error-foreground";
-  if (kind === "warning") return "border-warning-border bg-warning-surface text-warning-foreground";
-  if (kind === "success") return "border-success-border bg-success-surface text-success-foreground";
-  return "border-info-border bg-info-surface text-info-foreground";
+function toastIcon(kind: ToastKind) {
+  if (kind === "error") return AlertCircle;
+  if (kind === "warning") return AlertTriangle;
+  if (kind === "success") return CheckCircle2;
+  return Info;
+}
+
+function toastIconTone(kind: ToastKind) {
+  if (kind === "error") return "text-error";
+  if (kind === "warning") return "text-warning";
+  if (kind === "success") return "text-success";
+  return "text-info";
 }
 
 function toastProgressTone(kind: ToastKind) {

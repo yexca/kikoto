@@ -1287,9 +1287,7 @@ function MetadataSyncNotice({
   return (
     <div
       className={`rounded-lg border p-3 text-sm sm:col-span-2 ${
-        unavailable
-          ? "border-warning-border bg-warning-surface text-warning-foreground"
-          : "border-info-border bg-info-surface text-info-foreground"
+        unavailable ? "border-warning-border bg-warning-surface text-warning-foreground" : "bg-muted/50 text-foreground"
       }`}
       data-testid="metadata-sync-notice"
       role="status"

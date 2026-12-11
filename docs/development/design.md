@@ -73,7 +73,14 @@ steps. The design contract includes:
   roles.
 - Primary and secondary action roles.
 - Separate success, warning, info, and error roles, each with a subtle surface,
-  readable foreground, and border treatment.
+  readable foreground, and border treatment. Info marks running work and
+  unsaved edits; it is a strength of the primary color, and its text leans
+  toward the foreground so it stays readable with any accent. A notice that
+  only describes the current view, such as a filter, a past ranking, or an
+  outcome, uses the muted surface and the normal text color. In a list, the
+  row shown in a side panel is tinted and a row with an unsaved edit carries
+  an info band, so a row can show both. Text a model wrote carries a quiet
+  outline mark with a sparkle, never a status color.
 - A destructive action role reserved for irreversible commands. Error feedback
   is not automatically a destructive action.
 - A scrim role that darkens what lies behind a dialog, and the edges of a
@@ -96,11 +103,11 @@ to the token contract before pages use them.
 
 Presets may vary primary actions, selected states, surface tonality, density,
 radius, elevation, typography, icon weight, and motion strength. A non-original
-palette, Custom included, only overrides primary actions, selected states, and
-focus rings.
-Semantic feedback does not follow the preset or palette: cyan is info, green is
-success, amber is warning, and red is error or destructive intent. Age-rating
-colors remain fixed across presets.
+palette, Custom included, only overrides primary actions, selected states,
+focus rings, and the roles drawn from the primary color: info and the places.
+Info follows the preset and palette through the primary color. The other
+semantic feedback does not: green is success, amber is warning, and red is
+error or destructive intent. Age-rating colors remain fixed across presets.
 
 Interactive controls use one state language across management and listening
 surfaces: visible hover on fine pointers, pressed feedback on every input type,
@@ -366,6 +373,8 @@ that their decision needs.
   a persistent inline state with a Retry or recovery action.
 - A toast's one action sits on its own line under the message, so the message
   keeps the toast's full width; its action and Dismiss stay 36 px tall.
+- Every toast sits on the popover surface in the normal text color; only its
+  icon and countdown bar take the success, warning, info, or error color.
 - User-facing errors are concise and sanitized; what stays in protected
   diagnostics is listed in
   [Errors, Logs, and Diagnostics](security.md#errors-logs-and-diagnostics).

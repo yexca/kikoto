@@ -625,11 +625,11 @@ export function TranslateWithAIDialog({
             <div
               className={cn(
                 "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2",
-                noLyricsAtAll && "border-info-border bg-info-surface",
+                noLyricsAtAll && "bg-muted/50",
               )}
             >
-              <p className={cn("flex items-start gap-2 text-sm", noLyricsAtAll && "text-info-foreground")}>
-                <AudioLines className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p className="flex items-start gap-2 text-sm">
+                <AudioLines className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 {noLyricsAtAll
                   ? t("aiTranslation.noLyricsAtAll")
                   : t("aiTranslation.tracksWithoutLyrics", { count: tracksWithoutLyrics.length })}

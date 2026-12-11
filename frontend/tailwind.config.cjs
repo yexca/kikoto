@@ -45,11 +45,15 @@ module.exports = {
           surface: "hsl(var(--warning-surface) / <alpha-value>)",
           border: "hsl(var(--warning-border) / <alpha-value>)",
         },
+        // Info is a strength of the primary color, so notices, running work, and pending edits
+        // follow the preset and palette. Its text leans toward the foreground, which keeps a light
+        // accent readable on a light page and a dark accent readable on a dark one.
         info: {
-          DEFAULT: "hsl(var(--info) / <alpha-value>)",
-          foreground: "hsl(var(--info-foreground) / <alpha-value>)",
-          surface: "hsl(var(--info-surface) / <alpha-value>)",
-          border: "hsl(var(--info-border) / <alpha-value>)",
+          DEFAULT: "hsl(var(--primary) / <alpha-value>)",
+          foreground:
+            "color-mix(in oklab, hsl(var(--primary) / <alpha-value>) 62%, hsl(var(--foreground) / <alpha-value>))",
+          surface: "hsl(var(--primary) / calc(<alpha-value> * 0.08))",
+          border: "hsl(var(--primary) / calc(<alpha-value> * 0.35))",
         },
         error: {
           DEFAULT: "hsl(var(--error) / <alpha-value>)",

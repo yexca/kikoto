@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/tailwindClassNames";
 
@@ -29,4 +30,21 @@ function Badge({ className, variant, ...props }: BadgeProps) {
   return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
-export { Badge, badgeVariants };
+/**
+ * Marks text a model wrote. It says where the text came from, not a state, so it stays
+ * quiet: an outline with a sparkle, in no status color.
+ */
+function AiMarkBadge({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("shrink-0 gap-1 px-1.5 py-0 text-2xs text-muted-foreground", className)}
+      {...props}
+    >
+      <Sparkles className="h-3 w-3" aria-hidden="true" />
+      {children}
+    </Badge>
+  );
+}
+
+export { AiMarkBadge, Badge, badgeVariants };

@@ -30,6 +30,20 @@
 </details>
 
 <details>
+<summary><strong>Interface</strong></summary>
+
+- Info colors follow the chosen theme color instead of a fixed cyan: progress
+  lines, running work, and unsaved edits use the accent. Toasts sit on a plain
+  surface with only a colored icon and countdown bar, and a warning toast shows
+  a warning sign.
+- Notices that only describe the current view, such as a past ranking or a run
+  filter, use a quiet gray. Text a model wrote carries an outlined AI mark with
+  a sparkle, and in the file name and lyrics lists the row shown in the side
+  panel is tinted while a row with an unsaved edit carries a band.
+
+</details>
+
+<details>
 <summary><strong>Operations and reliability</strong></summary>
 
 - The Go toolchain is updated to 1.26.12, which fixes excessive memory and CPU

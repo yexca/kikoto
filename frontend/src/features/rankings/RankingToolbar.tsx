@@ -235,10 +235,10 @@ export function RankingHistoryBanner({ label, onLatest }: { label: string; onLat
   const { t } = useTranslation();
   return (
     <div
-      className="flex items-center gap-2 rounded-md border border-info-border bg-info-surface px-3 py-1.5 text-xs text-info-foreground"
+      className="flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-1.5 text-xs text-foreground"
       role="status"
     >
-      <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <button
         type="button"

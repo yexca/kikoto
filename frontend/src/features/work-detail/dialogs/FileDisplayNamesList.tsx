@@ -2,7 +2,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { FileText, Folder, FolderOpen, PenLine, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/components/ui/badge";
+import { AiMarkBadge, Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -71,11 +71,7 @@ function DisplayNameField({
 /** The mark of a stored name an LLM wrote, kept until someone edits or clears it. */
 function LlmNameBadge() {
   const { t } = useTranslation();
-  return (
-    <Badge variant="info" className="shrink-0 px-1.5 py-0 text-2xs" title={t("fileDisplayNames.llmName")}>
-      {t("workTitles.llmBadge")}
-    </Badge>
-  );
+  return <AiMarkBadge title={t("fileDisplayNames.llmName")}>{t("workTitles.llmBadge")}</AiMarkBadge>;
 }
 
 type RowProps = {
@@ -146,21 +142,15 @@ function DisplayNameRowContent({ row, drafts, language, onSelect, onChange, onRe
   );
 }
 
-function rowStateClassName(changed: boolean, selected: boolean | null) {
-  return selected
-    ? "bg-primary/[0.06]"
-    : changed
-      ? "bg-info-surface/40"
-      : selected === false
-        ? "hover:bg-muted/40"
-        : undefined;
+// Both states draw on the primary color, so each has its own mark: the row shown in the panel is
+// tinted, and a row with an unsaved edit carries a band. A row can show both.
+function rowStateClassName(selected: boolean | null) {
+  return selected ? "bg-primary/[0.08]" : selected === false ? "hover:bg-muted/40" : undefined;
 }
 
-function RowBand({ changed, selected }: { changed: boolean; selected: boolean | null }) {
-  if (!changed && !selected) return null;
-  return (
-    <span className={cn("absolute inset-y-0 left-0 w-0.5", changed ? "bg-info" : "bg-primary")} aria-hidden="true" />
-  );
+function RowBand({ changed }: { changed: boolean }) {
+  if (!changed) return null;
+  return <span className="absolute inset-y-0 left-0 w-0.5 bg-info" aria-hidden="true" />;
 }
 
 /** Beside the panel, clicking a row shows it there; its own field and buttons still work. */
@@ -209,10 +199,10 @@ export function DisplayNameGroupSection({
           <div
             className={cn(
               "relative rounded-[inherit] px-3 py-2 transition-colors sm:px-4",
-              rowStateClassName(headChanged, head.selected),
+              rowStateClassName(head.selected),
             )}
           >
-            <RowBand changed={headChanged} selected={head.selected} />
+            <RowBand changed={headChanged} />
             <DisplayNameRowContent {...head} />
           </div>
         </div>
@@ -242,11 +232,11 @@ export function DisplayNameGroupSection({
                 key={file.key}
                 className={cn(
                   "relative px-3 py-2 transition-colors last:rounded-b-lg sm:px-4",
-                  rowStateClassName(changed, props.selected),
+                  rowStateClassName(props.selected),
                 )}
                 onClick={selectOnClick(props)}
               >
-                <RowBand changed={changed} selected={props.selected} />
+                <RowBand changed={changed} />
                 <DisplayNameRowContent {...props} />
               </li>
             );

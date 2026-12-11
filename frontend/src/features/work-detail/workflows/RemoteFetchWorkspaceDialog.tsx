@@ -615,8 +615,8 @@ function RemoteFetchPlanSummary({
         <p className="text-xs text-muted-foreground">{t("remoteFetch.refreshComparison")}</p>
       )}
       {preparation && (metadataStatus !== "complete" || warning) && (
-        <div className="mt-4 flex gap-2 rounded-md border border-info-border bg-info-surface px-2.5 py-2 text-xs text-info-foreground">
-          <Info className="mt-px h-3.5 w-3.5 shrink-0" />
+        <div className="mt-4 flex gap-2 rounded-md border bg-muted/50 px-2.5 py-2 text-xs text-foreground">
+          <Info className="mt-px h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <div className="font-medium">{t(`remoteFetch.metadataState.${metadataStatus}`)}</div>
             {warning && <div className="mt-0.5 opacity-80">{warning}</div>}
