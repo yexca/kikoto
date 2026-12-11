@@ -407,7 +407,9 @@ which forgetting works also needs. Demo sees every tab read-only.
 - **Database records** lists record types that can be removed, each with a
   current count: missing work folders and local files confirmed absent on disk
   (with the empty track entries, local availability, and folder display names
-  they leave behind), orphaned metadata snapshots, unused source tags, expired
+  they leave behind), orphaned metadata snapshots, remote card metadata (the
+  titles and covers fetched to show an [OpenList source](sources.md#openlist-sources)'s
+  works, which browsing fetches again), unused source tags, expired
   sessions, dismissed
   notifications, finished workflow runs older than 90 days, recommendation
   signals older than 90 days, unused recommendation snapshots, and

@@ -544,6 +544,10 @@ const adminToolsHans = {
         title: "孤立的元数据快照",
         description: "所属作品已被删除的元数据。",
       },
+      code_cards: {
+        title: "远程卡片元数据",
+        description: "为显示 OpenList 来源的作品而获取的标题和封面。浏览时会重新获取。",
+      },
       unused_tags: {
         title: "未使用的标签",
         description: "不再关联任何作品的来源标签。个人标签会保留。",

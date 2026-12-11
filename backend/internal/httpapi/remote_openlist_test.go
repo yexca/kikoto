@@ -145,7 +145,10 @@ func newOpenListTestServer(t *testing.T) (*Server, *sqlutil.DB) {
 	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES ('remote_request_delay_base_seconds', '0'), ('remote_request_delay_random_seconds', '0')`); err != nil {
 		t.Fatal(err)
 	}
-	return NewServer(db, config.Config{}), db
+	server := NewServer(db, config.Config{})
+	// A page of works fills its cards from DLsite; tests never reach it.
+	server.dlsiteClient = &codeCardDLsiteClient{products: map[string]dlsite.Product{}}
+	return server, db
 }
 
 // openListIndexCall calls one of a source's index endpoints.

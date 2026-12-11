@@ -14,6 +14,11 @@ import { startLoad } from "@/lib/effectScope";
 import { defaultRemoteSourceViewState, remoteLibrarySort, type RemoteSourceViewState } from "./libraryBrowseModel";
 import type { LibraryTab } from "./libraryRoutes";
 
+// While the server fills a page's cards, the page is read again this often,
+// at most this many times.
+const metadataRefreshDelayMs = 3000;
+const maxMetadataRefreshes = 40;
+
 function unavailableRemoteWorks(
   sourceId: number,
   page: number,
@@ -193,6 +198,46 @@ export function useRemoteSourceWorks({
         if (seq === requestSeq.current) setIsLoading(false);
       });
   };
+
+  // While the server still fills the cards of a source without a catalog, the
+  // shown page is read again without a loading state, a bounded number of
+  // times per page, so the cards fill in. A failed read keeps the page, and
+  // any other load started meanwhile wins.
+  const metadataRounds = useRef({ key: "", count: 0 });
+  const refreshPending = useStableCallback(() => {
+    if (tab.kind !== "source" || result?.sourceId !== tab.source.id) return;
+    const sourceState = sourceStates[tab.source.id] ?? defaultRemoteSourceViewState;
+    const seq = ++requestSeq.current;
+    api
+      .listRemoteSourceWorks(
+        tab.source.id,
+        result.page,
+        sourceState.pageSize,
+        query,
+        remoteLibrarySort(sort),
+        direction,
+        randomSeed,
+        inlineRecommendations,
+        undefined,
+        recommendationSessionId,
+      )
+      .then((loaded) => {
+        if (seq === requestSeq.current && loaded.status === "ok") setResult(loaded);
+      })
+      .catch(() => {});
+  });
+  const metadataPending = visible && result?.status === "ok" ? (result.metadataPending ?? 0) : 0;
+  const metadataKey = `${result?.sourceId ?? 0}:${result?.page ?? 0}:${query}`;
+  useEffect(() => {
+    if (metadataPending === 0 || isLoading) return;
+    if (metadataRounds.current.key !== metadataKey) metadataRounds.current = { key: metadataKey, count: 0 };
+    if (metadataRounds.current.count >= maxMetadataRefreshes) return;
+    const timer = window.setTimeout(() => {
+      metadataRounds.current.count += 1;
+      refreshPending();
+    }, metadataRefreshDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, metadataKey, metadataPending, refreshPending, result]);
 
   const patchWork = (
     primaryCode: string,

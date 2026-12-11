@@ -27,6 +27,10 @@ Examples:
 Metadata belongs in work, metadata snapshot, tag, party, person, credit, and
 edition tables.
 
+A code card describes a catalog code on a card where no work does, such as an
+OpenList work folder. It is never a work's metadata and never creates a work;
+see [File Availability](data-model/file-availability.md).
+
 ## File Sources
 
 File sources answer:

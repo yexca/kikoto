@@ -25,6 +25,8 @@ export type RemoteWorksResponse = {
   recommendationUnavailable?: boolean;
   /** The directory index of a source without a catalog, such as OpenList. */
   index?: OpenListIndexSummary;
+  /** Cards of a source without a catalog whose metadata the server is still requesting. */
+  metadataPending?: number;
 };
 
 export type RemoteWork = {

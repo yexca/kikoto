@@ -39,7 +39,16 @@ offers it as a source type with these settings:
 
 The source tab lists the work folders in the source's index by code or by
 when each folder last changed, and searches their codes and folder names. A
-work shows its folder name until DLsite metadata describes it. Browsing does
+card shows what Kikoto already knows about its code: the Library's metadata
+for a work in the Library, otherwise a voice actor's or circle's catalog.
+For the codes on the page shown that nothing describes, Kikoto asks DLsite
+for the title, circle, cover, and tags one code at a time in the background,
+with the request delay of a metadata sync, and the page fills in as they
+arrive. Only the pages you open are requested, never the whole source; a
+code DLsite does not list keeps its folder name and is not requested again.
+These details only describe the card: search still matches codes and folder
+names, and they are not a work's metadata.
+[Remote card metadata](settings.md#database) removes them. Browsing does
 not add works to the Library; tracking, caching, and Fetch do, as for any
 remote source. A work's page lists the source among its source tabs, with
 the work folder's files to play, Track, cache, or Fetch.

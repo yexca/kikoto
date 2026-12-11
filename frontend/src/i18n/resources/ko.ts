@@ -548,6 +548,10 @@ const adminToolsKorean = {
         title: "고아 메타데이터 스냅샷",
         description: "작품이 삭제된 메타데이터입니다.",
       },
+      code_cards: {
+        title: "원격 카드 메타데이터",
+        description: "OpenList 소스의 작품을 표시하려고 가져온 제목과 커버입니다. 둘러보면 다시 가져옵니다.",
+      },
       unused_tags: {
         title: "사용하지 않는 태그",
         description: "어떤 작품에도 연결되지 않은 소스 태그입니다. 개인 태그는 유지됩니다.",

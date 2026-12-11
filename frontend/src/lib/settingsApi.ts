@@ -27,6 +27,7 @@ export type DatabaseCleanupTaskKey =
   | "empty_media_items"
   | "missing_presence"
   | "orphan_snapshots"
+  | "code_cards"
   | "unused_tags"
   | "expired_sessions"
   | "dismissed_notifications"

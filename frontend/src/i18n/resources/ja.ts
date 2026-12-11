@@ -552,6 +552,10 @@ const adminToolsJapanese = {
         title: "孤立したメタデータスナップショット",
         description: "作品が削除されたメタデータ。",
       },
+      code_cards: {
+        title: "リモートカードのメタデータ",
+        description: "OpenList ソースの作品を表示するために取得したタイトルとカバー。閲覧すると再び取得されます。",
+      },
       unused_tags: {
         title: "使われていないタグ",
         description: "どの作品にも付いていないソースのタグ。個人タグは残ります。",

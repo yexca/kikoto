@@ -545,6 +545,10 @@ const adminToolsHant = {
         title: "孤立的中繼資料快照",
         description: "所屬作品已被刪除的中繼資料。",
       },
+      code_cards: {
+        title: "遠端卡片中繼資料",
+        description: "為顯示 OpenList 來源的作品而取得的標題與封面。瀏覽時會重新取得。",
+      },
       unused_tags: {
         title: "未使用的標籤",
         description: "不再關聯任何作品的來源標籤。個人標籤會保留。",

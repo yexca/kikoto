@@ -55,6 +55,19 @@ interrupted. The index is complete when its root and every folder row are
 `listed`. Like a DLTree mirror, an index row is not presence: it never
 creates a `work` and never writes `work_source_presence`.
 
+`code_card` describes a catalog code for a card when no work does, such as a
+work folder of an OpenList source. It is keyed by the normalized code alone
+and holds the title, circle, release date, age rating, tags, voice actors,
+rating, sales, and price DLsite gave, or `status = 'not_found'` for a code
+DLsite lists no product for, and `cover_cached` when the card fill saved the
+product cover into the cover cache. Only the codes of a page a viewer opens
+are filled, one at a time with metadata sync's request delay, by an
+in-memory queue that holds the newest page first and keeps nothing across
+restarts. A card is not a metadata snapshot: it never creates a `work`,
+metadata sync ignores it, and search does not read it. The `code_cards`
+database cleanup task deletes every card and the cached covers of codes no
+work has.
+
 Presence can describe that a source knows about a work. Concrete playback,
 download, local, and cache paths belong in media file locations.
 

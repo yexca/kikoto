@@ -29,6 +29,7 @@ export const databaseCleanupGroups: Array<{ key: DatabaseCleanupGroupKey; tasks:
       "empty_media_items",
       "missing_presence",
       "orphan_snapshots",
+      "code_cards",
       "unused_tags",
     ],
   },

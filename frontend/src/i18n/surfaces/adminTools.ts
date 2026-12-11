@@ -224,6 +224,10 @@ export const adminToolsEnglish = {
         title: "Orphaned metadata snapshots",
         description: "Fetched metadata whose work has been deleted.",
       },
+      code_cards: {
+        title: "Remote card metadata",
+        description: "Titles and covers fetched to show the works of OpenList sources. Browsing fetches them again.",
+      },
       unused_tags: {
         title: "Unused tags",
         description: "Source tags no longer attached to any work. Personal tags are kept.",

@@ -15,3 +15,14 @@
   only a title, such as Manage files, keep a compact header.
 
 </details>
+
+<details>
+<summary><strong>Sources and remote fetch</strong></summary>
+
+- OpenList source cards show a title, circle, cover, and tags instead of only
+  the folder name: from the Library or a catalog when Kikoto already knows the
+  code, otherwise fetched from DLsite in the background for the page you open,
+  one code at a time. System -> Cleanup -> Database removes the fetched card
+  metadata and covers with **Remote card metadata**.
+
+</details>

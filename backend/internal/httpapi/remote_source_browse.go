@@ -31,6 +31,9 @@ type remoteWorksResponse struct {
 	// Index is the index summary of a source without a catalog, whose works
 	// are the folders its index holds.
 	Index *openlist.Summary `json:"index,omitempty"`
+	// MetadataPending counts the cards of a source without a catalog whose
+	// metadata the card fill is still requesting; the page fills in as it does.
+	MetadataPending int `json:"metadataPending,omitempty"`
 }
 
 type remoteWorksError struct {
@@ -208,7 +211,11 @@ func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	works = s.presentRemoteWorkSummaries(ctx, source.ID, works)
-	writeJSON(w, http.StatusOK, remoteWorksResponse{SourceID: source.ID, Works: works, Page: request.Page, PageSize: request.PageSize, Total: remoteFoldedPageTotal(remotePage, request.Page, request.PageSize, len(works)), Status: "ok", Sort: request.Sort, Direction: request.Direction, SortApplied: remotePage.SortApplied, RecommendationUnavailable: request.RecommendationUnavailable, Index: s.remoteWorksIndexSummary(ctx, source)})
+	works, pending, err := s.describeFolderSourcePage(ctx, userID, source, works)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, remoteWorksResponse{SourceID: source.ID, Works: works, Page: request.Page, PageSize: request.PageSize, Total: remoteFoldedPageTotal(remotePage, request.Page, request.PageSize, len(works)), Status: "ok", Sort: request.Sort, Direction: request.Direction, SortApplied: remotePage.SortApplied, RecommendationUnavailable: request.RecommendationUnavailable, Index: s.remoteWorksIndexSummary(ctx, source), MetadataPending: pending})
 	return nil
 }
 
@@ -261,7 +268,11 @@ func (s *Server) writeRemoteSourceWorksResult(w http.ResponseWriter, ctx context
 		return err
 	}
 	works = s.presentRemoteWorkSummaries(ctx, source.ID, works)
-	writeJSON(w, http.StatusOK, remoteWorksResponse{SourceID: source.ID, Works: works, Page: request.Page, PageSize: request.PageSize, Total: total, Status: "ok", Sort: request.Sort, Direction: request.Direction, SortApplied: sortApplied, RecommendationUnavailable: request.RecommendationUnavailable, Index: s.remoteWorksIndexSummary(ctx, source)})
+	works, pending, err := s.describeFolderSourcePage(ctx, userID, source, works)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, remoteWorksResponse{SourceID: source.ID, Works: works, Page: request.Page, PageSize: request.PageSize, Total: total, Status: "ok", Sort: request.Sort, Direction: request.Direction, SortApplied: sortApplied, RecommendationUnavailable: request.RecommendationUnavailable, Index: s.remoteWorksIndexSummary(ctx, source), MetadataPending: pending})
 	return nil
 }
 

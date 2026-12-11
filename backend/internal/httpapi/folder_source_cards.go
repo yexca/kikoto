@@ -1,0 +1,241 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/yexca/kikoto/backend/internal/codecard"
+	"github.com/yexca/kikoto/backend/internal/dlsite"
+)
+
+// codeCardPause is how long card fills wait after DLsite refused or failed to
+// answer, so browsing never keeps asking a provider that is limiting Kikoto.
+const codeCardPause = 5 * time.Minute
+
+func (s *Server) newCodeCardFiller() *codecard.Filler {
+	return codecard.NewFiller(s.Go, s.fillCodeCard, codeCardPause)
+}
+
+// describeFolderSourceCards fills the cards of a source without a catalog,
+// whose works are only folder names, with what Kikoto already knows about
+// each code: a work in this library that a provider describes, a stored code
+// card, or a catalog entry, and a cached cover. Codes nothing describes join
+// the card fill, which requests them from DLsite one at a time in the
+// background; the count it returns says how many of the page's codes it is
+// still filling. Only the page shown is filled, never the whole source.
+func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, works []remoteWorkSummary) ([]remoteWorkSummary, int, error) {
+	if len(works) == 0 {
+		return works, 0, nil
+	}
+	described, err := s.describedFolderSourceWorks(ctx, userID, works)
+	if err != nil {
+		return nil, 0, err
+	}
+	codes := make([]string, 0, len(works))
+	for index, work := range works {
+		if _, ok := described[index]; !ok {
+			codes = append(codes, folderSourceCardCode(work))
+		}
+	}
+	stored, err := codecard.Lookup(ctx, s.db, codes)
+	if err != nil {
+		return nil, 0, err
+	}
+	uncarded := make([]string, 0, len(codes))
+	for _, code := range codes {
+		if _, ok := stored[code]; !ok {
+			uncarded = append(uncarded, code)
+		}
+	}
+	catalogs, err := codecard.CatalogCards(ctx, s.db, uncarded)
+	if err != nil {
+		return nil, 0, err
+	}
+	result := append(make([]remoteWorkSummary, 0, len(works)), works...)
+	for index := range result {
+		if summary, ok := described[index]; ok {
+			applyLibraryCard(&result[index], summary)
+			continue
+		}
+		code := folderSourceCardCode(result[index])
+		if card, ok := stored[code]; ok && card.Status == codecard.StatusFound {
+			applyCodeCard(&result[index], card)
+		} else if card, ok := catalogs[code]; ok {
+			applyCodeCard(&result[index], card)
+		}
+		if result[index].CoverURL == "" {
+			result[index].CoverURL = s.coverURL(code)
+		}
+	}
+	if len(uncarded) == 0 || s.cfg.IsDemo() {
+		return result, 0, nil
+	}
+	s.codeCards.Enqueue(uncarded)
+	return result, s.codeCards.Pending(uncarded), nil
+}
+
+// describedFolderSourceWorks returns, by card index, the Library card of each
+// card's work that a provider describes.
+func (s *Server) describedFolderSourceWorks(ctx context.Context, userID int64, works []remoteWorkSummary) (map[int]libraryWorkSummary, error) {
+	ids := []int64{}
+	for _, work := range works {
+		if work.WorkID != nil {
+			ids = append(ids, *work.WorkID)
+		}
+	}
+	result := map[int]libraryWorkSummary{}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	describedIDs, err := codecard.DescribedWorks(ctx, s.db, ids)
+	if err != nil {
+		return nil, err
+	}
+	describedList := []int64{}
+	for id := range describedIDs {
+		describedList = append(describedList, id)
+	}
+	summaries, err := s.libraryWorkSummariesByID(ctx, userID, describedList)
+	if err != nil {
+		return nil, err
+	}
+	for index, work := range works {
+		if work.WorkID == nil {
+			continue
+		}
+		if summary, ok := summaries[*work.WorkID]; ok {
+			result[index] = summary
+		}
+	}
+	return result, nil
+}
+
+// folderSourceCardCode is the code a folder card describes: the one its
+// folder name carries.
+func folderSourceCardCode(work remoteWorkSummary) string {
+	return codecard.NormalizeCode(firstNonBlankTrimmed(work.RemoteCode, work.PrimaryCode))
+}
+
+func applyLibraryCard(work *remoteWorkSummary, summary libraryWorkSummary) {
+	work.Title = firstNonBlankTrimmed(summary.Title, work.Title)
+	work.CoverURL = summary.CoverURL
+	work.Circle = summary.Circle
+	work.AgeRating = summary.AgeRating
+	if summary.ReleaseDate != nil {
+		work.ReleaseDate = normalizeGraphReleaseDate(*summary.ReleaseDate)
+	}
+	work.Rating, work.RatingCount, work.Sales, work.Price = summary.Rating, summary.RatingCount, summary.Sales, summary.Price
+	work.Tags = nonNilStrings(summary.Tags)
+	work.VoiceActors = nonNilStrings(summary.VoiceActors)
+}
+
+func applyCodeCard(work *remoteWorkSummary, card codecard.Card) {
+	work.Title = firstNonBlankTrimmed(card.Title, work.Title)
+	work.Circle = card.Circle
+	work.AgeRating = card.AgeRating
+	work.ReleaseDate = normalizeGraphReleaseDate(card.ReleaseDate)
+	work.Rating, work.RatingCount, work.Sales, work.Price = card.Rating, card.RatingCount, card.Sales, card.Price
+	work.Tags = nonNilStrings(card.Tags)
+	work.VoiceActors = nonNilStrings(card.VoiceActors)
+}
+
+// fillCodeCard requests one code's product from DLsite with the metadata
+// sync's pacing, proxy route, and retries, saves its cover into the cover
+// cache, and stores its card. A code DLsite does not list gets a not-found
+// card, so it is not requested again.
+func (s *Server) fillCodeCard(ctx context.Context, code string) error {
+	if stored, err := codecard.Lookup(ctx, s.db, []string{code}); err != nil {
+		return err
+	} else if _, ok := stored[code]; ok {
+		return nil
+	}
+	// Shared metadata is stored in the original language, as a sync stores it.
+	product, err := s.newDLsiteMetadataSyncer(ctx).FetchProduct(ctx, code)
+	if errors.Is(err, dlsite.ErrNoProduct) {
+		return codecard.Save(ctx, s.db, codecard.Card{Code: code, Status: codecard.StatusNotFound}, time.Now())
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("code card request failed", "work_code", code, "error", err)
+		}
+		if dlsite.IsRateLimited(err) || dlsite.IsTimeout(err) || dlsite.IsRetryableHTTPError(err) {
+			return errors.Join(codecard.ErrProviderUnavailable, err)
+		}
+		return err
+	}
+	card := codeCardFromProduct(code, product)
+	if strings.TrimSpace(s.cfg.CacheRoot) != "" && s.providerCoverURL(code) == "" && product.CoverURL() != "" {
+		// The cover is cached under the code the folder carries, which is the
+		// code the card is shown for.
+		product.WorkNo = code
+		if err := sleepContext(ctx, durationFromSettingSeconds(s.settingFloatContext(ctx, "remote_request_delay_base_seconds", 0.5))); err != nil {
+			return err
+		}
+		if _, err := s.dlsiteClient.DownloadCover(ctx, product, s.cfg.CacheRoot); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			slog.Warn("code card cover download failed", "work_code", code, "error", err)
+		} else {
+			card.CoverCached = true
+		}
+	}
+	return codecard.Save(ctx, s.db, card, time.Now())
+}
+
+func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
+	tags := make([]string, 0, len(product.Genres))
+	for _, genre := range product.Genres {
+		tags = append(tags, firstNonBlankTrimmed(genre.Name, genre.NameBase))
+	}
+	voices := make([]string, 0, len(product.Creators["voice_by"]))
+	for _, creator := range product.Creators["voice_by"] {
+		voices = append(voices, creator.Name)
+	}
+	return codecard.Card{
+		Code: code, Status: codecard.StatusFound,
+		Title:       firstNonBlankTrimmed(product.ProductName, product.WorkName),
+		Circle:      strings.TrimSpace(product.MakerName),
+		ReleaseDate: normalizeGraphReleaseDate(product.RegistDate),
+		AgeRating:   strings.TrimSpace(product.AgeCategoryString),
+		Tags:        tags, VoiceActors: voices,
+		Rating: product.RateAverage2DP, Sales: product.SalesCount, Price: product.CurrentPrice,
+	}
+}
+
+// clearCodeCards deletes every code card and the covers the card fill cached
+// for codes no work has.
+func (s *Server) clearCodeCards(ctx context.Context) (int, error) {
+	removed, covers, err := codecard.Clear(ctx, s.db)
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(s.cfg.CacheRoot) == "" {
+		return removed, nil
+	}
+	for _, code := range covers {
+		for _, extension := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+			path := filepath.Join(s.cfg.CacheRoot, "cover", filepath.FromSlash(coverAssetRelativePath(code, extension)))
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				slog.Warn("remove code card cover", "work_code", code, "error", err)
+			}
+		}
+	}
+	return removed, nil
+}
+
+// describeFolderSourcePage describes a final page of a source's works when
+// the source has no catalog; a catalog source's page already describes them.
+// It runs after the address visibility rule, because the covers it adds are
+// Kikoto's own.
+func (s *Server) describeFolderSourcePage(ctx context.Context, userID int64, source remoteSourceForUse, works []remoteWorkSummary) ([]remoteWorkSummary, int, error) {
+	if sourceHasCatalog(source.SourceType) {
+		return works, 0, nil
+	}
+	return s.describeFolderSourceCards(ctx, userID, works)
+}

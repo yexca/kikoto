@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"net/http"
 	"os"
 	"path"
@@ -39,71 +40,73 @@ type updateCheckCache struct {
 }
 
 type Server struct {
-	llmStore                       *llm.Store
-	llmRequestSlots                chan struct{}
-	asrStore                       *asr.Store
-	db                             *sqlutil.DB
-	statistics                     *storage.StatisticsMaintainer
-	accountStore                   *account.Store
-	accessPolicy                   *accesspolicy.Store
-	initialSetup                   initialSetupState
-	loginThrottle                  *auththrottle.Limiter
-	loginDelay                     *auththrottle.Delayer
-	libraryStore                   *library.Store
-	recordStore                    *record.Store
-	recordThumbnails               *record.Thumbnailer
-	mediaThumbnails                map[string]*record.Thumbnailer
-	workflowStore                  *workflow.Store
-	cfg                            config.Config
-	dlsiteEndpoints                dlsite.Endpoints
-	dlsiteClient                   metasync.DLsiteClient
-	editionIdentity                editionIdentityLookups
-	proxyConfig                    *proxyConfigStore
-	metadataTransport              *metadataTransport
-	metadataHTTPClient             *http.Client
-	remoteWorkCacheMu              sync.Mutex
-	remoteBrowseCache              remoteBrowsePageCache
-	remoteSourceConfigMu           sync.RWMutex
-	manualCoverMu                  sync.Mutex
-	mediaCleanupMu                 contextMutex
-	remoteWorkCacheGenerations     map[int64]uint64
-	remoteWorkCache                map[string]remoteWorkSnapshot
-	remoteWorkCacheCalls           map[string]*remoteWorkCall
-	remoteWorkTracksCache          map[string]remoteWorkTracksSnapshot
-	remoteWorkTracksCacheCalls     map[string]*remoteWorkTracksCall
-	remoteTrackMu                  sync.Mutex
-	remoteImageTokens              remoteImageTokenSealer
-	mediaTickets                   mediaTicketSigner
-	cachePathLocks                 cachePathLocker
-	audioTranscodeLocks            cachePathLocker
-	hlsSessions                    hlsSessions
-	videoKeyframeIndexes           videoKeyframeIndexes
-	videoKeyframePrefetch          videoKeyframePrefetch
-	recordMediaDetails             recordMediaDetails
-	demoRecordFFmpeg               demorecord.FFmpegFunc
-	videoHardware                  videoHardwareState
-	mediaPreparationFailures       mediaPreparationFailures
-	loudnessMeasurements           loudnessMeasurementSlot
-	metadataSyncMu                 sync.Mutex
-	metadataPreviewMu              sync.Mutex
-	metadataPreviews               map[string]metadataPreviewRecord
-	metadataOnboardingMu           sync.Mutex
-	metadataCoordinator            *metasync.Coordinator
-	jobRunnerMu                    sync.Mutex
-	fetchFollowUpMu                sync.Mutex
-	layoutMigrationMu              sync.Mutex
-	layoutMigrationActive          atomic.Bool
-	layoutMigrationScan            atomic.Bool
-	jobRunnerStarted               bool
-	workflowClaimMu                sync.Mutex
-	workflowLeases                 *workflowLeaseRegistry
-	creatorRefreshMu               sync.Mutex
-	fetchStagingCleanupMu          sync.Mutex
-	sourceGate                     *sourceRequestGate
-	sourceTransports               sourceTransportCache
-	openListTokens                 *openlist.TokenStore
-	openListIndex                  *openlist.Store
-	dltree                         *dltree.Store
+	llmStore                   *llm.Store
+	llmRequestSlots            chan struct{}
+	asrStore                   *asr.Store
+	db                         *sqlutil.DB
+	statistics                 *storage.StatisticsMaintainer
+	accountStore               *account.Store
+	accessPolicy               *accesspolicy.Store
+	initialSetup               initialSetupState
+	loginThrottle              *auththrottle.Limiter
+	loginDelay                 *auththrottle.Delayer
+	libraryStore               *library.Store
+	recordStore                *record.Store
+	recordThumbnails           *record.Thumbnailer
+	mediaThumbnails            map[string]*record.Thumbnailer
+	workflowStore              *workflow.Store
+	cfg                        config.Config
+	dlsiteEndpoints            dlsite.Endpoints
+	dlsiteClient               metasync.DLsiteClient
+	editionIdentity            editionIdentityLookups
+	proxyConfig                *proxyConfigStore
+	metadataTransport          *metadataTransport
+	metadataHTTPClient         *http.Client
+	remoteWorkCacheMu          sync.Mutex
+	remoteBrowseCache          remoteBrowsePageCache
+	remoteSourceConfigMu       sync.RWMutex
+	manualCoverMu              sync.Mutex
+	mediaCleanupMu             contextMutex
+	remoteWorkCacheGenerations map[int64]uint64
+	remoteWorkCache            map[string]remoteWorkSnapshot
+	remoteWorkCacheCalls       map[string]*remoteWorkCall
+	remoteWorkTracksCache      map[string]remoteWorkTracksSnapshot
+	remoteWorkTracksCacheCalls map[string]*remoteWorkTracksCall
+	remoteTrackMu              sync.Mutex
+	remoteImageTokens          remoteImageTokenSealer
+	mediaTickets               mediaTicketSigner
+	cachePathLocks             cachePathLocker
+	audioTranscodeLocks        cachePathLocker
+	hlsSessions                hlsSessions
+	videoKeyframeIndexes       videoKeyframeIndexes
+	videoKeyframePrefetch      videoKeyframePrefetch
+	recordMediaDetails         recordMediaDetails
+	demoRecordFFmpeg           demorecord.FFmpegFunc
+	videoHardware              videoHardwareState
+	mediaPreparationFailures   mediaPreparationFailures
+	loudnessMeasurements       loudnessMeasurementSlot
+	metadataSyncMu             sync.Mutex
+	metadataPreviewMu          sync.Mutex
+	metadataPreviews           map[string]metadataPreviewRecord
+	metadataOnboardingMu       sync.Mutex
+	metadataCoordinator        *metasync.Coordinator
+	jobRunnerMu                sync.Mutex
+	fetchFollowUpMu            sync.Mutex
+	layoutMigrationMu          sync.Mutex
+	layoutMigrationActive      atomic.Bool
+	layoutMigrationScan        atomic.Bool
+	jobRunnerStarted           bool
+	workflowClaimMu            sync.Mutex
+	workflowLeases             *workflowLeaseRegistry
+	creatorRefreshMu           sync.Mutex
+	fetchStagingCleanupMu      sync.Mutex
+	sourceGate                 *sourceRequestGate
+	sourceTransports           sourceTransportCache
+	openListTokens             *openlist.TokenStore
+	openListIndex              *openlist.Store
+	dltree                     *dltree.Store
+	// codeCards fills the cards of folder-source pages; see describeFolderSourceCards.
+	codeCards                      *codecard.Filler
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
 	localMediaWriteSlot            chan struct{}
@@ -185,6 +188,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	// Index runs end at shutdown with the server's other background work.
 	server.openListIndex.Spawn = server.Go
 	server.openListIndex.OnComplete = server.queueSourceChangePresenceCheck
+	server.codeCards = server.newCodeCardFiller()
 	return server
 }
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
 
@@ -25,6 +26,7 @@ const (
 	databaseCleanupTaskEmptyMediaItems  = "empty_media_items"
 	databaseCleanupTaskMissingPresence  = "missing_presence"
 	databaseCleanupTaskOrphanSnapshots  = "orphan_snapshots"
+	databaseCleanupTaskCodeCards        = "code_cards"
 	databaseCleanupTaskUnusedTags       = "unused_tags"
 	databaseCleanupTaskExpiredSessions  = "expired_sessions"
 	databaseCleanupTaskNotifications    = "dismissed_notifications"
@@ -43,6 +45,7 @@ var databaseCleanupTaskOrder = []string{
 	databaseCleanupTaskEmptyMediaItems,
 	databaseCleanupTaskMissingPresence,
 	databaseCleanupTaskOrphanSnapshots,
+	databaseCleanupTaskCodeCards,
 	databaseCleanupTaskUnusedTags,
 	databaseCleanupTaskExpiredSessions,
 	databaseCleanupTaskNotifications,
@@ -258,6 +261,8 @@ func (s *Server) countDatabaseCleanupTask(ctx context.Context, key string) (int,
 		return len(records), err
 	case databaseCleanupTaskOldRankings:
 		return s.countOldRankingSnapshots(ctx, time.Now())
+	case databaseCleanupTaskCodeCards:
+		return codecard.Count(ctx, s.db)
 	}
 	query, ok := databaseCleanupCountQueries[key]
 	if !ok {
@@ -290,6 +295,8 @@ func (s *Server) runDatabaseCleanupTask(ctx context.Context, key string) (int, e
 		return s.deleteEmptyMediaItems(ctx)
 	case databaseCleanupTaskOldRankings:
 		return s.cleanupOldRankingSnapshots(ctx, time.Now())
+	case databaseCleanupTaskCodeCards:
+		return s.clearCodeCards(ctx)
 	}
 	query, ok := databaseCleanupDeleteQueries[key]
 	if !ok {
