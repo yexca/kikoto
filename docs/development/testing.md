@@ -171,6 +171,14 @@ concurrency, such as the statement bind limit of the circle list in
 `internal/httpapi`, may skip under it. The coverage job runs every such test
 in full without the race detector.
 
+A slice never reports success for work it did not do. The sharding script
+refuses a listing that holds no test, fails when a selected test reports no
+result, and prints every test that skipped. Tests skip when `ffmpeg`,
+`ffprobe`, symbolic links, or folder permissions are unavailable, so the
+coverage and race jobs install `ffmpeg` and
+`TestCIEnvironmentProvidesSkippedDependencies` fails under `CI` when the runner
+lacks one of those or runs as root.
+
 Module downloads are cached separately from compilation and lint results. The
 compilation key includes source, migrations, tool configuration, and the check
 variant; a restore prefix reuses compatible previous output when that key

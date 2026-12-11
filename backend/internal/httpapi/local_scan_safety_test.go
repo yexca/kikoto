@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
@@ -327,8 +329,35 @@ func assertLocalScanLocationAvailability(t *testing.T, db *sqlutil.DB, path, wan
 
 // NAS recycle bins, metadata folders, and folders the scan cannot read are
 // unseen. A scan never discovers works in them and never marks their works
-// missing.
+// missing, while a work that is really gone elsewhere is still marked missing.
+// The folder is made unreadable by file permissions where the platform
+// enforces them and by an injected read error everywhere, so the invariant is
+// checked on every platform.
 func TestLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T) {
+	t.Run("permissions", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("folder permissions are not enforced for this user; the injected read error subtest covers the scan")
+		}
+		assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t, func(t *testing.T, dataRoot string) {
+			lockedPath := filepath.Join(dataRoot, "locked")
+			if err := os.Chmod(lockedPath, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(lockedPath, 0o755) })
+		})
+	})
+	t.Run("injected read error", func(t *testing.T) {
+		assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t, func(t *testing.T, dataRoot string) {
+			t.Cleanup(localfs.FailDirectoryReadsForTest(filepath.Join(dataRoot, "locked")))
+		})
+	})
+}
+
+// assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen runs a real scan over
+// a library whose "locked" folder lock makes unreadable. It never returns
+// without that scan having run and its exact outcome having been checked.
+func assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T, lock func(t *testing.T, dataRoot string)) {
+	t.Helper()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 3})
@@ -347,15 +376,13 @@ func TestLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T) {
 	writeSyntheticTrack("#recycle/RJ00000033/track.mp3")
 	writeSyntheticTrack("@eaDir/RJ00000034/track.mp3")
 	locked := seedIndexedLocalScanWork(t, db, server, "RJ00000035", "locked/RJ00000035", "locked/RJ00000035/track.mp3")
-	permissionsEnforced := runtime.GOOS != "windows" && os.Geteuid() != 0
-	if permissionsEnforced {
-		writeSyntheticTrack("locked/RJ00000035/track.mp3")
-		lockedPath := filepath.Join(dataRoot, "locked")
-		if err := os.Chmod(lockedPath, 0); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(lockedPath, 0o755) })
-	}
+	writeSyntheticTrack("locked/RJ00000035/track.mp3")
+	// A work in a readable sibling folder is still discovered.
+	writeSyntheticTrack("readable/RJ00000036/track.mp3")
+	// A work whose folder was deleted from a readable place is the positive
+	// control: the scan still marks what it can see is gone.
+	deleted := seedIndexedLocalScanWork(t, db, server, "RJ00000037", "readable/RJ00000037", "readable/RJ00000037/track.mp3")
+	lock(t, dataRoot)
 
 	runID, err := runQueuedLocalScan(t, server)
 	if err != nil {
@@ -364,22 +391,32 @@ func TestLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T) {
 	if got := localPresenceAvailability(t, db, recycled.workID, recycled.sourceID); got != "available" {
 		t.Fatalf("work in a recycle bin = %q, want it left unchanged", got)
 	}
-	var discovered int
-	if err := db.QueryRow("SELECT COUNT(*) FROM work WHERE primary_code IN ('RJ00000032', 'RJ00000034')").Scan(&discovered); err != nil {
-		t.Fatal(err)
-	}
-	if discovered != 1 {
-		t.Fatalf("discovered %d works, want the real folder only and nothing from @eaDir", discovered)
-	}
-	if !permissionsEnforced {
-		scope := localScanScope{mode: storagepool.ModeStandard, online: []string{""}, depth: 3}.withUnreadableFolders([]string{"locked"})
-		if scope.contains("locked/RJ00000035") || !scope.contains("RJ00000032") {
-			t.Fatal("a root below an unreadable folder must be unseen while other roots stay in scope")
-		}
-		return
-	}
 	if got := localPresenceAvailability(t, db, locked.workID, locked.sourceID); got != "available" {
 		t.Fatalf("work below an unreadable folder = %q, want it left unchanged", got)
+	}
+	assertLocalScanLocationAvailability(t, db, "locked/RJ00000035/track.mp3", "available")
+	if got := localPresenceAvailability(t, db, deleted.workID, deleted.sourceID); got != "missing" {
+		t.Fatalf("deleted work in a readable folder = %q, want it marked missing", got)
+	}
+	var discovered []string
+	rows, err := db.Query("SELECT primary_code FROM work WHERE primary_code IN ('RJ00000032', 'RJ00000034', 'RJ00000036') ORDER BY primary_code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			t.Fatal(err)
+		}
+		discovered = append(discovered, code)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// RJ00000032 and RJ00000036 are real folders; nothing comes from @eaDir.
+	if want := []string{"RJ00000032", "RJ00000036"}; !reflect.DeepEqual(discovered, want) {
+		t.Fatalf("discovered works = %v, want %v", discovered, want)
 	}
 	var summary string
 	if err := db.QueryRow("SELECT summary_json FROM workflow_run WHERE id = ?", runID).Scan(&summary); err != nil {

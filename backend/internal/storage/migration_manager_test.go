@@ -323,6 +323,9 @@ func TestMigrateBaselineMatchesCompleteIncrementalChain(t *testing.T) {
 			if got, want := dataSnapshot(t, baseline), dataSnapshot(t, incremental); !equalStringMaps(got, want) {
 				t.Fatalf("baseline seed data differs from complete incremental chain\n%s", diffStringMaps(got, want))
 			}
+			if got, want := sequenceSnapshot(t, baseline), sequenceSnapshot(t, incremental); !equalStringMaps(got, want) {
+				t.Fatalf("baseline sqlite_sequence differs from complete incremental chain\n%s", diffStringMaps(got, want))
+			}
 		})
 	}
 }
@@ -363,9 +366,7 @@ func TestMigrateLocalizedMetadataDeduplicatesLegacySnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, filepath.Join("..", "..", "migrations")); err != nil {
-		t.Fatalf("localized migration error = %v", err)
-	}
+	migrateThrough(t, db, 31)
 	var variants, snapshots int
 	if err := db.QueryRow("SELECT COUNT(*) FROM dlsite_metadata_variant").Scan(&variants); err != nil {
 		t.Fatal(err)
@@ -376,6 +377,7 @@ func TestMigrateLocalizedMetadataDeduplicatesLegacySnapshots(t *testing.T) {
 	if variants != 1 || snapshots != 2 {
 		t.Fatalf("legacy localized migration rows = variants %d snapshots %d, want 1/2", variants, snapshots)
 	}
+	migrateToHead(t, db)
 }
 
 func TestMigrateSharedAvailabilityWatchMergesTargetsAndPausesConflictingSchedule(t *testing.T) {
@@ -809,8 +811,44 @@ func quoteIdentifierForTest(value string) string {
 	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
 }
 
+func sequenceSnapshot(t *testing.T, db *sqlutil.DB) map[string]string {
+	t.Helper()
+	var exists int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'sqlite_sequence'`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := make(map[string]string)
+	if exists == 0 {
+		return snapshot
+	}
+	snapshot["__exists__"] = "1"
+	rows, err := db.Query(`SELECT name, seq FROM sqlite_sequence ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name string
+		var seq int64
+		if err := rows.Scan(&name, &seq); err != nil {
+			t.Fatal(err)
+		}
+		// SQLite treats an absent sqlite_sequence row and a zero row
+		// identically; an INSERT of zero rows during a table rebuild can
+		// leave a zero row that a fresh baseline does not emit.
+		if seq == 0 {
+			continue
+		}
+		snapshot[name] = fmt.Sprintf("%d", seq)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
 func normalizeSQL(value string) string {
-	return strings.Join(strings.Fields(strings.ToLower(value)), " ")
+	return strings.Join(strings.Fields(value), " ")
 }
 
 func equalStringMaps(left, right map[string]string) bool {

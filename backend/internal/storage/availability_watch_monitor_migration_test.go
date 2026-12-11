@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -10,7 +9,6 @@ import (
 // extension exclusion is dropped, and the pool keeps its targets with an
 // available target ready whatever was started for it.
 func TestMigrationMakesAvailabilityWatchMonitorOnly(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 95)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watcher', 'admin')`,
@@ -26,9 +24,7 @@ func TestMigrationMakesAvailabilityWatchMonitorOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 96)
 
 	var action string
 	var sourceID, revision int
@@ -74,4 +70,5 @@ func TestMigrationMakesAvailabilityWatchMonitorOnly(t *testing.T) {
 			t.Fatalf("targets = %v, want %v", got, want)
 		}
 	}
+	migrateToHead(t, db)
 }

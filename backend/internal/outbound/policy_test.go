@@ -205,8 +205,8 @@ func TestPolicyRejectsCompleteDNSAnswerWhenAnyAddressIsUnusable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := policy.dial(context.Background(), "tcp", "source.test:443"); err == nil {
-		t.Fatal("mixed usable/unusable DNS answer unexpectedly succeeded")
+	if _, err := policy.dial(context.Background(), "tcp", "source.test:443"); !errors.Is(err, ErrPolicyViolation) {
+		t.Fatalf("mixed usable/unusable DNS answer returned %v, want a policy violation", err)
 	}
 	if dialed.Load() {
 		t.Fatal("dialer was called before the complete DNS answer was validated")
@@ -278,8 +278,8 @@ func TestRedirectRejectsOriginOutsideAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := policy.Client(nil, time.Second).Get(origin.URL); err == nil {
-		t.Fatal("redirect outside the allowlist unexpectedly succeeded")
+	if _, err := policy.Client(nil, time.Second).Get(origin.URL); !errors.Is(err, ErrPolicyViolation) {
+		t.Fatalf("redirect outside the allowlist returned %v, want a policy violation", err)
 	}
 	if escaped.Load() {
 		t.Fatal("request reached the redirect destination")

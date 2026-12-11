@@ -133,23 +133,72 @@ func TestForYouColdStartRanksByPopularity(t *testing.T) {
 	if _, err := store.db.Exec("DELETE FROM user_work_state"); err != nil {
 		t.Fatal(err)
 	}
+	// Without feedback a work scores 70 * rating/5 plus 7.5 * log10(sales+1)
+	// capped at 30, so these literal scores come from the seeded rating and
+	// sales alone. Work ids 1 to 6 hold decreasing popularity. The pick order
+	// inside a column is a temperature-weighted draw, so the ranking is
+	// asserted through each pick's score, not through a seed's sampled order.
+	popularity := []struct {
+		workID int64
+		rating any
+		sales  any
+		score  int
+		kind   string
+	}{
+		{1, 5.0, 10000, 100, "popular"},
+		{2, 4.0, 1000, 79, "popular"},
+		{3, 3.0, 100, 57, "popular"},
+		{4, 2.0, 10, 36, "popular"},
+		{5, 1.0, 1, 16, "popular"},
+		{6, nil, nil, 0, "unexplored"},
+	}
+	for _, work := range popularity {
+		if _, err := store.db.Exec("UPDATE work SET rating_average = ?, sales_count = ? WHERE id = ?", work.rating, work.sales, work.workID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	draw, err := store.DrawForYou(context.Background(), ForYouRequest{UserID: userID, Temperature: 1, Seed: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range draw.Columns {
+	if len(draw.Columns) != len(ForYouColumns) {
+		t.Fatalf("columns = %d, want %d", len(draw.Columns), len(ForYouColumns))
+	}
+	picked := map[int64]ForYouPick{}
+	for index, column := range draw.Columns {
+		if column.Column != ForYouColumns[index] {
+			t.Fatalf("column %d = %s, want %s", index, column.Column, ForYouColumns[index])
+		}
 		if !column.ColdStart {
 			t.Fatalf("column %s is not a cold start", column.Column)
 		}
 		if column.Column == ForYouListenAgain && len(column.Picks) != 0 {
 			t.Fatalf("listen again without history = %+v", column.Picks)
 		}
-		if column.Column == ForYouMaybeLike {
-			for _, pick := range column.Picks {
-				if pick.Reason.Kind != "popular" && pick.Reason.Kind != "unexplored" {
-					t.Fatalf("cold maybe like reason = %+v", pick.Reason)
-				}
+		if column.Column == ForYouMaybeLike && len(column.Picks) == 0 {
+			t.Fatal("cold maybe like has no picks")
+		}
+		for _, pick := range column.Picks {
+			if _, repeated := picked[pick.WorkID]; repeated {
+				t.Fatalf("work %d is drawn twice", pick.WorkID)
 			}
+			picked[pick.WorkID] = pick
+			if column.Column == ForYouMaybeLike && pick.Reason.Kind != "popular" && pick.Reason.Kind != "unexplored" {
+				t.Fatalf("cold maybe like reason = %+v", pick.Reason)
+			}
+		}
+	}
+	if len(picked) != len(popularity) {
+		t.Fatalf("drew %d works across the columns, want all %d: %+v", len(picked), len(popularity), picked)
+	}
+	maybeLike := forYouColumnIDs(draw, ForYouMaybeLike)
+	for _, work := range popularity {
+		pick, ok := maybeLike[work.workID]
+		if !ok {
+			continue
+		}
+		if pick.Score != work.score || pick.Reason.Kind != work.kind {
+			t.Fatalf("maybe like work %d = score %d reason %+v, want score %d reason %s", work.workID, pick.Score, pick.Reason, work.score, work.kind)
 		}
 	}
 }

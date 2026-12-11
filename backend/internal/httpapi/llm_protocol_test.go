@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -140,49 +142,107 @@ func TestLLMOllamaConstrainsEntryCountsAndSendsTuning(t *testing.T) {
 	}
 }
 
+// llmEnvelopeOfSize is a valid OpenAI-style translation answer padded to exactly
+// size bytes, so the response limit is the only reason to refuse it.
+func llmEnvelopeOfSize(size int) string {
+	const prefix = `{"choices":[{"message":{"content":"{\"title\":\"Example translation\"}"},"finish_reason":"stop"}],"pad":"`
+	const suffix = `"}`
+	return prefix + strings.Repeat("x", size-len(prefix)-len(suffix)) + suffix
+}
+
 func TestLLMTransportRefusesRedirectsAndBoundsResponses(t *testing.T) {
-	for _, scenario := range []string{"redirect_same_origin", "redirect_other_origin", "declared_limit", "streamed_limit", "timeout", "cancel"} {
-		t.Run(scenario, func(t *testing.T) {
-			var targets atomic.Int32
+	isTimeout := func(err error) bool {
+		var network net.Error
+		return errors.As(err, &network) && network.Timeout() && errors.Is(err, llm.ErrResultUnknown)
+	}
+	redirected := func(err error) bool {
+		var rejected llm.UpstreamError
+		return errors.As(err, &rejected) && rejected.Status == http.StatusTemporaryRedirect
+	}
+	tooLarge := func(err error) bool {
+		return errors.Is(err, llm.ErrInvalidResult) && strings.Contains(err.Error(), "too large")
+	}
+	scenarios := []struct {
+		name string
+		// timeout bounds the request; only the timeout scenario may hit it.
+		timeout time.Duration
+		// requests is how many requests the configured origin must see.
+		requests int32
+		// accept is true for the control that proves the transport still answers.
+		accept bool
+		check  func(error) bool
+	}{
+		{name: "at_limit_accepted", timeout: 5 * time.Second, requests: 1, accept: true},
+		{name: "redirect_same_origin", timeout: 5 * time.Second, requests: 1, check: redirected},
+		{name: "redirect_other_origin", timeout: 5 * time.Second, requests: 1, check: redirected},
+		{name: "declared_limit", timeout: 5 * time.Second, requests: 1, check: tooLarge},
+		{name: "streamed_limit", timeout: 5 * time.Second, requests: 1, check: tooLarge},
+		{name: "timeout", timeout: 50 * time.Millisecond, requests: 1, check: isTimeout},
+		{name: "cancel", timeout: 5 * time.Second, requests: 0, check: func(err error) bool { return errors.Is(err, context.Canceled) }},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			var targets, origin, followed atomic.Int32
 			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { targets.Add(1) }))
 			defer target.Close()
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/elsewhere" {
+					followed.Add(1)
+					return
+				}
+				origin.Add(1)
 				_, _ = io.Copy(io.Discard, r.Body)
-				switch scenario {
+				switch scenario.name {
+				case "at_limit_accepted":
+					_, _ = io.WriteString(w, llmEnvelopeOfSize(llm.ResponseLimit))
 				case "redirect_same_origin":
 					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
 				case "redirect_other_origin":
 					http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 				case "declared_limit":
-					w.Header().Set("Content-Length", "2097153")
-					w.WriteHeader(200)
+					w.Header().Set("Content-Length", jsonNumber(llm.ResponseLimit+1))
+					w.WriteHeader(http.StatusOK)
 				case "streamed_limit":
 					if flush, ok := w.(http.Flusher); ok {
 						flush.Flush()
 					}
-					_, _ = io.WriteString(w, strings.Repeat("x", llm.ResponseLimit+1))
-				case "timeout", "cancel":
+					_, _ = io.WriteString(w, llmEnvelopeOfSize(llm.ResponseLimit+1))
+				case "timeout":
 					<-r.Context().Done()
 				}
 			}))
 			defer upstream.Close()
 			f := newManualOverrideFixture(t, config.Config{})
-			p, _ := llm.Normalize(llm.Provider{PresetID: "custom-openai", BaseURL: upstream.URL, APIKey: "synthetic-token"})
-			client, closeClient, err := f.server.llmClient(context.Background(), p, 25*time.Millisecond)
+			p, err := llm.Normalize(llm.Provider{PresetID: "custom-openai", BaseURL: upstream.URL, APIKey: "synthetic-token"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client, closeClient, err := f.server.llmClient(context.Background(), p, scenario.timeout)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer closeClient()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			if scenario == "cancel" {
+			if scenario.name == "cancel" {
 				cancel()
 			}
-			if _, err := client.Translate(ctx, "example-model", "", "zh-cn", llm.Text{Title: "Example"}); err == nil {
-				t.Fatal("unsafe or unbounded response accepted")
+			result, err := client.Translate(ctx, "example-model", "", "zh-cn", llm.Text{Title: "Example"})
+			switch {
+			case scenario.accept:
+				if err != nil || result.Title != "Example translation" {
+					t.Fatalf("an answer of exactly the limit was refused: %+v, %v", result, err)
+				}
+			case err == nil:
+				t.Fatalf("unsafe or unbounded response accepted: %+v", result)
+			case !scenario.check(err):
+				t.Fatalf("refused for the wrong reason: %v", err)
 			}
-			if targets.Load() != 0 {
-				t.Fatal("redirect forwarded the credential or request")
+			if got := origin.Load(); got != scenario.requests {
+				t.Fatalf("configured origin saw %d requests, want %d", got, scenario.requests)
+			}
+			if targets.Load() != 0 || followed.Load() != 0 {
+				t.Fatalf("a redirect was followed: other origin %d, same origin %d", targets.Load(), followed.Load())
 			}
 		})
 	}

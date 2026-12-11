@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/testfixture"
-	"github.com/yexca/kikoto/backend/migrations"
 )
 
 func TestLanguageTitleMigrationPreservesTitleOverridesAndSearchTriggers(t *testing.T) {
@@ -18,9 +17,7 @@ func TestLanguageTitleMigrationPreservesTitleOverridesAndSearchTriggers(t *testi
  SELECT id,'cover','{}','synthetic-cover.png' FROM work;`); err != nil {
 		t.Fatal(err)
 	}
-	if err := MigrateFS(db, migrations.Files, "test"); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 53)
 	var title, language, created, updated, asset string
 	if err := db.QueryRow(`SELECT value_json,language,created_at,updated_at FROM work_manual_override WHERE field_name='title'`).Scan(&title, &language, &created, &updated); err != nil {
 		t.Fatal(err)
@@ -61,4 +58,5 @@ func TestLanguageTitleMigrationPreservesTitleOverridesAndSearchTriggers(t *testi
 	if err := db.QueryRow("SELECT COUNT(*) FROM work_manual_override").Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("cascade: %d %v", remaining, err)
 	}
+	migrateToHead(t, db)
 }

@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // rebuild must not cascade into the rows that reference an account, and the
 // pool must keep enforcing foreign keys afterwards.
 func TestContributorRoleMigrationKeepsAccountsAndReferences(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 65)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, display_name, role, ui_locale) VALUES (101, 'synthetic-listener', 'Listener', 'user', 'ja')`,
@@ -21,9 +19,7 @@ func TestContributorRoleMigrationKeepsAccountsAndReferences(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 66)
 
 	var role, locale string
 	if err := db.QueryRow(`SELECT role, ui_locale FROM user_account WHERE id = 101`).Scan(&role, &locale); err != nil {
@@ -61,4 +57,5 @@ func TestContributorRoleMigrationKeepsAccountsAndReferences(t *testing.T) {
 	if lists != 0 {
 		t.Fatalf("deleting an account left %d lists; references no longer cascade", lists)
 	}
+	migrateToHead(t, db)
 }

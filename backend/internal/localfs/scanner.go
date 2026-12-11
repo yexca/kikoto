@@ -168,7 +168,7 @@ func DiscoverFolders(root string, options Options) ([]WorkFolder, Summary, error
 func walkDiscoveryStart(absRoot string, start string, visit fs.WalkDirFunc, unreadable *unreadableFolders) error {
 	info, err := os.Lstat(start)
 	if err != nil || info.IsDir() {
-		return filepath.WalkDir(start, visit)
+		return walkDir(start, visit)
 	}
 	if !sameFilesystemPath(start, absRoot) {
 		unreadable.add(start)
@@ -188,7 +188,7 @@ func walkFollowingDataRoot(absRoot string, start string, visit fs.WalkDirFunc) e
 			return visit(filepath.Join(start, filepath.FromSlash(name)), entry, walkErr)
 		})
 	}
-	return filepath.WalkDir(start, visit)
+	return walkDir(start, visit)
 }
 
 func discoveryStarts(absRoot string, subRoots []string) ([]string, error) {

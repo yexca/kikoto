@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // history or large v5 caches in the migration transaction. Cache reclamation
 // belongs to the bounded worker.
 func TestRecommendationCatalogUpgradePreservesPersonalDataAndQueuesExistingWorks(t *testing.T) {
-	source := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 62)
 	if _, err := db.Exec(`
 		INSERT INTO user_account(id,username,display_name,role) VALUES (1,'synthetic-user','Example User','user');
@@ -24,9 +22,7 @@ func TestRecommendationCatalogUpgradePreservesPersonalDataAndQueuesExistingWorks
 	`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(db, source); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 63)
 	for _, table := range []string{"user_work_state", "user_preference", "user_listening_session", "recommendation_event", "recommendation_generation", "recommendation_client_session"} {
 		var count int
 		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
@@ -56,9 +52,7 @@ func TestRecommendationCatalogUpgradePreservesPersonalDataAndQueuesExistingWorks
 	if epoch != nil {
 		t.Fatal("upgrade published an incomplete catalog")
 	}
-	if err := Migrate(db, source); err != nil {
-		t.Fatal(err)
-	}
+	migrateToHead(t, db)
 	if err := db.QueryRow("SELECT COUNT(*) FROM recommendation_catalog_dirty").Scan(&dirty); err != nil {
 		t.Fatal(err)
 	}

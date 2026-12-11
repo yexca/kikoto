@@ -1,14 +1,12 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 // Migration 040 removes sessions stored as plaintext tokens before lookups
 // switch to token digests, so no usable credential stays at rest.
 func TestMigrationRemovesPlaintextSessions(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 39)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, display_name, role) VALUES (101, 'synthetic-listener', 'Listener', 'user')`,
@@ -18,9 +16,7 @@ func TestMigrationRemovesPlaintextSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 40)
 	var sessions, accounts int
 	if err := db.QueryRow("SELECT COUNT(*) FROM user_session").Scan(&sessions); err != nil {
 		t.Fatal(err)
@@ -31,4 +27,5 @@ func TestMigrationRemovesPlaintextSessions(t *testing.T) {
 	if sessions != 0 || accounts != 1 {
 		t.Fatalf("after migration: sessions %d, accounts %d; want 0 and 1", sessions, accounts)
 	}
+	migrateToHead(t, db)
 }

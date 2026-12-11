@@ -2,14 +2,12 @@ package storage
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
 func TestMetadataMigrationUnfreezesOnlyMatchingFamilyTitles(t *testing.T) {
-	dir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 47)
 	run := func(query string, args ...any) {
 		t.Helper()
@@ -41,9 +39,7 @@ func TestMetadataMigrationUnfreezesOnlyMatchingFamilyTitles(t *testing.T) {
 	run("INSERT INTO work(id,primary_code,title) VALUES (5,?,'Synthetic malformed override')", testfixture.WorkCode(testfixture.PrefixRJ, 4))
 	run("INSERT INTO work_manual_override(work_id,field_name,value_json) VALUES (5,'title','{invalid json')")
 	run("DELETE FROM work_search_dirty")
-	if err := Migrate(db, dir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 48)
 	for id, want := range map[int]int{1: 0, 2: 0, 3: 1, 4: 1, 5: 1} {
 		var count int
 		if err := db.QueryRow("SELECT COUNT(*) FROM work_manual_override WHERE work_id=? AND field_name='title'", id).Scan(&count); err != nil {
@@ -66,4 +62,5 @@ func TestMetadataMigrationUnfreezesOnlyMatchingFamilyTitles(t *testing.T) {
 	if dirty != 2 {
 		t.Fatal("title migration did not invalidate search")
 	}
+	migrateToHead(t, db)
 }

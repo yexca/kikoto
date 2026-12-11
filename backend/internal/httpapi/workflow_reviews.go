@@ -304,12 +304,12 @@ func (s *Server) runLocalCandidateCleanup(ctx context.Context, candidateID int64
 		return localCandidateCleanupResult{}, err
 	}
 	if candidate.Type != "local_fetch_merge_cleanup" && candidate.Type != "local_duplicate_work_folder" {
-		return localCandidateCleanupResult{}, fmt.Errorf("candidate type %s cannot run local cleanup", candidate.Type)
+		return localCandidateCleanupResult{}, conflictError(fmt.Sprintf("candidate type %s cannot run local cleanup", candidate.Type))
 	}
 	allowedIDs := candidateLocalLocationIDs(candidate.PayloadJSON)
 	locationIDs := intersectLocationIDs(allowedIDs, requestedLocationIDs)
 	if len(locationIDs) == 0 {
-		return localCandidateCleanupResult{}, fmt.Errorf("no cleanup locations selected")
+		return localCandidateCleanupResult{}, invalidRequestError("no cleanup locations selected")
 	}
 
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
@@ -472,13 +472,13 @@ func (s *Server) loadWorkflowCandidateForCleanup(ctx context.Context, candidateI
 		&item.UpdatedAt,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return workflowCandidateRecord{}, fmt.Errorf("workflow candidate not found")
+			return workflowCandidateRecord{}, notFoundError("workflow candidate not found")
 		}
 		return workflowCandidateRecord{}, err
 	}
 	item.NodeRunID = sqlutil.Int64(nodeRunID)
 	if item.Status == "resolved" || item.Status == "ignored" || item.Status == "rejected" {
-		return workflowCandidateRecord{}, fmt.Errorf("workflow candidate is already %s", item.Status)
+		return workflowCandidateRecord{}, conflictError(fmt.Sprintf("workflow candidate is already %s", item.Status))
 	}
 	return item, nil
 }

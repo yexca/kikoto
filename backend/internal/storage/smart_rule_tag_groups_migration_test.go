@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // conditions: an "all" rule's included tags become required tags, an "any"
 // rule's become the any group, and excluded tags stay excluded.
 func TestMigrationSortsSmartRuleTagsIntoGroups(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 79)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'collector', 'admin')`,
@@ -23,9 +21,7 @@ func TestMigrationSortsSmartRuleTagsIntoGroups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 80)
 
 	rows, err := db.Query("SELECT list_id, tag_kind, tag_id, mode FROM favorite_list_smart_tag ORDER BY list_id, rowid")
 	if err != nil {
@@ -74,4 +70,5 @@ func TestMigrationSortsSmartRuleTagsIntoGroups(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO favorite_list_smart_tag (list_id, tag_kind, tag_id, mode) VALUES (10, 'metadata', 104, 'include')"); err == nil {
 		t.Fatal("the include mode should be refused")
 	}
+	migrateToHead(t, db)
 }

@@ -1,14 +1,12 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 // Migration 069 rebuilds media_lyrics_assignment so a track keeps one lyrics
 // file per language. An assignment stored before it applies to every language.
 func TestLyricsAssignmentLanguageMigrationKeepsAssignmentsForEveryLanguage(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 68)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (101, 'synthetic-editor', 'admin')`,
@@ -24,9 +22,7 @@ func TestLyricsAssignmentLanguageMigrationKeepsAssignmentsForEveryLanguage(t *te
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 69)
 
 	var language, origin, updatedAt string
 	var lyricsID, assignedBy int64
@@ -60,4 +56,5 @@ func TestLyricsAssignmentLanguageMigrationKeepsAssignmentsForEveryLanguage(t *te
 	if remaining != 1 {
 		t.Fatalf("deleting a lyrics file left %d assignments, want only the other language's", remaining)
 	}
+	migrateToHead(t, db)
 }

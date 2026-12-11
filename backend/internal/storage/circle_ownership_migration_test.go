@@ -3,7 +3,6 @@ package storage
 import (
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,7 +12,6 @@ import (
 // The persisted circle ownership must start out equal to what the views of
 // the previous schema computed.
 func TestCircleOwnershipMigrationKeepsPrimaryCirclesAndCatalogOwners(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 81)
 	var providerID int64
 	if err := db.QueryRow("SELECT id FROM metadata_provider WHERE code = 'dlsite'").Scan(&providerID); err != nil {
@@ -39,9 +37,7 @@ func TestCircleOwnershipMigrationKeepsPrimaryCirclesAndCatalogOwners(t *testing.
 		t.Fatalf("primary circles before migration = %q, want one per work", before)
 	}
 
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 82)
 	if after := readPrimaryCircles(t, db, primaryCircles); after != before {
 		t.Fatalf("primary circles after migration = %q, want %q", after, before)
 	}
@@ -64,6 +60,7 @@ func TestCircleOwnershipMigrationKeepsPrimaryCirclesAndCatalogOwners(t *testing.
 			t.Fatalf("owner of %s listed by party %d = %v, want %d", want.code, want.sourcePartyID, owner, want.owner)
 		}
 	}
+	migrateToHead(t, db)
 }
 
 func readPrimaryCircles(t *testing.T, db *sqlutil.DB, query string) string {

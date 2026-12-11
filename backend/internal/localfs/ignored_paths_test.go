@@ -108,17 +108,30 @@ func TestDiscoverSkipsUnreadableFoldersAndReportsThem(t *testing.T) {
 }
 
 func TestDiscoverContinuesPastAFolderWithoutPermission(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("directory permissions are not enforced here")
-	}
+	t.Run("permissions", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("directory permissions are not enforced here; the injected read error subtest covers discovery")
+		}
+		assertDiscoverContinuesPastUnreadableFolder(t, func(t *testing.T, locked string) {
+			if err := os.Chmod(locked, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+		})
+	})
+	t.Run("injected read error", func(t *testing.T) {
+		assertDiscoverContinuesPastUnreadableFolder(t, func(t *testing.T, locked string) {
+			t.Cleanup(FailDirectoryReadsForTest(locked))
+		})
+	})
+}
+
+func assertDiscoverContinuesPastUnreadableFolder(t *testing.T, lock func(t *testing.T, locked string)) {
+	t.Helper()
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "RJ00000015", "01.mp3"))
 	writeFile(t, filepath.Join(root, "lost+found-like", "RJ00000016", "01.mp3"))
-	locked := filepath.Join(root, "lost+found-like")
-	if err := os.Chmod(locked, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	lock(t, filepath.Join(root, "lost+found-like"))
 
 	works, summary, err := DiscoverFolders(root, Options{ScanDepth: 3})
 	if err != nil {

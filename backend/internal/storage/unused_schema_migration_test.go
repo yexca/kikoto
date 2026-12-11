@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -26,9 +25,7 @@ func TestMigrationDroppingUnusedSchemaKeepsTranslationHistory(t *testing.T) {
 	`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(db, filepath.Join("..", "..", "migrations")); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 103)
 
 	var state, result, reviewedAt string
 	var reviewer int64
@@ -51,4 +48,5 @@ func TestMigrationDroppingUnusedSchemaKeepsTranslationHistory(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO translation_item (workflow_run_id, work_id, language, category, dedup_key, state) VALUES (1, 1, 'en-us', 'title', 'en-us:title::1', 'queued')`); err != nil {
 		t.Fatalf("a new request for an accepted object: %v", err)
 	}
+	migrateToHead(t, db)
 }

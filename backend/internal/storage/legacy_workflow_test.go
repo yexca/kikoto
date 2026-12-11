@@ -2,13 +2,11 @@ package storage
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestPreserveLegacyWorkflowsBeforeRemovalMigration(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 34)
 	_, err := db.Exec(`INSERT INTO workflow_definition
 		(id, code, display_name, description, definition_json, scope, editable)
@@ -29,9 +27,7 @@ func TestPreserveLegacyWorkflowsBeforeRemovalMigration(t *testing.T) {
 	if err := PreserveLegacyWorkflows(ctx, db, 34); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 35)
 	var original, triggers, status string
 	if err := db.QueryRow(`SELECT definition_json, triggers_json, review_status
 		FROM legacy_workflow_snapshot WHERE original_id = 9001`).Scan(&original, &triggers, &status); err != nil {
@@ -47,4 +43,5 @@ func TestPreserveLegacyWorkflowsBeforeRemovalMigration(t *testing.T) {
 	if remaining != 0 {
 		t.Fatalf("legacy definition still active: %d", remaining)
 	}
+	migrateToHead(t, db)
 }

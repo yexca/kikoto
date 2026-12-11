@@ -1,14 +1,17 @@
 package httpapi
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/outbound"
 )
 
 type updateRoundTripper func(*http.Request) (*http.Response, error)
@@ -75,5 +78,65 @@ func TestAppUpdateSanitizesUpstreamFailure(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "private upstream detail") {
 		t.Fatalf("response leaks upstream detail: %s", response.Body.String())
+	}
+}
+
+func appUpdateBodyOfSize(size int) string {
+	const prefix = `[{"tag_name":"v99.0.0","body":"`
+	const suffix = `"}]`
+	return prefix + strings.Repeat("x", size-len(prefix)-len(suffix)) + suffix
+}
+
+func TestAppUpdateClientRefusesRedirectsAndBoundsResponses(t *testing.T) {
+	for _, scenario := range []string{"at_limit_accepted", "over_limit_rejected", "redirect_same_origin", "redirect_other_origin"} {
+		t.Run(scenario, func(t *testing.T) {
+			var otherHits, sameOriginRedirectHits atomic.Int32
+			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				otherHits.Add(1)
+				_, _ = io.WriteString(w, `[{"tag_name":"v99.0.0"}]`)
+			}))
+			defer other.Close()
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/elsewhere" {
+					sameOriginRedirectHits.Add(1)
+					_, _ = io.WriteString(w, `[{"tag_name":"v99.0.0"}]`)
+					return
+				}
+				switch scenario {
+				case "at_limit_accepted":
+					_, _ = io.WriteString(w, appUpdateBodyOfSize(appUpdateMaxBody))
+				case "over_limit_rejected":
+					_, _ = io.WriteString(w, appUpdateBodyOfSize(appUpdateMaxBody+1))
+				case "redirect_same_origin":
+					http.Redirect(w, r, "/elsewhere", http.StatusFound)
+				case "redirect_other_origin":
+					http.Redirect(w, r, other.URL+"/releases", http.StatusFound)
+				}
+			}))
+			defer upstream.Close()
+			server := NewServer(openMigratedTestDB(t), config.Config{})
+			server.appUpdateEndpoints.releasesAPIURL = upstream.URL + "/releases"
+			server.appUpdateEndpoints.policyFor = func(proxy *url.URL) (*outbound.Policy, error) {
+				return outbound.NewPolicy([]outbound.Destination{{URL: server.appUpdateEndpoints.releasesAPIURL, AllowPrivate: true}}, outbound.Options{Proxy: proxy})
+			}
+			result, err := server.fetchAppUpdate(context.Background())
+			switch scenario {
+			case "at_limit_accepted":
+				if err != nil || result.LatestVersion != "v99.0.0" {
+					t.Fatalf("at-limit release answer = %+v, err = %v", result, err)
+				}
+			case "over_limit_rejected":
+				if err == nil || !strings.Contains(err.Error(), "exceeds limit") {
+					t.Fatalf("over-limit error = %v, want exceeds limit", err)
+				}
+			case "redirect_same_origin", "redirect_other_origin":
+				if err == nil || !strings.Contains(err.Error(), "status 302") {
+					t.Fatalf("redirect error = %v, want status 302 refusal", err)
+				}
+			}
+			if otherHits.Load() != 0 || sameOriginRedirectHits.Load() != 0 {
+				t.Fatalf("redirect was followed: other=%d same_origin=%d", otherHits.Load(), sameOriginRedirectHits.Load())
+			}
+		})
 	}
 }

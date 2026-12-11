@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // queue without touching works that only have DLsite metadata or rewriting
 // their stored fields.
 func TestRemoteMetadataFallbackMigrationQueuesRemoteWorks(t *testing.T) {
-	source := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 53)
 	statements := []string{
 		`INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000000', 'Example Work 0'), (2, 'RJ00000001', 'Example Work 1')`,
@@ -24,9 +22,7 @@ func TestRemoteMetadataFallbackMigrationQueuesRemoteWorks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, source); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 54)
 	rows, err := db.Query("SELECT work_id FROM work_metadata_tag_dirty ORDER BY work_id")
 	if err != nil {
 		t.Fatal(err)
@@ -54,4 +50,5 @@ func TestRemoteMetadataFallbackMigrationQueuesRemoteWorks(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO work_metadata_field_source (work_id, field_name, provider_id) VALUES (1, 'subtitle', 90)`); err == nil {
 		t.Fatal("unknown provenance field accepted")
 	}
+	migrateToHead(t, db)
 }

@@ -204,6 +204,60 @@ export function selectShard(tests, { index, total }, durations = {}) {
   };
 }
 
+// A suite with no listed tests is a broken listing, not a passing suite: every
+// slice would otherwise select nothing and exit successfully.
+export function assertListed(tests) {
+  const count = new Set([...tests.values()].flatMap((names) => [...names]))
+    .size;
+  if (count === 0)
+    throw new Error(
+      "`go test -list` found no tests; refusing to report success for an empty suite.",
+    );
+  return count;
+}
+
+// The package and name pairs a selection must run: every selected name in every
+// selected package that declares it, because the single -run pattern reaches
+// each of them.
+export function expectedTests(tests, selection) {
+  const selected = new Set(selection.names);
+  const expected = new Set();
+  for (const pkg of selection.packages)
+    for (const name of tests.get(pkg) ?? [])
+      if (selected.has(name)) expected.add(`${pkg} ${name}`);
+  return expected;
+}
+
+// Folds the top-level test results of a `go test -json` stream into a map of
+// "package name" to its last action, so a test the run never reported shows up.
+export function recordOutcome(outcomes, line) {
+  let event;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (
+    !event.Package ||
+    !event.Test ||
+    event.Test.includes("/") ||
+    !["pass", "fail", "skip"].includes(event.Action)
+  )
+    return;
+  outcomes.set(`${event.Package} ${event.Test}`, event.Action);
+}
+
+export function unreportedTests(expected, outcomes) {
+  return [...expected].filter((key) => !outcomes.has(key)).sort();
+}
+
+export function skippedTests(outcomes) {
+  return [...outcomes]
+    .filter(([, action]) => action === "skip")
+    .map(([key]) => key)
+    .sort();
+}
+
 export function runPattern(names) {
   const pattern = `^(${names.join("|")})$`;
   if (Buffer.byteLength(pattern) > maxPatternBytes)
@@ -316,7 +370,8 @@ function record(run, path) {
 
 // Runs the selected tests, printing them as `go test` does and, when
 // GO_TEST_JSON names a file, keeping their events there for `record`.
-async function run(args) {
+async function run(args, tests, selection) {
+  const outcomes = new Map();
   const events = process.env.GO_TEST_JSON
     ? createWriteStream(process.env.GO_TEST_JSON)
     : null;
@@ -330,10 +385,29 @@ async function run(args) {
   const report = createReporter((text) => process.stdout.write(text));
   for await (const line of createInterface({ input: child.stdout })) {
     events?.write(`${line}\n`);
+    recordOutcome(outcomes, line);
     report(line);
   }
   const code = await exited;
   if (events) await new Promise((resolve) => events.end(resolve));
+  const skipped = skippedTests(outcomes);
+  if (skipped.length)
+    console.log(
+      `${skipped.length} tests skipped:\n${skipped.map((key) => `  ${key}`).join("\n")}`,
+    );
+  if (code !== 0) return code;
+  // A pattern that matched nothing or a package that exited early still
+  // reports success; only a result for every selected test proves it ran.
+  const unreported = unreportedTests(expectedTests(tests, selection), outcomes);
+  if (unreported.length) {
+    console.error(
+      `${unreported.length} selected tests reported no result:\n${unreported
+        .slice(0, 20)
+        .map((key) => `  ${key}`)
+        .join("\n")}`,
+    );
+    return 1;
+  }
   return code;
 }
 
@@ -363,11 +437,9 @@ async function main() {
     }
     process.exit(list.status ?? 1);
   }
-  const selection = selectShard(
-    parseTestList(list.stdout),
-    shard,
-    readDurations(),
-  );
+  const tests = parseTestList(list.stdout);
+  assertListed(tests);
+  const selection = selectShard(tests, shard, readDurations());
   console.log(
     `Shard ${shard.index}/${shard.total}: ${selection.names.length} of ${selection.count} tests in ${selection.packages.length} packages, about ${Math.round(selection.seconds)}s by recorded durations.`,
   );
@@ -377,12 +449,11 @@ async function main() {
     );
   if (!selection.names.length) return;
   process.exit(
-    await run([
-      ...flags,
-      "-run",
-      runPattern(selection.names),
-      ...selection.packages,
-    ]),
+    await run(
+      [...flags, "-run", runPattern(selection.names), ...selection.packages],
+      tests,
+      selection,
+    ),
   );
 }
 

@@ -2,12 +2,10 @@ package storage
 
 import (
 	"database/sql"
-	"path/filepath"
 	"testing"
 )
 
 func TestPlaybackCursorMigrationBackfillsLatestCanonicalFamilyProgress(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 21)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (801, 'cursor-user', 'Cursor User', 'user');
@@ -33,9 +31,7 @@ func TestPlaybackCursorMigrationBackfillsLatestCanonicalFamilyProgress(t *testin
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 22)
 	var count int
 	if err := db.QueryRow("SELECT COUNT(*) FROM user_work_playback_cursor WHERE user_id = 801").Scan(&count); err != nil {
 		t.Fatal(err)
@@ -57,4 +53,5 @@ func TestPlaybackCursorMigrationBackfillsLatestCanonicalFamilyProgress(t *testin
 	if mediaItemID != 832 || fileSourceID.Valid || locationID.Valid || position != 100 || !completed {
 		t.Fatalf("canonical cursor = media %d, source %v, location %v, position %v, completed %t", mediaItemID, fileSourceID, locationID, position, completed)
 	}
+	migrateToHead(t, db)
 }

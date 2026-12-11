@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // created later never receives the id of a deleted account: neither one
 // deleted afterwards nor one deleted before whose workflow runs remain.
 func TestMigrationKeepsAccountIDsAndNeverReusesThem(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 98)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'example-admin', 'admin'), (2, 'example-user', 'user')`,
@@ -21,9 +19,7 @@ func TestMigrationKeepsAccountIDsAndNeverReusesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 99)
 
 	var sessions int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM user_session WHERE user_id = 2`).Scan(&sessions); err != nil || sessions != 1 {
@@ -51,4 +47,5 @@ func TestMigrationKeepsAccountIDsAndNeverReusesThem(t *testing.T) {
 	if id := insertAccount("example-user-5"); id <= last {
 		t.Fatalf("new account id %d reuses the deleted account's id %d", id, last)
 	}
+	migrateToHead(t, db)
 }

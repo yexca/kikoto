@@ -1,12 +1,10 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 func TestListeningMigrationPreservesExistingPlayEventsWithoutInventedDuration(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 42)
 	_, err := db.Exec(`
 	 INSERT INTO user_account (id,username,display_name,role) VALUES (1,'synthetic-user','Example User','user');
@@ -18,9 +16,7 @@ func TestListeningMigrationPreservesExistingPlayEventsWithoutInventedDuration(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = Migrate(db, migrationDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 43)
 	if _, err = db.Exec(`DELETE FROM recommendation_event`); err != nil {
 		t.Fatal(err)
 	}
@@ -32,9 +28,7 @@ func TestListeningMigrationPreservesExistingPlayEventsWithoutInventedDuration(t 
 	if count != 1 || work != 1 || seconds != 0 {
 		t.Fatalf("backfill = count %d, work %d, seconds %v", count, work, seconds)
 	}
-	if err = Migrate(db, migrationDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateToHead(t, db)
 	if err = db.QueryRow(`SELECT SUM(listen_count) FROM user_listening_day`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("restart changed history: %d, %v", count, err)
 	}

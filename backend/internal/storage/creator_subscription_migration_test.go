@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -9,7 +8,6 @@ import (
 // pulled catalogs are their baseline, renames the follow presets, and moves
 // the Availability Watch interval to the subscription schedule.
 func TestMigrationConvertsFollowTriggersIntoSubscriptions(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 77)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'subscriber', 'admin')`,
@@ -40,9 +38,7 @@ func TestMigrationConvertsFollowTriggersIntoSubscriptions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 78)
 
 	rows, err := db.Query(`
 		SELECT subject_kind, COALESCE(party_id, 0), series_title_id, COALESCE(person_id, 0), activated_at IS NOT NULL
@@ -130,4 +126,5 @@ func TestMigrationConvertsFollowTriggersIntoSubscriptions(t *testing.T) {
 	if interval != 360 || !watch || !enabled || nextRunAt != nil {
 		t.Fatalf("subscription schedule = interval %d watch %v enabled %v next %v", interval, watch, enabled, nextRunAt)
 	}
+	migrateToHead(t, db)
 }

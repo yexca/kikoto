@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -29,7 +28,6 @@ func personTriggers(t *testing.T, db *sqlutil.DB) []string {
 // Migration 100 keeps every person under its id with its credits, ids, and
 // triggers, and from then on two people may share a display name.
 func TestPersonNamesMigrationAllowsNamesakes(t *testing.T) {
-	sourceDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 99)
 	for _, statement := range []string{
 		`INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000018', 'Example Work')`,
@@ -41,9 +39,7 @@ func TestPersonNamesMigrationAllowsNamesakes(t *testing.T) {
 		}
 	}
 	before := personTriggers(t, db)
-	if err := Migrate(db, sourceDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 100)
 	if after := personTriggers(t, db); !slices.Equal(before, after) {
 		t.Fatalf("person triggers after the rebuild = %v, want %v", after, before)
 	}
@@ -54,4 +50,5 @@ func TestPersonNamesMigrationAllowsNamesakes(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO person (display_name, sort_name) VALUES ('Example Voice', 'example voice')`); err != nil {
 		t.Fatalf("a namesake person was refused: %v", err)
 	}
+	migrateToHead(t, db)
 }

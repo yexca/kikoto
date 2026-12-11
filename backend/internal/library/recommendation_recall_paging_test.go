@@ -147,6 +147,22 @@ func TestRecommendationPagingCoversPrefixAndTailWithStableLanes(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := referenceRecommendationOrder(t, store, snapshot, options, first.RecommendationContext)
+				// An empty reference would let every comparison below pass, so
+				// each query fixes whether the reference may be empty.
+				switch query {
+				case "":
+					if len(want) != 720 {
+						t.Fatalf("empty query reference has %d members, want every seeded work", len(want))
+					}
+				case "tag:absent-synthetic-tag":
+					if len(want) != 0 {
+						t.Fatalf("absent tag reference has %d members, want none", len(want))
+					}
+				default:
+					if len(want) == 0 {
+						t.Fatalf("query %q reference is empty", query)
+					}
+				}
 				if first.Total != len(want) {
 					t.Fatalf("total=%d matching=%d", first.Total, len(want))
 				}
@@ -197,6 +213,9 @@ func TestRecommendationPagingMultipleZeroSlotLanesAndDeepPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := referenceRecommendationOrder(t, store, snapshot, options, page.RecommendationContext)
+	if len(want) != 620 {
+		t.Fatalf("reference holds %d members, want every seeded work", len(want))
+	}
 	for _, pageNo := range []int{1, 5, 6, 23, 24, 27, 28} {
 		options.Page = pageNo
 		page, err := store.ListPage(ctx, options)
@@ -449,6 +468,9 @@ func TestRecommendationTailCheckpointHandlesCountPreservingMembershipChange(t *t
 		t.Fatal(err)
 	}
 	want := referenceRecommendationOrder(t, store, snapshot, options, page.RecommendationContext)
+	if len(want) != 900 {
+		t.Fatalf("reference holds %d members, want 900", len(want))
+	}
 	got := []int64{}
 	for _, work := range page.Works {
 		got = append(got, work.ID)

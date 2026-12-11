@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/url"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/outbound"
 )
 
 // appUpdateEndpoints holds the built-in public release endpoints. It is kept
@@ -10,6 +12,9 @@ import (
 type appUpdateEndpoints struct {
 	releasesAPIURL string
 	releasesURL    string
+	// policyFor overrides the default public-only outbound policy in tests
+	// that point releasesAPIURL at a synthetic or loopback fixture.
+	policyFor func(*url.URL) (*outbound.Policy, error)
 }
 
 func defaultAppUpdateEndpoints() appUpdateEndpoints {

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -525,22 +527,59 @@ func TestASRSameMachineServiceIgnoresAnAddressInTheRequest(t *testing.T) {
 	}
 }
 
+// asrEnvelopeOfSize is a valid empty transcript padded to exactly size bytes, so
+// the response limit is the only reason to refuse it.
+func asrEnvelopeOfSize(size int) string {
+	const prefix = `{"text":"","language":"","segments":[],"pad":"`
+	const suffix = `"}`
+	return prefix + strings.Repeat("x", size-len(prefix)-len(suffix)) + suffix
+}
+
 func TestASRClientRefusesRedirectsAndUnboundedResponses(t *testing.T) {
-	for _, scenario := range []string{"redirect", "declared_limit", "streamed_limit", "timeout"} {
-		t.Run(scenario, func(t *testing.T) {
-			var forwarded atomic.Int32
+	isTimeout := func(err error) bool {
+		var network net.Error
+		return errors.As(err, &network) && network.Timeout() && errors.Is(err, asr.ErrResultUnknown)
+	}
+	redirected := func(err error) bool {
+		var rejected asr.UpstreamError
+		return errors.As(err, &rejected) && rejected.Status == http.StatusTemporaryRedirect
+	}
+	tooLarge := func(err error) bool { return strings.Contains(err.Error(), "too large") }
+	scenarios := []struct {
+		name     string
+		timeout  time.Duration
+		requests int32
+		accept   bool
+		check    func(error) bool
+	}{
+		{name: "at_limit_accepted", timeout: 5 * time.Second, requests: 1, accept: true},
+		{name: "redirect", timeout: 5 * time.Second, requests: 1, check: redirected},
+		{name: "declared_limit", timeout: 5 * time.Second, requests: 1, check: tooLarge},
+		{name: "streamed_limit", timeout: 5 * time.Second, requests: 1, check: tooLarge},
+		{name: "timeout", timeout: 50 * time.Millisecond, requests: 1, check: isTimeout},
+		{name: "cancel", timeout: 5 * time.Second, requests: 0, check: func(err error) bool { return errors.Is(err, context.Canceled) }},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			var forwarded, origin atomic.Int32
 			target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded.Add(1) }))
 			defer target.Close()
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				origin.Add(1)
 				_, _ = io.Copy(io.Discard, r.Body)
-				switch scenario {
+				switch scenario.name {
+				case "at_limit_accepted":
+					_, _ = io.WriteString(w, asrEnvelopeOfSize(asr.ResponseLimit))
 				case "redirect":
 					http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 				case "declared_limit":
 					w.Header().Set("Content-Length", jsonNumber(asr.ResponseLimit+1))
 					w.WriteHeader(http.StatusOK)
 				case "streamed_limit":
-					_, _ = io.WriteString(w, strings.Repeat("x", asr.ResponseLimit+1))
+					if flush, ok := w.(http.Flusher); ok {
+						flush.Flush()
+					}
+					_, _ = io.WriteString(w, asrEnvelopeOfSize(asr.ResponseLimit+1))
 				case "timeout":
 					<-r.Context().Done()
 				}
@@ -551,13 +590,29 @@ func TestASRClientRefusesRedirectsAndUnboundedResponses(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			client, closeClient, err := fixture.server.asrClient(context.Background(), provider, 50*time.Millisecond)
+			client, closeClient, err := fixture.server.asrClient(context.Background(), provider, scenario.timeout)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer closeClient()
-			if _, err := client.Transcribe(context.Background(), "example-model", "", "", make([]byte, asr.BytesPerSecond)); err == nil {
-				t.Fatal("unsafe or unbounded response accepted")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if scenario.name == "cancel" {
+				cancel()
+			}
+			transcript, err := client.Transcribe(ctx, "example-model", "", "", make([]byte, asr.BytesPerSecond))
+			switch {
+			case scenario.accept:
+				if err != nil || len(transcript.Segments) != 0 {
+					t.Fatalf("an answer of exactly the limit was refused: %+v, %v", transcript, err)
+				}
+			case err == nil:
+				t.Fatalf("unsafe or unbounded response accepted: %+v", transcript)
+			case !scenario.check(err):
+				t.Fatalf("refused for the wrong reason: %v", err)
+			}
+			if got := origin.Load(); got != scenario.requests {
+				t.Fatalf("configured origin saw %d requests, want %d", got, scenario.requests)
 			}
 			if forwarded.Load() != 0 {
 				t.Fatal("a redirect was followed")

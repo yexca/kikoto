@@ -50,6 +50,25 @@ func TestListPagePreservesOrderedProjection(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
+						// An empty expectation would make every page comparison
+						// below pass vacuously, so each query fixes whether it
+						// may be empty. The literal order oracles live in
+						// order_oracle_test.go; this test checks paging and
+						// projection against the same ordered list.
+						switch query {
+						case "":
+							if len(expected) != 60 {
+								t.Fatalf("empty query lists %d works, want all 60", len(expected))
+							}
+						case "absent synthetic title":
+							if len(expected) != 0 {
+								t.Fatalf("absent title lists %d works, want none", len(expected))
+							}
+						default:
+							if len(expected) == 0 || len(expected) >= 60 {
+								t.Fatalf("query %q lists %d works, want a non-empty subset", query, len(expected))
+							}
+						}
 						snapshot, err := store.snapshotForRecommendation(ctx, options.UserID, options.RecommendationSessionID)
 						if err != nil {
 							t.Fatal(err)
@@ -149,7 +168,7 @@ func seedPaginationLibrary(t testing.TB, count, tracks, snapshotBytes int) (*Sto
 		return stmt
 	}
 	insertWork := prepare(`INSERT INTO work (primary_code, title, rating_average, sales_count, release_date, created_at)
-		VALUES (?, ?, ?, ?, ?, '2026-01-01 00:00:00')`)
+		VALUES (?, ?, ?, ?, ?, ?)`)
 	insertSnapshot := prepare("INSERT INTO metadata_snapshot (work_id, provider_id, external_id, snapshot_json) VALUES (?, ?, ?, ?)")
 	insertPresence := prepare("INSERT INTO work_source_presence (work_id, file_source_id, presence_type, availability) VALUES (?, ?, 'local', 'available')")
 	insertState := prepare("INSERT INTO user_work_state (user_id, work_id, listening_status, favorite, rating) VALUES (?, ?, ?, ?, ?)")
@@ -176,9 +195,12 @@ func seedPaginationLibrary(t testing.TB, count, tracks, snapshotBytes int) (*Sto
 		}
 		var rating, sales, release any
 		if index%3 != 0 {
-			rating, sales, release = float64(index%5), index%11, "2026-01-01"
+			rating, sales, release = float64(index%5), index%11, fmt.Sprintf("2026-01-%02d", 1+index*7%9)
 		}
-		workID := execPrepared(insertWork, code, fmt.Sprintf("Example Work %d", index%20), rating, sales, release)
+		// Creation times and release dates are neither constant nor ordered by id,
+		// so a sort that ignores them or leans on id order lists different works.
+		createdAt := fmt.Sprintf("2026-01-%02d %02d:00:00", 1+index*11%28, index*5%24)
+		workID := execPrepared(insertWork, code, fmt.Sprintf("Example Work %d", index%20), rating, sales, release, createdAt)
 		execPrepared(insertSnapshot, workID, providerID, code, `{"description":"`+strings.Repeat("x", snapshotBytes)+`"}`)
 		execPrepared(insertPresence, workID, sourceID)
 		var userRating any

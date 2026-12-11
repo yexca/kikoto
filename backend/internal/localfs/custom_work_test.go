@@ -85,7 +85,9 @@ func TestCustomWorkCandidateAtAgreesWithTheFullWalk(t *testing.T) {
 		writeFile(t, filepath.Join(root, filepath.FromSlash(folder), "track01.mp3"))
 	}
 	// A link to a folder is never walked into.
-	_ = os.Symlink(filepath.Join(root, "Example Work 1"), filepath.Join(root, "Shelf", "Linked"))
+	if err := os.Symlink(filepath.Join(root, "Example Work 1"), filepath.Join(root, "Shelf", "Linked")); err != nil {
+		t.Skipf("directory symlinks are unavailable: %v", err)
+	}
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		writeFile(t, filepath.Join(root, "Pool A", "Locked", "Inner", "track01.mp3"))
 		locked := filepath.Join(root, "Pool A", "Locked")

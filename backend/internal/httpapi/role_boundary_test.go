@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,76 +51,119 @@ func (fixture roleBoundaryFixture) request(role, method, target, body string) *h
 	return response
 }
 
+func decodeAPIErrorCode(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	var payload struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("status %d body is not JSON (%v): %s", response.Code, err, response.Body.String())
+	}
+	return payload.Code
+}
+
+func assertPermissionDenied(t *testing.T, response *httptest.ResponseRecorder, label string) {
+	t.Helper()
+	if response.Code != http.StatusForbidden {
+		t.Errorf("%s = %d, want 403: %s", label, response.Code, response.Body)
+		return
+	}
+	if code := decodeAPIErrorCode(t, response); code != "permission_denied" {
+		t.Errorf("%s error code = %q, want permission_denied: %s", label, code, response.Body)
+	}
+}
+
+// assertAllowedOutcome verifies that an authorized request reached the handler
+// itself (never a 401/403, a 500, or a plain-text ServeMux 404) and produced
+// the exact expected status and API error code.
+func assertAllowedOutcome(t *testing.T, response *httptest.ResponseRecorder, wantStatus int, wantCode string, label string) {
+	t.Helper()
+	if response.Code != wantStatus {
+		t.Errorf("%s = %d, want %d: %s", label, response.Code, wantStatus, response.Body)
+		return
+	}
+	if wantCode != "" {
+		if code := decodeAPIErrorCode(t, response); code != wantCode {
+			t.Errorf("%s error code = %q, want %q: %s", label, code, wantCode, response.Body)
+		}
+		return
+	}
+	if !json.Valid(response.Body.Bytes()) {
+		t.Errorf("%s success response is not valid JSON: %s", label, response.Body)
+	}
+}
+
 func TestRemoteActionsRequireTrackOrFetchCapability(t *testing.T) {
 	fixture := newRoleBoundaryFixture(t)
-	// No remote source is configured, so an allowed request ends in a
-	// validation or not-found answer without any outbound request.
+	// No remote source is configured, so an allowed request reaches the
+	// handler and ends in a deterministic status and API error code without
+	// making any outbound request.
 	routes := []struct {
 		method, target, body string
 		contributorAllowed   bool
+		allowedStatus        int
+		allowedCode          string
 	}{
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/track", `{}`, true},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/sync", `{"triggerReason":"mark_interest"}`, true},
-		{http.MethodDelete, "/api/works/1/tracked-sources/1", ``, true},
-		{http.MethodPost, "/api/works/RJ00000001/source-availability", `{}`, true},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/cache", `{"path":"track.mp3"}`, true},
-		{http.MethodPost, "/api/media/1/cache", ``, true},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/fetch-plan", `{}`, false},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/fetch", `{}`, false},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/save-plan", `{}`, false},
-		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/save", `{}`, false},
-		{http.MethodPost, "/api/workflow-runs/remote-bulk", `{"action":"track","sourceId":1,"codes":["RJ00000001"]}`, true},
-		{http.MethodPost, "/api/workflow-runs/remote-bulk", `{"action":"fetch","sourceId":1,"codes":["RJ00000001"]}`, false},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/track", `{}`, true, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/sync", `{"triggerReason":"mark_interest"}`, true, http.StatusNotFound, "not_found"},
+		{http.MethodDelete, "/api/works/1/tracked-sources/1", ``, true, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/works/RJ00000001/source-availability", `{}`, true, http.StatusOK, ""},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/cache", `{"path":"track.mp3"}`, true, http.StatusConflict, "conflict"},
+		{http.MethodPost, "/api/media/1/cache", ``, true, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/fetch-plan", `{}`, false, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/fetch", `{}`, false, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/save-plan", `{}`, false, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/remote-sources/1/works/RJ00000001/save", `{}`, false, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/workflow-runs/remote-bulk", `{"action":"track","sourceId":1,"codes":["RJ00000001"]}`, true, http.StatusAccepted, ""},
+		{http.MethodPost, "/api/workflow-runs/remote-bulk", `{"action":"fetch","sourceId":1,"codes":["RJ00000001"]}`, false, http.StatusAccepted, ""},
 	}
 	for _, route := range routes {
-		if response := fixture.request("user", route.method, route.target, route.body); response.Code != http.StatusForbidden {
-			t.Errorf("user %s %s = %d, want 403: %s", route.method, route.target, response.Code, response.Body)
-		}
-		response := fixture.request("contributor", route.method, route.target, route.body)
+		assertPermissionDenied(t, fixture.request("user", route.method, route.target, route.body), "user "+route.method+" "+route.target)
+		contributorResponse := fixture.request("contributor", route.method, route.target, route.body)
 		if route.contributorAllowed {
-			if response.Code == http.StatusForbidden || response.Code == http.StatusUnauthorized {
-				t.Errorf("contributor %s %s = %d, want the permission check to pass: %s", route.method, route.target, response.Code, response.Body)
-			}
-		} else if response.Code != http.StatusForbidden {
-			t.Errorf("contributor %s %s = %d, want 403 for composite Fetch capability: %s", route.method, route.target, response.Code, response.Body)
+			assertAllowedOutcome(t, contributorResponse, route.allowedStatus, route.allowedCode, "contributor "+route.method+" "+route.target)
+		} else {
+			assertPermissionDenied(t, contributorResponse, "contributor "+route.method+" "+route.target)
 		}
+		assertAllowedOutcome(t, fixture.request("admin", route.method, route.target, route.body), route.allowedStatus, route.allowedCode, "admin "+route.method+" "+route.target)
 	}
 }
 
 func TestContributorKeepsNoAdministrativeSurface(t *testing.T) {
 	fixture := newRoleBoundaryFixture(t)
-	routes := []struct{ method, target, body string }{
-		{http.MethodDelete, "/api/media/1/local", ``},
-		{http.MethodPost, "/api/media/cleanup", `{"locationIds":[1]}`},
-		{http.MethodPost, "/api/cache/cleanup", `{}`},
-		{http.MethodDelete, "/api/cache/transcodes", ``},
-		{http.MethodPost, "/api/works/1/lyrics-edit/plan", `{}`},
-		{http.MethodPost, "/api/works/1/lyrics-edit", `{}`},
-		{http.MethodPost, "/api/workflow-runs/local-scan", `{}`},
-		{http.MethodPost, "/api/workflow-runs/local-media-index", `{}`},
-		{http.MethodPost, "/api/workflow-runs/source-presence-check", `{}`},
-		{http.MethodPost, "/api/rankings/refresh", `{}`},
-		{http.MethodPut, "/api/rankings/retention", `{"fullDays":30,"dailyDays":365}`},
-		{http.MethodPost, "/api/works/1/metadata-sync", `{}`},
-		{http.MethodPost, "/api/works/1/metadata-preview", `{}`},
-		{http.MethodPost, "/api/works/1/metadata-preview/apply", `{}`},
-		{http.MethodPatch, "/api/works/1/manual-overrides", `{}`},
-		{http.MethodPatch, "/api/settings", `{}`},
-		{http.MethodPost, "/api/file-sources", `{}`},
-		{http.MethodGet, "/api/users", ``},
-		{http.MethodPost, "/api/workflow-runs/recover-stale", ``},
+	routes := []struct {
+		method, target, body string
+		adminStatus          int
+		adminCode            string
+	}{
+		{http.MethodDelete, "/api/media/1/local", ``, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/media/cleanup", `{"locationIds":[1]}`, http.StatusBadRequest, "invalid_request"},
+		{http.MethodPost, "/api/cache/cleanup", `{}`, http.StatusOK, ""},
+		{http.MethodDelete, "/api/cache/transcodes", ``, http.StatusOK, ""},
+		{http.MethodPost, "/api/works/1/lyrics-edit/plan", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/works/1/lyrics-edit", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/workflow-runs/local-scan", `{}`, http.StatusAccepted, ""},
+		{http.MethodPost, "/api/workflow-runs/local-media-index", `{}`, http.StatusAccepted, ""},
+		{http.MethodPost, "/api/workflow-runs/source-presence-check", `{}`, http.StatusBadRequest, "invalid_request"},
+		{http.MethodPost, "/api/rankings/refresh", `{}`, http.StatusConflict, "conflict"},
+		{http.MethodPut, "/api/rankings/retention", `{"fullDays":30,"dailyDays":365}`, http.StatusOK, ""},
+		{http.MethodPost, "/api/works/1/metadata-sync", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/works/1/metadata-preview", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/works/1/metadata-preview/apply", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPatch, "/api/works/1/manual-overrides", `{}`, http.StatusNotFound, "not_found"},
+		{http.MethodPatch, "/api/settings", `{}`, http.StatusOK, ""},
+		{http.MethodPost, "/api/file-sources", `{}`, http.StatusBadRequest, "invalid_request"},
+		{http.MethodGet, "/api/users", ``, http.StatusOK, ""},
+		{http.MethodPost, "/api/workflow-runs/recover-stale", ``, http.StatusOK, ""},
 	}
 	for _, route := range routes {
-		if response := fixture.request("contributor", route.method, route.target, route.body); response.Code != http.StatusForbidden {
-			t.Errorf("contributor %s %s = %d, want 403: %s", route.method, route.target, response.Code, response.Body)
-		}
+		assertPermissionDenied(t, fixture.request("contributor", route.method, route.target, route.body), "contributor "+route.method+" "+route.target)
+		assertAllowedOutcome(t, fixture.request("admin", route.method, route.target, route.body), route.adminStatus, route.adminCode, "admin "+route.method+" "+route.target)
 	}
 	if response := fixture.request("contributor", http.MethodGet, "/api/workflow-runs", ``); response.Code != http.StatusOK {
 		t.Fatalf("contributor run list = %d: %s", response.Code, response.Body)
 	}
-	if response := fixture.request("user", http.MethodGet, "/api/workflow-runs", ``); response.Code != http.StatusForbidden {
-		t.Fatalf("user run list = %d: %s", response.Code, response.Body)
-	}
+	assertPermissionDenied(t, fixture.request("user", http.MethodGet, "/api/workflow-runs", ``), "user GET /api/workflow-runs")
 }
 
 func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
@@ -150,12 +194,8 @@ func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
 	if response := fixture.request("contributor", http.MethodGet, "/api/workflow-runs/2", ``); response.Code != http.StatusOK {
 		t.Fatalf("contributor view of another run = %d: %s", response.Code, response.Body)
 	}
-	if response := fixture.request("contributor", http.MethodPost, "/api/workflow-runs/2/cancel", ``); response.Code != http.StatusForbidden {
-		t.Fatalf("contributor cancel of another run = %d: %s", response.Code, response.Body)
-	}
-	if response := fixture.request("contributor", http.MethodPost, "/api/workflow-runs/2/retry", ``); response.Code != http.StatusForbidden {
-		t.Fatalf("contributor retry of another run = %d: %s", response.Code, response.Body)
-	}
+	assertPermissionDenied(t, fixture.request("contributor", http.MethodPost, "/api/workflow-runs/2/cancel", ``), "contributor cancel of another run")
+	assertPermissionDenied(t, fixture.request("contributor", http.MethodPost, "/api/workflow-runs/2/retry", ``), "contributor retry of another run")
 	if response := fixture.request("contributor", http.MethodPost, "/api/workflow-runs/1/cancel", ``); response.Code != http.StatusOK {
 		t.Fatalf("contributor cancel of its own run = %d: %s", response.Code, response.Body)
 	}
@@ -163,15 +203,20 @@ func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
 		t.Fatalf("admin cancel = %d: %s", response.Code, response.Body)
 	}
 	// Resolving a Fetch archive review changes local files, which a
-	// contributor may not do even for its own run.
-	for _, route := range []struct{ method, target, body string }{
-		{http.MethodPatch, "/api/workflow-candidates/1", `{"status":"resolved"}`},
-		{http.MethodPost, "/api/workflow-candidates/1/local-cleanup", `{"action":"delete_files"}`},
-		{http.MethodPost, "/api/workflow-candidates/1/archived-root-review", `{"action":"keep_archived"}`},
+	// contributor may not do even for its own run. Run the non-mutating
+	// reviews before resolving candidate 1 so admin passes the permission check
+	// on every route against the same pending candidate.
+	for _, route := range []struct {
+		method, target, body string
+		adminStatus          int
+		adminCode            string
+	}{
+		{http.MethodPost, "/api/workflow-candidates/1/local-cleanup", `{"action":"delete_files"}`, http.StatusBadRequest, "invalid_request"},
+		{http.MethodPost, "/api/workflow-candidates/1/archived-root-review", `{"action":"keep_archived"}`, http.StatusBadRequest, "invalid_request"},
+		{http.MethodPatch, "/api/workflow-candidates/1", `{"status":"resolved"}`, http.StatusOK, ""},
 	} {
-		if response := fixture.request("contributor", route.method, route.target, route.body); response.Code != http.StatusForbidden {
-			t.Errorf("contributor %s %s = %d, want 403: %s", route.method, route.target, response.Code, response.Body)
-		}
+		assertPermissionDenied(t, fixture.request("contributor", route.method, route.target, route.body), "contributor "+route.method+" "+route.target)
+		assertAllowedOutcome(t, fixture.request("admin", route.method, route.target, route.body), route.adminStatus, route.adminCode, "admin "+route.method+" "+route.target)
 	}
 }
 
@@ -193,12 +238,8 @@ func TestContributorCannotChangeTriggersItCouldNotCreate(t *testing.T) {
 		"enabled": false, "scheduleJson": scheduleJSON, "configJson": configJSON,
 	})
 	target := "/api/workflow-triggers/" + mustJSON(triggerID)
-	if response := fixture.request("contributor", http.MethodPatch, target, pause); response.Code != http.StatusForbidden {
-		t.Fatalf("contributor pause of a local scan trigger = %d: %s", response.Code, response.Body)
-	}
-	if response := fixture.request("contributor", http.MethodDelete, target, ``); response.Code != http.StatusForbidden {
-		t.Fatalf("contributor delete of a local scan trigger = %d: %s", response.Code, response.Body)
-	}
+	assertPermissionDenied(t, fixture.request("contributor", http.MethodPatch, target, pause), "contributor pause of a local scan trigger")
+	assertPermissionDenied(t, fixture.request("contributor", http.MethodDelete, target, ``), "contributor delete of a local scan trigger")
 	if response := fixture.request("admin", http.MethodPatch, target, pause); response.Code != http.StatusOK {
 		t.Fatalf("admin pause = %d: %s", response.Code, response.Body)
 	}

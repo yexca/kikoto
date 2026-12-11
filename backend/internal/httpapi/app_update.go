@@ -59,8 +59,11 @@ func (s *Server) getAppUpdate(w http.ResponseWriter, r *http.Request) {
 // newAppUpdateClient builds a client limited to the releases endpoint that
 // never follows redirects and uses the other-traffic proxy route.
 func (s *Server) newAppUpdateClient(ctx context.Context) (*http.Client, error) {
-	policyFor := func(proxy *url.URL) (*outbound.Policy, error) {
-		return outbound.NewPolicy([]outbound.Destination{{URL: s.appUpdateEndpoints.releasesAPIURL}}, outbound.Options{Proxy: proxy})
+	policyFor := s.appUpdateEndpoints.policyFor
+	if policyFor == nil {
+		policyFor = func(proxy *url.URL) (*outbound.Policy, error) {
+			return outbound.NewPolicy([]outbound.Destination{{URL: s.appUpdateEndpoints.releasesAPIURL}}, outbound.Options{Proxy: proxy})
+		}
 	}
 	policy, err := policyFor(nil)
 	if err != nil {

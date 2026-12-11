@@ -1,12 +1,10 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 func TestWorkPartyProvenanceMigrationRepairsCatalogOwnership(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 20)
 	var providerID int64
 	if err := db.QueryRow("SELECT id FROM metadata_provider WHERE code = 'dlsite'").Scan(&providerID); err != nil {
@@ -102,9 +100,7 @@ func TestWorkPartyProvenanceMigrationRepairsCatalogOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 21)
 	var invalidRelations, catalogRows int
 	if err := db.QueryRow("SELECT COUNT(*) FROM work_party WHERE source IN ('circle_refresh', 'remote_source_catalog')").Scan(&invalidRelations); err != nil {
 		t.Fatal(err)
@@ -161,4 +157,5 @@ func TestWorkPartyProvenanceMigrationRepairsCatalogOwnership(t *testing.T) {
 	if manualExternalID != "RG900084" {
 		t.Fatalf("manual projected circle = %q", manualExternalID)
 	}
+	migrateToHead(t, db)
 }

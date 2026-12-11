@@ -1,12 +1,10 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 func TestMarkedFavoriteListMigrationPreservesExplicitLegacyFavorites(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 27)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -22,9 +20,7 @@ func TestMarkedFavoriteListMigrationPreservesExplicitLegacyFavorites(t *testing.
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatalf("apply marked-list migration: %v", err)
-	}
+	migrateThrough(t, db, 28)
 	var userFavoritesKind, markedKind string
 	if err := db.QueryRow("SELECT kind FROM favorite_list WHERE id = 1").Scan(&userFavoritesKind); err != nil {
 		t.Fatal(err)
@@ -42,10 +38,10 @@ func TestMarkedFavoriteListMigrationPreservesExplicitLegacyFavorites(t *testing.
 	if membershipCount != 1 {
 		t.Fatalf("legacy membership count = %d, want 1", membershipCount)
 	}
+	migrateToHead(t, db)
 }
 
 func TestMarkedFavoriteListMigrationConvertsEmptyLegacyDefault(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 27)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -54,9 +50,7 @@ func TestMarkedFavoriteListMigrationConvertsEmptyLegacyDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatalf("apply marked-list migration: %v", err)
-	}
+	migrateThrough(t, db, 28)
 	var kind, name string
 	var sortOrder int
 	if err := db.QueryRow("SELECT kind, name, sort_order FROM favorite_list WHERE id = 1").Scan(&kind, &name, &sortOrder); err != nil {
@@ -72,10 +66,10 @@ func TestMarkedFavoriteListMigrationConvertsEmptyLegacyDefault(t *testing.T) {
 	if markedCount != 1 {
 		t.Fatalf("marked list count = %d, want 1", markedCount)
 	}
+	migrateToHead(t, db)
 }
 
 func TestMarkedFavoriteListMigrationMovesStateOnlyFavoritesOutOfConvertedDefault(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 27)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -87,9 +81,7 @@ func TestMarkedFavoriteListMigrationMovesStateOnlyFavoritesOutOfConvertedDefault
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatalf("apply marked-list migration: %v", err)
-	}
+	migrateThrough(t, db, 28)
 	var markedKind, userKind string
 	if err := db.QueryRow("SELECT kind FROM favorite_list WHERE id = 1").Scan(&markedKind); err != nil {
 		t.Fatal(err)
@@ -112,10 +104,10 @@ func TestMarkedFavoriteListMigrationMovesStateOnlyFavoritesOutOfConvertedDefault
 	if membershipCount != 1 {
 		t.Fatalf("state-only favorite membership count = %d, want 1", membershipCount)
 	}
+	migrateToHead(t, db)
 }
 
 func TestMarkedFavoriteListMigrationPreservesExistingUserStateTimestamps(t *testing.T) {
-	migrationDir := filepath.Join("..", "..", "migrations")
 	db := openMigratedThrough(t, 27)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -131,9 +123,7 @@ func TestMarkedFavoriteListMigrationPreservesExistingUserStateTimestamps(t *test
 		t.Fatal(err)
 	}
 
-	if err := Migrate(db, migrationDir); err != nil {
-		t.Fatalf("apply marked-list migration: %v", err)
-	}
+	migrateThrough(t, db, 28)
 	var listedUpdatedAt, unlistedUpdatedAt string
 	var listedFavorite, unlistedFavorite int
 	if err := db.QueryRow("SELECT updated_at, favorite FROM user_work_state WHERE user_id = 1 AND work_id = 1").Scan(&listedUpdatedAt, &listedFavorite); err != nil {
@@ -148,4 +138,5 @@ func TestMarkedFavoriteListMigrationPreservesExistingUserStateTimestamps(t *test
 	if listedFavorite != 1 || unlistedFavorite != 0 {
 		t.Fatalf("favorite summaries = %d / %d, want 1 / 0", listedFavorite, unlistedFavorite)
 	}
+	migrateToHead(t, db)
 }

@@ -44,6 +44,27 @@ func openMigratedThrough(t *testing.T, version int) *sqlutil.DB {
 	return db
 }
 
+// migrateThrough applies the numbered migrations of migrations/ up to and
+// including version, so a migration-N test checks migration N's own effect
+// before any later migration runs.
+func migrateThrough(t *testing.T, db *sqlutil.DB, version int) {
+	t.Helper()
+	sourceDir := filepath.Join("..", "..", "migrations")
+	if err := Migrate(db, copyNumberedMigrationsThrough(t, sourceDir, version)); err != nil {
+		t.Fatalf("migrate through %03d: %v", version, err)
+	}
+}
+
+// migrateToHead advances a database from an intermediate schema version to the
+// current migration catalog so a test also verifies its migrated rows survive
+// every later migration.
+func migrateToHead(t *testing.T, db *sqlutil.DB) {
+	t.Helper()
+	if err := Migrate(db, filepath.Join("..", "..", "migrations")); err != nil {
+		t.Fatalf("migrate to head: %v", err)
+	}
+}
+
 func chainImage(t *testing.T, version int) []byte {
 	t.Helper()
 	chainImages.Lock()

@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -10,9 +9,7 @@ import (
 // so the foreign-key checks of deleting a file never scan a table.
 func TestMigrationIndexesEveryRecordFileReference(t *testing.T) {
 	db := openMigratedThrough(t, 101)
-	if err := Migrate(db, filepath.Join("..", "..", "migrations")); err != nil {
-		t.Fatal(err)
-	}
+	migrateThrough(t, db, 102)
 	for _, lookup := range []string{
 		`SELECT 1 FROM record_asset_progress WHERE asset_id = 7`,
 		`SELECT 1 FROM record_asset_state WHERE asset_id = 7`,
@@ -39,4 +36,5 @@ func TestMigrationIndexesEveryRecordFileReference(t *testing.T) {
 			t.Errorf("%s plans %q, want an index", lookup, joined)
 		}
 	}
+	migrateToHead(t, db)
 }
