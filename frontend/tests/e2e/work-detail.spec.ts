@@ -563,6 +563,8 @@ test("@desktop image viewer zooms to any scale with the wheel and returns to fit
   const requested: string[] = [];
   let busyTiles = 1;
   await page.route("**/api/media/2/thumbnail**", (route) => {
+    // The tile's first failure asks whether one can come; it can.
+    if (route.request().method() === "HEAD") return route.fulfill({ status: 204 });
     const size = new URL(route.request().url()).searchParams.get("size") ?? "";
     requested.push(size);
     if (size === "tile" && busyTiles-- > 0) {
@@ -616,6 +618,29 @@ test("@desktop image viewer zooms to any scale with the wheel and returns to fit
   await page.keyboard.press("0");
   await expect(viewer.getByRole("button", { name: "Actual size" })).toBeVisible();
   await expect.poll(layoutWidth).toBe(fitted);
+});
+
+test("@desktop a gallery tile the server can never make is not asked for again", async ({ page }) => {
+  await page.clock.install();
+  const mediaItems = [mediaFixture(1, "01.mp3", "RJ00000000/Main/01.mp3", "audio"), imageFixture(2, "page.png")];
+  await mockApplication(page, undefined, false, 1, 0, mediaItems, undefined, { authenticated: true });
+  const requests: string[] = [];
+  // The file named as an image is not one, so no thumbnail of it will ever come.
+  await page.route("**/api/media/2/thumbnail**", (route) => {
+    requests.push(route.request().method());
+    return route.fulfill({ status: 404, json: { error: { code: "media_thumbnail_unavailable", retryable: false } } });
+  });
+  await page.goto("/RJ00000000");
+  await page.getByRole("button", { name: "Show folders" }).click();
+  await page
+    .getByRole("dialog", { name: "Folders" })
+    .getByRole("button", { name: /^Images/ })
+    .click();
+
+  // The first failure asks the server once, and the answer ends the retries.
+  await expect.poll(() => requests).toEqual(["GET", "HEAD"]);
+  await page.clock.runFor(30_000);
+  expect(requests).toEqual(["GET", "HEAD"]);
 });
 
 test("@desktop image viewer treats a screen preview the server sent whole as the image", async ({ page }) => {

@@ -52,6 +52,10 @@ func (s *Server) newMediaThumbnailers(run record.FFmpegFunc) map[string]*record.
 // The image itself answers instead when a smaller copy would not help or
 // cannot be had: it is already inside the box, it is animated and the viewer
 // asks for it, ffmpeg cannot make one, or the viewer's preview is busy.
+//
+// HEAD runs the same checks without making or sending anything, so a client
+// whose thumbnail failed can tell one that will never come (404) from one
+// worth asking for again.
 func (s *Server) serveMediaThumbnail(w http.ResponseWriter, r *http.Request) {
 	size := r.URL.Query().Get("size")
 	box, ok := mediaThumbnailBoxes[size]
@@ -75,6 +79,12 @@ func (s *Server) serveMediaThumbnail(w http.ResponseWriter, r *http.Request) {
 	info, ok := inlineRasterFile(path)
 	if !ok {
 		writeMediaThumbnailUnavailable(w)
+		return
+	}
+	if r.Method == http.MethodHead {
+		// A viewer whose thumbnail failed to load asks only whether one can
+		// come; this image can, so nothing is made for the question.
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	header := record.ReadImageHeader(path)

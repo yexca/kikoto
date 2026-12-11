@@ -269,4 +269,7 @@ cleanup removes those of locations that no longer exist. Responses are
 `Cache-Control: private, no-cache` with an `ETag` for the revision, which
 names the thumbnail version, and the size. A tile that cannot be made yet
 answers `503 media_thumbnail_busy`, and a gallery or filmstrip tile asks again
-a few times, then shows its icon.
+a few times, then shows its icon. An image element cannot read the status of
+a failed load, so a tile's first failure also sends `HEAD` to the same URL,
+which runs the checks above without making a thumbnail: a `404` there shows
+the icon at once instead of asking again.

@@ -1,5 +1,14 @@
 import type { MediaPlaybackLocation } from "@/lib/playbackQueueApi";
-import { deleteJSON, getJSON, getText, postJSON, postJSONBody, putJSONBody, sendJSONBody } from "@/lib/apiTransport";
+import {
+  deleteJSON,
+  fetchAPI,
+  getJSON,
+  getText,
+  postJSON,
+  postJSONBody,
+  putJSONBody,
+  sendJSONBody,
+} from "@/lib/apiTransport";
 
 export type MediaProgressUpdate = {
   workId: number;
@@ -326,6 +335,15 @@ export type MediaCleanupResult = {
 };
 
 export const mediaApi = {
+  /**
+   * Whether a work image thumbnail at `path` that failed to load may still
+   * come. A HEAD request runs the server's checks without making one; a client
+   * error such as 404 means it never will, anything else is worth another try.
+   */
+  mediaThumbnailMayLoad: async (path: string, signal?: AbortSignal) => {
+    const { status } = await fetchAPI(path, { method: "HEAD", signal });
+    return status < 400 || status >= 500 || status === 408 || status === 429;
+  },
   getMediaText: (locationId: number, signal?: AbortSignal) =>
     getJSON<MediaTextPreview>(`/api/media/${locationId}/text`, signal),
   /**

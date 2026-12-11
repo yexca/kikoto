@@ -57,8 +57,8 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 		}
 		return os.WriteFile(strings.TrimPrefix(args[len(args)-1], "file:"), []byte{0xff, 0xd8, 0xff, 0xd9}, 0o644)
 	})
-	get := func(id, size, etag string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodGet, "/api/media/"+id+"/thumbnail?size="+size, nil)
+	ask := func(method, id, size, etag string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, "/api/media/"+id+"/thumbnail?size="+size, nil)
 		request.SetPathValue("id", id)
 		if etag != "" {
 			request.Header.Set("If-None-Match", etag)
@@ -67,6 +67,7 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 		fixture.server.serveMediaThumbnail(response, request)
 		return response
 	}
+	get := func(id, size, etag string) *httptest.ResponseRecorder { return ask(http.MethodGet, id, size, etag) }
 	original := func(name string, response *httptest.ResponseRecorder) {
 		t.Helper()
 		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "image/png" {
@@ -78,6 +79,11 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 	fixture.server.Routes().ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, "/api/media/6/thumbnail?size=tile", nil))
 	if anonymous.Code != http.StatusUnauthorized || calls.Load() != 0 {
 		t.Fatalf("anonymous thumbnail = %d, ffmpeg runs %d", anonymous.Code, calls.Load())
+	}
+
+	// HEAD only says a thumbnail can come; it makes none.
+	if response := ask(http.MethodHead, "6", "tile", ""); response.Code != http.StatusNoContent || calls.Load() != 0 {
+		t.Fatalf("HEAD of an image = %d, ffmpeg runs %d", response.Code, calls.Load())
 	}
 
 	tile := get("6", "tile", "")
@@ -116,6 +122,9 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 	runs = calls.Load()
 	if response := get("6", "tile", ""); response.Code != http.StatusNotFound || calls.Load() != runs {
 		t.Fatalf("page named as an image = %d, ffmpeg runs %d", response.Code, calls.Load()-runs)
+	}
+	if response := ask(http.MethodHead, "6", "tile", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("HEAD of a page named as an image = %d, want 404", response.Code)
 	}
 }
 
