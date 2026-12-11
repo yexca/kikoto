@@ -28,3 +28,14 @@
   removes the fetched card metadata and covers with **Remote card metadata**.
 
 </details>
+
+<details>
+<summary><strong>Operations and reliability</strong></summary>
+
+- The Go toolchain is updated to 1.26.12, which fixes excessive memory and CPU
+  use when parsing uploads and media types (GO-2026-7037, GO-2026-7039), host
+  names (GO-2026-7051), and proxied trailers (GO-2026-7052), and stops an
+  HTTP/2 connection made through an HTTPS proxy from being reused for another
+  destination (GO-2026-7049).
+
+</details>

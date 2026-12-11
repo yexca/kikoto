@@ -5,7 +5,7 @@
 
 - Docker と Docker Compose。
 - ローカルで開発する場合は任意:
-  - Go 1.26.11。
+  - Go 1.26.12。
   - Node.js 24.22.1 と npm 11.19.1。
 
 ## Docker で実行する
