@@ -21,20 +21,33 @@ func (s *Server) newCodeCardFiller() *codecard.Filler {
 	return codecard.NewFiller(s.Go, s.fillCodeCard, codeCardPause)
 }
 
+// cardMetadataState is what a page reports about the card fill of its cards
+// that nothing describes yet.
+type cardMetadataState struct {
+	// Pending counts the cards being requested.
+	Pending int `json:"pending"`
+	// Failed counts the cards whose request failed a short while ago or that
+	// wait for the provider pause; a retry asks again for those that failed.
+	Failed int `json:"failed"`
+	// RetryAt is when the provider pause ends and the cards are asked again.
+	RetryAt *time.Time `json:"retryAt,omitempty"`
+}
+
 // describeFolderSourceCards fills the cards of a source without a catalog,
 // whose works are only folder names, with what Kikoto already knows about
 // each code: a work in this library that a provider describes, a stored code
 // card, or a catalog entry, and a cached cover. Codes nothing describes join
 // the card fill, which requests them from DLsite one at a time in the
-// background; the count it returns says how many of the page's codes it is
-// still filling. Only the page shown is filled, never the whole source.
-func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, works []remoteWorkSummary) ([]remoteWorkSummary, int, error) {
+// background; the state it returns says how that fill goes for the page, and
+// is nil when nothing is left to fill. retry asks again at once for the codes
+// whose fill failed. Only the page shown is filled, never the whole source.
+func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, works []remoteWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
 	if len(works) == 0 {
-		return works, 0, nil
+		return works, nil, nil
 	}
 	described, err := s.describedFolderSourceWorks(ctx, userID, works)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	codes := make([]string, 0, len(works))
 	for index, work := range works {
@@ -44,7 +57,7 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, wo
 	}
 	stored, err := codecard.Lookup(ctx, s.db, codes)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	uncarded := make([]string, 0, len(codes))
 	for _, code := range codes {
@@ -54,7 +67,7 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, wo
 	}
 	catalogs, err := codecard.CatalogCards(ctx, s.db, uncarded)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	result := append(make([]remoteWorkSummary, 0, len(works)), works...)
 	for index := range result {
@@ -73,10 +86,19 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, wo
 		}
 	}
 	if len(uncarded) == 0 || s.cfg.IsDemo() {
-		return result, 0, nil
+		return result, nil, nil
+	}
+	if retry {
+		s.codeCards.Retry(uncarded)
 	}
 	s.codeCards.Enqueue(uncarded)
-	return result, s.codeCards.Pending(uncarded), nil
+	fill := s.codeCards.State(uncarded)
+	state := &cardMetadataState{Pending: fill.Pending, Failed: fill.Failed}
+	if !fill.ResumeAt.IsZero() {
+		resumeAt := fill.ResumeAt.UTC()
+		state.RetryAt = &resumeAt
+	}
+	return result, state, nil
 }
 
 // describedFolderSourceWorks returns, by card index, the Library card of each
@@ -233,9 +255,9 @@ func (s *Server) clearCodeCards(ctx context.Context) (int, error) {
 // the source has no catalog; a catalog source's page already describes them.
 // It runs after the address visibility rule, because the covers it adds are
 // Kikoto's own.
-func (s *Server) describeFolderSourcePage(ctx context.Context, userID int64, source remoteSourceForUse, works []remoteWorkSummary) ([]remoteWorkSummary, int, error) {
+func (s *Server) describeFolderSourcePage(ctx context.Context, userID int64, source remoteSourceForUse, works []remoteWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
 	if sourceHasCatalog(source.SourceType) {
-		return works, 0, nil
+		return works, nil, nil
 	}
-	return s.describeFolderSourceCards(ctx, userID, works)
+	return s.describeFolderSourceCards(ctx, userID, works, retry)
 }

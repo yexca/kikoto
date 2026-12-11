@@ -63,16 +63,25 @@ func TestFillerWaitsBeforeAskingAgainAfterAFailure(t *testing.T) {
 	filler.Enqueue([]string{"RJ00000001", "RJ00000002"})
 	filler.runWorker()
 
-	// A failed code is not pending, so a page showing it stops waiting for it.
+	// A failed code is not pending but failed, so a page showing it stops
+	// waiting for it and can offer a retry.
 	filler.Enqueue([]string{"RJ00000001"})
-	if got := filler.Pending([]string{"RJ00000001"}); got != 0 {
-		t.Fatalf("pending right after a failure = %d, want 0", got)
+	if got := filler.State([]string{"RJ00000001"}); got != (PageState{Failed: 1}) {
+		t.Fatalf("state right after a failure = %+v", got)
 	}
 	filler.now = filler.now.Add(retryAfter)
 	filler.Enqueue([]string{"RJ00000001"})
 	filler.runWorker()
 	if got := strings.Join(filler.filled, ","); got != "RJ00000001,RJ00000002,RJ00000001" {
 		t.Fatalf("filled = %s", got)
+	}
+
+	// A retry asks again at once.
+	filler.Enqueue([]string{"RJ00000001"})
+	filler.Retry([]string{"RJ00000001"})
+	filler.Enqueue([]string{"RJ00000001"})
+	if got := filler.State([]string{"RJ00000001"}); got != (PageState{Pending: 1}) {
+		t.Fatalf("state after a retry = %+v", got)
 	}
 }
 
@@ -84,9 +93,11 @@ func TestFillerStopsAskingWhileTheProviderIsUnavailable(t *testing.T) {
 	if got := strings.Join(filler.filled, ","); got != "RJ00000001" {
 		t.Fatalf("filled = %s, want the queue dropped after the provider failed", got)
 	}
+	// A retry does not lift the pause; the page says when it ends.
+	filler.Retry([]string{"RJ00000003"})
 	filler.Enqueue([]string{"RJ00000003"})
-	if got := filler.Pending([]string{"RJ00000003"}); got != 0 || filler.worker != nil {
-		t.Fatalf("pending during the pause = %d, worker started %v", got, filler.worker != nil)
+	if got := filler.State([]string{"RJ00000003"}); got != (PageState{Failed: 1, ResumeAt: filler.now.Add(5 * time.Minute)}) || filler.worker != nil {
+		t.Fatalf("state during the pause = %+v, worker started %v", got, filler.worker != nil)
 	}
 	filler.now = filler.now.Add(5 * time.Minute)
 	filler.Enqueue([]string{"RJ00000003"})

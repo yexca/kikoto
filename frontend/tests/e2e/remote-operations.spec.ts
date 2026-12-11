@@ -1440,6 +1440,58 @@ test("an OpenList tab shows an unindexed source as empty and an incomplete index
   );
 });
 
+test("an OpenList tab says its cards are filling and retries the ones that failed", async ({ page }) => {
+  let phase: "pending" | "failed" | "filled" = "pending";
+  const retries: string[] = [];
+  await mockRemoteSource(page, () => undefined, { role: "user" });
+  await page.route("**/api/library-sources", (route) =>
+    route.fulfill({
+      json: [
+        librarySourceFixture({
+          id: 1,
+          code: "example_remote",
+          displayName: "Example Remote",
+          sourceType: "openlist",
+          catalog: false,
+        }),
+      ] satisfies LibrarySource[],
+    }),
+  );
+  await page.route("**/api/remote-sources/1/works?*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("retryCards") === "true") {
+      retries.push(phase);
+      phase = "filled";
+    }
+    const title = phase === "filled" ? "Described remote work" : "[RJ00000051] Example folder";
+    const works = [remoteWorkFixture({ remoteId: "51", primaryCode: "RJ00000051", title })];
+    const cardMetadata = {
+      pending: { pending: 1, failed: 0 },
+      failed: { pending: 0, failed: 1 },
+      filled: undefined,
+    }[phase];
+    return route.fulfill({ json: { ...remoteWorksResponseFixture(works, { sortApplied: false }), cardMetadata } });
+  });
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+
+  // A card still showing its folder name reads as on its way.
+  await expect(page.getByText("[RJ00000051] Example folder", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Getting details" })).toHaveText(
+    "Getting details for 1 work…",
+  );
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+
+  // The page reads itself again and shows a failure with a retry.
+  phase = "failed";
+  await expect(page.getByText("Details for 1 work could not be loaded.", { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByText("Described remote work", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Details for" })).toHaveCount(0);
+  expect(retries).toEqual(["failed"]);
+});
+
 test("a source manager opens the OpenList index from the source tab", async ({ page }) => {
   await mockRemoteSource(page, () => undefined);
   await page.route("**/api/library-sources", (route) =>

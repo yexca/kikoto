@@ -63,7 +63,10 @@ DLsite lists no product for, and `cover_cached` when the card fill saved the
 product cover into the cover cache. Only the codes of a page a viewer opens
 are filled, one at a time with metadata sync's request delay, by an
 in-memory queue that holds the newest page first and keeps nothing across
-restarts. A card is not a metadata snapshot: it never creates a `work`,
+restarts. A failed code waits ten minutes before a page queues it again, and
+a rate limit or timeout pauses every code for five minutes; a page reports
+its pending and failed cards and the end of a pause as `cardMetadata`, and
+its `retryCards` request lifts the ten-minute wait but never the pause. A card is not a metadata snapshot: it never creates a `work`,
 metadata sync ignores it, and search does not read it. The `code_cards`
 database cleanup task deletes every card and the cached covers of codes no
 work has.

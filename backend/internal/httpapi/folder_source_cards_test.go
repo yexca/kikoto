@@ -56,8 +56,11 @@ func (client *codeCardDLsiteClient) requestCount(code string) int {
 }
 
 type folderCardPage struct {
-	MetadataPending int `json:"metadataPending"`
-	Works           []struct {
+	CardMetadata *struct {
+		Pending int `json:"pending"`
+		Failed  int `json:"failed"`
+	} `json:"cardMetadata"`
+	Works []struct {
 		RemoteCode  string   `json:"remoteCode"`
 		Title       string   `json:"title"`
 		Circle      string   `json:"circle"`
@@ -110,8 +113,9 @@ func TestOpenListCardsShowWhatIsKnownAndFillTheRestFromDLsite(t *testing.T) {
 	waitOpenListIndexIdle(t, server, created.ID)
 
 	first := listFolderCards(t, server, actor, created.ID)
-	if len(first.Works) != 3 {
-		t.Fatalf("works = %+v", first.Works)
+	// The two codes nothing describes are being requested.
+	if len(first.Works) != 3 || first.CardMetadata == nil || first.CardMetadata.Pending == 0 || first.CardMetadata.Failed != 0 {
+		t.Fatalf("first page = %+v", first)
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for server.codeCards.Pending([]string{"RJ00000001", "RJ00000004"}) > 0 {
@@ -122,7 +126,7 @@ func TestOpenListCardsShowWhatIsKnownAndFillTheRestFromDLsite(t *testing.T) {
 	}
 
 	page := listFolderCards(t, server, actor, created.ID)
-	if page.MetadataPending != 0 || len(page.Works) != 3 {
+	if page.CardMetadata != nil || len(page.Works) != 3 {
 		t.Fatalf("page = %+v", page)
 	}
 	filled, library, unlisted := page.Works[0], page.Works[1], page.Works[2]

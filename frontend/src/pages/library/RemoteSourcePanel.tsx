@@ -26,6 +26,7 @@ import type { SearchClause } from "@/lib/librarySearchClauses";
 
 import type { RemoteSourceViewState } from "./libraryBrowseModel";
 import { LibraryResultCount } from "./LibraryResultCount";
+import { RemoteCardMetadataNotice } from "./RemoteCardMetadataNotice";
 import {
   remoteSourceBrowseModel,
   remoteSourcePanelModel,
@@ -36,6 +37,7 @@ import { RemoteWorkCard } from "./RemoteWorkCard";
 import { recommendationRevealDelay, useRemoteRecommendations } from "./useRemoteRecommendations";
 import { useRemoteSourceActions } from "./useRemoteSourceActions";
 import { useRemoteSourceSelection } from "./useRemoteSourceSelection";
+import type { RemoteSourceWorks } from "./useRemoteSourceWorks";
 
 // The last page each remote source returned in this session sizes its loading
 // skeleton, so a small catalog does not flash a full grid of placeholders.
@@ -236,8 +238,7 @@ export function RemoteSourcePanel({
   source,
   recommendationsEnabled,
   recommendationSessionId,
-  result,
-  loading,
+  remoteWorks,
   viewState,
   selectionMode,
   onSelectionModeChange,
@@ -258,8 +259,8 @@ export function RemoteSourcePanel({
   source: LibrarySource;
   recommendationsEnabled: boolean;
   recommendationSessionId: string;
-  result: RemoteWorksResponse | null;
-  loading: boolean;
+  /** The page shown, whether it is loading, and how its cards fill in. */
+  remoteWorks: Pick<RemoteSourceWorks, "result" | "isLoading" | "cardFill">;
   viewState: RemoteSourceViewState;
   selectionMode: boolean;
   onSelectionModeChange: (active: boolean) => void;
@@ -282,6 +283,7 @@ export function RemoteSourcePanel({
 }) {
   const toast = useToast();
   const { t } = useTranslation();
+  const { result, isLoading: loading, cardFill } = remoteWorks;
   // Errors also produce a result, so no result means the first page is still on its way.
   const isInitialLoading = result === null;
   useEffect(() => {
@@ -376,6 +378,9 @@ export function RemoteSourcePanel({
         !(index.status === "none" && model.visibleWorks.length === 0 && searchClauses.length === 0) && (
           <OpenListIndexNotice summary={index} onOpenIndex={onOpenIndex} />
         )}
+      {!model.remoteError && !isInitialLoading && (
+        <RemoteCardMetadataNotice state={cardFill.state} stalled={cardFill.stalled} onRetry={cardFill.retry} />
+      )}
       <RemoteSourceResults
         source={source}
         visibleWorks={model.visibleWorks}

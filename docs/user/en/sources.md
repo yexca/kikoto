@@ -44,7 +44,10 @@ for a work in the Library, otherwise a voice actor's or circle's catalog.
 For the codes on the page shown that nothing describes, Kikoto asks DLsite
 for the title, circle, cover, and tags one code at a time in the background,
 with the request delay of a metadata sync, and the page fills in as they
-arrive. Only the pages you open are requested, never the whole source; a
+arrive. A line above the cards counts the details still on their way. When
+some cannot be loaded, **Try again** asks for them again; while DLsite limits
+requests, the line names the time the page asks again by itself. Only the
+pages you open are requested, never the whole source; a
 code DLsite does not list keeps its folder name and is not requested again.
 These details only describe the card: search still matches codes and folder
 names, and they are not a work's metadata.

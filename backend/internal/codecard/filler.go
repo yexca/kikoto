@@ -100,17 +100,53 @@ func (f *Filler) Enqueue(codes []string) {
 	f.running = true
 }
 
+// PageState is what the card fill says about the codes of a page that have
+// no card.
+type PageState struct {
+	// Pending counts the codes queued or being filled.
+	Pending int
+	// Failed counts the other codes: their fill failed a short while ago, or
+	// the provider pause holds them.
+	Failed int
+	// ResumeAt is when the provider pause ends, or zero while none holds.
+	ResumeAt time.Time
+}
+
 // Pending counts the codes that are queued or being filled.
 func (f *Filler) Pending(codes []string) int {
+	return f.State(codes).Pending
+}
+
+// State reports the card fill of codes that have no card.
+func (f *Filler) State(codes []string) PageState {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	pending := 0
+	now := f.now()
+	paused := now.Before(f.pausedUntil)
+	state := PageState{}
 	for _, code := range uniqueCodes(codes) {
-		if f.queued[code] || code == f.active {
-			pending++
+		switch {
+		case f.queued[code] || code == f.active:
+			state.Pending++
+		case paused || now.Before(f.waitUntil[code]):
+			// A code neither pending nor held was just filled.
+			state.Failed++
 		}
 	}
-	return pending
+	if paused {
+		state.ResumeAt = f.pausedUntil
+	}
+	return state
+}
+
+// Retry forgets that the fill of codes failed, so Enqueue queues them again
+// at once instead of after the wait. A provider pause still holds.
+func (f *Filler) Retry(codes []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, code := range uniqueCodes(codes) {
+		delete(f.waitUntil, code)
+	}
 }
 
 func (f *Filler) run(ctx context.Context) {

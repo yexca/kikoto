@@ -25,8 +25,18 @@ export type RemoteWorksResponse = {
   recommendationUnavailable?: boolean;
   /** The directory index of a source without a catalog, such as OpenList. */
   index?: OpenListIndexSummary;
-  /** Cards of a source without a catalog whose metadata the server is still requesting. */
-  metadataPending?: number;
+  /** The card fill of a page of a source without a catalog, while cards are left to fill. */
+  cardMetadata?: RemoteCardMetadata;
+};
+
+/** How the server fills the cards of a page that nothing describes yet. */
+export type RemoteCardMetadata = {
+  /** Cards being requested. */
+  pending: number;
+  /** Cards whose request failed a short while ago or waits for the provider. */
+  failed: number;
+  /** When the provider stops limiting requests and the cards are asked again. */
+  retryAt?: string;
 };
 
 export type RemoteWork = {
@@ -372,9 +382,10 @@ export const remoteSourceApi = {
     recommendBadges = false,
     signal?: AbortSignal,
     recommendationSession = "",
+    retryCards = false,
   ) =>
     getJSON<RemoteWorksResponse>(
-      `/api/remote-sources/${id}/works?page=${page}&pageSize=${pageSize}&sort=${encodeURIComponent(sort)}&direction=${encodeURIComponent(direction)}&seed=${seed}&recommendBadges=${recommendBadges}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${recommendationSession ? `&recommendationSession=${encodeURIComponent(recommendationSession)}` : ""}`,
+      `/api/remote-sources/${id}/works?page=${page}&pageSize=${pageSize}&sort=${encodeURIComponent(sort)}&direction=${encodeURIComponent(direction)}&seed=${seed}&recommendBadges=${recommendBadges}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${recommendationSession ? `&recommendationSession=${encodeURIComponent(recommendationSession)}` : ""}${retryCards ? "&retryCards=true" : ""}`,
       signal,
     ),
   scoreRemoteRecommendations: (
