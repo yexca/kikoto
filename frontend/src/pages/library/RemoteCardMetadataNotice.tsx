@@ -8,8 +8,8 @@ import { cn } from "@/lib/tailwindClassNames";
 /**
  * What a source tab says while the server still fills the cards of the page
  * shown, so a card that shows only its folder name is read as on its way or
- * failed rather than as all there is. `stalled` means the page stopped asking
- * while cards were still pending. Nothing shows once every card is filled.
+ * failed rather than as all there is. `stalled` means no card arrived for a
+ * while, so the page stopped asking while cards were still pending. Nothing shows once every card is filled.
  */
 export function RemoteCardMetadataNotice({
   state,
@@ -23,13 +23,13 @@ export function RemoteCardMetadataNotice({
   const { t, i18n } = useTranslation();
   if (!state || (state.pending === 0 && state.failed === 0)) return null;
   const working = state.pending > 0;
-  const paused = !working && Boolean(state.retryAt);
+  const paused = !working && state.retryAt !== undefined;
   const text = working
     ? t("library.cardMetadataPending", { count: state.pending })
     : paused
       ? t("library.cardMetadataPaused", {
           count: state.failed,
-          time: new Date(state.retryAt ?? "").toLocaleTimeString(i18n.language, {
+          time: new Date(state.retryAt ?? 0).toLocaleTimeString(i18n.language, {
             hour: "2-digit",
             minute: "2-digit",
           }),

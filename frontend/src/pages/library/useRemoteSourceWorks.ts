@@ -14,16 +14,12 @@ import { startLoad } from "@/lib/effectScope";
 
 import { defaultRemoteSourceViewState, remoteLibrarySort, type RemoteSourceViewState } from "./libraryBrowseModel";
 import type { LibraryTab } from "./libraryRoutes";
-
-// While the server fills a page's cards, the page is read again this often,
-// at most this many times before the page offers a retry instead.
-const metadataRefreshDelayMs = 3000;
-const maxMetadataRefreshes = 40;
+import { cardPauseDelay, cardRefreshDelay, trackCardFill, type CardFillProgress } from "./remoteCardFill";
 
 /** The card fill of the page shown, and what the page can do about it. */
 export type RemoteCardFill = {
   state: RemoteCardMetadata | undefined;
-  /** The page stopped reading itself again while cards were still pending. */
+  /** No card arrived for a while, so the page stopped reading itself again while cards were still pending. */
   stalled: boolean;
   /** Asks again at once for the cards whose request failed, and reads the page again. */
   retry: () => void;
@@ -213,15 +209,21 @@ export function useRemoteSourceWorks({
   };
 
   // While the server still fills the cards of a source without a catalog, the
-  // shown page is read again without a loading state, a bounded number of
-  // times per page, so the cards fill in. When the provider limits requests
-  // the page asks again once the pause ends. A failed read keeps the page, and
-  // any other load started meanwhile wins.
-  const [metadataRounds, setMetadataRounds] = useState({ key: "", count: 0 });
+  // shown page is read again without a loading state, as `remoteCardFill`
+  // paces it, so the cards fill in. When the provider limits requests the page
+  // asks again once the pause ends. A failed read keeps the page and is paced
+  // as one that brought nothing, and any other load started meanwhile wins.
+  const cardProgress = useRef<CardFillProgress | null>(null);
+  const pauseAskedFor = useRef<number | undefined>(undefined);
+  const [stalledKey, setStalledKey] = useState("");
+  const [failedRefreshes, setFailedRefreshes] = useState(0);
   const refreshShown = useStableCallback((retryCards: boolean) => {
     if (tab.kind !== "source" || result?.sourceId !== tab.source.id) return;
     const sourceState = sourceStates[tab.source.id] ?? defaultRemoteSourceViewState;
     const seq = ++requestSeq.current;
+    const failed = () => {
+      if (seq === requestSeq.current) setFailedRefreshes((count) => count + 1);
+    };
     api
       .listRemoteSourceWorks(
         tab.source.id,
@@ -237,37 +239,53 @@ export function useRemoteSourceWorks({
         retryCards,
       )
       .then((loaded) => {
-        if (seq === requestSeq.current && loaded.status === "ok") setResult(loaded);
+        if (loaded.status !== "ok") failed();
+        else if (seq === requestSeq.current) setResult(loaded);
       })
-      .catch(() => {});
+      .catch(failed);
   });
   const cardMetadata = visible && result?.status === "ok" ? result.cardMetadata : undefined;
   const metadataPending = cardMetadata?.pending ?? 0;
   const metadataRetryAt = metadataPending === 0 && cardMetadata?.failed ? cardMetadata.retryAt : undefined;
   const metadataKey = `${result?.sourceId ?? 0}:${result?.page ?? 0}:${query}`;
-  const metadataCount = metadataRounds.key === metadataKey ? metadataRounds.count : 0;
   useEffect(() => {
     if (isLoading) return;
     let timer: number;
     if (metadataPending > 0) {
-      if (metadataCount >= maxMetadataRefreshes) return;
-      timer = window.setTimeout(() => {
-        setMetadataRounds({ key: metadataKey, count: metadataCount + 1 });
-        refreshShown(false);
-      }, metadataRefreshDelayMs);
-    } else if (metadataRetryAt) {
-      const wait = Math.max(0, Date.parse(metadataRetryAt) - Date.now()) + 1000;
-      timer = window.setTimeout(() => refreshShown(true), wait);
+      const now = Date.now();
+      cardProgress.current = trackCardFill(cardProgress.current, metadataKey, metadataPending, now);
+      const delay = cardRefreshDelay(cardProgress.current, now);
+      if (delay === null) {
+        setStalledKey(metadataKey);
+        return;
+      }
+      // A page shown again after it stalled starts over.
+      setStalledKey((key) => (key === metadataKey ? "" : key));
+      timer = window.setTimeout(() => refreshShown(false), delay);
+    } else if (metadataRetryAt !== undefined) {
+      cardProgress.current = null;
+      // Every read brings a new pause end, so the same one again means the last read failed.
+      const askedBefore = pauseAskedFor.current === metadataRetryAt;
+      timer = window.setTimeout(
+        () => {
+          pauseAskedFor.current = metadataRetryAt;
+          refreshShown(true);
+        },
+        cardPauseDelay(metadataRetryAt, Date.now(), askedBefore),
+      );
     } else {
+      cardProgress.current = null;
+      pauseAskedFor.current = undefined;
       return;
     }
     return () => window.clearTimeout(timer);
-  }, [isLoading, metadataCount, metadataKey, metadataPending, metadataRetryAt, refreshShown, result]);
+  }, [isLoading, failedRefreshes, metadataKey, metadataPending, metadataRetryAt, refreshShown, result]);
   const cardFill: RemoteCardFill = {
     state: cardMetadata,
-    stalled: metadataPending > 0 && metadataCount >= maxMetadataRefreshes,
+    stalled: metadataPending > 0 && stalledKey === metadataKey,
     retry: () => {
-      setMetadataRounds({ key: metadataKey, count: 0 });
+      cardProgress.current = null;
+      setStalledKey("");
       refreshShown(true);
     },
   };

@@ -96,7 +96,7 @@ func TestFillerStopsAskingWhileTheProviderIsUnavailable(t *testing.T) {
 	// A retry does not lift the pause; the page says when it ends.
 	filler.Retry([]string{"RJ00000003"})
 	filler.Enqueue([]string{"RJ00000003"})
-	if got := filler.State([]string{"RJ00000003"}); got != (PageState{Failed: 1, ResumeAt: filler.now.Add(5 * time.Minute)}) || filler.worker != nil {
+	if got := filler.State([]string{"RJ00000003"}); got != (PageState{Failed: 1, ResumeIn: 5 * time.Minute}) || filler.worker != nil {
 		t.Fatalf("state during the pause = %+v, worker started %v", got, filler.worker != nil)
 	}
 	filler.now = filler.now.Add(5 * time.Minute)

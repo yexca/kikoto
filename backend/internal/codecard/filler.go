@@ -108,8 +108,10 @@ type PageState struct {
 	// Failed counts the other codes: their fill failed a short while ago, or
 	// the provider pause holds them.
 	Failed int
-	// ResumeAt is when the provider pause ends, or zero while none holds.
-	ResumeAt time.Time
+	// ResumeIn is how long the provider pause still holds, or zero while none
+	// does. It is a duration, not a time, so a viewer whose clock differs
+	// from the server's still waits the pause out.
+	ResumeIn time.Duration
 }
 
 // Pending counts the codes that are queued or being filled.
@@ -134,7 +136,7 @@ func (f *Filler) State(codes []string) PageState {
 		}
 	}
 	if paused {
-		state.ResumeAt = f.pausedUntil
+		state.ResumeIn = f.pausedUntil.Sub(now)
 	}
 	return state
 }

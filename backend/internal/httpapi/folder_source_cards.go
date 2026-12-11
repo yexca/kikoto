@@ -29,8 +29,9 @@ type cardMetadataState struct {
 	// Failed counts the cards whose request failed a short while ago or that
 	// wait for the provider pause; a retry asks again for those that failed.
 	Failed int `json:"failed"`
-	// RetryAt is when the provider pause ends and the cards are asked again.
-	RetryAt *time.Time `json:"retryAt,omitempty"`
+	// RetryInSeconds is how long, by the server's clock, the provider pause
+	// still holds before the cards are asked again; absent while none holds.
+	RetryInSeconds int `json:"retryInSeconds,omitempty"`
 }
 
 // describeFolderSourceCards fills the cards of a source without a catalog,
@@ -41,11 +42,13 @@ type cardMetadataState struct {
 // background; the state it returns says how that fill goes for the page, and
 // is nil when nothing is left to fill. retry asks again at once for the codes
 // whose fill failed. Only the page shown is filled, never the whole source.
-func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, works []remoteWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
+// summaries are the Library cards of the page's works, by work id, as the
+// page's library state read them.
+func (s *Server) describeFolderSourceCards(ctx context.Context, works []remoteWorkSummary, summaries map[int64]libraryWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
 	if len(works) == 0 {
 		return works, nil, nil
 	}
-	described, err := s.describedFolderSourceWorks(ctx, userID, works)
+	described, err := s.describedFolderSourceWorks(ctx, works, summaries)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -94,16 +97,17 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, userID int64, wo
 	s.codeCards.Enqueue(uncarded)
 	fill := s.codeCards.State(uncarded)
 	state := &cardMetadataState{Pending: fill.Pending, Failed: fill.Failed}
-	if !fill.ResumeAt.IsZero() {
-		resumeAt := fill.ResumeAt.UTC()
-		state.RetryAt = &resumeAt
+	if fill.ResumeIn > 0 {
+		// Rounded up, so a page never asks again before the pause has ended.
+		state.RetryInSeconds = int((fill.ResumeIn + time.Second - 1) / time.Second)
 	}
 	return result, state, nil
 }
 
 // describedFolderSourceWorks returns, by card index, the Library card of each
-// card's work that a provider describes.
-func (s *Server) describedFolderSourceWorks(ctx context.Context, userID int64, works []remoteWorkSummary) (map[int]libraryWorkSummary, error) {
+// card's work that a provider describes, out of the Library cards the page's
+// library state already read.
+func (s *Server) describedFolderSourceWorks(ctx context.Context, works []remoteWorkSummary, summaries map[int64]libraryWorkSummary) (map[int]libraryWorkSummary, error) {
 	ids := []int64{}
 	for _, work := range works {
 		if work.WorkID != nil {
@@ -118,16 +122,8 @@ func (s *Server) describedFolderSourceWorks(ctx context.Context, userID int64, w
 	if err != nil {
 		return nil, err
 	}
-	describedList := []int64{}
-	for id := range describedIDs {
-		describedList = append(describedList, id)
-	}
-	summaries, err := s.libraryWorkSummariesByID(ctx, userID, describedList)
-	if err != nil {
-		return nil, err
-	}
 	for index, work := range works {
-		if work.WorkID == nil {
+		if work.WorkID == nil || !describedIDs[*work.WorkID] {
 			continue
 		}
 		if summary, ok := summaries[*work.WorkID]; ok {
@@ -255,9 +251,9 @@ func (s *Server) clearCodeCards(ctx context.Context) (int, error) {
 // the source has no catalog; a catalog source's page already describes them.
 // It runs after the address visibility rule, because the covers it adds are
 // Kikoto's own.
-func (s *Server) describeFolderSourcePage(ctx context.Context, userID int64, source remoteSourceForUse, works []remoteWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
+func (s *Server) describeFolderSourcePage(ctx context.Context, source remoteSourceForUse, works []remoteWorkSummary, summaries map[int64]libraryWorkSummary, retry bool) ([]remoteWorkSummary, *cardMetadataState, error) {
 	if sourceHasCatalog(source.SourceType) {
 		return works, nil, nil
 	}
-	return s.describeFolderSourceCards(ctx, userID, works, retry)
+	return s.describeFolderSourceCards(ctx, works, summaries, retry)
 }

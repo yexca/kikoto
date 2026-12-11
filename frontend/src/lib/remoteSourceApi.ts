@@ -35,9 +35,27 @@ export type RemoteCardMetadata = {
   pending: number;
   /** Cards whose request failed a short while ago or waits for the provider. */
   failed: number;
-  /** When the provider stops limiting requests and the cards are asked again. */
-  retryAt?: string;
+  /**
+   * When the provider stops limiting requests and the cards are asked again, in
+   * milliseconds on this device's clock: the server says how long the pause
+   * still holds, so a clock that differs from the server's still waits it out.
+   */
+  retryAt?: number;
 };
+
+/** The card fill as the server sends it: the pause as seconds left, by its own clock. */
+type RemoteCardMetadataWire = Omit<RemoteCardMetadata, "retryAt"> & { retryInSeconds?: number };
+
+type RemoteWorksWire = Omit<RemoteWorksResponse, "cardMetadata"> & { cardMetadata?: RemoteCardMetadataWire };
+
+function withLocalCardRetry({ cardMetadata, ...response }: RemoteWorksWire): RemoteWorksResponse {
+  if (!cardMetadata) return response;
+  const { retryInSeconds, ...state } = cardMetadata;
+  return {
+    ...response,
+    cardMetadata: retryInSeconds ? { ...state, retryAt: Date.now() + retryInSeconds * 1000 } : state,
+  };
+}
 
 export type RemoteWork = {
   remoteId: string;
@@ -384,10 +402,10 @@ export const remoteSourceApi = {
     recommendationSession = "",
     retryCards = false,
   ) =>
-    getJSON<RemoteWorksResponse>(
+    getJSON<RemoteWorksWire>(
       `/api/remote-sources/${id}/works?page=${page}&pageSize=${pageSize}&sort=${encodeURIComponent(sort)}&direction=${encodeURIComponent(direction)}&seed=${seed}&recommendBadges=${recommendBadges}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${recommendationSession ? `&recommendationSession=${encodeURIComponent(recommendationSession)}` : ""}${retryCards ? "&retryCards=true" : ""}`,
       signal,
-    ),
+    ).then(withLocalCardRetry),
   scoreRemoteRecommendations: (
     id: number,
     payload: {

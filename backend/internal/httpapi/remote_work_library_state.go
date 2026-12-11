@@ -10,8 +10,9 @@ import (
 // availability, and personal tags a Library card shows. It runs once on the
 // final page, and copies the page because summaries can be shared with the
 // browse cache that serves every viewer. The copy is never nil, so an empty
-// page encodes as an empty list.
-func (s *Server) attachRemoteWorkLibraryState(ctx context.Context, userID int64, works []remoteWorkSummary) ([]remoteWorkSummary, error) {
+// page encodes as an empty list. It also returns the Library cards it read,
+// by work id, so later steps of the page need not read them again.
+func (s *Server) attachRemoteWorkLibraryState(ctx context.Context, userID int64, works []remoteWorkSummary) ([]remoteWorkSummary, map[int64]libraryWorkSummary, error) {
 	attached := append(make([]remoteWorkSummary, 0, len(works)), works...)
 	ids := []int64{}
 	seen := map[int64]bool{}
@@ -26,7 +27,7 @@ func (s *Server) attachRemoteWorkLibraryState(ctx context.Context, userID int64,
 	}
 	summaries, err := s.libraryWorkSummariesByID(ctx, userID, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for index := range attached {
 		if attached[index].WorkID == nil {
@@ -46,7 +47,7 @@ func (s *Server) attachRemoteWorkLibraryState(ctx context.Context, userID int64,
 			attached[index].UserTags = summary.UserTags
 		}
 	}
-	return attached, nil
+	return attached, summaries, nil
 }
 
 // libraryWorkSummariesByID reads the Library cards of the works, by id.

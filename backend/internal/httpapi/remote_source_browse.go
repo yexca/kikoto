@@ -209,11 +209,12 @@ func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Reque
 			request.RecommendationUnavailable = true
 		}
 	}
-	if works, err = s.attachRemoteWorkLibraryState(ctx, userID, works); err != nil {
+	works, summaries, err := s.attachRemoteWorkLibraryState(ctx, userID, works)
+	if err != nil {
 		return err
 	}
 	works = s.presentRemoteWorkSummaries(ctx, source.ID, works)
-	works, cards, err := s.describeFolderSourcePage(ctx, userID, source, works, request.RetryCards)
+	works, cards, err := s.describeFolderSourcePage(ctx, source, works, summaries, request.RetryCards)
 	if err != nil {
 		return err
 	}
@@ -266,11 +267,12 @@ func (s *Server) writeRemoteSourceWorksResult(w http.ResponseWriter, ctx context
 		return nil
 	}
 	s.setBrowsedSourceHealth(ctx, source, "healthy")
-	if works, err = s.attachRemoteWorkLibraryState(ctx, userID, works); err != nil {
+	works, summaries, err := s.attachRemoteWorkLibraryState(ctx, userID, works)
+	if err != nil {
 		return err
 	}
 	works = s.presentRemoteWorkSummaries(ctx, source.ID, works)
-	works, cards, err := s.describeFolderSourcePage(ctx, userID, source, works, request.RetryCards)
+	works, cards, err := s.describeFolderSourcePage(ctx, source, works, summaries, request.RetryCards)
 	if err != nil {
 		return err
 	}

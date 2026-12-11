@@ -65,8 +65,12 @@ are filled, one at a time with metadata sync's request delay, by an
 in-memory queue that holds the newest page first and keeps nothing across
 restarts. A failed code waits ten minutes before a page queues it again, and
 a rate limit or timeout pauses every code for five minutes; a page reports
-its pending and failed cards and the end of a pause as `cardMetadata`, and
-its `retryCards` request lifts the ten-minute wait but never the pause. A card is not a metadata snapshot: it never creates a `work`,
+its pending and failed cards and the seconds a pause still holds as
+`cardMetadata`, a duration rather than a time so a viewer whose clock differs
+from the server's still waits it out, and its `retryCards` request lifts the
+ten-minute wait but never the pause. The page reads itself again every few
+seconds while cards arrive, less often while none do, and offers a retry once
+none has arrived for two minutes. A card is not a metadata snapshot: it never creates a `work`,
 metadata sync ignores it, and search does not read it. The `code_cards`
 database cleanup task deletes every card and the cached covers of codes no
 work has.
