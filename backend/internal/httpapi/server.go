@@ -105,7 +105,8 @@ type Server struct {
 	openListTokens             *openlist.TokenStore
 	openListIndex              *openlist.Store
 	dltree                     *dltree.Store
-	// codeCards fills the cards of folder-source pages; see describeFolderSourceCards.
+	// codeCards fills the cards of folder-source pages and the card fills of
+	// OpenList sources; see newCodeCardFiller.
 	codeCards                      *codecard.Filler
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
@@ -494,6 +495,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/file-sources/{id}/openlist-index/works", s.getOpenListIndexWorks)
 	mux.HandleFunc("POST /api/file-sources/{id}/openlist-index/runs", s.startOpenListIndexRun)
 	mux.HandleFunc("DELETE /api/file-sources/{id}/openlist-index/runs/current", s.stopOpenListIndexRun)
+	mux.HandleFunc("POST /api/file-sources/{id}/openlist-index/card-fills", s.startOpenListCardFill)
+	mux.HandleFunc("DELETE /api/file-sources/{id}/openlist-index/card-fills/current", s.stopOpenListCardFill)
 	handleSlowFirstResponse("GET /api/remote-sources/{id}/works", s.listRemoteSourceWorks)
 	mux.HandleFunc("POST /api/remote-sources/{id}/recommendations", s.scoreRemoteRecommendations)
 	handleSlowFirstResponse("GET /api/remote-sources/{id}/works/{code}", s.getRemoteSourceWork)

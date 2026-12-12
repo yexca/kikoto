@@ -120,11 +120,12 @@ The index endpoints require `sources:write` and answer 409
 - `GET /api/file-sources/{id}/openlist-index` answers the index state: its
   status (`none`, `partial`, or `complete`), work and folder counts, last
   complete listing and attempt, why the last run stopped, the active run's
-  progress, and whether the server honored a refresh.
+  progress, whether the server honored a refresh, and the source's `cards`
+  (see [File Availability](../data-model/file-availability.md)).
 - `GET /api/file-sources/{id}/openlist-index/dirs?path=` answers one folder
   and its subfolders, each with its listing status, counts, and its subtree's
-  work, pending, and failed counts. A folder the index does not hold answers
-  404.
+  work, pending, and failed counts, and the card counts of the folder's
+  subtree as `cards`. A folder the index does not hold answers 404.
 - `GET /api/file-sources/{id}/openlist-index/works?path=&page=&pageSize=`
   pages the work folders directly in one folder, 50 a page by default and at
   most 200.
@@ -135,10 +136,18 @@ The index endpoints require `sources:write` and answer 409
   saved while the run was asked answers 409 `source_changed`.
 - `DELETE /api/file-sources/{id}/openlist-index/runs/current` stops the run
   and answers the state.
+- `POST /api/file-sources/{id}/openlist-index/card-fills` with
+  `{path, cacheCovers, retryFailed}` starts the source's card fill, of the
+  whole index or of `path`'s subtree, or of the codes whose fill failed with
+  `retryFailed`, and answers 202 with the state; a path the index does not
+  hold answers 404, an index without works answers 409 `index_none`, and a
+  source whose fill runs answers 409 `card_fill_active`.
+- `DELETE /api/file-sources/{id}/openlist-index/card-fills/current` stops the
+  card fill after the code being requested and answers the state.
 
 `GET /api/file-sources` gives an OpenList source an `openListIndex` with the
-index status, counts, run, and stop reason, and its tab's works answer carries
-the same summary as `index`.
+index status, counts, run, stop reason, and `cards`, and its tab's works
+answer carries the same summary as `index`. A summary names no path.
 
 ## DLTree Listings
 

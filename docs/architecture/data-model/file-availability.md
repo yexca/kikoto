@@ -60,20 +60,42 @@ work folder of an OpenList source. It is keyed by the normalized code alone
 and holds the title, circle, release date, age rating, tags, voice actors,
 rating, sales, and price DLsite gave, or `status = 'not_found'` for a code
 DLsite lists no product for, and `cover_cached` when the card fill saved the
-product cover into the cover cache. Only the codes of a page a viewer opens
-are filled, one at a time with metadata sync's request delay, by an
-in-memory queue that holds the newest page first and keeps nothing across
-restarts. A failed code waits ten minutes before a page queues it again, and
-a rate limit or timeout pauses every code for five minutes; a page reports
-its pending and failed cards and the seconds a pause still holds as
-`cardMetadata`, a duration rather than a time so a viewer whose clock differs
-from the server's still waits it out, and its `retryCards` request lifts the
+product cover into the cover cache.
+
+Cards are filled one code at a time, with metadata sync's request delay, by
+one in-memory worker with two lanes, so DLsite sees one card request at a
+time. The page lane holds the codes of the pages viewers open, at most 200,
+the newest page first; its cards always cache their cover. The source lane
+holds the card fills an administrator starts from an OpenList source's index
+panel, for the whole index or one folder's subtree, one source at a time in
+the order they started. A fill reads the indexed codes that have neither a
+card nor a work with a metadata snapshot in batches, by code after a cursor,
+so it is bounded by the index rather than by the page lane, and caches covers
+only when the administrator chose so. Before each code the worker takes the
+page lane first. A failed page code waits ten minutes before a page queues it
+again; a failed fill code is kept, per source, for a retry fill until any
+fill of the code succeeds. A rate limit
+or timeout pauses both lanes for five minutes: the page lane is dropped,
+while a fill waits and then asks for the same code again. Nothing about a
+fill is stored: a restart ends it, and a fill started again reads only what
+is left. Nothing starts a fill on its own.
+
+A source's card progress is counted from the tables: its distinct indexed
+codes, those a described work covers, those with a `found` or `not_found`
+card and no described work, and the rest. The index state, the source list,
+and a source tab's index summary carry it as `cards`, with the running fill,
+its folder and current code, the seconds a pause still holds, the source's
+failed codes, and an estimate from the recent fill times; a folder of the
+index panel carries the counts of its subtree. A page reports its pending and
+failed cards and the seconds a pause still holds as `cardMetadata`, a
+duration rather than a time so a viewer whose clock differs from the
+server's still waits it out, and its `retryCards` request lifts the
 ten-minute wait but never the pause. The page reads itself again every few
 seconds while cards arrive, less often while none do, and offers a retry once
-none has arrived for two minutes. A card is not a metadata snapshot: it never creates a `work`,
-metadata sync ignores it, and search does not read it. The `code_cards`
-database cleanup task deletes every card and the cached covers of codes no
-work has.
+none has arrived for two minutes. A card is not a metadata snapshot: it never
+creates a `work`, metadata sync ignores it, and search does not read it. The
+`code_cards` database cleanup task deletes every card and the cached covers
+of codes no work has.
 
 Presence can describe that a source knows about a work. Concrete playback,
 download, local, and cache paths belong in media file locations.

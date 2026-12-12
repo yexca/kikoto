@@ -46,9 +46,10 @@ for the title, circle, cover, and tags one code at a time in the background,
 with the request delay of a metadata sync, and the page fills in as they
 arrive. A line above the cards counts the details still on their way. When
 some cannot be loaded, **Try again** asks for them again; while DLsite limits
-requests, the line names the time the page asks again by itself. Only the
-pages you open are requested, never the whole source; a
-code DLsite does not list keeps its folder name and is not requested again.
+requests, the line names the time the page asks again by itself. Browsing
+requests only the pages you open; an administrator can fill the rest from the
+index panel, as [Work Cards](#work-cards) describes. A code DLsite does not
+list keeps its folder name and is not requested again.
 These details only describe the card: search still matches codes and folder
 names, and they are not a work's metadata.
 [Remote card metadata](settings.md#database) removes them. Browsing does
@@ -119,6 +120,36 @@ counts it as unknown.
 Listing paths are relative to the folder the OpenList account is limited to;
 download links use the full server path, so an account limited to one folder
 works as well as one that sees the whole server.
+
+### Work Cards
+
+Once a source is indexed, its work cards can be filled for the whole index
+instead of page by page. Under the index line, the source's card in
+System -> Library and the top of the index panel show **Work cards**: how
+many of the indexed works a card covers, how many DLsite does not list, and
+how many failed, with **Fill N remaining**, **Stop** while a fill runs, or
+**Retry N failed** when only failed ones are left. A work counts as covered
+when the Library has its metadata or DLsite described it. Selecting a folder
+in the panel shows the cards of that folder and the folders below it, with
+**Fill this folder**. The source tab shows the share as a small **Cards**
+badge above the works, which opens the index panel for an account that
+manages sources.
+
+Before a fill starts, Kikoto says how many works it asks DLsite about, the
+most requests that takes, and about how long, and offers **Also cache
+covers**, which saves each cover into the cover cache at the cost of one more
+request per work. Nothing fills on its own: a fill runs only when you start
+it.
+
+A fill asks DLsite one work at a time with the request delay of a metadata
+sync. Pages someone is browsing go first, so a fill never slows browsing
+down. While it runs, a progress bar shows how much of the source is done
+with an estimate of the time left; while DLsite limits requests, the fill
+pauses for five minutes, names the time it continues, and then continues by
+itself without losing its place. One source fills at a time; a second
+source's fill waits for the first. A fill and its failures last until the
+server restarts; starting a fill again then asks only for the works still
+without a card.
 
 Files are downloaded through the server's download links. When OpenList
 redirects a download to the storage it reads from, that storage host follows

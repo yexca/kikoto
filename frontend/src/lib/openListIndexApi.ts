@@ -34,6 +34,45 @@ export type OpenListIndexRun = {
   worksFound: number;
 };
 
+/**
+ * How the distinct codes of an index, or of one folder's subtree, are covered
+ * on a card: by a library work a provider describes, by a stored card DLsite
+ * found or did not find, or not yet. Each code counts once.
+ */
+export type OpenListCardCoverage = {
+  codes: number;
+  described: number;
+  found: number;
+  notFound: number;
+  remaining: number;
+};
+
+/**
+ * A source's cards with the card fill an administrator started. The counts
+ * come from the database; the fill is kept only in memory, so a restart ends
+ * it and the next fill reads what is left.
+ */
+export type OpenListCards = OpenListCardCoverage & {
+  running: boolean;
+  /** Another source's card fill holds the one DLsite lane. */
+  waiting: boolean;
+  /** The folder the running fill covers; empty for the whole index, and in a summary, which names no path. */
+  path: string;
+  /** The running fill asks again for the codes that failed. */
+  retry: boolean;
+  cacheCovers: boolean;
+  /** The code being requested, or empty. */
+  current: string;
+  /** Codes whose fill failed and that no later fill filled, since the server started. */
+  failed: number;
+  /** How long DLsite's pause still holds, by the server's clock. */
+  resumeInSeconds?: number;
+  /** How long the running fill still takes, from recent fills; null while unknown. */
+  etaSeconds: number | null;
+  /** One DLsite request, estimated from the configured pacing. */
+  secondsPerRequest: number;
+};
+
 /** What a source card and a source tab show of an index; it names no path. */
 export type OpenListIndexSummary = {
   status: OpenListIndexStatus;
@@ -45,6 +84,8 @@ export type OpenListIndexSummary = {
   lastAttemptAt: string | null;
   /** Why the last run ended early: a failure category, or the user's Stop. */
   stopReason: OpenListIndexErrorKind | "canceled" | null;
+  /** The source's cards; null while the index holds nothing. */
+  cards: OpenListCards | null;
 };
 
 export type OpenListIndexState = OpenListIndexSummary & {
@@ -80,7 +121,12 @@ export type OpenListIndexDir = {
   expandable: boolean;
 };
 
-export type OpenListIndexDirListing = { dir: OpenListIndexDir; children: OpenListIndexDir[] };
+export type OpenListIndexDirListing = {
+  dir: OpenListIndexDir;
+  children: OpenListIndexDir[];
+  /** The cards of the folder's subtree. */
+  cards: OpenListCardCoverage;
+};
 
 export type OpenListIndexWork = { code: string; name: string; path: string; modifiedAt: string | null };
 
@@ -101,6 +147,13 @@ export type OpenListIndexRunRequest =
   | { action: "refresh"; path: string; recursive?: boolean }
   | { action: "rebuild" };
 
+/**
+ * A card fill to start: every code of the index, or of `path`'s subtree,
+ * that nothing describes yet; or, with `retryFailed`, the codes whose fill
+ * failed. `cacheCovers` also saves each cover into the cover cache.
+ */
+export type OpenListCardFillRequest = { path?: string; cacheCovers: boolean; retryFailed?: boolean };
+
 const indexPath = (sourceId: number) => `/api/file-sources/${sourceId}/openlist-index`;
 const pathQuery = (path?: string) => (path === undefined ? "" : `path=${encodeURIComponent(path)}`);
 
@@ -120,4 +173,8 @@ export const openListIndexApi = {
   startOpenListIndexRun: (sourceId: number, request: OpenListIndexRunRequest) =>
     postJSONBody<OpenListIndexState>(`${indexPath(sourceId)}/runs`, request),
   stopOpenListIndexRun: (sourceId: number) => deleteJSON<OpenListIndexState>(`${indexPath(sourceId)}/runs/current`),
+  startOpenListCardFill: (sourceId: number, request: OpenListCardFillRequest) =>
+    postJSONBody<OpenListIndexState>(`${indexPath(sourceId)}/card-fills`, request),
+  stopOpenListCardFill: (sourceId: number) =>
+    deleteJSON<OpenListIndexState>(`${indexPath(sourceId)}/card-fills/current`),
 };

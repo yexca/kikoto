@@ -15,6 +15,7 @@ import { WorkCollectionLoadingState } from "@/components/work-collection/WorkCol
 import { WorkCollectionPagination } from "@/components/work-collection/WorkCollectionPagination";
 import { WorkSelectionAction, WorkSelectionBar } from "@/components/work-collection/WorkSelectionBar";
 import { OpenListIndexEmptyState, OpenListIndexNotice } from "@/features/sources/OpenListIndexNotice";
+import { OpenListCardsBadge } from "@/features/sources/OpenListCards";
 import { OpenListIndexPanel } from "@/features/sources/OpenListIndexPanel";
 import { safeExternalHTTPURL } from "@/features/work-detail/workDetailShared";
 import { LazyRemoteFetchWorkspaceDialog } from "@/features/work-detail/workflows/LazyRemoteFetchWorkspaceDialog";
@@ -344,9 +345,21 @@ export function RemoteSourcePanel({
       <LibraryResultCount value={remotePaginationProps.totalItems} />
     );
 
+  // A source without a catalog says how many of its works have a card.
+  const cardsBadge = index?.cards ? <OpenListCardsBadge cards={index.cards} onOpen={onOpenIndex} /> : null;
+
   return (
     <section className="space-y-3 pb-4 lg:pb-8">
-      {!model.remoteError && !isInitialLoading && !mobileNavigationLayout && remoteTopPagination}
+      {!model.remoteError &&
+        !isInitialLoading &&
+        (cardsBadge ? (
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">{!mobileNavigationLayout && remoteTopPagination}</div>
+            {cardsBadge}
+          </div>
+        ) : (
+          !mobileNavigationLayout && remoteTopPagination
+        ))}
       {selectionMode && (
         <RemoteSourceSelectionBar
           t={t}

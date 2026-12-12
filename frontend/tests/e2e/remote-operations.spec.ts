@@ -3,6 +3,8 @@ import { syntheticWorkCode } from "../../src/test-support/workCode";
 import type {
   LibrarySource,
   MediaItem,
+  OpenListCards,
+  OpenListIndexDirListing,
   OpenListIndexState,
   OpenListIndexSummary,
   RemoteWork,
@@ -1396,6 +1398,7 @@ test("an OpenList tab shows an unindexed source as empty and an incomplete index
     lastCompleteAt: null,
     lastAttemptAt: null,
     stopReason: null,
+    cards: null,
   };
   const works: RemoteWork[] = [];
   await mockRemoteSource(page, () => undefined, { role: "user" });
@@ -1515,6 +1518,7 @@ test("a source manager opens the OpenList index from the source tab", async ({ p
     lastCompleteAt: null,
     lastAttemptAt: null,
     stopReason: null,
+    cards: null,
   };
   await page.route("**/api/remote-sources/1/works?*", (route) =>
     route.fulfill({ json: remoteWorksResponseFixture([], { index: summary, sortApplied: false }) }),
@@ -1542,4 +1546,115 @@ test("a source manager opens the OpenList index from the source tab", async ({ p
   await expect(panel.getByText("Not indexed yet", { exact: true })).toBeVisible();
   await expect(panel.getByText("The root folder has not been listed yet.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Index all", exact: true })).toBeEnabled();
+});
+
+test("a source manager fills the remaining work cards from the source tab's badge", async ({ page }, testInfo) => {
+  await mockRemoteSource(page, () => undefined);
+  await page.route("**/api/library-sources", (route) =>
+    route.fulfill({
+      json: [
+        librarySourceFixture({
+          id: 1,
+          code: "example_remote",
+          displayName: "Example Remote",
+          sourceType: "openlist",
+          catalog: false,
+        }),
+      ] satisfies LibrarySource[],
+    }),
+  );
+  const cards: OpenListCards = {
+    codes: 10,
+    described: 2,
+    found: 3,
+    notFound: 1,
+    remaining: 4,
+    running: false,
+    waiting: false,
+    path: "",
+    retry: false,
+    cacheCovers: false,
+    current: "",
+    failed: 0,
+    etaSeconds: null,
+    secondsPerRequest: 1.5,
+  };
+  const summary: OpenListIndexSummary = {
+    status: "complete",
+    running: false,
+    works: 10,
+    dirs: { listed: 1, pending: 0, failed: 0 },
+    lastCompleteAt: null,
+    lastAttemptAt: null,
+    stopReason: null,
+    cards,
+  };
+  const state = (next: OpenListCards): OpenListIndexState => ({
+    ...summary,
+    cards: next,
+    sourceId: 1,
+    rootPath: "/works",
+    scanDepth: 3,
+    run: null,
+    refreshBypassesServerCache: null,
+  });
+  await page.route("**/api/remote-sources/1/works?*", (route) =>
+    route.fulfill({ json: remoteWorksResponseFixture([], { index: summary, sortApplied: false }) }),
+  );
+  await page.route("**/api/file-sources/1/openlist-index", (route) => route.fulfill({ json: state(cards) }));
+  await page.route("**/api/file-sources/1/openlist-index/dirs*", (route) =>
+    route.fulfill({
+      json: {
+        dir: {
+          path: "/works",
+          name: "works",
+          depth: 0,
+          status: "listed",
+          running: false,
+          errorKind: null,
+          listedAt: null,
+          attemptedAt: null,
+          dirCount: 0,
+          workCount: 10,
+          subtree: { works: 10, pending: 0, failed: 0 },
+          expandable: false,
+        },
+        children: [],
+        cards,
+      } satisfies OpenListIndexDirListing,
+    }),
+  );
+  await page.route("**/api/file-sources/1/openlist-index/works*", (route) =>
+    route.fulfill({ json: { works: [], total: 0, page: 1, pageSize: 50 } }),
+  );
+  const fills: unknown[] = [];
+  await page.route("**/api/file-sources/1/openlist-index/card-fills", (route) => {
+    fills.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 202,
+      json: state({ ...cards, running: true, cacheCovers: true, current: "RJ01000004", etaSeconds: 600 }),
+    });
+  });
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+
+  await page.getByRole("button", { name: "Work cards: 5 of 10 covered", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "OpenList index" });
+  const section = panel.getByRole("region", { name: "Work cards" }).first();
+  await expect(section.getByText("5 / 10 covered · 1 not found", { exact: false })).toBeVisible();
+  await section.getByRole("button", { name: "Fill 4 remaining", exact: true }).click();
+
+  // The confirmation states the requests and time, and covers cost one more request each.
+  const confirm = page.getByRole("dialog", { name: "Fill work cards" });
+  await expect(confirm.getByText(/up to 4 requests, about 1 minute/)).toBeVisible();
+  await confirm.getByRole("checkbox", { name: /Also cache covers/ }).click();
+  await expect(confirm.getByText(/up to 8 requests, about 1 minute/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("card-fill-confirm.png") });
+  await confirm.getByRole("button", { name: "Start", exact: true }).click();
+
+  expect(fills).toEqual([{ cacheCovers: true }]);
+  await expect(section.getByRole("progressbar", { name: "Work cards" })).toBeVisible();
+  await expect(section.getByText("About 10 minutes left", { exact: false })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("card-fill-running.png") });
 });

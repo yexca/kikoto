@@ -19,6 +19,7 @@ function summary(overrides: Partial<OpenListIndexSummary> = {}): OpenListIndexSu
     lastCompleteAt: null,
     lastAttemptAt: null,
     stopReason: null,
+    cards: null,
     ...overrides,
   };
 }

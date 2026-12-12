@@ -15,7 +15,6 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
-	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/outbound"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -62,7 +61,7 @@ type fileSourceSummary struct {
 	// Sync is a DLTree source's last mirror sync.
 	Sync *dltree.SyncState `json:"sync,omitempty"`
 	// OpenListIndex is an OpenList source's index at a glance.
-	OpenListIndex *openlist.Summary `json:"openListIndex,omitempty"`
+	OpenListIndex *openListSourceIndex `json:"openListIndex,omitempty"`
 }
 
 type fileSourceHealthCheckResult struct {

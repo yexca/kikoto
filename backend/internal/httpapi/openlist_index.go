@@ -86,17 +86,8 @@ func (s *Server) getOpenListIndex(w http.ResponseWriter, r *http.Request) {
 	s.writeOpenListIndexState(w, r.Context(), source, http.StatusOK)
 }
 
-func (s *Server) writeOpenListIndexState(w http.ResponseWriter, ctx context.Context, source remoteSourceForUse, status int) {
-	state, err := s.openListIndex.State(ctx, openListScope(source))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, status, state)
-}
-
 // getOpenListIndexDir answers one folder of the index, the root without a
-// path, and its child folders by name.
+// path, its child folders by name, and the cards of its subtree's codes.
 func (s *Server) getOpenListIndexDir(w http.ResponseWriter, r *http.Request) {
 	source, ok := s.openListIndexSource(w, r)
 	if !ok {
@@ -116,7 +107,12 @@ func (s *Server) getOpenListIndexDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"dir": dir, "children": children})
+	cards, _, err := s.openListCoverage(r.Context(), scope, dir.Path)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"dir": dir, "children": children, "cards": cards})
 }
 
 // getOpenListIndexWorks answers a page of the work folders directly in one
@@ -241,32 +237,6 @@ func (s *Server) stopOpenListIndexRun(w http.ResponseWriter, r *http.Request) {
 	}
 	s.openListIndex.Stop(source.ID, openListIndexStopWait)
 	s.writeOpenListIndexState(w, r.Context(), source, http.StatusOK)
-}
-
-// openListIndexSummary is an OpenList source's index at a glance, for the
-// source list.
-func (s *Server) openListIndexSummary(ctx context.Context, record filesource.Record) (*openlist.Summary, error) {
-	summary, err := s.openListIndex.Summary(ctx, openListScopeOf(record.ID, record.Endpoint.APIURL, record.Credential.Username, record.Config))
-	if err != nil {
-		return nil, err
-	}
-	return &summary, nil
-}
-
-// remoteWorksIndexSummary is the index summary a source tab shows above the
-// works of a source without a catalog, or nil for a source with one. It names
-// no path. A summary that cannot be read is left out rather than failing the
-// page.
-func (s *Server) remoteWorksIndexSummary(ctx context.Context, source remoteSourceForUse) *openlist.Summary {
-	if source.SourceType != sourceTypeOpenList {
-		return nil
-	}
-	summary, err := s.openListIndex.Summary(ctx, openListScope(source))
-	if err != nil {
-		slog.Warn("openlist index summary could not be read", "source_id", source.ID, "error", err)
-		return nil
-	}
-	return &summary
 }
 
 // applyOpenListSettings brings a saved OpenList source's index to its

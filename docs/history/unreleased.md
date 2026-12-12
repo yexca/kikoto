@@ -26,6 +26,14 @@
   offers **Try again** for details that failed, and names the time the page
   asks again while DLsite limits requests. System -> Cleanup -> Database
   removes the fetched card metadata and covers with **Remote card metadata**.
+- An administrator can fill the cards of a whole OpenList source, or of one
+  folder, from its index panel instead of page by page. **Work cards** under
+  the index state counts the cards, works DLsite does not list, and failures,
+  with **Fill N remaining**, **Stop**, or **Retry N failed**; a confirmation
+  says about how many requests and how long it takes and can cache covers
+  too. A running fill shows its progress and time left, lets pages you browse
+  go first, and continues by itself after DLsite limits requests. The source
+  tab shows the share as a small **Cards** badge.
 
 </details>
 

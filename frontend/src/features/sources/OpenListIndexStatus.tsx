@@ -17,13 +17,15 @@ import {
   openListIndexStopReason,
   openListIndexSummaryOf,
 } from "./openListIndexModel";
+import { OpenListCardsSection } from "./OpenListCards";
 import { useOpenListIndexPoll } from "./useOpenListIndexPoll";
 
 /**
  * An OpenList source's index on its card: how many works it holds and
  * whether every folder is listed, with the one run control the state calls
- * for. A run in progress is read again until it ends, so the card follows
- * it, unless `panelOpen`: the open panel reads the same state and reports it.
+ * for, and below it the source's work cards. A run or card fill in progress
+ * is read again until it ends, so the card follows it, unless `panelOpen`:
+ * the open panel reads the same state and reports it.
  */
 export function OpenListIndexStatus({
   source,
@@ -43,7 +45,7 @@ export function OpenListIndexStatus({
   const summary = source.openListIndex;
   const applyState = (state: OpenListIndexState) =>
     onSourceChanged({ ...source, openListIndex: openListIndexSummaryOf(state) });
-  useOpenListIndexPoll(source.id, summary.running && !panelOpen, applyState);
+  useOpenListIndexPoll(source.id, (summary.running || Boolean(summary.cards?.running)) && !panelOpen, applyState);
 
   const run = async (action: "continue" | "stop") => {
     setRequesting(true);
@@ -62,32 +64,43 @@ export function OpenListIndexStatus({
 
   const canContinue = openListIndexCanContinue(summary);
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2 pl-5 text-xs">
-      <OpenListIndexSummaryLine summary={summary} className="min-w-0" />
-      {summary.running ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 shrink-0 px-2 text-xs"
-          disabled={readOnly || requesting}
-          onClick={() => void run("stop")}
-        >
-          {requesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
-          {t("openListIndex.stop")}
-        </Button>
-      ) : (
-        canContinue && (
+    <div className="grid min-w-0 gap-1.5">
+      <div className="flex min-w-0 items-center justify-between gap-2 pl-5 text-xs">
+        <OpenListIndexSummaryLine summary={summary} className="min-w-0" />
+        {summary.running ? (
           <Button
             variant="ghost"
             size="sm"
             className="h-7 shrink-0 px-2 text-xs"
-            disabled={readOnly || requesting || !source.enabled}
-            onClick={() => void run("continue")}
+            disabled={readOnly || requesting}
+            onClick={() => void run("stop")}
           >
-            {requesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderSearch className="h-3.5 w-3.5" />}
-            {t(`openListIndex.${openListIndexContinueLabel(summary)}`)}
+            {requesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
+            {t("openListIndex.stop")}
           </Button>
-        )
+        ) : (
+          canContinue && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-xs"
+              disabled={readOnly || requesting || !source.enabled}
+              onClick={() => void run("continue")}
+            >
+              {requesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderSearch className="h-3.5 w-3.5" />}
+              {t(`openListIndex.${openListIndexContinueLabel(summary)}`)}
+            </Button>
+          )
+        )}
+      </div>
+      {summary.cards && summary.cards.codes > 0 && (
+        <OpenListCardsSection
+          sourceId={source.id}
+          cards={summary.cards}
+          readOnly={readOnly}
+          compact
+          onState={applyState}
+        />
       )}
     </div>
   );

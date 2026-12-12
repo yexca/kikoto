@@ -5,10 +5,19 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { api, type OpenListIndexDir, type OpenListIndexRunRequest, type OpenListIndexWorksPage } from "@/lib/api";
+import {
+  api,
+  type OpenListCardCoverage,
+  type OpenListIndexDir,
+  type OpenListIndexRunRequest,
+  type OpenListIndexState,
+  type OpenListIndexWorksPage,
+} from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { openListCardsCovered } from "./openListCardsModel";
+import { OpenListCardFillButton } from "./OpenListCards";
 import {
   OPENLIST_INDEX_WORKS_PAGE_SIZE,
   openListIndexDirHasProblems,
@@ -17,10 +26,11 @@ import {
 } from "./openListIndexModel";
 
 /**
- * The selected folder: its state and counts, the runs that act on it, and
- * the work folders it holds directly. A run is offered only while nothing
- * runs; `revision` changes whenever the index may have changed, so the works
- * are read again.
+ * The selected folder: its state and counts, the runs that act on it, the
+ * cards of its subtree with a fill of only those, and the work folders it
+ * holds directly. A run is offered only while nothing runs; `revision`
+ * changes whenever the index may have changed, so the works are read again,
+ * and `cards.revision` whenever its cards may have.
  */
 export function OpenListIndexDirDetails({
   sourceId,
@@ -30,6 +40,7 @@ export function OpenListIndexDirDetails({
   starting,
   cacheNote,
   onRun,
+  cards,
 }: {
   sourceId: number;
   dir: OpenListIndexDir;
@@ -40,6 +51,13 @@ export function OpenListIndexDirDetails({
   /** Shown beside the refresh actions when OpenList answers them from its own cache. */
   cacheNote: boolean;
   onRun: (request: OpenListIndexRunRequest) => void;
+  cards: {
+    revision: number;
+    /** A fill may start: the viewer manages sources and none runs. */
+    canFill: boolean;
+    secondsPerRequest: number;
+    onState: (state: OpenListIndexState) => void;
+  };
 }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
@@ -112,18 +130,76 @@ export function OpenListIndexDirDetails({
         </div>
         {cacheNote && <p className="text-xs text-muted-foreground">{t("openListIndex.serverCacheNote")}</p>}
       </div>
+      {/* The root's fill is the source's, offered with its cards above. */}
+      <FolderCards sourceId={sourceId} path={dir.path} {...cards} canFill={cards.canFill && dir.depth > 0} />
       <OpenListIndexWorks key={dir.path} sourceId={sourceId} path={dir.path} revision={revision} />
     </section>
   );
 }
 
-function Fact({ label, value, warn = false }: { label: string; value: number; warn?: boolean }) {
+function Fact({ label, value, warn = false }: { label: string; value: number | string; warn?: boolean }) {
   const { resolvedLocale } = useLocale();
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-2 border-b border-border/60 py-1">
       <dt className="truncate text-muted-foreground">{label}</dt>
-      <dd className={cn("tabular-nums", warn && "text-warning-foreground")}>{formatNumber(value, resolvedLocale)}</dd>
+      <dd className={cn("tabular-nums", warn && "text-warning-foreground")}>
+        {typeof value === "number" ? formatNumber(value, resolvedLocale) : value}
+      </dd>
     </div>
+  );
+}
+
+/** The cards of a folder's subtree, read with the folder, and a fill of the codes left there. */
+function FolderCards({
+  sourceId,
+  path,
+  revision,
+  canFill,
+  secondsPerRequest,
+  onState,
+}: {
+  sourceId: number;
+  path: string;
+  revision: number;
+  canFill: boolean;
+  secondsPerRequest: number;
+  onState: (state: OpenListIndexState) => void;
+}) {
+  const { t } = useTranslation();
+  const { resolvedLocale } = useLocale();
+  const [coverage, setCoverage] = useState<OpenListCardCoverage | null>(null);
+  useEffect(() => {
+    return startLoad((signal) => api.getOpenListIndexDir(sourceId, path, signal), {
+      onSuccess: (listing) => setCoverage(listing.cards),
+    });
+  }, [sourceId, path, revision]);
+  if (!coverage || coverage.codes === 0) return null;
+  const number = (value: number) => formatNumber(value, resolvedLocale);
+  return (
+    <section className="grid min-w-0 gap-2" aria-label={t("openListIndex.cards.label")}>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+        <Fact
+          label={t("openListIndex.cards.label")}
+          value={t("openListIndex.cards.coverage", {
+            covered: number(openListCardsCovered(coverage)),
+            total: number(coverage.codes),
+          })}
+        />
+        <Fact label={t("openListIndex.cards.facts.notFound")} value={coverage.notFound} />
+        <Fact label={t("openListIndex.cards.facts.remaining")} value={coverage.remaining} />
+      </dl>
+      {canFill && coverage.remaining > 0 && (
+        <div>
+          <OpenListCardFillButton
+            sourceId={sourceId}
+            count={coverage.remaining}
+            secondsPerRequest={secondsPerRequest}
+            path={path}
+            onState={onState}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 

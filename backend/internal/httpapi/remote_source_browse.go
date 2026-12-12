@@ -11,7 +11,6 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
-	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
@@ -29,7 +28,7 @@ type remoteWorksResponse struct {
 	RecommendationUnavailable bool                `json:"recommendationUnavailable,omitempty"`
 	// Index is the index summary of a source without a catalog, whose works
 	// are the folders its index holds.
-	Index *openlist.Summary `json:"index,omitempty"`
+	Index *openListSourceIndex `json:"index,omitempty"`
 	// CardMetadata reports the card fill of a page of a source without a
 	// catalog, for the cards nothing describes yet.
 	CardMetadata *cardMetadataState `json:"cardMetadata,omitempty"`

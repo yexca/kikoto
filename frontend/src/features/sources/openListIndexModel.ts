@@ -9,7 +9,7 @@ import type {
   OpenListIndexSummary,
 } from "@/lib/api";
 
-/** How often an open card, panel, or tab reads an index while a run is active. */
+/** How often an open card, panel, or tab reads an index while a run or card fill is active. */
 export const OPENLIST_INDEX_POLL_MS = 2000;
 
 /** The API error code of a run request while another run is active. */
@@ -39,8 +39,8 @@ export function openListIndexErrorKey(kind: string | null | undefined): OpenList
 
 /** The source-level part of a full index state, as cards and source tabs carry it. */
 export function openListIndexSummaryOf(state: OpenListIndexState): OpenListIndexSummary {
-  const { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason } = state;
-  return { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason };
+  const { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards } = state;
+  return { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards };
 }
 
 /**
@@ -111,7 +111,7 @@ export function openListIndexDirState(dir: Pick<OpenListIndexDir, "status" | "ru
  */
 export function mergeOpenListIndexListing(
   nodes: Readonly<Record<string, OpenListIndexTreeNode>>,
-  listing: OpenListIndexDirListing,
+  listing: Pick<OpenListIndexDirListing, "dir" | "children">,
 ): Record<string, OpenListIndexTreeNode> {
   const next = { ...nodes };
   next[listing.dir.path] = {

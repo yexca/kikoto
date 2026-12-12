@@ -3,6 +3,7 @@ package codecard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +17,12 @@ type manualFiller struct {
 	*Filler
 	worker func(context.Context)
 	filled []string
+	// covers holds the codes filled with their cover cached.
+	covers []string
 	fail   map[string]error
 	now    time.Time
+	// beforeFill runs before each fill, as a viewer acting meanwhile.
+	beforeFill func(code string)
 }
 
 func newManualFiller() *manualFiller {
@@ -25,11 +30,20 @@ func newManualFiller() *manualFiller {
 	manual.Filler = NewFiller(func(worker func(context.Context)) bool {
 		manual.worker = worker
 		return true
-	}, func(_ context.Context, code string) error {
+	}, func(_ context.Context, code string, cacheCover bool) error {
+		if manual.beforeFill != nil {
+			manual.beforeFill(code)
+		}
 		manual.filled = append(manual.filled, code)
+		if cacheCover {
+			manual.covers = append(manual.covers, code)
+		}
+		manual.now = manual.now.Add(2 * time.Second)
 		return manual.fail[code]
 	}, 5*time.Minute)
 	manual.Filler.now = func() time.Time { return manual.now }
+	// A pause is waited out at once by moving the clock past it.
+	manual.wait = func(_ context.Context, d time.Duration, _ <-chan struct{}) { manual.now = manual.now.Add(d) }
 	return manual
 }
 
@@ -182,5 +196,142 @@ func TestCatalogCardsPreferAVoiceCatalogOverACircleCatalog(t *testing.T) {
 	if len(cards) != 2 || one.Title != "Circle Title One" || one.Circle != "Example Circle" || one.ReleaseDate != "2026-01-02" ||
 		two.Title != "Voice Title Two" || two.Circle != "Voice Circle" || !slices.Equal(two.VoiceActors, []string{"Example Voice"}) {
 		t.Fatalf("cards = %+v", cards)
+	}
+}
+
+// syntheticCodes returns count codes in order, starting at RJ01000000.
+func syntheticCodes(count int) []string {
+	codes := make([]string, 0, count)
+	for index := range count {
+		codes = append(codes, fmt.Sprintf("RJ%08d", 1000000+index))
+	}
+	return codes
+}
+
+// listJob is a job over a fixed list of codes, read in batches after a cursor
+// as the index is.
+func listJob(sourceID int64, codes []string, cacheCovers bool) Job {
+	return Job{SourceID: sourceID, CacheCovers: cacheCovers, Next: func(_ context.Context, after string, limit int) ([]string, error) {
+		batch := []string{}
+		for _, code := range codes {
+			if code > after && len(batch) < limit {
+				batch = append(batch, code)
+			}
+		}
+		return batch, nil
+	}}
+}
+
+func TestFillerJobFillsPastThePageBoundAndLetsAPageGoFirst(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(maxQueued + 50)
+	filler.beforeFill = func(code string) {
+		if code == codes[1] {
+			// A viewer opens a page while the job runs.
+			filler.Enqueue([]string{"RJ00000001"})
+		}
+	}
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := filler.Start(listJob(7, codes, false)); !errors.Is(err, ErrJobActive) {
+		t.Fatalf("second start = %v, want ErrJobActive", err)
+	}
+	filler.runWorker()
+	if len(filler.filled) != len(codes)+1 || filler.filled[2] != "RJ00000001" || filler.filled[3] != codes[2] {
+		t.Fatalf("filled %d codes, first %v; want every job code with the page code right after the one in progress", len(filler.filled), filler.filled[:4])
+	}
+	// The job did not ask for covers; the page's card always does.
+	if !slices.Equal(filler.covers, []string{"RJ00000001"}) {
+		t.Fatalf("covers = %v", filler.covers)
+	}
+	if state := filler.JobState(7); state.Running || state.Failed != 0 || state.Average != 2*time.Second {
+		t.Fatalf("state after the job = %+v", state)
+	}
+}
+
+func TestFillerJobWaitsOutAProviderPauseAndKeepsItsPlace(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[1]] = errors.Join(ErrProviderUnavailable, errors.New("synthetic rate limit"))
+	var during JobState
+	filler.beforeFill = func(code string) {
+		if code == codes[1] && len(filler.filled) == 2 {
+			// The second attempt: the pause is over and the provider answers.
+			delete(filler.fail, code)
+			during = filler.JobState(7)
+		}
+	}
+	if err := filler.Start(listJob(7, codes, true)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	want := []string{codes[0], codes[1], codes[1], codes[2]}
+	if !slices.Equal(filler.filled, want) {
+		t.Fatalf("filled = %v, want %v", filler.filled, want)
+	}
+	if !during.Running || during.Current != codes[1] || during.Failed != 0 {
+		t.Fatalf("state when the job resumed = %+v", during)
+	}
+}
+
+func TestFillerJobRemembersFailuresAndRetriesOnlyThem(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[1]] = errors.New("synthetic failure")
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if state := filler.JobState(7); state.Running || state.Failed != 1 {
+		t.Fatalf("state after the job = %+v", state)
+	}
+	delete(filler.fail, codes[1])
+	filler.filled = nil
+	if err := filler.RetryFailed(7, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if state := filler.JobState(7); !state.Running || !state.Retry || state.Left != 1 || state.Failed != 0 {
+		t.Fatalf("state of the retry = %+v", state)
+	}
+	filler.runWorker()
+	if !slices.Equal(filler.filled, []string{codes[1]}) || !slices.Equal(filler.covers, []string{codes[1]}) {
+		t.Fatalf("retry filled %v with covers %v", filler.filled, filler.covers)
+	}
+}
+
+func TestFillerForgetsAFailureOnceALaterFillSucceeds(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[1]] = errors.New("synthetic failure")
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	delete(filler.fail, codes[1])
+	// Fill remaining asks for the failed code again, not a retry.
+	if err := filler.Start(listJob(7, codes[1:2], false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if state := filler.JobState(7); state.Failed != 0 {
+		t.Fatalf("failed after the code was filled = %d, want 0", state.Failed)
+	}
+}
+
+func TestFillerJobStopsAfterTheCodeInProgress(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(5)
+	filler.beforeFill = func(code string) {
+		if code == codes[1] {
+			filler.Stop(7)
+		}
+	}
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if !slices.Equal(filler.filled, codes[:2]) || filler.JobState(7).Running {
+		t.Fatalf("filled = %v, running %v", filler.filled, filler.JobState(7).Running)
 	}
 }

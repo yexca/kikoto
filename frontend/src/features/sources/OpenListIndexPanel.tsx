@@ -19,6 +19,7 @@ import {
 } from "@/lib/api";
 import { createEffectScope, type EffectScope, startLoad } from "@/lib/effectScope";
 
+import { OpenListCardsSection } from "./OpenListCards";
 import { OpenListIndexDirDetails } from "./OpenListIndexDirDetails";
 import {
   mergeOpenListIndexListing,
@@ -36,8 +37,10 @@ import { useOpenListIndexPoll } from "./useOpenListIndexPoll";
 /**
  * An OpenList source's index as a folder tree: the source's state and runs
  * on top, the folders below, and the selected folder's details and works
- * beside them. While a run is active the state and the open folders are read
- * again every couple of seconds. A failed read keeps what is shown.
+ * beside them, with the source's work cards under its state. While a run is
+ * active the state and the open folders are read again every couple of
+ * seconds; while a card fill is, the state and the selected folder's cards
+ * are. A failed read keeps what is shown.
  */
 export function OpenListIndexPanel({
   source,
@@ -67,6 +70,8 @@ export function OpenListIndexPanel({
   const [selected, setSelected] = useState<string | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [revision, setRevision] = useState(0);
+  // Changes whenever the cards may have changed, so the selected folder's are read again.
+  const [cardsRevision, setCardsRevision] = useState(0);
   const [starting, setStarting] = useState<OpenListIndexRunRequest | null>(null);
   const [stopping, setStopping] = useState(false);
   const changed = useRef(false);
@@ -159,11 +164,23 @@ export function OpenListIndexPanel({
     });
   }, [sourceId, stateAttempt, applyState, loadDir]);
 
-  useOpenListIndexPoll(sourceId, Boolean(state?.running), (next) => {
+  const indexRunning = Boolean(state?.running);
+  const cardsRunning = Boolean(state?.cards?.running);
+  useOpenListIndexPoll(sourceId, indexRunning || cardsRunning, (next) => {
     applyState(next);
-    void refreshTree();
-    if (!next.running) setRevision((value) => value + 1);
+    if (indexRunning || next.running) {
+      void refreshTree();
+      if (!next.running) setRevision((value) => value + 1);
+    }
+    if (cardsRunning || next.cards?.running) setCardsRevision((value) => value + 1);
   });
+
+  /** A card fill started or stopped here. */
+  const applyCardsState = (next: OpenListIndexState) => {
+    applyState(next);
+    changed.current = true;
+    setCardsRevision((value) => value + 1);
+  };
 
   const toggle = (path: string) => {
     const opening = !expanded.has(path);
@@ -254,6 +271,7 @@ export function OpenListIndexPanel({
               stopping={stopping}
               onRun={(request) => void run(request)}
               onStop={() => void stop()}
+              onCardsState={applyCardsState}
             />
             <div className="grid min-h-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
               <section className="grid min-h-0 min-w-0 content-start gap-2 lg:grid-rows-[auto_minmax(0,1fr)]">
@@ -315,6 +333,12 @@ export function OpenListIndexPanel({
                     starting={starting}
                     cacheNote={state.refreshBypassesServerCache === false}
                     onRun={(request) => void run(request)}
+                    cards={{
+                      revision: cardsRevision,
+                      canFill: !readOnly && !cardsRunning,
+                      secondsPerRequest: state.cards?.secondsPerRequest ?? 1,
+                      onState: applyCardsState,
+                    }}
                   />
                 ) : rootPath ? (
                   <p className="text-sm text-muted-foreground">{t("openListIndex.selectFolder")}</p>
@@ -328,7 +352,10 @@ export function OpenListIndexPanel({
   );
 }
 
-/** The source's index state, the run in progress or why the last one stopped, and the source-wide runs. */
+/**
+ * The source's index state, the run in progress or why the last one stopped,
+ * the source-wide runs, and the source's work cards.
+ */
 function IndexOverview({
   state,
   readOnly,
@@ -337,6 +364,7 @@ function IndexOverview({
   stopping,
   onRun,
   onStop,
+  onCardsState,
 }: {
   state: OpenListIndexState;
   readOnly: boolean;
@@ -345,6 +373,7 @@ function IndexOverview({
   stopping: boolean;
   onRun: (request: OpenListIndexRunRequest) => void;
   onStop: () => void;
+  onCardsState: (state: OpenListIndexState) => void;
 }) {
   const { t } = useTranslation();
   const canContinue = openListIndexCanContinue(state);
@@ -392,6 +421,14 @@ function IndexOverview({
       </div>
       {state.run && <RunProgress run={state.run} rootPath={state.rootPath} />}
       {!enabled && <p className="text-xs text-muted-foreground">{t("openListIndex.sourceDisabled")}</p>}
+      {state.cards && state.cards.codes > 0 && (
+        <OpenListCardsSection
+          sourceId={state.sourceId}
+          cards={state.cards}
+          readOnly={readOnly}
+          onState={onCardsState}
+        />
+      )}
     </section>
   );
 }

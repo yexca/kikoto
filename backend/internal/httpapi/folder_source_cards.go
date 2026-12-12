@@ -17,6 +17,9 @@ import (
 // answer, so browsing never keeps asking a provider that is limiting Kikoto.
 const codeCardPause = 5 * time.Minute
 
+// newCodeCardFiller returns the one card fill worker: the page lane of
+// describeFolderSourceCards and the source card fills of the index panel
+// share it, so DLsite sees one card request at a time.
 func (s *Server) newCodeCardFiller() *codecard.Filler {
 	return codecard.NewFiller(s.Go, s.fillCodeCard, codeCardPause)
 }
@@ -164,9 +167,11 @@ func applyCodeCard(work *remoteWorkSummary, card codecard.Card) {
 
 // fillCodeCard requests one code's product from DLsite with the metadata
 // sync's pacing, proxy route, and retries, saves its cover into the cover
-// cache, and stores its card. A code DLsite does not list gets a not-found
-// card, so it is not requested again.
-func (s *Server) fillCodeCard(ctx context.Context, code string) error {
+// cache when cacheCover is set, and stores its card. A code DLsite does not
+// list gets a not-found card, so it is not requested again. A page's cards
+// always cache their cover; a source's card fill does when the administrator
+// chose so.
+func (s *Server) fillCodeCard(ctx context.Context, code string, cacheCover bool) error {
 	if stored, err := codecard.Lookup(ctx, s.db, []string{code}); err != nil {
 		return err
 	} else if _, ok := stored[code]; ok {
@@ -187,7 +192,7 @@ func (s *Server) fillCodeCard(ctx context.Context, code string) error {
 		return err
 	}
 	card := codeCardFromProduct(code, product)
-	if strings.TrimSpace(s.cfg.CacheRoot) != "" && s.providerCoverURL(code) == "" && product.CoverURL() != "" {
+	if cacheCover && strings.TrimSpace(s.cfg.CacheRoot) != "" && s.providerCoverURL(code) == "" && product.CoverURL() != "" {
 		// The cover is cached under the code the folder carries, which is the
 		// code the card is shown for.
 		product.WorkNo = code

@@ -17,6 +17,7 @@ import type {
   MaintenanceWorkPage,
   ManagedUser,
   OpenListIndexDir,
+  OpenListCardCoverage,
   OpenListIndexDirListing,
   OpenListIndexRun,
   OpenListIndexState,
@@ -1890,6 +1891,7 @@ test("@desktop the OpenList index panel opens folders on demand and follows a ru
     lastCompleteAt: null,
     lastAttemptAt: fixtureTimestamp,
     stopReason: "unauthorized",
+    cards: null,
   };
   const source = fileSourceFixture({
     id: 9,
@@ -1969,6 +1971,7 @@ test("@desktop the OpenList index panel opens folders on demand and follows a ru
     refreshBypassesServerCache: false,
   };
   const dirRequests: string[] = [];
+  const noCards: OpenListCardCoverage = { codes: 0, described: 0, found: 0, notFound: 0, remaining: 0 };
   const runRequests: unknown[] = [];
   let stateReads = 0;
   await page.route("**/api/file-sources/9/openlist-index", async (route) => {
@@ -1991,14 +1994,18 @@ test("@desktop the OpenList index panel opens folders on demand and follows a ru
     dirRequests.push(path);
     const listing: OpenListIndexDirListing =
       path === "/works/Circle A"
-        ? { dir: circleA, children: [dir({ path: "/works/Circle A/Series", name: "Series", depth: 2 })] }
-        : { dir: root, children: [circleA, circleB, circleC] };
+        ? {
+            dir: circleA,
+            children: [dir({ path: "/works/Circle A/Series", name: "Series", depth: 2 })],
+            cards: noCards,
+          }
+        : { dir: root, children: [circleA, circleB, circleC], cards: noCards };
     await route.fulfill({ json: listing });
   });
   await page.route("**/api/file-sources/9/openlist-index/dirs", async (route) => {
     dirRequests.push("");
     await route.fulfill({
-      json: { dir: root, children: [circleA, circleB, circleC] } satisfies OpenListIndexDirListing,
+      json: { dir: root, children: [circleA, circleB, circleC], cards: noCards } satisfies OpenListIndexDirListing,
     });
   });
   await page.route("**/api/file-sources/9/openlist-index/works?*", async (route) => {
