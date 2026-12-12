@@ -160,14 +160,25 @@ func inlineRasterFile(path string) (os.FileInfo, bool) {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, false
 	}
-	return info, isInlineRasterType(http.DetectContentType(prefix[:n]))
+	return info, isInlineRasterType(sniffMediaContentType(prefix[:n]))
+}
+
+// sniffMediaContentType reads the content type of a work file from its first
+// bytes. The standard sniffer does not know AVIF, an ISO-BMFF file like MP4,
+// so an ftyp box naming an AVIF brand is read first; any other ftyp file
+// keeps the standard answer.
+func sniffMediaContentType(prefix []byte) string {
+	if image, sequence := record.AVIFBrands(prefix); image || sequence {
+		return "image/avif"
+	}
+	return http.DetectContentType(prefix)
 }
 
 // isInlineRasterType reports the sniffed content types of passive raster
 // images, which render inline on the authenticated application origin.
 func isInlineRasterType(contentType string) bool {
 	switch contentType {
-	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-icon":
+	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-icon", "image/avif":
 		return true
 	}
 	return false

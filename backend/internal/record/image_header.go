@@ -14,8 +14,8 @@ import (
 type ImageHeader struct {
 	// Width and Height are the stored pixel size, before any EXIF orientation.
 	Width, Height int
-	// Animated reports a GIF of more than one frame, an animated PNG, or an
-	// animated WebP.
+	// Animated reports a GIF of more than one frame, an animated PNG, an
+	// animated WebP, or an AVIF image sequence.
 	Animated bool
 	// Orientation is a JPEG's EXIF orientation, 1 to 8; 1 when it has none.
 	Orientation int
@@ -32,9 +32,37 @@ func (h ImageHeader) FitsBox(box int) bool {
 // first image data.
 const imageHeaderScanLimit = 4 << 20
 
+// AVIFBrands reports whether prefix, the start of a file, is an ISO-BMFF
+// ftyp box whose major or compatible brands name an AVIF image (avif) or
+// image sequence (avis). Other ftyp files, such as MP4 video or HEIC, name
+// neither.
+func AVIFBrands(prefix []byte) (image, sequence bool) {
+	if len(prefix) < 16 || string(prefix[4:8]) != "ftyp" {
+		return false, false
+	}
+	size := int(binary.BigEndian.Uint32(prefix[:4]))
+	if size < 16 || size%4 != 0 || size > len(prefix) {
+		return false, false
+	}
+	// The major brand, a minor version, then the compatible brands.
+	for offset := 8; offset+4 <= size; offset += 4 {
+		if offset == 12 {
+			continue
+		}
+		switch string(prefix[offset : offset+4]) {
+		case "avif":
+			image = true
+		case "avis":
+			sequence = true
+		}
+	}
+	return image, sequence
+}
+
 // ReadImageHeader reads the header of the JPEG, PNG, GIF, WebP, or BMP image
-// at path; anything else, or a file it cannot read, gives a header with no
-// size, no animation, and orientation 1.
+// at path, and whether an AVIF file is an image sequence; anything else, or a
+// file it cannot read, gives a header with no size, no animation, and
+// orientation 1.
 func ReadImageHeader(path string) ImageHeader {
 	header := ImageHeader{Orientation: 1}
 	file, err := os.Open(path)
@@ -43,6 +71,12 @@ func ReadImageHeader(path string) ImageHeader {
 	}
 	defer func() { _ = file.Close() }()
 	reader := bufio.NewReader(io.LimitReader(file, imageHeaderScanLimit))
+	prefix, _ := reader.Peek(512)
+	if _, sequence := AVIFBrands(prefix); sequence {
+		// An AVIF's size is in a meta box this reader leaves to ffmpeg.
+		header.Animated = true
+		return header
+	}
 	signature, _ := reader.Peek(16)
 	switch {
 	case bytes.HasPrefix(signature, []byte{0xff, 0xd8, 0xff}):

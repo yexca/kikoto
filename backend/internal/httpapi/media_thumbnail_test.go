@@ -128,6 +128,59 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 	}
 }
 
+// An AVIF image, whose size the server does not read, is scaled by ffmpeg, and
+// is itself the answer when ffmpeg cannot decode it; an AVIF sequence opens
+// whole in the viewer, and a video's ftyp named as an image reaches nothing.
+func TestServeMediaThumbnailReadsAVIFByItsBrands(t *testing.T) {
+	fixture := newMediaTextFixture(t, "https://source.example.invalid")
+	// The location is named as a PNG; only its bytes decide what it is.
+	image := filepath.Join(fixture.server.cfg.CacheRoot, "media", "example_remote_a", "RJ00000000", "cover.png")
+	var calls atomic.Int32
+	var failing atomic.Bool
+	fixture.server.mediaThumbnails = fixture.server.newMediaThumbnailers(func(_ context.Context, args []string) error {
+		calls.Add(1)
+		if failing.Load() {
+			// As an ffmpeg without an AV1 decoder exits.
+			return errors.New("synthetic missing decoder")
+		}
+		return os.WriteFile(strings.TrimPrefix(args[len(args)-1], "file:"), []byte{0xff, 0xd8, 0xff, 0xd9}, 0o644)
+	})
+	get := func(content []byte, size string) *httptest.ResponseRecorder {
+		t.Helper()
+		if err := os.WriteFile(image, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodGet, "/api/media/6/thumbnail?size="+size, nil)
+		request.SetPathValue("id", "6")
+		response := httptest.NewRecorder()
+		fixture.server.serveMediaThumbnail(response, request)
+		return response
+	}
+
+	still := ftypFixture("avif", "avif", "mif1", "miaf")
+	if tile := get(still, "tile"); tile.Code != http.StatusOK || tile.Header().Get("Content-Type") != "image/jpeg" || calls.Load() != 1 {
+		t.Fatalf("AVIF tile = %d %q, ffmpeg runs %d", tile.Code, tile.Header().Get("Content-Type"), calls.Load())
+	}
+	failing.Store(true)
+	// A changed file is a new revision, so the tile made above does not answer;
+	// the second tile reads the failure marker the first one left.
+	undecodable := append(ftypFixture("mif1", "mif1", "miaf", "avif"), "undecodable"...)
+	for _, size := range []string{"tile", "tile", "screen"} {
+		if response := get(undecodable, size); response.Code != http.StatusOK || response.Header().Get("Content-Type") != "image/avif" ||
+			response.Header().Get("Content-Disposition") != "" {
+			t.Fatalf("undecodable AVIF %s = %d %v, want the image itself", size, response.Code, response.Header())
+		}
+	}
+	runs := calls.Load()
+	if sequence := get(ftypFixture("avis", "avis", "msf1", "miaf"), "screen"); sequence.Code != http.StatusOK ||
+		sequence.Header().Get("Content-Type") != "image/avif" || calls.Load() != runs {
+		t.Fatalf("AVIF sequence screen = %d %q, ffmpeg runs %d", sequence.Code, sequence.Header().Get("Content-Type"), calls.Load()-runs)
+	}
+	if video := get(ftypFixture("isom", "isom", "iso2", "mp41"), "tile"); video.Code != http.StatusNotFound || calls.Load() != runs {
+		t.Fatalf("video named as an image = %d, ffmpeg runs %d", video.Code, calls.Load()-runs)
+	}
+}
+
 // Orphan cleanup removes the image thumbnails of locations that are gone.
 func TestPruneMediaThumbnailsKeepsExistingLocations(t *testing.T) {
 	fixture := newMediaTextFixture(t, "https://source.example.invalid")

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +32,54 @@ func TestMediaAssetsDownloadActiveContentRegardlessOfExtension(t *testing.T) {
 			}
 			if response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
 				t.Fatalf("missing browser isolation: %v", response.Header())
+			}
+		})
+	}
+}
+
+// ftypFixture is a synthetic ISO-BMFF ftyp box with the given brands followed
+// by an empty media data box; nothing in it decodes.
+func ftypFixture(major string, compatible ...string) []byte {
+	box := binary.BigEndian.AppendUint32(nil, uint32(16+4*len(compatible)))
+	box = append(append(box, "ftyp"+major...), 0, 0, 0, 0)
+	for _, brand := range compatible {
+		box = append(box, brand...)
+	}
+	return append(box, 0, 0, 0, 8, 'm', 'd', 'a', 't')
+}
+
+// AVIF, which the standard sniffer does not know, renders inline by its ftyp
+// brands; other ftyp files, video and HEIC alike, stay downloads.
+func TestMediaAssetsRecognizeAVIFByItsBrands(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content []byte
+		inline  bool
+	}{
+		{"avif major brand", ftypFixture("avif", "avif", "mif1", "miaf"), true},
+		{"avif compatible brand", ftypFixture("mif1", "mif1", "miaf", "avif"), true},
+		{"avif sequence", ftypFixture("avis", "avis", "msf1", "miaf"), true},
+		{"mp4 video", ftypFixture("isom", "isom", "iso2", "mp41"), false},
+		{"heic image", ftypFixture("heic", "mif1", "heic"), false},
+		{"ftyp box longer than the file", ftypFixture("avif", "avif")[:18], false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Named as an image either way: only the bytes decide.
+			file := filepath.Join(t.TempDir(), "cover.avif")
+			if err := os.WriteFile(file, tc.content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			response := httptest.NewRecorder()
+			serveRevalidatedFile(response, httptest.NewRequest(http.MethodGet, "/api/media/1/asset", nil), file, "cover.avif")
+			disposition := response.Header().Get("Content-Disposition")
+			if tc.inline && (response.Header().Get("Content-Type") != "image/avif" || disposition != "") {
+				t.Fatalf("AVIF not inline: %v", response.Header())
+			}
+			if !tc.inline && (response.Header().Get("Content-Type") == "image/avif" || !strings.HasPrefix(disposition, "attachment;")) {
+				t.Fatalf("non-AVIF ftyp file served inline: %v", response.Header())
+			}
+			if response.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatalf("missing nosniff: %v", response.Header())
 			}
 		})
 	}

@@ -112,7 +112,7 @@ func serveRevalidatedFile(w http.ResponseWriter, r *http.Request, filePath strin
 		http.NotFound(w, r)
 		return
 	}
-	contentType := http.DetectContentType(prefix[:n])
+	contentType := sniffMediaContentType(prefix[:n])
 	setUntrustedFileHeaders(w)
 	if isInlineRasterType(contentType) {
 		w.Header().Set("Content-Type", contentType)

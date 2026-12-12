@@ -1000,7 +1000,8 @@ func ValidateImageFile(path, mimeType string) error {
 	case "image/webp":
 		valid = len(buf) >= 12 && string(buf[:4]) == "RIFF" && string(buf[8:12]) == "WEBP"
 	case "image/avif":
-		valid = len(buf) >= 12 && string(buf[4:8]) == "ftyp" && (string(buf[8:12]) == "avif" || string(buf[8:12]) == "avis")
+		image, sequence := AVIFBrands(buf)
+		valid = image || sequence
 	}
 	if !valid {
 		return errors.New("record image signature does not match its declared type")

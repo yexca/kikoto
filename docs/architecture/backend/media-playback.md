@@ -254,11 +254,17 @@ shows that image's dimensions at once and loads nothing more on zoom.
 
 The location's storage is checked as for the image itself, and only a file
 whose content sniffs as a passive raster image reaches `ffmpeg`; anything else
-answers `404 media_thumbnail_unavailable` without running it. The image
-itself answers instead when a smaller copy would not help or cannot be had:
-its header says it already fits the box, it is an animated GIF, PNG, or WebP
-asked for as `screen`, `ffmpeg` cannot make a thumbnail of it, or the
-`screen` preview is busy.
+answers `404 media_thumbnail_unavailable` without running it. The passive
+raster images are JPEG, PNG, GIF, WebP, BMP, icon, and AVIF; the same content
+check decides which work files `/api/media/{id}/asset` serves inline, and
+every other file is an attachment. AVIF is recognized by an `avif` or `avis`
+major or compatible brand in its `ftyp` box, so MP4, HEIC, and other ISO-BMFF
+files stay attachments. The image itself answers instead when a smaller copy
+would not help or cannot be had: its header says it already fits the box, it
+is an animated GIF, PNG, or WebP or an AVIF image sequence asked for as
+`screen`, `ffmpeg` cannot make a thumbnail of it, or the `screen` preview is
+busy. The header reader does not read an AVIF's size, so every AVIF still goes
+to `ffmpeg`; one without an AV1 decoder fails, and the image itself answers.
 
 Generation, limits, failure markers, orientation, background, and caching
 follow [Record thumbnails](../record-library.md), in `transcodes/media-thumbs/`,
