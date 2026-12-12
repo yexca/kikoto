@@ -403,7 +403,7 @@ func assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T, lock f
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var code string
 		if err := rows.Scan(&code); err != nil {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
 )
@@ -339,4 +340,38 @@ func readBMPHeader(reader *bufio.Reader, header *ImageHeader) {
 	if width > 0 && height > 0 {
 		header.Width, header.Height = int(width), int(height)
 	}
+}
+
+// ValidateImageFile accepts the passive raster formats that the record API
+// serves inline. Classification remains extension-based for discovery, but a
+// file must carry the matching container signature before it is rendered as
+// artwork or an image preview.
+func ValidateImageFile(path, mimeType string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, 512)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return err
+	}
+	buf = buf[:n]
+	valid := false
+	switch mimeType {
+	case "image/jpeg":
+		valid = len(buf) >= 3 && buf[0] == 0xff && buf[1] == 0xd8 && buf[2] == 0xff
+	case "image/png":
+		valid = len(buf) >= 8 && string(buf[:8]) == "\x89PNG\r\n\x1a\n"
+	case "image/webp":
+		valid = len(buf) >= 12 && string(buf[:4]) == "RIFF" && string(buf[8:12]) == "WEBP"
+	case "image/avif":
+		image, sequence := AVIFBrands(buf)
+		valid = image || sequence
+	}
+	if !valid {
+		return errors.New("record image signature does not match its declared type")
+	}
+	return nil
 }
