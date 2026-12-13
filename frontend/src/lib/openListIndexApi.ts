@@ -45,7 +45,15 @@ export type OpenListCardCoverage = {
   found: number;
   notFound: number;
   remaining: number;
+  /** Found cards fetched more than each refresh age ago, keyed by the age in days. */
+  foundOlderThan: Record<string, number>;
 };
+
+/** What a card fill asks DLsite for: codes without a card, old found cards, codes not found, or failed codes. */
+export type OpenListCardFillKind = "fill" | "refresh" | "recheck" | "retry";
+
+/** Why a card fill stopped early: the administrator's Stop, an index that changed, or an index it could not read. */
+export type OpenListCardFillStopReason = "canceled" | "set_changed" | "read_failed";
 
 /**
  * A source's cards with the card fill an administrator started. The counts
@@ -58,13 +66,21 @@ export type OpenListCards = OpenListCardCoverage & {
   waiting: boolean;
   /** The folder the running fill covers; empty for the whole index, and in a summary, which names no path. */
   path: string;
+  /** What the running fill asks for; empty while none runs. */
+  kind: OpenListCardFillKind | "";
   /** The running fill asks again for the codes that failed. */
   retry: boolean;
   cacheCovers: boolean;
   /** The code being requested, or empty. */
   current: string;
+  /** Codes the running fill asked about so far. */
+  done: number;
+  /** Codes the running fill still asks about; null while none runs. */
+  left: number | null;
   /** Codes whose fill failed and that no later fill filled, since the server started. */
   failed: number;
+  /** Why the last fill stopped early; null when it asked about every code. */
+  stopReason: OpenListCardFillStopReason | null;
   /** How long DLsite's pause still holds, by the server's clock. */
   resumeInSeconds?: number;
   /** How long the running fill still takes, from recent fills; null while unknown. */
@@ -149,10 +165,18 @@ export type OpenListIndexRunRequest =
 
 /**
  * A card fill to start: every code of the index, or of `path`'s subtree,
- * that nothing describes yet; or, with `retryFailed`, the codes whose fill
- * failed. `cacheCovers` also saves each cover into the cover cache.
+ * that nothing describes yet; with `mode` refresh, the found cards older
+ * than `olderThanDays`; with recheck, the codes DLsite did not list; or,
+ * with `retryFailed`, the codes whose fill failed. `cacheCovers` also saves
+ * each cover into the cover cache.
  */
-export type OpenListCardFillRequest = { path?: string; cacheCovers: boolean; retryFailed?: boolean };
+export type OpenListCardFillRequest = {
+  path?: string;
+  cacheCovers: boolean;
+  retryFailed?: boolean;
+  mode?: "fill" | "refresh" | "recheck";
+  olderThanDays?: number;
+};
 
 const indexPath = (sourceId: number) => `/api/file-sources/${sourceId}/openlist-index`;
 const pathQuery = (path?: string) => (path === undefined ? "" : `path=${encodeURIComponent(path)}`);

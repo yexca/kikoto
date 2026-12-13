@@ -167,20 +167,29 @@ func applyCodeCard(work *remoteWorkSummary, card codecard.Card) {
 
 // fillCodeCard requests one code's product from DLsite with the metadata
 // sync's pacing, proxy route, and retries, saves its cover into the cover
-// cache when cacheCover is set, and stores its card. A code DLsite does not
+// cache when options ask for it, and stores its card. A code DLsite does not
 // list gets a not-found card, so it is not requested again. A page's cards
 // always cache their cover; a source's card fill does when the administrator
-// chose so.
-func (s *Server) fillCodeCard(ctx context.Context, code string, cacheCover bool) error {
-	if stored, err := codecard.Lookup(ctx, s.db, []string{code}); err != nil {
+// chose so. A code that has a card is asked only for a refresh, and its card
+// stays until the answer replaces it: a failed request keeps it, and a found
+// card DLsite no longer lists keeps what it says and is only marked fetched.
+func (s *Server) fillCodeCard(ctx context.Context, code string, options codecard.FillOptions) error {
+	stored, err := codecard.Lookup(ctx, s.db, []string{code})
+	if err != nil {
 		return err
-	} else if _, ok := stored[code]; ok {
+	}
+	previous, carded := stored[code]
+	if carded && !options.Refresh {
 		return nil
 	}
 	// Shared metadata is stored in the original language, as a sync stores it.
 	product, err := s.newDLsiteMetadataSyncer(ctx).FetchProduct(ctx, code)
 	if errors.Is(err, dlsite.ErrNoProduct) {
-		return codecard.Save(ctx, s.db, codecard.Card{Code: code, Status: codecard.StatusNotFound}, time.Now())
+		if carded && previous.Status == codecard.StatusFound {
+			_, err := codecard.Touch(ctx, s.db, code, time.Now())
+			return s.codeCardStored(err)
+		}
+		return s.codeCardStored(codecard.Save(ctx, s.db, codecard.Card{Code: code, Status: codecard.StatusNotFound}, time.Now()))
 	}
 	if err != nil {
 		if ctx.Err() == nil {
@@ -192,7 +201,9 @@ func (s *Server) fillCodeCard(ctx context.Context, code string, cacheCover bool)
 		return err
 	}
 	card := codeCardFromProduct(code, product)
-	if cacheCover && strings.TrimSpace(s.cfg.CacheRoot) != "" && s.providerCoverURL(code) == "" && product.CoverURL() != "" {
+	// A cover an earlier fill cached is still the card fill's to clean up.
+	card.CoverCached = previous.CoverCached
+	if options.CacheCover && strings.TrimSpace(s.cfg.CacheRoot) != "" && s.providerCoverURL(code) == "" && product.CoverURL() != "" {
 		// The cover is cached under the code the folder carries, which is the
 		// code the card is shown for.
 		product.WorkNo = code
@@ -208,7 +219,16 @@ func (s *Server) fillCodeCard(ctx context.Context, code string, cacheCover bool)
 			card.CoverCached = true
 		}
 	}
-	return codecard.Save(ctx, s.db, card, time.Now())
+	return s.codeCardStored(codecard.Save(ctx, s.db, card, time.Now()))
+}
+
+// codeCardStored notes that a card may have changed, so the card counts are
+// read again (see openListCoverageCache), and passes err on.
+func (s *Server) codeCardStored(err error) error {
+	if err == nil {
+		s.codeCardGeneration.Add(1)
+	}
+	return err
 }
 
 func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
@@ -235,7 +255,7 @@ func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
 // for codes no work has.
 func (s *Server) clearCodeCards(ctx context.Context) (int, error) {
 	removed, covers, err := codecard.Clear(ctx, s.db)
-	if err != nil {
+	if err := s.codeCardStored(err); err != nil {
 		return 0, err
 	}
 	if strings.TrimSpace(s.cfg.CacheRoot) == "" {

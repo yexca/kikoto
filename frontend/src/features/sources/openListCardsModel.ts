@@ -21,6 +21,30 @@ export function openListCardsSettled(coverage: OpenListCardCoverage) {
 }
 
 /**
+ * How far a running fill is, from 0 to 1: a fill by the codes it settled, and
+ * a refresh, recheck, or retry, which settle nothing new, by the codes it asked
+ * about of all it asks about.
+ */
+export function openListCardsProgress(cards: OpenListCards) {
+  if (cards.kind === "fill" || cards.kind === "" || cards.left === null) return openListCardsSettled(cards);
+  const total = cards.done + cards.left;
+  return total > 0 ? cards.done / total : 1;
+}
+
+/** The ages, in days, a refresh offers, as the server counts them. */
+export const OPENLIST_CARD_REFRESH_AGES = [30, 90, 180, 365] as const;
+
+/** The cards a refresh of found cards older than `days` asks about. */
+export function openListCardsOlderThan(coverage: OpenListCardCoverage, days: number) {
+  return coverage.foundOlderThan[String(days)] ?? 0;
+}
+
+/** The age a refresh starts with: 90 days, or 30 when no card is that old. */
+export function openListCardsDefaultRefreshAge(coverage: OpenListCardCoverage) {
+  return openListCardsOlderThan(coverage, 90) > 0 ? 90 : 30;
+}
+
+/**
  * The one control the cards call for: Stop while a fill runs, Fill while
  * codes other than the failed ones are left (a fill asks for those too), and
  * Retry while only failed codes are left.

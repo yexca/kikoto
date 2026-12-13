@@ -107,7 +107,8 @@ func (s *Server) getOpenListIndexDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	cards, _, err := s.openListCoverage(r.Context(), scope, dir.Path)
+	stamp, _ := json.Marshal(dir)
+	cards, _, err := s.openListCoverage(r.Context(), scope, dir.Path, string(stamp))
 	if err != nil {
 		writeError(w, err)
 		return

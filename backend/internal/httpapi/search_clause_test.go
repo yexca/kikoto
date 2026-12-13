@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
@@ -84,26 +85,31 @@ func TestPlanRemoteSourceCodeQueryTrustsCompatibleSourceAliasMatches(t *testing.
 	}
 }
 
-func TestPlanFolderSourceQueryMatchesWordsInTheIndexAndDecidesCatalogClauses(t *testing.T) {
+func TestPlanFolderSourceQueryMatchesCardClausesInTheIndexAndDecidesTheRest(t *testing.T) {
 	for _, test := range []struct {
 		query       string
-		terms       []string
+		terms       []codecard.Term
 		postFilters int
 		noMatch     bool
 	}{
 		// Every word is matched in the index; none is left to a scan.
-		{query: `RJ00000001 "Example Title" ambient`, terms: []string{"RJ00000001", "Example Title", "ambient"}},
-		// A folder carries no catalog data: excluding it changes nothing,
-		// asking for it matches nothing.
-		{query: `ambient -circle:Example -tag:Example`, terms: []string{"ambient"}},
-		{query: `ambient circle:Example`, terms: []string{"ambient"}, noMatch: true},
-		{query: `rate:4`, noMatch: true},
+		{query: `RJ00000001 "Example Title" ambient`, terms: []codecard.Term{
+			{Kind: codecard.TermCode, Value: "RJ00000001"}, {Kind: codecard.TermText, Value: "Example Title"}, {Kind: codecard.TermText, Value: "ambient"},
+		}},
+		// A card's circle, tags, voices, rating, and sales are matched there too.
+		{query: `circle:Example -tag:Other rate:4`, terms: []codecard.Term{
+			{Kind: codecard.TermCircle, Value: "Example"}, {Kind: codecard.TermTag, Value: "Other", Exclude: true},
+			{Kind: codecard.TermRatingMin, Value: "4", Number: 4},
+		}},
+		// A card carries no language: excluding by one changes nothing,
+		// asking for one matches nothing.
+		{query: `ambient lang:ENG`, terms: []codecard.Term{{Kind: codecard.TermText, Value: "ambient"}}, noMatch: true},
 		// Personal tags are the library's, so they still filter.
-		{query: `ambient mytag:Example`, terms: []string{"ambient"}, postFilters: 1},
+		{query: `ambient mytag:Example`, terms: []codecard.Term{{Kind: codecard.TermText, Value: "ambient"}}, postFilters: 1},
 	} {
 		plan := planRemoteSourceQuery(test.query, sourceTypeOpenList)
-		if !reflect.DeepEqual(plan.PushdownTerms, test.terms) || len(plan.PostFilterClauses) != test.postFilters || plan.NoMatch != test.noMatch {
-			t.Errorf("%q: terms %q, post filters %#v, no match %v", test.query, plan.PushdownTerms, plan.PostFilterClauses, plan.NoMatch)
+		if !reflect.DeepEqual(plan.FolderTerms, test.terms) || len(plan.PostFilterClauses) != test.postFilters || plan.NoMatch != test.noMatch {
+			t.Errorf("%q: terms %+v, post filters %#v, no match %v", test.query, plan.FolderTerms, plan.PostFilterClauses, plan.NoMatch)
 		}
 	}
 }

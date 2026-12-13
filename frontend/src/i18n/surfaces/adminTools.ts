@@ -542,12 +542,22 @@ export const adminToolsEnglish = {
       fillFolder: "Fill this folder",
       retryFailed_one: "Retry {{value}} failed",
       retryFailed_other: "Retry {{value}} failed",
+      refresh: "Refresh older cards",
+      recheck_one: "Recheck {{value}} not found",
+      recheck_other: "Recheck {{value}} not found",
       running: "Filling cards",
+      runningRefresh: "Refreshing cards",
+      runningRecheck: "Rechecking cards",
       waiting: "Waiting for another source's card fill",
       pausedUntil: "The provider is limiting requests · continues at {{time}}",
       timeLeft: "About {{time}} left",
       startFailed: "Could not start the card fill.",
       stopFailed: "Could not stop the card fill.",
+      stopped: {
+        canceled: "The last card run was stopped",
+        set_changed: "The last card run stopped because the folder it read changed",
+        read_failed: "The last card run stopped because the index could not be read",
+      },
       badge: "Cards {{percent}}%",
       badgeLabel: "Work cards: {{covered}} of {{total}} covered",
       facts: {
@@ -558,6 +568,10 @@ export const adminToolsEnglish = {
         title: "Fill work cards",
         folderTitle: "Fill the cards of this folder",
         retryTitle: "Retry failed cards",
+        refreshTitle: "Refresh older cards",
+        recheckTitle: "Recheck cards that were not found",
+        olderThan: "Cards older than",
+        keepsCards: "Each card stays as it is until a new answer replaces it; a failed request keeps it.",
         estimate_one:
           "Kikoto asks the provider about {{works}} work, one request at a time: up to {{requests}} requests, about {{time}}. Pages someone is browsing go first.",
         estimate_other:

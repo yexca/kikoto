@@ -1971,7 +1971,14 @@ test("@desktop the OpenList index panel opens folders on demand and follows a ru
     refreshBypassesServerCache: false,
   };
   const dirRequests: string[] = [];
-  const noCards: OpenListCardCoverage = { codes: 0, described: 0, found: 0, notFound: 0, remaining: 0 };
+  const noCards: OpenListCardCoverage = {
+    codes: 0,
+    described: 0,
+    found: 0,
+    notFound: 0,
+    remaining: 0,
+    foundOlderThan: {},
+  };
   const runRequests: unknown[] = [];
   let stateReads = 0;
   await page.route("**/api/file-sources/9/openlist-index", async (route) => {

@@ -852,12 +852,22 @@ const adminToolsHant = {
       fillFolder: "補全此資料夾",
       retryFailed_one: "重試失敗的 {{value}} 個",
       retryFailed_other: "重試失敗的 {{value}} 個",
+      refresh: "重新整理舊卡片",
+      recheck_one: "重新檢查未找到的 {{value}} 個",
+      recheck_other: "重新檢查未找到的 {{value}} 個",
       running: "正在補全卡片",
+      runningRefresh: "正在重新整理卡片",
+      runningRecheck: "正在重新檢查卡片",
       waiting: "正在等待另一個來源的卡片補全",
       pausedUntil: "提供方正在限制請求 · {{time}} 自動繼續",
       timeLeft: "預計還需 {{time}}",
       startFailed: "無法開始補全卡片。",
       stopFailed: "無法停止補全卡片。",
+      stopped: {
+        canceled: "上次卡片補全已被停止",
+        set_changed: "上次卡片補全已停止：讀取的資料夾發生了變化",
+        read_failed: "上次卡片補全已停止：無法讀取索引",
+      },
       badge: "卡片 {{percent}}%",
       badgeLabel: "作品卡片：已涵蓋 {{covered}} / {{total}}",
       facts: {
@@ -868,6 +878,10 @@ const adminToolsHant = {
         title: "補全作品卡片",
         folderTitle: "補全此資料夾的卡片",
         retryTitle: "重試失敗的卡片",
+        refreshTitle: "重新整理舊卡片",
+        recheckTitle: "重新檢查未找到的卡片",
+        olderThan: "早於以下時間的卡片",
+        keepsCards: "在新結果寫入之前，每張卡片都保持原樣；請求失敗也不會刪除卡片。",
         estimate_one:
           "Kikoto 會逐一向提供方請求 {{works}} 個作品的資訊：最多 {{requests}} 次請求，大約需要 {{time}}。正在瀏覽的頁面優先。",
         estimate_other:

@@ -4,14 +4,15 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/agerating"
+	"github.com/yexca/kikoto/backend/internal/codecard"
 )
 
 type remoteSourceQueryPlan struct {
 	PushdownQuery  string
 	PushdownClause *listSearchClause
-	// PushdownTerms are keywords a source without a catalog matches all at
-	// once (see planFolderSourceClauses).
-	PushdownTerms     []string
+	// FolderTerms are the conditions a source without a catalog matches all
+	// at once in its index (see planFolderSourceClauses).
+	FolderTerms       []codecard.Term
 	PostFilterClauses []listSearchClause
 	// NoMatch is a query no work of the source can match.
 	NoMatch bool

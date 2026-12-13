@@ -50,11 +50,22 @@ it holds other entries but not the work folder, the work leaves the index,
 its parent folder is marked pending, and a `refresh` run of that folder
 starts unless another run is active, so the index is not complete until that
 folder is listed again.
-Search words match work codes and folder names in the index, each word on
-its own; catalog clauses such as `circle:` or `tag:` match no indexed work,
-and Library-only clauses such as `mytag:` filter pages read from the index up
-to a fixed number of works, past which the search answers
-`search_too_broad`.
+Search reads the index together with what describes each code: the Library
+work's metadata when a work with a metadata snapshot has the code, otherwise
+its `found` code card (see
+[File Availability](../data-model/file-availability.md)). Each word matches
+on its own a work's code, its folder name, or the description's title,
+circle, tags, or voice actors; `tag:`, `circle:`, and `va:` clauses, their
+exclusions, and rating and sales minimums match the description, so a code
+nothing describes matches none of them and no exclusion removes it.
+Library-only clauses such as `mytag:` filter pages read from the index up to
+a fixed number of works, past which the search answers `search_too_broad`;
+other catalog clauses, such as `lang:`, match no indexed work. The tab orders
+by code, by when the folder last changed, or by the description's release
+date, rating, or sales, with codes nothing describes last in both
+directions; any other order lists by code and the answer says the order was
+not applied. One query matches, orders, counts, and pages the source's codes,
+so a page costs the same at any depth of a large index.
 
 An index run lists folders level by level from the root down to the source's
 folder depth. One folder's listing is written in transactions of 500 rows:
@@ -137,11 +148,15 @@ The index endpoints require `sources:write` and answer 409
 - `DELETE /api/file-sources/{id}/openlist-index/runs/current` stops the run
   and answers the state.
 - `POST /api/file-sources/{id}/openlist-index/card-fills` with
-  `{path, cacheCovers, retryFailed}` starts the source's card fill, of the
-  whole index or of `path`'s subtree, or of the codes whose fill failed with
-  `retryFailed`, and answers 202 with the state; a path the index does not
-  hold answers 404, an index without works answers 409 `index_none`, and a
-  source whose fill runs answers 409 `card_fill_active`.
+  `{path, cacheCovers, retryFailed, mode, olderThanDays}` starts the source's
+  card fill, of the whole index or of `path`'s subtree, or of the codes whose
+  fill failed with `retryFailed`, and answers 202 with the state. `mode`
+  `refresh` asks again about the `found` cards fetched more than
+  `olderThanDays` (30, 90, 180, or 365) ago, and `recheck` about the
+  `not_found` cards; another mode or age answers 400 `invalid_request`. A
+  path the index does not hold answers 404, an index without works answers
+  409 `index_none`, and a source whose fill runs answers 409
+  `card_fill_active`.
 - `DELETE /api/file-sources/{id}/openlist-index/card-fills/current` stops the
   card fill after the code being requested and answers the state.
 

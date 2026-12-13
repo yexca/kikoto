@@ -30,8 +30,12 @@ export const librarySortOptions: { value: LibrarySort; label: string }[] = [
 
 export const remoteSortValues: LibrarySort[] = ["recent", "release", "code", "rating", "sales", "random"];
 
-/** A source without a catalog orders its work folders by code or by when each folder changed. */
-export const folderSourceSortValues: LibrarySort[] = ["recent", "code"];
+/**
+ * A source without a catalog orders its work folders by when each folder
+ * changed, by code, or by what each code's card says; codes without a card
+ * come last.
+ */
+export const folderSourceSortValues: LibrarySort[] = ["recent", "release", "code", "rating", "sales"];
 
 /** The sort options a remote source tab offers. */
 export function remoteSourceSortOptions(source: Pick<LibrarySource, "sourceType" | "catalog">) {

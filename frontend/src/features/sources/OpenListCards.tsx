@@ -1,32 +1,45 @@
-import { IdCard, Loader2, RotateCcw, Square } from "lucide-react";
-import { useState } from "react";
+import { IdCard, Loader2, RefreshCw, RotateCcw, SearchCheck, Square } from "lucide-react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import { toastFromError, useToast } from "@/components/ui/toast";
-import { formatNumber } from "@/i18n/format";
+import { formatNumber, numberFormat } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { api, ApiError, type OpenListCardFillRequest, type OpenListCards, type OpenListIndexState } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type OpenListCardCoverage,
+  type OpenListCardFillRequest,
+  type OpenListCards,
+  type OpenListIndexState,
+} from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
 import {
   formatApproxDuration,
   formatResumeTime,
   OPENLIST_CARD_FILL_ACTIVE,
+  OPENLIST_CARD_REFRESH_AGES,
   openListCardFillEstimate,
   openListCardsAction,
   openListCardsCovered,
+  openListCardsDefaultRefreshAge,
+  openListCardsOlderThan,
   openListCardsPercent,
-  openListCardsSettled,
+  openListCardsProgress,
 } from "./openListCardsModel";
 
 /**
  * A source's work cards under its index: how many codes a card covers, how
- * many DLsite does not list, how many failed, and the one control the state
- * calls for. A running fill shows its progress, its estimate, and when a
- * DLsite pause ends. `compact` fits a source card in Settings.
+ * many DLsite does not list, how many failed, why the last fill stopped early,
+ * and the controls the state calls for: Fill, Retry, or Stop, and a refresh of
+ * old cards or a recheck of the codes not found. A running fill shows its
+ * progress, its estimate, and when a DLsite pause ends. `compact` fits a
+ * source card in Settings.
  */
 export function OpenListCardsSection({
   sourceId,
@@ -64,6 +77,10 @@ export function OpenListCardsSection({
   };
   const buttonClass = compact ? "h-7 shrink-0 px-2 text-xs" : "shrink-0";
   const iconClass = compact ? "h-3.5 w-3.5" : "h-4 w-4";
+  const variant = compact ? "ghost" : "outline";
+  const stopReason = !cards.running ? cards.stopReason : null;
+  const canRefresh = !readOnly && !cards.running && cards.found > 0;
+  const canRecheck = !readOnly && !cards.running && cards.notFound > 0;
   return (
     <section className={cn("grid min-w-0 gap-1.5", compact && "pl-5")} aria-label={t("openListIndex.cards.label")}>
       <div className={cn("flex min-w-0 items-center justify-between gap-2", compact ? "text-xs" : "text-sm")}>
@@ -77,15 +94,15 @@ export function OpenListCardsSection({
               {t("openListIndex.cards.failed", { count: cards.failed })}
             </span>
           )}
+          {stopReason && (
+            <span className={cn(stopReason !== "canceled" && "text-warning-foreground")}>
+              {" · "}
+              {t(`openListIndex.cards.stopped.${stopReason}`)}
+            </span>
+          )}
         </p>
         {!readOnly && action === "stop" && (
-          <Button
-            variant={compact ? "ghost" : "outline"}
-            size="sm"
-            className={buttonClass}
-            disabled={stopping}
-            onClick={() => void stop()}
-          >
+          <Button variant={variant} size="sm" className={buttonClass} disabled={stopping} onClick={() => void stop()}>
             {stopping ? <Loader2 className={cn(iconClass, "animate-spin")} /> : <Square className={iconClass} />}
             {t("openListIndex.stop")}
           </Button>
@@ -95,14 +112,43 @@ export function OpenListCardsSection({
             sourceId={sourceId}
             count={action === "retry" ? cards.failed : cards.remaining}
             secondsPerRequest={cards.secondsPerRequest}
-            retry={action === "retry"}
-            variant={compact ? "ghost" : "outline"}
+            mode={action}
+            variant={variant}
             className={buttonClass}
             iconClassName={iconClass}
             onState={onState}
           />
         )}
       </div>
+      {(canRefresh || canRecheck) && (
+        <div className="flex min-w-0 flex-wrap gap-1">
+          {canRefresh && (
+            <OpenListCardFillButton
+              sourceId={sourceId}
+              count={cards.found}
+              coverage={cards}
+              secondsPerRequest={cards.secondsPerRequest}
+              mode="refresh"
+              variant="ghost"
+              className={cn(buttonClass, "text-muted-foreground")}
+              iconClassName={iconClass}
+              onState={onState}
+            />
+          )}
+          {canRecheck && (
+            <OpenListCardFillButton
+              sourceId={sourceId}
+              count={cards.notFound}
+              secondsPerRequest={cards.secondsPerRequest}
+              mode="recheck"
+              variant="ghost"
+              className={cn(buttonClass, "text-muted-foreground")}
+              iconClassName={iconClass}
+              onState={onState}
+            />
+          )}
+        </div>
+      )}
       {cards.running && <OpenListCardFillProgress cards={cards} />}
     </section>
   );
@@ -111,14 +157,20 @@ export function OpenListCardsSection({
 function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
-  const settled = openListCardsSettled(cards);
+  const progress = openListCardsProgress(cards);
+  const running =
+    cards.kind === "refresh"
+      ? t("openListIndex.cards.runningRefresh")
+      : cards.kind === "recheck"
+        ? t("openListIndex.cards.runningRecheck")
+        : t("openListIndex.cards.running");
   const status = cards.waiting
     ? t("openListIndex.cards.waiting")
     : cards.resumeInSeconds
       ? t("openListIndex.cards.pausedUntil", { time: formatResumeTime(cards.resumeInSeconds, resolvedLocale) })
       : cards.etaSeconds !== null
-        ? t("openListIndex.cards.timeLeft", { time: formatApproxDuration(cards.etaSeconds, resolvedLocale) })
-        : t("openListIndex.cards.running");
+        ? `${running} · ${t("openListIndex.cards.timeLeft", { time: formatApproxDuration(cards.etaSeconds, resolvedLocale) })}`
+        : running;
   const paused = !cards.waiting && Boolean(cards.resumeInSeconds);
   return (
     <div className="grid min-w-0 gap-1 text-xs">
@@ -128,11 +180,11 @@ function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
         aria-label={t("openListIndex.cards.label")}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(settled * 100)}
+        aria-valuenow={Math.round(progress * 100)}
       >
         <div
           className="h-full rounded-full bg-info transition-[width] duration-300 motion-reduce:transition-none"
-          style={{ width: `${Math.round(settled * 100)}%` }}
+          style={{ width: `${Math.round(progress * 100)}%` }}
         />
       </div>
       <p className={cn("tabular-nums", paused ? "text-warning-foreground" : "text-muted-foreground")}>
@@ -144,15 +196,20 @@ function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
 }
 
 /**
- * Starts a card fill after the administrator confirmed it: the whole index,
- * one folder's subtree with `path`, or the failed codes with `retry`.
+ * What a card fill button starts: the codes without a card, of the whole
+ * index or of one folder's subtree with `path`; the failed codes; the found
+ * cards older than an age the confirmation picks; or the codes not found.
  */
+type OpenListCardFillMode = "fill" | "retry" | "refresh" | "recheck";
+
+/** Starts a card fill after the administrator confirmed it. */
 export function OpenListCardFillButton({
   sourceId,
   count,
+  coverage,
   secondsPerRequest,
   path,
-  retry = false,
+  mode = "fill",
   disabled = false,
   variant = "outline",
   className,
@@ -160,11 +217,13 @@ export function OpenListCardFillButton({
   onState,
 }: {
   sourceId: number;
-  /** The codes the fill would ask DLsite about. */
+  /** The codes the fill would ask DLsite about; for a refresh, every found card. */
   count: number;
+  /** The coverage a refresh counts its old cards from. */
+  coverage?: OpenListCardCoverage;
   secondsPerRequest: number;
   path?: string;
-  retry?: boolean;
+  mode?: OpenListCardFillMode;
   disabled?: boolean;
   variant?: "outline" | "ghost";
   className?: string;
@@ -176,10 +235,9 @@ export function OpenListCardFillButton({
   const { resolvedLocale } = useLocale();
   const [confirming, setConfirming] = useState(false);
   const [starting, setStarting] = useState(false);
-  const start = async (cacheCovers: boolean) => {
+  const start = async (request: OpenListCardFillRequest) => {
     setConfirming(false);
     setStarting(true);
-    const request: OpenListCardFillRequest = retry ? { retryFailed: true, cacheCovers } : { path, cacheCovers };
     try {
       onState(await api.startOpenListCardFill(sourceId, request));
     } catch (error) {
@@ -196,12 +254,19 @@ export function OpenListCardFillButton({
       setStarting(false);
     }
   };
-  const label = retry
-    ? t("openListIndex.cards.retryFailed", { count, value: formatNumber(count, resolvedLocale) })
-    : path
-      ? t("openListIndex.cards.fillFolder")
-      : t("openListIndex.cards.fillRemaining", { count, value: formatNumber(count, resolvedLocale) });
-  const Icon = retry ? RotateCcw : IdCard;
+  const value = formatNumber(count, resolvedLocale);
+  const label =
+    mode === "retry"
+      ? t("openListIndex.cards.retryFailed", { count, value })
+      : mode === "refresh"
+        ? t("openListIndex.cards.refresh")
+        : mode === "recheck"
+          ? t("openListIndex.cards.recheck", { count, value })
+          : path
+            ? t("openListIndex.cards.fillFolder")
+            : t("openListIndex.cards.fillRemaining", { count, value });
+  const Icon =
+    mode === "retry" ? RotateCcw : mode === "refresh" ? RefreshCw : mode === "recheck" ? SearchCheck : IdCard;
   return (
     <>
       <Button
@@ -217,61 +282,109 @@ export function OpenListCardFillButton({
       {confirming && (
         <OpenListCardFillDialog
           count={count}
+          coverage={coverage}
           secondsPerRequest={secondsPerRequest}
           path={path}
-          retry={retry}
+          mode={mode}
           onClose={() => setConfirming(false)}
-          onConfirm={(cacheCovers) => void start(cacheCovers)}
+          onConfirm={(request) => void start(request)}
         />
       )}
     </>
   );
 }
 
-/** Says what a fill asks of DLsite before it starts, and whether covers are cached too. */
+/**
+ * Says what a fill asks of DLsite before it starts, and whether covers are
+ * cached too. A refresh first picks how old a card must be.
+ */
 function OpenListCardFillDialog({
   count,
+  coverage,
   secondsPerRequest,
   path,
-  retry,
+  mode,
   onClose,
   onConfirm,
 }: {
   count: number;
+  coverage?: OpenListCardCoverage;
   secondsPerRequest: number;
   path?: string;
-  retry: boolean;
+  mode: OpenListCardFillMode;
   onClose: () => void;
-  onConfirm: (cacheCovers: boolean) => void;
+  onConfirm: (request: OpenListCardFillRequest) => void;
 }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
+  const ageLabelId = useId();
   const [cacheCovers, setCacheCovers] = useState(false);
-  const estimate = openListCardFillEstimate(count, secondsPerRequest, cacheCovers);
+  const [olderThanDays, setOlderThanDays] = useState(() => (coverage ? openListCardsDefaultRefreshAge(coverage) : 90));
+  const asked = mode === "refresh" && coverage ? openListCardsOlderThan(coverage, olderThanDays) : count;
+  const estimate = openListCardFillEstimate(asked, secondsPerRequest, cacheCovers);
+  const days = (value: number) =>
+    numberFormat(resolvedLocale, { style: "unit", unit: "day", unitDisplay: "long" }).format(value);
+  const title = {
+    fill: path ? t("openListIndex.cards.confirm.folderTitle") : t("openListIndex.cards.confirm.title"),
+    retry: t("openListIndex.cards.confirm.retryTitle"),
+    refresh: t("openListIndex.cards.confirm.refreshTitle"),
+    recheck: t("openListIndex.cards.confirm.recheckTitle"),
+  }[mode];
+  const request = (): OpenListCardFillRequest => {
+    switch (mode) {
+      case "retry":
+        return { retryFailed: true, cacheCovers };
+      case "refresh":
+        return { mode: "refresh", olderThanDays, cacheCovers };
+      case "recheck":
+        return { mode: "recheck", cacheCovers };
+      default:
+        return path ? { path, cacheCovers } : { cacheCovers };
+    }
+  };
+  const Icon = mode === "refresh" ? RefreshCw : mode === "recheck" ? SearchCheck : IdCard;
   return (
     <Dialog onClose={onClose} size="sm">
       <DialogHeader
-        icon={<IdCard className="h-5 w-5" />}
-        title={
-          retry
-            ? t("openListIndex.cards.confirm.retryTitle")
-            : path
-              ? t("openListIndex.cards.confirm.folderTitle")
-              : t("openListIndex.cards.confirm.title")
-        }
+        icon={<Icon className="h-5 w-5" />}
+        title={title}
         description={path}
         onClose={onClose}
         closeLabel={t("common.close")}
       />
       <DialogBody className="grid gap-3 text-sm">
+        {mode === "refresh" && (
+          <div className="grid gap-1.5">
+            <span id={ageLabelId} className="text-muted-foreground">
+              {t("openListIndex.cards.confirm.olderThan")}
+            </span>
+            <div role="radiogroup" aria-labelledby={ageLabelId} className={segmentedListClassName()}>
+              {OPENLIST_CARD_REFRESH_AGES.map((age) => (
+                <button
+                  key={age}
+                  type="button"
+                  role="radio"
+                  aria-checked={olderThanDays === age}
+                  className={segmentedItemClassName(olderThanDays === age, "h-7 px-2.5 text-xs")}
+                  onClick={() => setOlderThanDays(age)}
+                >
+                  {days(age)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <p>
           {t("openListIndex.cards.confirm.estimate", {
-            count,
-            works: formatNumber(count, resolvedLocale),
+            count: asked,
+            works: formatNumber(asked, resolvedLocale),
             requests: formatNumber(estimate.requests, resolvedLocale),
             time: formatApproxDuration(estimate.seconds, resolvedLocale),
           })}
         </p>
+        {(mode === "refresh" || mode === "recheck") && (
+          <p className="text-muted-foreground">{t("openListIndex.cards.confirm.keepsCards")}</p>
+        )}
         <label className="flex items-start gap-2">
           <Checkbox checked={cacheCovers} onCheckedChange={setCacheCovers} className="mt-0.5" />
           <span>{t("openListIndex.cards.confirm.cacheCovers")}</span>
@@ -281,7 +394,7 @@ function OpenListCardFillDialog({
         <Button variant="outline" size="sm" onClick={onClose}>
           {t("content.cancel")}
         </Button>
-        <Button size="sm" onClick={() => onConfirm(cacheCovers)}>
+        <Button size="sm" disabled={asked === 0} onClick={() => onConfirm(request())}>
           {t("openListIndex.cards.confirm.start")}
         </Button>
       </DialogFooter>

@@ -17,10 +17,12 @@ type manualFiller struct {
 	*Filler
 	worker func(context.Context)
 	filled []string
-	// covers holds the codes filled with their cover cached.
-	covers []string
-	fail   map[string]error
-	now    time.Time
+	// covers holds the codes filled with their cover cached, and refreshed
+	// those filled as a refresh.
+	covers    []string
+	refreshed []string
+	fail      map[string]error
+	now       time.Time
 	// beforeFill runs before each fill, as a viewer acting meanwhile.
 	beforeFill func(code string)
 }
@@ -30,13 +32,16 @@ func newManualFiller() *manualFiller {
 	manual.Filler = NewFiller(func(worker func(context.Context)) bool {
 		manual.worker = worker
 		return true
-	}, func(_ context.Context, code string, cacheCover bool) error {
+	}, func(_ context.Context, code string, options FillOptions) error {
 		if manual.beforeFill != nil {
 			manual.beforeFill(code)
 		}
 		manual.filled = append(manual.filled, code)
-		if cacheCover {
+		if options.CacheCover {
 			manual.covers = append(manual.covers, code)
+		}
+		if options.Refresh {
+			manual.refreshed = append(manual.refreshed, code)
 		}
 		manual.now = manual.now.Add(2 * time.Second)
 		return manual.fail[code]
@@ -333,5 +338,86 @@ func TestFillerJobStopsAfterTheCodeInProgress(t *testing.T) {
 	filler.runWorker()
 	if !slices.Equal(filler.filled, codes[:2]) || filler.JobState(7).Running {
 		t.Fatalf("filled = %v, running %v", filler.filled, filler.JobState(7).Running)
+	}
+}
+
+func TestFillerSaysWhyAJobStoppedUntilTheNextStarts(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	gone := listJob(7, codes, false)
+	read := gone.Next
+	gone.Next = func(ctx context.Context, after string, limit int) ([]string, error) {
+		if after != "" {
+			return nil, ErrSetChanged
+		}
+		return read(ctx, after, 1)
+	}
+	if err := filler.Start(gone); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if state := filler.JobState(7); state.Running || state.StopReason != StopSetChanged || !slices.Equal(filler.filled, codes[:1]) {
+		t.Fatalf("state after the codes changed = %+v, filled %v", state, filler.filled)
+	}
+
+	broken := listJob(7, codes, false)
+	broken.Next = func(context.Context, string, int) ([]string, error) { return nil, errors.New("synthetic read failure") }
+	if err := filler.Start(broken); err != nil {
+		t.Fatal(err)
+	}
+	if state := filler.JobState(7); state.StopReason != "" {
+		t.Fatalf("a started job still says the last one stopped: %+v", state)
+	}
+	filler.runWorker()
+	if state := filler.JobState(7); state.StopReason != StopReadFailed {
+		t.Fatalf("state after a read failure = %+v", state)
+	}
+
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.Stop(7)
+	if state := filler.JobState(7); state.StopReason != StopCanceled {
+		t.Fatalf("state after a stop = %+v", state)
+	}
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if state := filler.JobState(7); state.StopReason != "" || state.Running {
+		t.Fatalf("state after a job that read every code = %+v", state)
+	}
+}
+
+func TestFillerRetriesARefreshThatFailedAsARefresh(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[1]] = errors.New("synthetic failure")
+	refresh := listJob(7, codes, false)
+	refresh.Kind, refresh.Refresh = KindRefresh, true
+	var during JobState
+	filler.beforeFill = func(code string) {
+		if code == codes[2] {
+			during = filler.JobState(7)
+		}
+	}
+	if err := filler.Start(refresh); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if during.Kind != KindRefresh || during.Done != 2 || during.JobFailed != 1 || during.Held != 1 {
+		t.Fatalf("state during the refresh = %+v", during)
+	}
+	if !slices.Equal(filler.refreshed, codes) || filler.JobState(7).Failed != 1 {
+		t.Fatalf("refreshed %v, state %+v", filler.refreshed, filler.JobState(7))
+	}
+	delete(filler.fail, codes[1])
+	filler.refreshed = nil
+	if err := filler.RetryFailed(7, "", false); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if !slices.Equal(filler.refreshed, codes[1:2]) {
+		t.Fatalf("retry refreshed %v, want the failed code asked again as a refresh", filler.refreshed)
 	}
 }

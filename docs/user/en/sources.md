@@ -37,8 +37,7 @@ offers it as a source type with these settings:
   again: leaving the field empty keeps it, and changing the username or
   address clears it.
 
-The source tab lists the work folders in the source's index by code or by
-when each folder last changed, and searches their codes and folder names. A
+The source tab lists the work folders in the source's index. A
 card shows what Kikoto already knows about its code: the Library's metadata
 for a work in the Library, otherwise a voice actor's or circle's catalog.
 For the codes on the page shown that nothing describes, Kikoto asks DLsite
@@ -50,9 +49,17 @@ requests, the line names the time the page asks again by itself. Browsing
 requests only the pages you open; an administrator can fill the rest from the
 index panel, as [Work Cards](#work-cards) describes. A code DLsite does not
 list keeps its folder name and is not requested again.
-These details only describe the card: search still matches codes and folder
-names, and they are not a work's metadata.
-[Remote card metadata](settings.md#database) removes them. Browsing does
+
+Search matches a work's code and folder name, and what its card shows: the
+title, circle, tags, and voice actors. **Tag**, **circle**, and **voice
+actor** filters and rating and sales minimums match only works that have a
+card; excluding a tag, circle, or voice actor keeps the works without one.
+Besides code and recently
+changed, the tab sorts by release date, rating, or sales, with works whose
+card lacks the value last. These details serve only this tab: they never
+become a work's metadata and never reach the Library's tags, people, search,
+or recommendations. [Remote card metadata](settings.md#database) removes
+them. Browsing does
 not add works to the Library; tracking, caching, and Fetch do, as for any
 remote source. A work's page lists the source among its source tabs, with
 the work folder's files to play, Track, cache, or Fetch.
@@ -149,7 +156,15 @@ pauses for five minutes, names the time it continues, and then continues by
 itself without losing its place. One source fills at a time; a second
 source's fill waits for the first. A fill and its failures last until the
 server restarts; starting a fill again then asks only for the works still
-without a card.
+without a card. When a fill stops on its own, **Work cards** says why: the
+folder it read changed, or the index could not be read.
+
+Cards keep what DLsite said when they were filled. **Refresh older cards**
+asks DLsite again about the cards older than an age you choose, from 30 days
+to a year, and **Recheck N not found** asks again about the works DLsite did
+not list. Both confirm first with the same request count and time estimate,
+and run, pause, and stop like a fill. Each card stays as it is until a new
+answer replaces it, and a failed request never removes one.
 
 Files are downloaded through the server's download links. When OpenList
 redirects a download to the storage it reads from, that storage host follows

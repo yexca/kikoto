@@ -18,11 +18,13 @@ import (
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 )
 
-// codeCardDLsiteClient answers the products it holds and no product for any
-// other code, and saves a placeholder cover.
+// codeCardDLsiteClient answers the products it holds, fails the codes in
+// failures, answers no product for any other code, and saves a placeholder
+// cover.
 type codeCardDLsiteClient struct {
 	mu       sync.Mutex
 	products map[string]dlsite.Product
+	failures map[string]error
 	requests map[string]int
 }
 
@@ -33,6 +35,9 @@ func (client *codeCardDLsiteClient) FetchProduct(_ context.Context, workno strin
 		client.requests = map[string]int{}
 	}
 	client.requests[workno]++
+	if err := client.failures[workno]; err != nil {
+		return dlsite.Product{}, err
+	}
 	product, ok := client.products[workno]
 	if !ok {
 		return dlsite.Product{}, dlsite.ErrNoProduct

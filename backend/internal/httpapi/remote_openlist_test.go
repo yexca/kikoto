@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/metasync"
@@ -179,14 +180,21 @@ func listOpenListSourceWorks(t *testing.T, server *Server, actor account.User, i
 
 func searchOpenListSourceWorks(t *testing.T, server *Server, actor account.User, id int64, query string) (status string, total int, codes []string, index *openlist.Summary) {
 	t.Helper()
+	status, total, codes, index, _ = sortOpenListSourceWorks(t, server, actor, id, query, "code", "asc")
+	return status, total, codes, index
+}
+
+func sortOpenListSourceWorks(t *testing.T, server *Server, actor account.User, id int64, query, sort, direction string) (status string, total int, codes []string, index *openlist.Summary, sortApplied bool) {
+	t.Helper()
 	list := httptest.NewRecorder()
-	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works?sort=code&direction=asc&q="+url.QueryEscape(query), "", actor)
+	request := fileSourceCRUDRequest(http.MethodGet, "/api/remote-sources/"+strconv.FormatInt(id, 10)+"/works?sort="+sort+"&direction="+direction+"&q="+url.QueryEscape(query), "", actor)
 	request.SetPathValue("id", strconv.FormatInt(id, 10))
 	server.listRemoteSourceWorks(list, request)
 	var page struct {
-		Status string `json:"status"`
-		Total  int    `json:"total"`
-		Works  []struct {
+		Status      string `json:"status"`
+		Total       int    `json:"total"`
+		SortApplied bool   `json:"sortApplied"`
+		Works       []struct {
 			Code string `json:"remoteCode"`
 		} `json:"works"`
 		Index *openlist.Summary `json:"index"`
@@ -197,7 +205,7 @@ func searchOpenListSourceWorks(t *testing.T, server *Server, actor account.User,
 	for _, work := range page.Works {
 		codes = append(codes, work.Code)
 	}
-	return page.Status, page.Total, codes, page.Index
+	return page.Status, page.Total, codes, page.Index, page.SortApplied
 }
 
 func TestOpenListSourceListsWorkFoldersBelowItsRootAndServesTheirFiles(t *testing.T) {
@@ -310,18 +318,59 @@ func indexedOpenListSource(t *testing.T) (*fakeOpenListServer, *Server, account.
 	return upstream, server, actor, created.ID
 }
 
-func TestOpenListSearchMatchesEveryWordAgainstFolderNames(t *testing.T) {
+func TestOpenListSearchMatchesFolderNamesAndWhatDescribesEachCode(t *testing.T) {
 	_, server, actor, id := indexedOpenListSource(t)
+	ctx := t.Context()
+	// RJ00000001 is a library work a provider describes, whose card is not
+	// shown; RJ00000002 has a card.
+	if _, err := metasync.NewDLsiteSyncer(server.db, nil).SyncProductOnly(ctx, dlsite.Product{
+		WorkNo: "RJ00000001", ProductName: "Library Title", MakerName: "Library Circle", RegistDate: "2026-06-01 00:00:00",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.libraryStore.RefreshSearchIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, card := range []codecard.Card{
+		{Code: "RJ00000001", Status: codecard.StatusFound, Title: "Card Title One", Circle: "Example Circle"},
+		{Code: "RJ00000002", Status: codecard.StatusFound, Title: "Card Title Two", Circle: "Example Circle", ReleaseDate: "2026-02-01",
+			Tags: []string{"Whisper"}, VoiceActors: []string{"Example Voice"}},
+	} {
+		if err := codecard.Save(ctx, server.db, card, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for query, want := range map[string]string{
 		"Work Second":          "RJ00000002",
 		"first rj0000":         "RJ00000001",
 		"First Second":         "",
-		"circle:Example":       "",
-		"-circle:Example Work": "RJ00000001,RJ00000002",
+		"whisper":              "RJ00000002",
+		"library title":        "RJ00000001",
+		"card title":           "RJ00000002",
+		"circle:Example":       "RJ00000002",
+		"va:example tag:whis":  "RJ00000002",
+		"-circle:Example Work": "RJ00000001",
+		"lang:ENG":             "",
 	} {
 		status, total, codes, _ := searchOpenListSourceWorks(t, server, actor, id, query)
 		if status != "ok" || total != len(codes) || strings.Join(codes, ",") != want {
 			t.Errorf("%q: status %q, total %d, codes %v; want %q", query, status, total, codes, want)
+		}
+	}
+	// A release order reads the library work before its card, and both ways
+	// lists a code nothing dates last; a random order lists by code and says
+	// it was not applied.
+	for _, test := range []struct {
+		sort, direction, want string
+		applied               bool
+	}{
+		{sort: "release", direction: "desc", want: "RJ00000001,RJ00000002", applied: true},
+		{sort: "release", direction: "asc", want: "RJ00000002,RJ00000001", applied: true},
+		{sort: "random", direction: "desc", want: "RJ00000002,RJ00000001"},
+	} {
+		_, _, codes, _, applied := sortOpenListSourceWorks(t, server, actor, id, "", test.sort, test.direction)
+		if strings.Join(codes, ",") != test.want || applied != test.applied {
+			t.Errorf("%s %s: codes %v, applied %v", test.sort, test.direction, codes, applied)
 		}
 	}
 }

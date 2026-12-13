@@ -879,12 +879,22 @@ const adminToolsJapanese = {
       fillFolder: "このフォルダーを取得",
       retryFailed_one: "失敗した {{value}} 件を再試行",
       retryFailed_other: "失敗した {{value}} 件を再試行",
+      refresh: "古いカードを更新",
+      recheck_one: "見つからなかった {{value}} 件を再確認",
+      recheck_other: "見つからなかった {{value}} 件を再確認",
       running: "カードを取得中",
+      runningRefresh: "カードを更新中",
+      runningRecheck: "カードを再確認中",
       waiting: "別のソースのカード取得を待っています",
       pausedUntil: "提供元がリクエストを制限しています · {{time}} に再開",
       timeLeft: "残り約 {{time}}",
       startFailed: "カードの取得を開始できませんでした。",
       stopFailed: "カードの取得を停止できませんでした。",
+      stopped: {
+        canceled: "前回のカード取得は停止されました",
+        set_changed: "読み込み中のフォルダーが変わったため、前回のカード取得は停止しました",
+        read_failed: "インデックスを読み込めなかったため、前回のカード取得は停止しました",
+      },
       badge: "カード {{percent}}%",
       badgeLabel: "作品カード：{{total}} 件中 {{covered}} 件取得済み",
       facts: {
@@ -895,6 +905,10 @@ const adminToolsJapanese = {
         title: "作品カードを取得",
         folderTitle: "このフォルダーのカードを取得",
         retryTitle: "失敗したカードを再試行",
+        refreshTitle: "古いカードを更新",
+        recheckTitle: "見つからなかったカードを再確認",
+        olderThan: "対象：この期間より古いカード",
+        keepsCards: "新しい結果で置き換わるまで各カードはそのまま残り、リクエストが失敗してもカードは消えません。",
         estimate_one:
           "Kikoto は {{works}} 作品の情報を提供元に 1 件ずつ問い合わせます。リクエストは最大 {{requests}} 回、約 {{time}} かかります。閲覧中のページが優先されます。",
         estimate_other:

@@ -1,17 +1,21 @@
 // Package codecard keeps what a card shows for a catalog code that no work
 // describes, such as a work folder an OpenList source lists. A card never
 // creates a work and is not a metadata snapshot: metadata sync ignores it,
-// and an administrator may delete every card at any time.
+// it never reaches the library's tags, people, search, or recommendations,
+// and an administrator may delete every card at any time. Only the tab of the
+// source that lists the code matches and orders by it (see Browse).
 package codecard
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -90,7 +94,8 @@ func Lookup(ctx context.Context, db *sqlutil.DB, codes []string) (map[string]Car
 	return cards, nil
 }
 
-// Save stores a card, replacing the code's earlier one.
+// Save stores a card, replacing the code's earlier one, with its folded
+// search text.
 func Save(ctx context.Context, db *sqlutil.DB, card Card, now time.Time) error {
 	code := NormalizeCode(card.Code)
 	if code == "" {
@@ -99,20 +104,122 @@ func Save(ctx context.Context, db *sqlutil.DB, card Card, now time.Time) error {
 	if card.Status != StatusFound && card.Status != StatusNotFound {
 		return fmt.Errorf("code card status %q", card.Status)
 	}
+	folded := foldCard(card.Title, card.Circle, card.Tags, card.VoiceActors)
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO code_card (primary_code, status, title, circle, release_date, age_rating, tags_json, voice_actors_json,
-			rating, rating_count, sales, price, cover_cached, fetched_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			rating, rating_count, sales, price, cover_cached, fetched_at, search_title, search_circle, search_tags, search_voices)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(primary_code) DO UPDATE SET
 			status = excluded.status, title = excluded.title, circle = excluded.circle,
 			release_date = excluded.release_date, age_rating = excluded.age_rating,
 			tags_json = excluded.tags_json, voice_actors_json = excluded.voice_actors_json,
 			rating = excluded.rating, rating_count = excluded.rating_count, sales = excluded.sales,
-			price = excluded.price, cover_cached = excluded.cover_cached, fetched_at = excluded.fetched_at`,
+			price = excluded.price, cover_cached = excluded.cover_cached, fetched_at = excluded.fetched_at,
+			search_title = excluded.search_title, search_circle = excluded.search_circle,
+			search_tags = excluded.search_tags, search_voices = excluded.search_voices`,
 		code, card.Status, strings.TrimSpace(card.Title), strings.TrimSpace(card.Circle), strings.TrimSpace(card.ReleaseDate),
 		strings.TrimSpace(card.AgeRating), encodeNames(card.Tags), encodeNames(card.VoiceActors),
-		card.Rating, card.RatingCount, card.Sales, card.Price, card.CoverCached, now.UTC().Format(time.RFC3339))
+		card.Rating, card.RatingCount, card.Sales, card.Price, card.CoverCached, formatStamp(now),
+		folded.title, folded.circle, folded.tags, folded.voices)
 	return err
+}
+
+// Touch marks a code's card as just fetched without changing what it says,
+// such as a card a refresh found no newer answer for. It reports whether the
+// code has a card.
+func Touch(ctx context.Context, db *sqlutil.DB, code string, now time.Time) (bool, error) {
+	result, err := db.ExecContext(ctx, `UPDATE code_card SET fetched_at = ? WHERE primary_code = ?`, formatStamp(now), NormalizeCode(code))
+	if err != nil {
+		return false, err
+	}
+	touched, err := result.RowsAffected()
+	return touched > 0, err
+}
+
+// formatStamp is the form fetched_at is stored in: whole seconds in UTC, so
+// stored times compare as text.
+func formatStamp(at time.Time) string {
+	return at.UTC().Format(time.RFC3339)
+}
+
+// foldedCard is a card's search text in the form the library's search index
+// keeps a work's (see searchtext.Fold).
+type foldedCard struct {
+	title, circle, tags, voices string
+}
+
+func foldCard(title, circle string, tags, voices []string) foldedCard {
+	return foldedCard{
+		title: searchtext.Fold(title), circle: searchtext.Fold(circle),
+		tags: foldNames(tags), voices: foldNames(voices),
+	}
+}
+
+// foldNames folds each name and joins them by a newline, which Fold removes
+// from every needle, so a needle never matches across two names.
+func foldNames(names []string) string {
+	folded := make([]string, 0, len(names))
+	for _, name := range names {
+		if value := searchtext.Fold(name); value != "" {
+			folded = append(folded, value)
+		}
+	}
+	return strings.Join(folded, "\n")
+}
+
+// foldBatch bounds the cards one FoldPending transaction folds, so the one
+// database writer is never held for long.
+const foldBatch = 500
+
+// FoldPending folds the search text of every card stored before cards kept
+// one, in batches, and returns how many it folded. A card not folded yet is
+// one a search cannot match by its text.
+func FoldPending(ctx context.Context, db *sqlutil.DB) (int, error) {
+	total := 0
+	for {
+		folded, err := foldPendingBatch(ctx, db)
+		total += folded
+		if err != nil || folded < foldBatch {
+			return total, err
+		}
+	}
+}
+
+func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
+	rows, err := db.QueryContext(ctx, `SELECT primary_code, title, circle, tags_json, voice_actors_json
+		FROM code_card WHERE search_title IS NULL ORDER BY primary_code LIMIT ?`, foldBatch)
+	if err != nil {
+		return 0, err
+	}
+	type pending struct {
+		code   string
+		folded foldedCard
+	}
+	batch := []pending{}
+	for rows.Next() {
+		var code, title, circle, tagsJSON, voicesJSON string
+		if err := rows.Scan(&code, &title, &circle, &tagsJSON, &voicesJSON); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		batch = append(batch, pending{code: code, folded: foldCard(title, circle, decodeNames(tagsJSON), decodeNames(voicesJSON))})
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(batch) == 0 {
+		return 0, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, card := range batch {
+		if _, err := tx.ExecContext(ctx, `UPDATE code_card SET search_title = ?, search_circle = ?, search_tags = ?, search_voices = ?
+			WHERE primary_code = ? AND search_title IS NULL`,
+			card.folded.title, card.folded.circle, card.folded.tags, card.folded.voices, card.code); err != nil {
+			return 0, err
+		}
+	}
+	return len(batch), tx.Commit()
 }
 
 // Count returns how many cards are stored.

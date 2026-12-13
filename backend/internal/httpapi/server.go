@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/yexca/kikoto/backend/internal/codecard"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
@@ -19,6 +19,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/asr"
 	"github.com/yexca/kikoto/backend/internal/auththrottle"
 	"github.com/yexca/kikoto/backend/internal/buildinfo"
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/demorecord"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
@@ -107,7 +108,11 @@ type Server struct {
 	dltree                     *dltree.Store
 	// codeCards fills the cards of folder-source pages and the card fills of
 	// OpenList sources; see newCodeCardFiller.
-	codeCards                      *codecard.Filler
+	codeCards *codecard.Filler
+	// codeCardGeneration changes whenever a code card is stored or the cards
+	// are cleared, so openListCoverages counts a source's cards again.
+	codeCardGeneration             atomic.Uint64
+	openListCoverages              openListCoverageCache
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
 	localMediaWriteSlot            chan struct{}
@@ -199,8 +204,12 @@ func (s *Server) newDLsiteClient() *dlsite.Client {
 
 // RunSearchIndexWorker keeps Library search documents current in the
 // background, starting with the backlog queued when the index is first
-// created, until ctx is cancelled.
+// created, until ctx is cancelled. It first folds the search text of the code
+// cards stored before cards kept it, so a source tab can match them.
 func (s *Server) RunSearchIndexWorker(ctx context.Context) {
+	if _, err := codecard.FoldPending(ctx, s.db); err != nil && ctx.Err() == nil {
+		slog.Warn("fold code card search text", "error", err)
+	}
 	s.libraryStore.RunSearchIndexWorker(ctx)
 }
 

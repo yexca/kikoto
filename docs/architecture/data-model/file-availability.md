@@ -59,8 +59,13 @@ creates a `work` and never writes `work_source_presence`.
 work folder of an OpenList source. It is keyed by the normalized code alone
 and holds the title, circle, release date, age rating, tags, voice actors,
 rating, sales, and price DLsite gave, or `status = 'not_found'` for a code
-DLsite lists no product for, and `cover_cached` when the card fill saved the
-product cover into the cover cache.
+DLsite lists no product for, `fetched_at` for the last answer, and
+`cover_cached` when the card fill saved the product cover into the cover
+cache. Its title, circle, tags, and voice actors are also kept folded the way
+search folds text (`search_title`, `search_circle`, `search_tags`, and
+`search_voices`), so a source tab matches them without folding each row; the
+search index worker folds a card whose folded columns are still empty, in
+batches of 500.
 
 Cards are filled one code at a time, with metadata sync's request delay, by
 one in-memory worker with two lanes, so DLsite sees one card request at a
@@ -71,29 +76,46 @@ panel, for the whole index or one folder's subtree, one source at a time in
 the order they started. A fill reads the indexed codes that have neither a
 card nor a work with a metadata snapshot in batches, by code after a cursor,
 so it is bounded by the index rather than by the page lane, and caches covers
-only when the administrator chose so. Before each code the worker takes the
+only when the administrator chose so. A refresh reads instead the `found`
+cards fetched before a chosen age, and a recheck the `not_found` cards
+fetched before it started, both leaving out codes a described work covers.
+Each writes DLsite's new answer over the card; a refreshed code DLsite no
+longer lists keeps its found card and only moves `fetched_at`, and a failed
+request leaves the card as it was. Before each code the worker takes the
 page lane first. A failed page code waits ten minutes before a page queues it
-again; a failed fill code is kept, per source, for a retry fill until any
-fill of the code succeeds. A rate limit
+again; a failed fill code is kept, per source, for a retry fill, which asks
+again as a refresh where the failed request was one, until any fill of the
+code succeeds. A rate limit
 or timeout pauses both lanes for five minutes: the page lane is dropped,
-while a fill waits and then asks for the same code again. Nothing about a
-fill is stored: a restart ends it, and a fill started again reads only what
-is left. Nothing starts a fill on its own.
+while a fill waits and then asks for the same code again. A fill that cannot
+read its next codes stops with `set_changed` when the index no longer holds
+its folder or the source's settings changed, or `read_failed` otherwise; a
+stopped fill keeps `canceled`, and the reason lasts until the source's next
+fill starts. Nothing about a fill is stored: a restart ends it, and a fill
+started again reads only what is left. Nothing starts a fill on its own.
 
 A source's card progress is counted from the tables: its distinct indexed
 codes, those a described work covers, those with a `found` or `not_found`
-card and no described work, and the rest. The index state, the source list,
-and a source tab's index summary carry it as `cards`, with the running fill,
-its folder and current code, the seconds a pause still holds, the source's
-failed codes, and an estimate from the recent fill times; a folder of the
-index panel carries the counts of its subtree. A page reports its pending and
+card and no described work, the rest, and for each refresh age (30, 90, 180,
+and 365 days) the `found` cards older than it as `foundOlderThan`. The counts
+are kept in memory per source, folder, and index state for up to 30 seconds;
+a stored card or the cleanup task drops them at once. The index state, the
+source list, and a source tab's index summary carry them as `cards`, with
+the running fill's kind (`fill`, `refresh`, `recheck`, or `retry`), folder,
+current code, codes asked and codes left, the seconds a pause still holds,
+the source's failed codes, the last fill's stop reason, and an estimate from
+the recent fill times; a folder of the index panel carries the counts of its
+subtree. A stop reason names only its category, never the upstream error. A page reports its pending and
 failed cards and the seconds a pause still holds as `cardMetadata`, a
 duration rather than a time so a viewer whose clock differs from the
 server's still waits it out, and its `retryCards` request lifts the
 ten-minute wait but never the pause. The page reads itself again every few
 seconds while cards arrive, less often while none do, and offers a retry once
 none has arrived for two minutes. A card is not a metadata snapshot: it never
-creates a `work`, metadata sync ignores it, and search does not read it. The
+creates a `work`, metadata sync ignores it, and its tags and voice actors
+never reach the tag or people tables, recommendations, or library search.
+Only the source tab that lists the code matches and orders by it, as
+[Source Availability](../workflows/source-availability.md) describes. The
 `code_cards` database cleanup task deletes every card and the cached covers
 of codes no work has.
 

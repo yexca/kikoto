@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/codecard"
@@ -18,9 +19,12 @@ import (
 // An OpenList source's card fill is the step after its index: it asks DLsite
 // for the card of every code the index holds that no card and no described
 // work covers, one code at a time, on the worker the pages' card fill uses
-// (see newCodeCardFiller). An administrator starts it from the index panel;
-// nothing starts it on its own, and a restart forgets it. Its progress is
-// counted from the database, so a fill started again reads only what is left.
+// (see newCodeCardFiller). A refresh asks again for the found cards fetched
+// more than some days ago, and a recheck for the codes DLsite did not list;
+// both keep each stored card until its new answer replaces it. An
+// administrator starts each from the index panel or the source card; nothing
+// starts one on its own, and a restart forgets it. Its progress is counted
+// from the database, so a fill started again reads only what is left.
 
 var errOpenListCardFillActive = &requestError{
 	status: http.StatusConflict, code: "card_fill_active", message: "a card fill of the source is already active",
@@ -28,6 +32,10 @@ var errOpenListCardFillActive = &requestError{
 
 var errOpenListCardFillNoIndex = &requestError{
 	status: http.StatusConflict, code: "index_none", message: "the source's index holds no works yet",
+}
+
+var errOpenListCardFillRequest = &requestError{
+	status: http.StatusBadRequest, code: "invalid_request", message: "invalid card fill request",
 }
 
 // openListCardProgress is a source's cards: what the database says covers
@@ -39,14 +47,24 @@ type openListCardProgress struct {
 	Waiting bool `json:"waiting"`
 	// Path is the folder the running fill covers, or "" for the whole index.
 	Path string `json:"path"`
+	// Kind is what the running fill asks for: fill, refresh, recheck, or
+	// retry; "" while none runs.
+	Kind string `json:"kind"`
 	// Retry says the running fill asks again for the codes that failed.
 	Retry       bool `json:"retry"`
 	CacheCovers bool `json:"cacheCovers"`
 	// Current is the code being requested, or "".
 	Current string `json:"current"`
+	// Done counts the codes the running fill filled or failed, and Left those
+	// it still asks for; null while none runs.
+	Done int    `json:"done"`
+	Left *int64 `json:"left"`
 	// Failed counts the codes whose fill failed and that no later fill
 	// filled, since the server started.
 	Failed int `json:"failed"`
+	// StopReason says why the source's last fill stopped early: canceled,
+	// set_changed, or read_failed; null when it read all its codes.
+	StopReason *string `json:"stopReason"`
 	// ResumeInSeconds is how long DLsite's pause still holds, by the server's
 	// clock; absent while none holds.
 	ResumeInSeconds int `json:"resumeInSeconds,omitempty"`
@@ -72,48 +90,68 @@ type openListIndexStateResponse struct {
 	Cards *openListCardProgress `json:"cards"`
 }
 
-// openListCoverage counts the cards of the codes the index holds in a
-// folder's subtree, the root's when dir is empty. found is false while the
-// index does not hold the folder.
-func (s *Server) openListCoverage(ctx context.Context, scope openlist.Scope, dir string) (codecard.Coverage, bool, error) {
+// openListCodeSet is the codes the index holds in a folder's subtree, the
+// root's when dir is empty. found is false while the index does not hold the
+// folder.
+func (s *Server) openListCodeSet(ctx context.Context, scope openlist.Scope, dir string) (codecard.CodeSet, bool, error) {
 	query, args, found, err := s.openListIndex.Codes(ctx, scope, dir)
-	if err != nil || !found {
-		return codecard.Coverage{}, false, err
-	}
-	coverage, err := codecard.CoverageOf(ctx, s.db, codecard.CodeSet{Query: query, Args: args})
-	return coverage, err == nil, err
+	return codecard.CodeSet{Query: query, Args: args}, found, err
 }
 
-// openListCardProgress reads a source's cards, or nil while its index holds
-// nothing to count.
-func (s *Server) openListCardProgress(ctx context.Context, scope openlist.Scope) (*openListCardProgress, error) {
-	coverage, found, err := s.openListCoverage(ctx, scope, "")
+// openListCoverage counts the cards of the codes the index holds in a
+// folder's subtree, the root's when dir is empty, from the coverage cache
+// (see openListCoverageCache). indexStamp sums up what the index says of the
+// folder, such as its counts and when it was last listed, so a count is read
+// again once the index changed. found is false while the index does not hold
+// the folder.
+func (s *Server) openListCoverage(ctx context.Context, scope openlist.Scope, dir, indexStamp string) (codecard.Coverage, bool, error) {
+	return s.openListCoverages.get(scope, dir+"\x00"+indexStamp, s.codeCardGeneration.Load(), func() (codecard.Coverage, bool, error) {
+		set, found, err := s.openListCodeSet(ctx, scope, dir)
+		if err != nil || !found {
+			return codecard.Coverage{}, false, err
+		}
+		coverage, err := codecard.CoverageOf(ctx, s.db, set, time.Now())
+		return coverage, err == nil, err
+	})
+}
+
+// openListSummaryStamp sums up an index summary for openListCoverage.
+func openListSummaryStamp(summary openlist.Summary) string {
+	stamp, _ := json.Marshal(summary)
+	return string(stamp)
+}
+
+// openListCardProgress reads the cards of a source whose index summary is
+// summary, or nil while its index holds nothing to count.
+func (s *Server) openListCardProgress(ctx context.Context, scope openlist.Scope, summary openlist.Summary) (*openListCardProgress, error) {
+	coverage, found, err := s.openListCoverage(ctx, scope, "", openListSummaryStamp(summary))
 	if err != nil || !found {
 		return nil, err
 	}
 	job := s.codeCards.JobState(scope.SourceID)
 	progress := &openListCardProgress{
-		Coverage: coverage, Running: job.Running, Waiting: job.Waiting, Path: job.Path, Retry: job.Retry,
-		CacheCovers: job.CacheCovers, Current: job.Current, Failed: job.Failed,
+		Coverage: coverage, Running: job.Running, Waiting: job.Waiting, Path: job.Path, Kind: job.Kind, Retry: job.Retry,
+		CacheCovers: job.CacheCovers, Current: job.Current, Done: job.Done, Failed: job.Failed,
 		SecondsPerRequest: s.cardRequestSeconds(ctx),
+	}
+	if job.StopReason != "" {
+		reason := job.StopReason
+		progress.StopReason = &reason
 	}
 	if job.ResumeIn > 0 {
 		// Rounded up, so a viewer never expects the fill back before it is.
 		progress.ResumeInSeconds = int((job.ResumeIn + time.Second - 1) / time.Second)
 	}
-	if !job.Running || job.Average <= 0 {
+	if !job.Running {
 		return progress, nil
 	}
-	left := int64(job.Left)
-	if left < 0 {
-		left = coverage.Remaining
-		if job.Path != "" && job.Path != scope.Root {
-			if scoped, found, err := s.openListCoverage(ctx, scope, job.Path); err == nil && found {
-				left = scoped.Remaining
-			}
-		}
-		// The codes this fill already failed stay uncovered but are behind it.
-		left = max(left-int64(job.JobFailed), 0)
+	left, err := s.openListCardFillLeft(ctx, scope, job)
+	if err != nil {
+		return nil, err
+	}
+	progress.Left = &left
+	if job.Average <= 0 {
+		return progress, nil
 	}
 	eta := int(math.Ceil(float64(left) * job.Average.Seconds()))
 	if job.ResumeIn > 0 {
@@ -121,6 +159,21 @@ func (s *Server) openListCardProgress(ctx context.Context, scope openlist.Scope)
 	}
 	progress.EtaSeconds = &eta
 	return progress, nil
+}
+
+// openListCardFillLeft counts what a running fill still asks for: the codes
+// it holds and those its selection still picks after its cursor. A retry
+// holds all of its codes.
+func (s *Server) openListCardFillLeft(ctx context.Context, scope openlist.Scope, job codecard.JobState) (int64, error) {
+	if job.Left >= 0 {
+		return int64(job.Left), nil
+	}
+	set, found, err := s.openListCodeSet(ctx, scope, job.Path)
+	if err != nil || !found {
+		return int64(job.Held), err
+	}
+	after, err := codecard.CountPicked(ctx, s.db, set, job.Selection, job.Cursor)
+	return int64(job.Held) + after, err
 }
 
 // cardRequestSeconds estimates one DLsite request: the configured pause
@@ -133,7 +186,7 @@ func (s *Server) cardRequestSeconds(ctx context.Context) float64 {
 // names no path, so the running fill's folder is left out. Cards that cannot
 // be read are left out rather than failing the answer.
 func (s *Server) openListSourceIndexOf(ctx context.Context, scope openlist.Scope, summary openlist.Summary) *openListSourceIndex {
-	cards, err := s.openListCardProgress(ctx, scope)
+	cards, err := s.openListCardProgress(ctx, scope, summary)
 	if err != nil {
 		slog.Warn("openlist card coverage could not be read", "source_id", scope.SourceID, "error", err)
 	}
@@ -178,7 +231,7 @@ func (s *Server) writeOpenListIndexState(w http.ResponseWriter, ctx context.Cont
 		writeError(w, err)
 		return
 	}
-	cards, err := s.openListCardProgress(ctx, scope)
+	cards, err := s.openListCardProgress(ctx, scope, state.Summary)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -192,12 +245,36 @@ type openListCardFillRequest struct {
 	CacheCovers bool   `json:"cacheCovers"`
 	// RetryFailed asks again for the codes whose fill failed instead.
 	RetryFailed bool `json:"retryFailed"`
+	// Mode is fill (the default), refresh, or recheck.
+	Mode string `json:"mode"`
+	// OlderThanDays is the age, one of codecard.RefreshAges, past which a
+	// refresh asks again for a found card.
+	OlderThanDays int `json:"olderThanDays"`
 }
 
-// startOpenListCardFill starts the card fill of a source's indexed codes, or
-// of one folder's subtree, in the background. Each batch of codes is read
-// from the index as the fill goes, so a fill sees what the index holds then
-// and ends once the source's settings change.
+// selection is the codes a request asks for, picked at now.
+func (request openListCardFillRequest) selection(now time.Time) (codecard.Selection, bool) {
+	switch request.Mode {
+	case "", codecard.KindFill:
+		return codecard.Selection{Kind: codecard.KindFill}, true
+	case codecard.KindRefresh:
+		if !slices.Contains(codecard.RefreshAges, request.OlderThanDays) {
+			return codecard.Selection{}, false
+		}
+		return codecard.Selection{Kind: codecard.KindRefresh, Before: now.AddDate(0, 0, -request.OlderThanDays)}, true
+	case codecard.KindRecheck:
+		// Each code is checked once: the ones this recheck answered were
+		// fetched after it started.
+		return codecard.Selection{Kind: codecard.KindRecheck, Before: now}, true
+	}
+	return codecard.Selection{}, false
+}
+
+// startOpenListCardFill starts a card fill, refresh, or recheck of a source's
+// indexed codes, or of one folder's subtree, in the background. Each batch of
+// codes is read from the index as the fill goes, so a fill sees what the
+// index holds then, and stops with set_changed once the source's settings
+// change.
 func (s *Server) startOpenListCardFill(w http.ResponseWriter, r *http.Request) {
 	source, ok := s.openListIndexSource(w, r)
 	if !ok {
@@ -207,7 +284,12 @@ func (s *Server) startOpenListCardFill(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid card fill request", false)
+		writeError(w, errOpenListCardFillRequest)
+		return
+	}
+	selection, valid := request.selection(time.Now())
+	if !valid {
+		writeError(w, errOpenListCardFillRequest)
 		return
 	}
 	scope := openListScope(source)
@@ -215,7 +297,7 @@ func (s *Server) startOpenListCardFill(w http.ResponseWriter, r *http.Request) {
 		s.writeCardFillStarted(w, r, source, s.codeCards.RetryFailed(source.ID, "", request.CacheCovers))
 		return
 	}
-	_, _, found, err := s.openListIndex.Codes(r.Context(), scope, request.Path)
+	_, found, err := s.openListCodeSet(r.Context(), scope, request.Path)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -229,13 +311,17 @@ func (s *Server) startOpenListCardFill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = s.codeCards.Start(codecard.Job{
-		SourceID: source.ID, Path: request.Path, CacheCovers: request.CacheCovers,
+		SourceID: source.ID, Path: request.Path, Kind: selection.Kind, CacheCovers: request.CacheCovers,
+		Refresh: selection.Kind != codecard.KindFill, Selection: selection,
 		Next: func(ctx context.Context, after string, limit int) ([]string, error) {
-			query, args, found, err := s.openListIndex.Codes(ctx, scope, request.Path)
-			if err != nil || !found {
+			set, found, err := s.openListCodeSet(ctx, scope, request.Path)
+			if err != nil {
 				return nil, err
 			}
-			return codecard.Uncarded(ctx, s.db, codecard.CodeSet{Query: query, Args: args}, after, limit)
+			if !found {
+				return nil, codecard.ErrSetChanged
+			}
+			return codecard.Pick(ctx, s.db, set, selection, after, limit)
 		},
 	})
 	s.writeCardFillStarted(w, r, source, err)

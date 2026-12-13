@@ -418,67 +418,21 @@ func parseStamp(value sql.NullString) time.Time {
 	return parsed
 }
 
-// WorksQuery selects a page of an index's works.
-type WorksQuery struct {
-	// Keywords each match a code or folder name, ignoring case; a work
-	// matches when every keyword does.
-	Keywords []string
-	// ByModified orders by the folder's modification time instead of code.
-	ByModified bool
-	Descending bool
-	Offset     int
-	Limit      int
-}
-
-// ListWorks lists one folder per code, the first by path, and how many match.
-func (s *Store) ListWorks(ctx context.Context, scope Scope, query WorksQuery) ([]WorkFolder, int, error) {
+// Works is a query with one row per code the index holds, for the first work
+// folder by path that carries it, in the columns code, name, path, and
+// modified_at. It lets another package's statement match and order a
+// source's works without naming the index's tables. found is false while the
+// index was read under other settings, so it lists nothing.
+func (s *Store) Works(ctx context.Context, scope Scope) (query string, args []any, found bool, err error) {
 	scope = scope.normalized()
 	if _, ok, err := s.current(ctx, scope); err != nil || !ok {
-		return []WorkFolder{}, 0, err
+		return "", nil, false, err
 	}
-	where := `work.file_source_id = ? AND work.path = (
-		SELECT MIN(other.path) FROM openlist_index_work AS other
-		WHERE other.file_source_id = work.file_source_id AND other.code = work.code)`
-	args := []any{scope.SourceID}
-	for _, keyword := range query.Keywords {
-		if needle := strings.ToLower(strings.TrimSpace(keyword)); needle != "" {
-			where += ` AND (instr(lower(work.code), ?) > 0 OR instr(lower(work.name), ?) > 0)`
-			args = append(args, needle, needle)
-		}
-	}
-	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM openlist_index_work AS work WHERE `+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	direction := "ASC"
-	if query.Descending {
-		direction = "DESC"
-	}
-	order := "work.code " + direction
-	if query.ByModified {
-		order = "work.modified_at " + direction + ", work.code ASC"
-	}
-	limit := query.Limit
-	if limit <= 0 {
-		limit = 20
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT work.code, work.name, work.path, work.modified_at FROM openlist_index_work AS work
-		WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, max(query.Offset, 0))...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() { _ = rows.Close() }()
-	folders := []WorkFolder{}
-	for rows.Next() {
-		var folder WorkFolder
-		var modified sql.NullString
-		if err := rows.Scan(&folder.Code, &folder.Name, &folder.Path, &modified); err != nil {
-			return nil, 0, err
-		}
-		folder.Modified = parseStamp(modified)
-		folders = append(folders, folder)
-	}
-	return folders, total, rows.Err()
+	return `SELECT work.code AS code, work.name AS name, work.path AS path, work.modified_at AS modified_at
+		FROM openlist_index_work AS work
+		WHERE work.file_source_id = ? AND work.path = (
+			SELECT MIN(other.path) FROM openlist_index_work AS other
+			WHERE other.file_source_id = work.file_source_id AND other.code = work.code)`, []any{scope.SourceID}, true, nil
 }
 
 // DropWork forgets a work folder the server no longer has and marks its

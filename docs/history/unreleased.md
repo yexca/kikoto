@@ -34,6 +34,16 @@
   too. A running fill shows its progress and time left, lets pages you browse
   go first, and continues by itself after DLsite limits requests. The source
   tab shows the share as a small **Cards** badge.
+- OpenList source search also matches the title, circle, tags, and voice
+  actors on each card, tag, circle, and voice actor filters work for works
+  with a card, and the tab sorts by release date, rating, and sales, with
+  works lacking the value last. A Library work's own metadata stands in for
+  its card. These details stay in the source tab and never reach Library
+  tags, people, search, or recommendations.
+- **Work cards** offers **Refresh older cards**, for cards older than 30 days
+  to a year, and **Recheck N not found**, with the same confirmation, pacing,
+  and progress as a fill. A card stays until a new answer replaces it. When a
+  fill stops on its own, **Work cards** says why.
 
 </details>
 

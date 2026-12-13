@@ -870,12 +870,22 @@ const adminToolsKorean = {
       fillFolder: "이 폴더 가져오기",
       retryFailed_one: "실패한 {{value}}개 다시 시도",
       retryFailed_other: "실패한 {{value}}개 다시 시도",
+      refresh: "오래된 카드 새로 고침",
+      recheck_one: "찾지 못한 {{value}}개 다시 확인",
+      recheck_other: "찾지 못한 {{value}}개 다시 확인",
       running: "카드를 가져오는 중",
+      runningRefresh: "카드를 새로 고치는 중",
+      runningRecheck: "카드를 다시 확인하는 중",
       waiting: "다른 소스의 카드 가져오기를 기다리는 중",
       pausedUntil: "제공처가 요청을 제한하고 있습니다 · {{time}}에 다시 시작",
       timeLeft: "약 {{time}} 남음",
       startFailed: "카드 가져오기를 시작하지 못했습니다.",
       stopFailed: "카드 가져오기를 중지하지 못했습니다.",
+      stopped: {
+        canceled: "마지막 카드 작업을 중지했습니다",
+        set_changed: "읽던 폴더가 바뀌어 마지막 카드 작업이 중지됨",
+        read_failed: "인덱스를 읽지 못해 마지막 카드 작업이 중지됨",
+      },
       badge: "카드 {{percent}}%",
       badgeLabel: "작품 카드: {{total}}개 중 {{covered}}개 확보",
       facts: {
@@ -886,6 +896,10 @@ const adminToolsKorean = {
         title: "작품 카드 가져오기",
         folderTitle: "이 폴더의 카드 가져오기",
         retryTitle: "실패한 카드 다시 시도",
+        refreshTitle: "오래된 카드 새로 고침",
+        recheckTitle: "찾지 못한 카드 다시 확인",
+        olderThan: "다음보다 오래된 카드",
+        keepsCards: "새 결과로 바뀔 때까지 각 카드는 그대로 남고, 요청이 실패해도 카드는 지워지지 않습니다.",
         estimate_one:
           "Kikoto가 작품 {{works}}개의 정보를 제공처에 하나씩 요청합니다. 요청은 최대 {{requests}}회, 약 {{time}} 걸립니다. 보고 있는 페이지가 먼저 처리됩니다.",
         estimate_other:

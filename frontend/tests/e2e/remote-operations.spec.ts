@@ -1569,6 +1569,7 @@ test("a source manager fills the remaining work cards from the source tab's badg
     found: 3,
     notFound: 1,
     remaining: 4,
+    foundOlderThan: { "30": 3, "90": 2, "180": 0, "365": 0 },
     running: false,
     waiting: false,
     path: "",
@@ -1578,6 +1579,10 @@ test("a source manager fills the remaining work cards from the source tab's badg
     failed: 0,
     etaSeconds: null,
     secondsPerRequest: 1.5,
+    kind: "fill",
+    done: 2,
+    left: null,
+    stopReason: "read_failed",
   };
   const summary: OpenListIndexSummary = {
     status: "complete",
@@ -1642,6 +1647,21 @@ test("a source manager fills the remaining work cards from the source tab's badg
   const panel = page.getByRole("dialog", { name: "OpenList index" });
   const section = panel.getByRole("region", { name: "Work cards" }).first();
   await expect(section.getByText("5 / 10 covered · 1 not found", { exact: false })).toBeVisible();
+  // The last fill stopped on a failed read, and says only that.
+  await expect(section.getByText("stopped because the index could not be read", { exact: false })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Recheck 1 not found", exact: true })).toBeVisible();
+
+  // A refresh asks about cards older than the chosen age, and keeps each card until it is replaced.
+  await section.getByRole("button", { name: "Refresh older cards", exact: true }).click();
+  const refresh = page.getByRole("dialog", { name: "Refresh older cards" });
+  await expect(refresh.getByRole("radio", { name: "90 days" })).toHaveAttribute("aria-checked", "true");
+  await expect(refresh.getByText(/up to 2 requests/)).toBeVisible();
+  await refresh.getByRole("radio", { name: "30 days" }).click();
+  await expect(refresh.getByText(/up to 3 requests/)).toBeVisible();
+  await expect(refresh.getByText(/a failed request keeps it/)).toBeVisible();
+  await refresh.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(refresh).toBeHidden();
+
   await section.getByRole("button", { name: "Fill 4 remaining", exact: true }).click();
 
   // The confirmation states the requests and time, and covers cost one more request each.

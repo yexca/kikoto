@@ -30,10 +30,46 @@ var (
 	ErrProviderUnavailable = errors.New("card provider unavailable")
 	// ErrJobActive reports a job of the source that is already active.
 	ErrJobActive = errors.New("a card fill of the source is already active")
+	// ErrSetChanged is what a job's Next returns once the codes it reads are
+	// gone, such as an index whose settings changed. The job stops with
+	// StopSetChanged.
+	ErrSetChanged = errors.New("the codes the card fill reads changed")
 	// errNotStarted reports a worker that could not start, such as during
 	// shutdown.
 	errNotStarted = errors.New("the card fill could not start")
 )
+
+// Reasons a job stopped before it read all its codes. Only the reason is
+// kept; a failure's own message stays in the log.
+const (
+	// StopCanceled is a job an administrator stopped.
+	StopCanceled = "canceled"
+	// StopSetChanged is a job whose codes are gone (see ErrSetChanged).
+	StopSetChanged = "set_changed"
+	// StopReadFailed is a job that could not read its next codes.
+	StopReadFailed = "read_failed"
+)
+
+// Job kinds, only reported back.
+const (
+	// KindFill asks for the codes that have no card.
+	KindFill = "fill"
+	// KindRefresh asks again for found cards fetched before a time.
+	KindRefresh = "refresh"
+	// KindRecheck asks again for the codes DLsite did not list.
+	KindRecheck = "recheck"
+	// KindRetry asks again for the codes whose job fill failed.
+	KindRetry = "retry"
+)
+
+// FillOptions say how the worker fills one code.
+type FillOptions struct {
+	// CacheCover saves the product cover into the cover cache.
+	CacheCover bool
+	// Refresh asks the provider even when the code has a card, which stays
+	// until the answer replaces it.
+	Refresh bool
+}
 
 // Filler fills cards one code at a time with one worker, so the provider
 // sees one request at a time. It has two lanes. The page lane holds only codes
@@ -46,9 +82,8 @@ type Filler struct {
 	// start runs the worker in the background; false means it could not
 	// start, such as during shutdown.
 	start func(func(context.Context)) bool
-	// fill fetches and stores one code's card, saving its cover into the
-	// cover cache when cacheCover is set.
-	fill func(ctx context.Context, code string, cacheCover bool) error
+	// fill fetches and stores one code's card as options say.
+	fill func(ctx context.Context, code string, options FillOptions) error
 	// pause is how long every code waits after ErrProviderUnavailable.
 	pause time.Duration
 	now   func() time.Time
@@ -64,9 +99,13 @@ type Filler struct {
 	pausedUntil time.Time
 	// jobs are served one at a time, in the order they started.
 	jobs []*job
-	// failed holds, by source, the codes whose job fill failed, until a
-	// retry, a later fill of the code, or a restart.
+	// failed holds, by source, the codes whose job fill failed, each with
+	// whether it was a refresh, until a retry, a later fill of the code, or a
+	// restart.
 	failed map[int64]map[string]bool
+	// stopped holds, by source, why its last job stopped early, until the
+	// source's next job starts.
+	stopped map[int64]string
 	// durations are the most recent fill times, oldest first.
 	durations []time.Duration
 	wake      chan struct{}
@@ -78,13 +117,20 @@ type Job struct {
 	// Path is the folder the job covers, as the caller names it; it is only
 	// reported back.
 	Path string
+	// Kind names what the job asks for; it is only reported back.
+	Kind string
 	// CacheCovers saves each product cover into the cover cache.
 	CacheCovers bool
+	// Refresh asks again for codes that have a card (see FillOptions).
+	Refresh bool
+	// Selection is what Next picks; it is only reported back.
+	Selection Selection
 	// Next reads, in order, up to limit codes that follow after and still
 	// need a card. A job ends when it reads none.
 	Next func(ctx context.Context, after string, limit int) ([]string, error)
-	// codes, when set, is the whole job: a retry of the codes that failed.
-	codes []string
+	// codes, when set, is the whole job: a retry of the codes that failed,
+	// each with whether its failed fill was a refresh.
+	codes map[string]bool
 }
 
 type job struct {
@@ -94,6 +140,8 @@ type job struct {
 	exhausted bool
 	current   string
 	failed    int
+	// done counts the codes the job filled or failed.
+	done int
 }
 
 // JobState is a source's job, or what is left of the last one.
@@ -102,6 +150,7 @@ type JobState struct {
 	// Waiting says another source's job holds the worker.
 	Waiting     bool
 	Path        string
+	Kind        string
 	Retry       bool
 	CacheCovers bool
 	// Current is the code being filled, or "".
@@ -111,9 +160,19 @@ type JobState struct {
 	Failed int
 	// JobFailed counts the failures of the running job.
 	JobFailed int
+	// Done counts the codes the running job filled or failed.
+	Done int
 	// Left counts what a retry job still has to fill; -1 for a job that
-	// reads its codes as it goes.
-	Left int
+	// reads its codes as it goes, which still holds Held codes and reads on
+	// after Cursor.
+	Left   int
+	Held   int
+	Cursor string
+	// Selection is what the running job's Next picks.
+	Selection Selection
+	// StopReason says why the source's last job stopped early, or "" when it
+	// read all its codes or none ran since the server started.
+	StopReason string
 	// ResumeIn is how long the provider pause still holds, or zero.
 	ResumeIn time.Duration
 	// Average is the recent average time of one fill, or zero while unknown.
@@ -122,10 +181,10 @@ type JobState struct {
 
 // NewFiller returns a filler that runs its worker with start and fills a
 // code with fill.
-func NewFiller(start func(func(context.Context)) bool, fill func(context.Context, string, bool) error, pause time.Duration) *Filler {
+func NewFiller(start func(func(context.Context)) bool, fill func(context.Context, string, FillOptions) error, pause time.Duration) *Filler {
 	return &Filler{
 		start: start, fill: fill, pause: pause, now: time.Now, wait: waitTimer,
-		queued: map[string]bool{}, waitUntil: map[string]time.Time{}, failed: map[int64]map[string]bool{},
+		queued: map[string]bool{}, waitUntil: map[string]time.Time{}, failed: map[int64]map[string]bool{}, stopped: map[int64]string{},
 		wake: make(chan struct{}, 1),
 	}
 }
@@ -202,6 +261,9 @@ func (f *Filler) ensureRunning() bool {
 func (f *Filler) Start(spec Job) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if spec.Kind == "" {
+		spec.Kind = KindFill
+	}
 	return f.startLocked(&job{spec: spec})
 }
 
@@ -211,14 +273,16 @@ func (f *Filler) RetryFailed(sourceID int64, path string, cacheCovers bool) erro
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	codes := make([]string, 0, len(f.failed[sourceID]))
-	for code := range f.failed[sourceID] {
+	refresh := map[string]bool{}
+	for code, refreshed := range f.failed[sourceID] {
 		codes = append(codes, code)
+		refresh[code] = refreshed
 	}
 	if len(codes) == 0 {
 		return nil
 	}
 	slices.Sort(codes)
-	next := &job{spec: Job{SourceID: sourceID, Path: path, CacheCovers: cacheCovers, codes: codes}, buffer: codes, exhausted: true}
+	next := &job{spec: Job{SourceID: sourceID, Path: path, Kind: KindRetry, CacheCovers: cacheCovers, codes: refresh}, buffer: codes, exhausted: true}
 	if err := f.startLocked(next); err != nil {
 		return err
 	}
@@ -235,6 +299,7 @@ func (f *Filler) startLocked(next *job) error {
 		f.jobs = f.jobs[:len(f.jobs)-1]
 		return errNotStarted
 	}
+	delete(f.stopped, next.spec.SourceID)
 	return nil
 }
 
@@ -243,7 +308,10 @@ func (f *Filler) startLocked(next *job) error {
 func (f *Filler) Stop(sourceID int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.removeJob(f.jobOf(sourceID))
+	if current := f.jobOf(sourceID); current != nil {
+		f.removeJob(current)
+		f.stopped[sourceID] = StopCanceled
+	}
 	select {
 	case f.wake <- struct{}{}:
 	default:
@@ -272,7 +340,7 @@ func (f *Filler) removeJob(target *job) {
 func (f *Filler) JobState(sourceID int64) JobState {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	state := JobState{Failed: len(f.failed[sourceID]), Left: -1}
+	state := JobState{Failed: len(f.failed[sourceID]), Left: -1, StopReason: f.stopped[sourceID]}
 	if now := f.now(); now.Before(f.pausedUntil) {
 		state.ResumeIn = f.pausedUntil.Sub(now)
 	}
@@ -288,13 +356,14 @@ func (f *Filler) JobState(sourceID int64) JobState {
 		return state
 	}
 	state.Running, state.Waiting = true, f.jobs[0] != current
-	state.Path, state.CacheCovers, state.Retry = current.spec.Path, current.spec.CacheCovers, current.spec.codes != nil
-	state.Current, state.JobFailed = current.current, current.failed
+	state.Path, state.Kind, state.CacheCovers, state.Retry = current.spec.Path, current.spec.Kind, current.spec.CacheCovers, current.spec.codes != nil
+	state.Current, state.JobFailed, state.Done = current.current, current.failed, current.done
+	state.Held, state.Cursor, state.Selection = len(current.buffer), current.cursor, current.spec.Selection
+	if current.current != "" {
+		state.Held++
+	}
 	if current.spec.codes != nil {
-		state.Left = len(current.buffer)
-		if current.current != "" {
-			state.Left++
-		}
+		state.Left = state.Held
 	}
 	return state
 }
@@ -362,9 +431,12 @@ func (f *Filler) run(ctx context.Context) {
 		if !ok {
 			return
 		}
-		cacheCover := item.job == nil || item.job.spec.CacheCovers
+		options := FillOptions{CacheCover: true}
+		if item.job != nil {
+			options = FillOptions{CacheCover: item.job.spec.CacheCovers, Refresh: item.job.spec.Refresh || item.job.spec.codes[item.code]}
+		}
 		started := f.now()
-		err := f.fill(ctx, item.code, cacheCover)
+		err := f.fill(ctx, item.code, options)
 		f.done(item, err, f.now().Sub(started))
 		if ctx.Err() != nil {
 			f.stop()
@@ -423,9 +495,17 @@ func (f *Filler) next(ctx context.Context) (work, bool) {
 		case f.jobOf(spec.SourceID) != current:
 			// Stopped while the batch was read.
 		case err != nil:
-			if ctx.Err() == nil {
+			if ctx.Err() != nil {
+				f.removeJob(current)
+				break
+			}
+			reason := StopReadFailed
+			if errors.Is(err, ErrSetChanged) {
+				reason = StopSetChanged
+			} else {
 				slog.Warn("card fill could not read its codes", "source_id", spec.SourceID, "error", err)
 			}
+			f.stopped[spec.SourceID] = reason
 			f.removeJob(current)
 		case len(codes) == 0:
 			f.removeJob(current)
@@ -445,6 +525,9 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 		item.job.current = ""
 	}
 	if err == nil {
+		if item.job != nil {
+			item.job.done++
+		}
 		// A code that failed before and now has its card, from any lane or
 		// source's fill, is no longer one to retry.
 		for sourceID, codes := range f.failed {
@@ -475,11 +558,12 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 			return
 		}
 		item.job.failed++
+		item.job.done++
 		sourceID := item.job.spec.SourceID
 		if f.failed[sourceID] == nil {
 			f.failed[sourceID] = map[string]bool{}
 		}
-		f.failed[sourceID][item.code] = true
+		f.failed[sourceID][item.code] = item.job.spec.Refresh || item.job.spec.codes[item.code]
 		return
 	}
 	f.waitUntil[item.code] = now.Add(retryAfter)

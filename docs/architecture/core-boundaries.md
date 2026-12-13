@@ -29,7 +29,10 @@ edition tables.
 
 A code card describes a catalog code on a card where no work does, such as an
 OpenList work folder. It is never a work's metadata and never creates a work;
-see [File Availability](data-model/file-availability.md).
+its fields serve only the matching and ordering of the source tab that lists
+the code, and never enter tags, people, recommendations, or library search.
+A code a Library work describes uses the work's metadata there, as on its
+card; see [File Availability](data-model/file-availability.md).
 
 ## File Sources
 
