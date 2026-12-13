@@ -381,6 +381,10 @@ const adminToolsKorean = {
     autoSyncDescription:
       "저장할 때 한 번 동기화하고 이후 이 간격으로 동기화합니다. 끄면 '지금 동기화'로만 목록을 갱신합니다.",
     syncIntervalHours: "동기화 간격",
+    autoFillCards: "새 작품의 카드 자동으로 가져오기",
+    autoFillCardsDescription:
+      "인덱싱할 때마다 새로 찾은 작품의 카드를 DLsite에 요청합니다. 이미 인덱스에 있는 작품은 '남은 항목 가져오기'로만 가져옵니다.",
+    autoFillCovers: "표지도 캐시하기",
     dltreeSyncNow: "지금 동기화",
     dltreeSynced: "목록을 동기화했습니다",
     dltreeSyncFailed: "목록을 동기화할 수 없습니다",
@@ -876,6 +880,7 @@ const adminToolsKorean = {
       running: "카드를 가져오는 중",
       runningRefresh: "카드를 새로 고치는 중",
       runningRecheck: "카드를 다시 확인하는 중",
+      runningAuto: "새 작품의 카드를 가져오는 중",
       waiting: "다른 소스의 카드 가져오기를 기다리는 중",
       pausedUntil: "제공처가 요청을 제한하고 있습니다 · {{time}}에 다시 시작",
       timeLeft: "약 {{time}} 남음",
@@ -885,6 +890,7 @@ const adminToolsKorean = {
         canceled: "마지막 카드 작업을 중지했습니다",
         set_changed: "읽던 폴더가 바뀌어 마지막 카드 작업이 중지됨",
         read_failed: "인덱스를 읽지 못해 마지막 카드 작업이 중지됨",
+        auto_off: "자동 가져오기를 꺼서 카드 작업이 중지됨",
       },
       badge: "카드 {{percent}}%",
       badgeLabel: "작품 카드: {{total}}개 중 {{covered}}개 확보",

@@ -44,6 +44,14 @@
   to a year, and **Recheck N not found**, with the same confirmation, pacing,
   and progress as a fill. A card stays until a new answer replaces it. When a
   fill stops on its own, **Work cards** says why.
+- An OpenList source can turn on **Fill cards of new works automatically**,
+  off by default and for existing sources: after each run of a fully listed
+  index, Kikoto fills the cards of the works that run found new, optionally
+  with their covers, and leaves the works already indexed, and those a new
+  index finds while it is first built, to **Fill N remaining**. The automatic
+  fill shares the paced card lane, waits behind a fill already running, says
+  it is automatic under **Work cards**, and stops when the setting is turned
+  off or the source's address, username, or root changes.
 
 </details>
 

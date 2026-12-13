@@ -16,7 +16,7 @@ import { sourceProvidesMetadata, withMetadataCapability } from "@/lib/remoteSour
 import { cn } from "@/lib/tailwindClassNames";
 
 import { DLTreeSourceFields, DLTreeSyncRows } from "./DLTreeSourceFields";
-import { OpenListSourceFields } from "./OpenListSourceFields";
+import { OpenListAutoFillRows, OpenListSourceFields } from "./OpenListSourceFields";
 
 import {
   applyDetectResult,
@@ -239,6 +239,7 @@ export function RemoteSourceDialog({
               />
             </SettingsRow>
             {dltree && <DLTreeSyncRows source={source} readOnly={readOnly} onChange={onChange} />}
+            {openList && <OpenListAutoFillRows source={source} readOnly={readOnly} onChange={onChange} />}
             {!manualType && (
               <SettingsRow
                 title={t("sourceSetup.metadataCapability")}

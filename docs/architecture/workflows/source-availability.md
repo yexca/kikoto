@@ -107,12 +107,18 @@ wrote. A run kind is one of:
 One run per source runs at a time. A run never applies a source's settings;
 only a save does, so a run asked under settings the index no longer follows,
 by a caller that read the source before a save, does not start. A run asked
-in Settings brings the index to the source's settings first. A save that changes the address, username,
-or root deletes the index and lists the new root; one that changes only the
+in Settings brings the index to the source's settings first. A run that
+ends, other than by a shutdown, reports the codes of the work folders it
+added that the index held in no folder before, whichever run it was, when the
+index was complete before the run; a source
+with `config.autoFillCards` fills their cards (see
+[File Availability](../data-model/file-availability.md)). A save that changes the address, username,
+or root deletes the index, stops the source's card fill, and lists the new
+root; one that changes only the
 folder depth keeps what the new depth still covers, deleting the folders and
 work folders below it or marking the folders at the old depth's last level
 pending; a password change keeps the index. Disabling a source stops its run;
-deleting it stops its run and deletes its index. A source that is created or
+deleting it stops its run and its card fill and deletes its index. A source that is created or
 switched on, or whose address, username, root, or depth changed while
 enabled, records that a source change is waiting, and its source presence
 check is queued once, when the index is next complete, or at once if it

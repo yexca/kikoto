@@ -22,6 +22,7 @@ function cards(overrides: Partial<OpenListCards> = {}): OpenListCards {
     waiting: false,
     path: "",
     retry: false,
+    auto: false,
     cacheCovers: false,
     current: "",
     failed: 0,
@@ -48,8 +49,9 @@ describe("openListCardsModel", () => {
     expect(openListCardsPercent(cards({ codes: 0, described: 0, found: 0 }))).toBe(0);
   });
 
-  it("measures a fill by the codes it settled and a refresh by the codes it asked about", () => {
+  it("measures a fill by the codes it settled, and a refresh or an automatic fill by the codes it asked about", () => {
     expect(openListCardsProgress(cards({ running: true, kind: "fill", done: 10, left: 15 }))).toBe(0.75);
+    expect(openListCardsProgress(cards({ running: true, kind: "fill", auto: true, done: 3, left: 1 }))).toBe(0.75);
     expect(openListCardsProgress(cards({ running: true, kind: "refresh", done: 10, left: 30 }))).toBe(0.25);
     expect(openListCardsProgress(cards({ running: true, kind: "recheck", done: 0, left: 0 }))).toBe(1);
   });

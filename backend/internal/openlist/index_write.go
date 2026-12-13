@@ -3,6 +3,8 @@ package openlist
 import (
 	"context"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // Writing one listing into the index: the rows a folder holds are replaced in
@@ -33,8 +35,9 @@ func (s *Store) markFailed(ctx context.Context, sourceID int64, dir, kind string
 // readable while the new ones are written, and only then are the children the
 // listing no longer has deleted, with their subtrees. Folders it adds are
 // pending; folders it already had keep their status. It reports how many
-// work folders and folders it added.
-func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, entries []Entry) (int, int, error) {
+// work folders and folders it added and, while OnNewCodes is set, the codes
+// of the work folders it added that the source's index held nowhere before.
+func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, entries []Entry) (int, int, []string, error) {
 	works, dirs := listedChildren(dir, entries)
 	if depth+1 >= scope.Depth {
 		// Folders at the depth bound are not listed, so they are not kept.
@@ -42,11 +45,11 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	}
 	existingDirs, err := s.childPaths(ctx, "openlist_index_dir", scope.SourceID, dir)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	existingWorks, err := s.childPaths(ctx, "openlist_index_work", scope.SourceID, dir)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	listedDirs := map[string]bool{}
 	newDirs := []string{}
@@ -59,28 +62,36 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	if len(newDirs) > 0 {
 		var total int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM openlist_index_dir WHERE file_source_id = ?`, scope.SourceID).Scan(&total); err != nil {
-			return 0, 0, err
+			return 0, 0, nil, err
 		}
 		if total+len(newDirs) > MaxIndexDirectories {
-			return 0, 0, errTooManyDirs
+			return 0, 0, nil, errTooManyDirs
 		}
 	}
 	listedWorks := map[string]bool{}
 	newWorks := 0
+	addedCodes := []string{}
 	for _, work := range works {
 		listedWorks[work.Path] = true
 		if !existingWorks[work.Path] {
 			newWorks++
+			addedCodes = append(addedCodes, work.Code)
+		}
+	}
+	var newCodes []string
+	if s.OnNewCodes != nil && len(addedCodes) > 0 {
+		if newCodes, err = s.unheldCodes(ctx, scope.SourceID, addedCodes); err != nil {
+			return 0, 0, nil, err
 		}
 	}
 	for start := 0; start < len(works); start += writeBatchSize {
 		if err := s.writeWorks(ctx, scope.SourceID, dir, works[start:min(start+writeBatchSize, len(works))]); err != nil {
-			return 0, 0, err
+			return 0, 0, nil, err
 		}
 	}
 	for start := 0; start < len(newDirs); start += writeBatchSize {
 		if err := s.addDirs(ctx, scope.SourceID, dir, depth+1, newDirs[start:min(start+writeBatchSize, len(newDirs))]); err != nil {
-			return 0, 0, err
+			return 0, 0, nil, err
 		}
 	}
 	goneWorks := []string{}
@@ -91,13 +102,13 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	}
 	for start := 0; start < len(goneWorks); start += writeBatchSize {
 		if err := s.dropWorks(ctx, scope.SourceID, goneWorks[start:min(start+writeBatchSize, len(goneWorks))]); err != nil {
-			return 0, 0, err
+			return 0, 0, nil, err
 		}
 	}
 	for child := range existingDirs {
 		if !listedDirs[child] {
 			if err := s.dropSubtree(ctx, scope.SourceID, child); err != nil {
-				return 0, 0, err
+				return 0, 0, nil, err
 			}
 		}
 	}
@@ -105,7 +116,45 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	_, err = s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?, error_kind = NULL, listed_at = ?, attempted_at = ?,
 		dir_count = ?, work_count = ? WHERE file_source_id = ? AND path = ?`,
 		DirListed, stamp, stamp, len(dirs), len(works), scope.SourceID, dir)
-	return newWorks, len(newDirs), err
+	return newWorks, len(newDirs), newCodes, err
+}
+
+// unheldCodes returns, once each, the codes no work folder of the source's
+// index carries.
+func (s *Store) unheldCodes(ctx context.Context, sourceID int64, codes []string) ([]string, error) {
+	held := map[string]bool{}
+	for start := 0; start < len(codes); start += writeBatchSize {
+		query, args := sqlutil.StringInQuery(`SELECT DISTINCT code FROM openlist_index_work WHERE file_source_id = ? AND code IN (%s)`,
+			codes[start:min(start+writeBatchSize, len(codes))])
+		if err := s.collectCodes(ctx, query, append([]any{sourceID}, args...), held); err != nil {
+			return nil, err
+		}
+	}
+	unheld := []string{}
+	for _, code := range codes {
+		if !held[code] {
+			held[code] = true
+			unheld = append(unheld, code)
+		}
+	}
+	return unheld, nil
+}
+
+// collectCodes adds the codes a one-column query returns to codes.
+func (s *Store) collectCodes(ctx context.Context, query string, args []any, codes map[string]bool) error {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return err
+		}
+		codes[code] = true
+	}
+	return rows.Err()
 }
 
 func (s *Store) childPaths(ctx context.Context, table string, sourceID int64, dir string) (map[string]bool, error) {

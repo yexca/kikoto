@@ -52,11 +52,15 @@ export type OpenListCardCoverage = {
 /** What a card fill asks DLsite for: codes without a card, old found cards, codes not found, or failed codes. */
 export type OpenListCardFillKind = "fill" | "refresh" | "recheck" | "retry";
 
-/** Why a card fill stopped early: the administrator's Stop, an index that changed, or an index it could not read. */
-export type OpenListCardFillStopReason = "canceled" | "set_changed" | "read_failed";
+/**
+ * Why a card fill stopped early: the administrator's Stop, an index that
+ * changed, an index it could not read, or automatic fill turned off.
+ */
+export type OpenListCardFillStopReason = "canceled" | "set_changed" | "read_failed" | "auto_off";
 
 /**
- * A source's cards with the card fill an administrator started. The counts
+ * A source's cards with the card fill an administrator started, or the
+ * source's automatic fill of the codes an index run found new. The counts
  * come from the database; the fill is kept only in memory, so a restart ends
  * it and the next fill reads what is left.
  */
@@ -70,6 +74,8 @@ export type OpenListCards = OpenListCardCoverage & {
   kind: OpenListCardFillKind | "";
   /** The running fill asks again for the codes that failed. */
   retry: boolean;
+  /** The running fill is the source's automatic fill of the codes its index runs found new. */
+  auto: boolean;
   cacheCovers: boolean;
   /** The code being requested, or empty. */
   current: string;

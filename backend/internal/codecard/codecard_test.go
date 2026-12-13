@@ -421,3 +421,89 @@ func TestFillerRetriesARefreshThatFailedAsARefresh(t *testing.T) {
 		t.Fatalf("retry refreshed %v, want the failed code asked again as a refresh", filler.refreshed)
 	}
 }
+
+// autoJob is a source's automatic job that keeps every code but those in
+// carded.
+func autoJob(sourceID int64, carded ...string) Job {
+	return Job{SourceID: sourceID, Keep: func(_ context.Context, codes []string) ([]string, error) {
+		kept := []string{}
+		for _, code := range codes {
+			if !slices.Contains(carded, code) {
+				kept = append(kept, code)
+			}
+		}
+		return kept, nil
+	}}
+}
+
+func TestFillerAutomaticJobTakesNewCodesWhateverRunsAndDropsNone(t *testing.T) {
+	filler := newManualFiller()
+	manual := syntheticCodes(2)
+	found := []string{"RJ02000001", "RJ02000002", "RJ02000003"}
+	if err := filler.Start(listJob(7, manual, false)); err != nil {
+		t.Fatal(err)
+	}
+	// An administrator's fill runs: the new codes wait for it.
+	if err := filler.Add(autoJob(7, found[1]), found[:2]); err != nil {
+		t.Fatalf("add while a fill runs = %v", err)
+	}
+	if state := filler.JobState(7); !state.Running || state.Auto {
+		t.Fatalf("state while the administrator's fill runs = %+v", state)
+	}
+	filler.beforeFill = func(code string) {
+		if code != found[0] {
+			return
+		}
+		// The automatic job runs: a later run's codes join it.
+		if state := filler.JobState(7); !state.Auto || state.Kind != KindFill {
+			t.Fatalf("state of the automatic job = %+v", state)
+		}
+		if err := filler.Add(autoJob(7, found[1]), []string{found[0], found[2]}); err != nil {
+			t.Fatalf("add while the automatic job runs = %v", err)
+		}
+	}
+	filler.runWorker()
+	// A code a card covers by the time it is read is kept out.
+	if want := append(append([]string{}, manual...), found[0], found[2]); !slices.Equal(filler.filled, want) {
+		t.Fatalf("filled %v, want %v", filler.filled, want)
+	}
+	if state := filler.JobState(7); state.Running || state.StopReason != "" {
+		t.Fatalf("state after the automatic job = %+v", state)
+	}
+}
+
+func TestFillerTurningAutomaticFillOffLeavesAnAdministratorsFill(t *testing.T) {
+	filler := newManualFiller()
+	manual := syntheticCodes(2)
+	found := []string{"RJ02000001", "RJ02000002"}
+	if err := filler.Start(listJob(7, manual, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := filler.Add(autoJob(7), found); err != nil {
+		t.Fatal(err)
+	}
+	filler.StopAuto(7, StopAutoOff)
+	filler.runWorker()
+	if !slices.Equal(filler.filled, manual) || filler.JobState(7).StopReason != "" {
+		t.Fatalf("filled %v, state %+v; want the administrator's fill alone, finished", filler.filled, filler.JobState(7))
+	}
+
+	if err := filler.Add(autoJob(7), found); err != nil {
+		t.Fatal(err)
+	}
+	filler.StopAuto(7, StopAutoOff)
+	if state := filler.JobState(7); state.Running || state.StopReason != StopAutoOff {
+		t.Fatalf("state after turning the automatic fill off = %+v", state)
+	}
+	// A stopped automatic fill takes the next run's codes again.
+	if err := filler.Add(autoJob(7), found[1:]); err != nil {
+		t.Fatal(err)
+	}
+	if state := filler.JobState(7); !state.Auto || state.Left != 1 || state.StopReason != "" {
+		t.Fatalf("state of the next automatic job = %+v", state)
+	}
+	filler.runWorker()
+	if !slices.Equal(filler.filled, append(append([]string{}, manual...), found[1])) {
+		t.Fatalf("filled %v", filler.filled)
+	}
+}

@@ -22,11 +22,14 @@ export function openListCardsSettled(coverage: OpenListCardCoverage) {
 
 /**
  * How far a running fill is, from 0 to 1: a fill by the codes it settled, and
- * a refresh, recheck, or retry, which settle nothing new, by the codes it asked
- * about of all it asks about.
+ * a refresh, recheck, or retry, which settle nothing new, and an automatic
+ * fill, which asks only for new codes, by the codes it asked about of all it
+ * asks about.
  */
 export function openListCardsProgress(cards: OpenListCards) {
-  if (cards.kind === "fill" || cards.kind === "" || cards.left === null) return openListCardsSettled(cards);
+  if (cards.left === null || ((cards.kind === "fill" || cards.kind === "") && !cards.auto)) {
+    return openListCardsSettled(cards);
+  }
   const total = cards.done + cards.left;
   return total > 0 ? cards.done / total : 1;
 }

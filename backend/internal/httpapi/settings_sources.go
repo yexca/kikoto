@@ -268,6 +268,7 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 	s.notifyFilesystemTriggerConfigChanged()
 	s.invalidateRemoteWorkCache(id)
 	indexChange := s.applyOpenListSettings(context.WithoutCancel(r.Context()), previous, saved)
+	s.stopOpenListAutoFill(id, previous.Config.AutoFillCards, saved.Config.AutoFillCards, indexChange)
 	source, err := s.loadFileSource(r, id)
 	if err != nil {
 		writeError(w, err)
@@ -349,8 +350,10 @@ func (s *Server) deleteFileSource(w http.ResponseWriter, r *http.Request) {
 	}
 	s.remoteSourceConfigMu.Lock()
 	defer s.remoteSourceConfigMu.Unlock()
-	// An index run would write rows of the source being deleted.
+	// An index run would write rows of the source being deleted, and a card
+	// fill would read them.
 	s.openListIndex.Stop(id, openListIndexStopWait)
+	s.codeCards.Forget(id)
 	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		writeError(w, err)

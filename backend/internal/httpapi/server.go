@@ -194,6 +194,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	// Index runs end at shutdown with the server's other background work.
 	server.openListIndex.Spawn = server.Go
 	server.openListIndex.OnComplete = server.queueSourceChangePresenceCheck
+	server.openListIndex.OnNewCodes = server.autoFillOpenListCards
 	server.codeCards = server.newCodeCardFiller()
 	return server
 }

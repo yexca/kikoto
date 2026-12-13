@@ -1,0 +1,114 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/codecard"
+	"github.com/yexca/kikoto/backend/internal/dlsite"
+)
+
+// heldDLsiteClient holds the request of one code until release is closed.
+type heldDLsiteClient struct {
+	*codeCardDLsiteClient
+	held     string
+	started  chan struct{}
+	released chan struct{}
+}
+
+func (client *heldDLsiteClient) FetchProduct(ctx context.Context, workno string) (dlsite.Product, error) {
+	if workno == client.held {
+		close(client.started)
+		<-client.released
+	}
+	return client.codeCardDLsiteClient.FetchProduct(ctx, workno)
+}
+
+func TestOpenListAutomaticCardFillAsksOnlyForNewCodesUntilTurnedOff(t *testing.T) {
+	upstream := newFakeOpenListServer(t)
+	server, _ := newOpenListTestServer(t)
+	server.cfg.CacheRoot = t.TempDir()
+	client := &heldDLsiteClient{
+		codeCardDLsiteClient: &codeCardDLsiteClient{products: map[string]dlsite.Product{
+			"RJ00000007": {WorkNo: "RJ00000007", WorkName: "Synthetic RJ00000007"},
+		}},
+		held: "RJ00000007", started: make(chan struct{}), released: make(chan struct{}),
+	}
+	server.dlsiteClient = client
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
+	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
+	id := strconv.FormatInt(created.ID, 10)
+	save := func(autoFill bool) fileSourceSummary {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		request := fileSourceCRUDRequest(http.MethodPatch, "/api/file-sources/"+id, `{
+			"displayName":"Example OpenList","sourceType":"openlist","enabled":true,
+			"config":{"rootPath":"Media/ASMR/","scanDepth":2,"capabilities":["metadata"],
+				"autoFillCards":`+strconv.FormatBool(autoFill)+`,"autoFillCovers":true},
+			"endpoint":{"baseUrl":"`+upstream.URL+`"},
+			"credential":{"username":"reader"}
+		}`, actor)
+		request.SetPathValue("id", id)
+		server.updateFileSource(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("save status = %d, body = %s", recorder.Code, recorder.Body.String())
+		}
+		var saved fileSourceSummary
+		if err := json.NewDecoder(recorder.Body).Decode(&saved); err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	if saved := save(false); saved.Config.AutoFillCards || saved.Config.AutoFillCovers {
+		t.Fatalf("a source without automatic fill keeps its cover option: %+v", saved.Config)
+	}
+	waitOpenListIndexIdle(t, server, created.ID)
+	openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, server, created.ID)
+	if saved := save(true); !saved.Config.AutoFillCards || !saved.Config.AutoFillCovers {
+		t.Fatalf("saved config = %+v", saved.Config)
+	}
+
+	upstream.mu.Lock()
+	upstream.dirs["/Media/ASMR/Circle"] = append(upstream.dirs["/Media/ASMR/Circle"],
+		map[string]any{"name": "RJ00000007 New", "is_dir": true}, map[string]any{"name": "RJ00000008 Newer", "is_dir": true})
+	upstream.mu.Unlock()
+	openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"refresh","path":"/Media/ASMR/Circle"}`)
+	select {
+	case <-client.started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the automatic fill did not ask for the new code")
+	}
+	cards := func() *openListCardProgress {
+		t.Helper()
+		var answer cardFillAnswer
+		recorder := openListIndexCall(t, server.getOpenListIndex, actor, http.MethodGet, created.ID, "", "")
+		if err := json.NewDecoder(recorder.Body).Decode(&answer); err != nil || answer.Cards == nil {
+			t.Fatalf("index state = %s, %v", recorder.Body.String(), err)
+		}
+		return answer.Cards
+	}
+	if running := cards(); !running.Running || !running.Auto || !running.CacheCovers || running.Left == nil || *running.Left != 2 {
+		t.Fatalf("cards while the automatic fill runs = %+v", running)
+	}
+
+	save(false)
+	close(client.released)
+	waitOpenListCardFillIdle(t, server, created.ID)
+	if stopped := cards(); stopped.StopReason == nil || *stopped.StopReason != codecard.StopAutoOff {
+		t.Fatalf("cards after turning the fill off = %+v", stopped)
+	}
+	// The codes the index held before have no card either, and were never
+	// asked for.
+	for code, want := range map[string]int{"RJ00000001": 0, "RJ00000002": 0, "RJ00000007": 1, "RJ00000008": 0} {
+		if got := client.requestCount(code); got != want {
+			t.Fatalf("requests of %s = %d, want %d", code, got, want)
+		}
+	}
+}

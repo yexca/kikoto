@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 
+import { SettingsRow } from "@/components/settings/SettingsSection";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import type { FileSource } from "@/lib/api";
 
 import { passwordFieldValue, storedPasswordKept, type StoredSignIn } from "./remoteSourceModel";
@@ -79,6 +81,50 @@ export function OpenListSourceFields({
         >
           {t("sourceSetup.clearStoredSignIn")}
         </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * Whether an OpenList source fills, after each index run, the cards of the
+ * works that run found new, and whether that fill also caches their covers.
+ * The cover option shows only while the fill is on.
+ */
+export function OpenListAutoFillRows({
+  source,
+  readOnly,
+  onChange,
+}: {
+  source: FileSource;
+  readOnly: boolean;
+  onChange: (source: FileSource) => void;
+}) {
+  const { t } = useTranslation();
+  const autoFill = Boolean(source.config.autoFillCards);
+  const patchConfig = (next: Partial<FileSource["config"]>) =>
+    onChange({ ...source, config: { ...source.config, ...next } });
+  return (
+    <>
+      <SettingsRow title={t("sourceSetup.autoFillCards")} description={t("sourceSetup.autoFillCardsDescription")}>
+        <Switch
+          checked={autoFill}
+          disabled={readOnly}
+          onCheckedChange={(next) =>
+            patchConfig({ autoFillCards: next, autoFillCovers: next && source.config.autoFillCovers })
+          }
+          aria-label={t("sourceSetup.autoFillCards")}
+        />
+      </SettingsRow>
+      {autoFill && (
+        <SettingsRow title={t("sourceSetup.autoFillCovers")}>
+          <Switch
+            checked={Boolean(source.config.autoFillCovers)}
+            disabled={readOnly}
+            onCheckedChange={(next) => patchConfig({ autoFillCovers: next })}
+            aria-label={t("sourceSetup.autoFillCovers")}
+          />
+        </SettingsRow>
       )}
     </>
   );

@@ -145,8 +145,20 @@ manages sources.
 Before a fill starts, Kikoto says how many works it asks DLsite about, the
 most requests that takes, and about how long, and offers **Also cache
 covers**, which saves each cover into the cover cache at the cost of one more
-request per work. Nothing fills on its own: a fill runs only when you start
-it.
+request per work.
+
+A fill runs when you start it, or on its own for a source whose settings turn
+on **Fill cards of new works automatically**, which is off until you turn it
+on. Once the index has been listed completely, each time it finishes a run,
+Kikoto then fills the cards of the works that run found new, caching their
+covers too with **Also cache their covers**. The works the index already
+holds stay for **Fill N remaining**, also when you turn the setting on, and
+so do the works a new index finds while it is first built, or rebuilt after
+the address, username, or root changes. While it runs, **Work cards** reads
+**Filling cards of new works**; **Stop** ends it until a later run finds new
+works. Works found while another fill runs wait for it instead of being
+dropped, and works a restart leaves without a card stay for **Fill N
+remaining**.
 
 A fill asks DLsite one work at a time with the request delay of a metadata
 sync. Pages someone is browsing go first, so a fill never slows browsing
@@ -157,7 +169,8 @@ itself without losing its place. One source fills at a time; a second
 source's fill waits for the first. A fill and its failures last until the
 server restarts; starting a fill again then asks only for the works still
 without a card. When a fill stops on its own, **Work cards** says why: the
-folder it read changed, or the index could not be read.
+folder it read changed, the index could not be read, or automatic filling
+was turned off.
 
 Cards keep what DLsite said when they were filled. **Refresh older cards**
 asks DLsite again about the cards older than an age you choose, from 30 days

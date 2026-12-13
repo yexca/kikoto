@@ -623,3 +623,51 @@ func (lister *gatedLister) ListRefreshed(ctx context.Context, dir string) ([]Ent
 	entries, err := lister.List(ctx, dir)
 	return entries, true, err
 }
+
+func TestIndexReportsOnlyTheCodesARunFoundNewToTheIndex(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/":       {dir("Circle"), dir("RJ00000001")},
+		"/Circle": {dir("RJ00000002"), dir("RJ00000001 Copy")},
+	}}
+	store, id := newIndexStore(t)
+	reports := make(chan []string, 4)
+	store.OnNewCodes = func(_ context.Context, scope Scope, codes []string) {
+		if scope.SourceID != id {
+			t.Errorf("reported for source %d", scope.SourceID)
+		}
+		reports <- codes
+	}
+	next := func(want ...string) {
+		t.Helper()
+		select {
+		case got := <-reports:
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Fatalf("new codes = %v, want %v", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no new codes reported, want %v", want)
+		}
+	}
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+	source := RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}
+	// The runs that build the index report nothing: what they find is the
+	// index being built. Reports come in order, so the first one below would
+	// show any they made.
+	runAndWait(t, store, source, RunRequest{Kind: RunRoot})
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+
+	// Once the index is complete, a refresh reports only the codes it never
+	// held: not a second folder of a code it holds, and not a moved folder.
+	fake.set("/Circle", []Entry{dir("RJ00000002"), dir("RJ00000001 Copy"), dir("RJ00000003")})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
+	next("RJ00000003")
+	fake.set("/", []Entry{dir("Circle")})
+	fake.set("/Circle", []Entry{dir("RJ00000002"), dir("RJ00000001 Copy"), dir("RJ00000003"), dir("RJ00000001")})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
+	// Reports come in order, so the next one would show any the two
+	// refreshes made.
+	fake.set("/", []Entry{dir("Circle"), dir("RJ00000004")})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/"})
+	next("RJ00000004")
+}

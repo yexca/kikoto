@@ -1574,6 +1574,7 @@ test("a source manager fills the remaining work cards from the source tab's badg
     waiting: false,
     path: "",
     retry: false,
+    auto: false,
     cacheCovers: false,
     current: "",
     failed: 0,

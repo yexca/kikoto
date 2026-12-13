@@ -158,19 +158,25 @@ function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
   const progress = openListCardsProgress(cards);
-  const running =
-    cards.kind === "refresh"
+  const running = cards.auto
+    ? t("openListIndex.cards.runningAuto")
+    : cards.kind === "refresh"
       ? t("openListIndex.cards.runningRefresh")
       : cards.kind === "recheck"
         ? t("openListIndex.cards.runningRecheck")
         : t("openListIndex.cards.running");
-  const status = cards.waiting
+  const held = cards.waiting
     ? t("openListIndex.cards.waiting")
     : cards.resumeInSeconds
       ? t("openListIndex.cards.pausedUntil", { time: formatResumeTime(cards.resumeInSeconds, resolvedLocale) })
-      : cards.etaSeconds !== null
-        ? `${running} · ${t("openListIndex.cards.timeLeft", { time: formatApproxDuration(cards.etaSeconds, resolvedLocale) })}`
-        : running;
+      : null;
+  const timeLeft =
+    cards.etaSeconds !== null
+      ? t("openListIndex.cards.timeLeft", { time: formatApproxDuration(cards.etaSeconds, resolvedLocale) })
+      : null;
+  // An automatic fill always says it is one, also while it waits.
+  const parts = held ? (cards.auto ? [running, held] : [held]) : [running, timeLeft];
+  const status = parts.filter(Boolean).join(" · ");
   const paused = !cards.waiting && Boolean(cards.resumeInSeconds);
   return (
     <div className="grid min-w-0 gap-1 text-xs">

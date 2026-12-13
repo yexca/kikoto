@@ -72,8 +72,8 @@ one in-memory worker with two lanes, so DLsite sees one card request at a
 time. The page lane holds the codes of the pages viewers open, at most 200,
 the newest page first; its cards always cache their cover. The source lane
 holds the card fills an administrator starts from an OpenList source's index
-panel, for the whole index or one folder's subtree, one source at a time in
-the order they started. A fill reads the indexed codes that have neither a
+panel, for the whole index or one folder's subtree, and the automatic fills
+described below, one source at a time in the order they started. A fill reads the indexed codes that have neither a
 card nor a work with a metadata snapshot in batches, by code after a cursor,
 so it is bounded by the index rather than by the page lane, and caches covers
 only when the administrator chose so. A refresh reads instead the `found`
@@ -92,7 +92,26 @@ read its next codes stops with `set_changed` when the index no longer holds
 its folder or the source's settings changed, or `read_failed` otherwise; a
 stopped fill keeps `canceled`, and the reason lasts until the source's next
 fill starts. Nothing about a fill is stored: a restart ends it, and a fill
-started again reads only what is left. Nothing starts a fill on its own.
+started again reads only what is left.
+
+An OpenList source with `config.autoFillCards`, which a source leaves off,
+starts an automatic fill when an index run ends, other than by a shutdown,
+whatever started the run, provided the index was complete before the run: it
+asks for the codes of the work folders that run added that the index held in
+no folder before, kept to those with neither a card nor a described work.
+The runs that build an index, the first listing and the one after a change of
+address, username, or root, start none. It never reads the rest of the index,
+so turning it on fills nothing the index already holds, and it never
+refreshes or rechecks a card. While another fill of the source runs, the codes join a
+running automatic fill or wait for the other fill to end, so none is refused
+or dropped. An automatic fill runs, pauses, and stops like any fill, caches
+covers only with `config.autoFillCovers`, and keeps, before each batch of
+100, only the codes the index still holds that are still uncovered. A
+restart forgets it; the codes it left are what an administrator's fill
+reads. Stopping it leaves the setting on, so the next run's codes start
+another. Turning `autoFillCards` off stops it with `auto_off` and drops one
+waiting for another fill, and a save that drops the index stops the source's
+fill at once with `set_changed`.
 
 A source's card progress is counted from the tables: its distinct indexed
 codes, those a described work covers, those with a `found` or `not_found`
@@ -101,7 +120,8 @@ and 365 days) the `found` cards older than it as `foundOlderThan`. The counts
 are kept in memory per source, folder, and index state for up to 30 seconds;
 a stored card or the cleanup task drops them at once. The index state, the
 source list, and a source tab's index summary carry them as `cards`, with
-the running fill's kind (`fill`, `refresh`, `recheck`, or `retry`), folder,
+the running fill's kind (`fill`, `refresh`, `recheck`, or `retry`), whether
+it is the automatic fill (`auto`), folder,
 current code, codes asked and codes left, the seconds a pause still holds,
 the source's failed codes, the last fill's stop reason, and an estimate from
 the recent fill times; a folder of the index panel carries the counts of its

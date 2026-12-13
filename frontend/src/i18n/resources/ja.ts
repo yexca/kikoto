@@ -381,6 +381,10 @@ const adminToolsJapanese = {
     autoSyncDescription:
       "保存時に一度同期し、その後はこの間隔で同期します。オフのときは「今すぐ同期」でのみ一覧を更新します。",
     syncIntervalHours: "同期間隔",
+    autoFillCards: "新しい作品のカードを自動で取得",
+    autoFillCardsDescription:
+      "インデックスの実行ごとに、新しく見つかった作品のカードを DLsite に問い合わせます。すでにインデックスにある作品は「残りを取得」でのみ取得します。",
+    autoFillCovers: "カバーもキャッシュする",
     dltreeSyncNow: "今すぐ同期",
     dltreeSynced: "一覧を同期しました",
     dltreeSyncFailed: "一覧を同期できませんでした",
@@ -885,6 +889,7 @@ const adminToolsJapanese = {
       running: "カードを取得中",
       runningRefresh: "カードを更新中",
       runningRecheck: "カードを再確認中",
+      runningAuto: "新しい作品のカードを取得中",
       waiting: "別のソースのカード取得を待っています",
       pausedUntil: "提供元がリクエストを制限しています · {{time}} に再開",
       timeLeft: "残り約 {{time}}",
@@ -894,6 +899,7 @@ const adminToolsJapanese = {
         canceled: "前回のカード取得は停止されました",
         set_changed: "読み込み中のフォルダーが変わったため、前回のカード取得は停止しました",
         read_failed: "インデックスを読み込めなかったため、前回のカード取得は停止しました",
+        auto_off: "自動取得がオフになったため、カード取得は停止しました",
       },
       badge: "カード {{percent}}%",
       badgeLabel: "作品カード：{{total}} 件中 {{covered}} 件取得済み",

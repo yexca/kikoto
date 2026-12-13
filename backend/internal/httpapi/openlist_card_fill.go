@@ -22,8 +22,9 @@ import (
 // (see newCodeCardFiller). A refresh asks again for the found cards fetched
 // more than some days ago, and a recheck for the codes DLsite did not list;
 // both keep each stored card until its new answer replaces it. An
-// administrator starts each from the index panel or the source card; nothing
-// starts one on its own, and a restart forgets it. Its progress is counted
+// administrator starts each from the index panel or the source card; only a
+// source that fills cards on its own starts a fill of the codes an index run
+// found new (see autoFillOpenListCards), and a restart forgets every fill. Its progress is counted
 // from the database, so a fill started again reads only what is left.
 
 var errOpenListCardFillActive = &requestError{
@@ -51,7 +52,10 @@ type openListCardProgress struct {
 	// retry; "" while none runs.
 	Kind string `json:"kind"`
 	// Retry says the running fill asks again for the codes that failed.
-	Retry       bool `json:"retry"`
+	Retry bool `json:"retry"`
+	// Auto says the running fill is the source's automatic fill of the codes
+	// its index runs found new.
+	Auto        bool `json:"auto"`
 	CacheCovers bool `json:"cacheCovers"`
 	// Current is the code being requested, or "".
 	Current string `json:"current"`
@@ -63,7 +67,7 @@ type openListCardProgress struct {
 	// filled, since the server started.
 	Failed int `json:"failed"`
 	// StopReason says why the source's last fill stopped early: canceled,
-	// set_changed, or read_failed; null when it read all its codes.
+	// set_changed, read_failed, or auto_off; null when it read all its codes.
 	StopReason *string `json:"stopReason"`
 	// ResumeInSeconds is how long DLsite's pause still holds, by the server's
 	// clock; absent while none holds.
@@ -130,7 +134,7 @@ func (s *Server) openListCardProgress(ctx context.Context, scope openlist.Scope,
 	}
 	job := s.codeCards.JobState(scope.SourceID)
 	progress := &openListCardProgress{
-		Coverage: coverage, Running: job.Running, Waiting: job.Waiting, Path: job.Path, Kind: job.Kind, Retry: job.Retry,
+		Coverage: coverage, Running: job.Running, Waiting: job.Waiting, Path: job.Path, Kind: job.Kind, Retry: job.Retry, Auto: job.Auto,
 		CacheCovers: job.CacheCovers, Current: job.Current, Done: job.Done, Failed: job.Failed,
 		SecondsPerRequest: s.cardRequestSeconds(ctx),
 	}

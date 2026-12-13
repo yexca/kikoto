@@ -48,6 +48,9 @@ const (
 	StopSetChanged = "set_changed"
 	// StopReadFailed is a job that could not read its next codes.
 	StopReadFailed = "read_failed"
+	// StopAutoOff is an automatic job whose source turned its automatic
+	// fill off.
+	StopAutoOff = "auto_off"
 )
 
 // Job kinds, only reported back.
@@ -75,9 +78,10 @@ type FillOptions struct {
 // sees one request at a time. It has two lanes. The page lane holds only codes
 // a viewer was shown, newest first, so its work is bounded by browsing. The job
 // lane holds the fills an administrator started for a source, which read the
-// source's codes in batches as they go. Before each code the worker takes the
-// page lane first. Nothing is kept across restarts: a job started again reads
-// what is still left.
+// source's codes in batches as they go, and the automatic fills of the codes a
+// source found new (see Add). Before each code the worker takes the page lane
+// first. Nothing is kept across restarts: a job started again reads what is
+// still left.
 type Filler struct {
 	// start runs the worker in the background; false means it could not
 	// start, such as during shutdown.
@@ -99,6 +103,9 @@ type Filler struct {
 	pausedUntil time.Time
 	// jobs are served one at a time, in the order they started.
 	jobs []*job
+	// followUps holds, by source, the automatic job that starts once the
+	// source's running job ends.
+	followUps map[int64]*job
 	// failed holds, by source, the codes whose job fill failed, each with
 	// whether it was a refresh, until a retry, a later fill of the code, or a
 	// restart.
@@ -128,6 +135,12 @@ type Job struct {
 	// Next reads, in order, up to limit codes that follow after and still
 	// need a card. A job ends when it reads none.
 	Next func(ctx context.Context, after string, limit int) ([]string, error)
+	// Auto marks an automatic job (see Add), which reads the codes handed to
+	// it through Keep instead of Next.
+	Auto bool
+	// Keep returns, of the codes handed to an automatic job, those that still
+	// need a card, or ErrSetChanged once they are gone.
+	Keep func(ctx context.Context, codes []string) ([]string, error)
 	// codes, when set, is the whole job: a retry of the codes that failed,
 	// each with whether its failed fill was a refresh.
 	codes map[string]bool
@@ -142,16 +155,40 @@ type job struct {
 	failed    int
 	// done counts the codes the job filled or failed.
 	done int
+	// added holds, in order, the codes handed to an automatic job that it has
+	// not read yet.
+	added []string
+}
+
+// add hands codes to an automatic job, after those it holds; a code it holds
+// already is not added again.
+func (j *job) add(codes []string) {
+	held := make(map[string]bool, len(j.buffer)+len(j.added)+1)
+	held[j.current] = true
+	for _, code := range j.buffer {
+		held[code] = true
+	}
+	for _, code := range j.added {
+		held[code] = true
+	}
+	for _, code := range codes {
+		if !held[code] {
+			held[code] = true
+			j.added = append(j.added, code)
+		}
+	}
 }
 
 // JobState is a source's job, or what is left of the last one.
 type JobState struct {
 	Running bool
 	// Waiting says another source's job holds the worker.
-	Waiting     bool
-	Path        string
-	Kind        string
-	Retry       bool
+	Waiting bool
+	Path    string
+	Kind    string
+	Retry   bool
+	// Auto says the running job is the source's automatic fill.
+	Auto        bool
 	CacheCovers bool
 	// Current is the code being filled, or "".
 	Current string
@@ -162,9 +199,9 @@ type JobState struct {
 	JobFailed int
 	// Done counts the codes the running job filled or failed.
 	Done int
-	// Left counts what a retry job still has to fill; -1 for a job that
-	// reads its codes as it goes, which still holds Held codes and reads on
-	// after Cursor.
+	// Left counts what a retry or automatic job still has to fill, at most;
+	// -1 for a job that reads its codes as it goes, which still holds Held
+	// codes and reads on after Cursor.
 	Left   int
 	Held   int
 	Cursor string
@@ -185,7 +222,7 @@ func NewFiller(start func(func(context.Context)) bool, fill func(context.Context
 	return &Filler{
 		start: start, fill: fill, pause: pause, now: time.Now, wait: waitTimer,
 		queued: map[string]bool{}, waitUntil: map[string]time.Time{}, failed: map[int64]map[string]bool{}, stopped: map[int64]string{},
-		wake: make(chan struct{}, 1),
+		followUps: map[int64]*job{}, wake: make(chan struct{}, 1),
 	}
 }
 
@@ -303,18 +340,96 @@ func (f *Filler) startLocked(next *job) error {
 	return nil
 }
 
-// Stop ends a source's job. A code being filled finishes; what was filled
-// stays.
-func (f *Filler) Stop(sourceID int64) {
+// Add hands codes to a source's automatic job, spec, which has Auto and
+// Keep set. A running automatic job of the source takes them after the codes
+// it holds, and so does one waiting for the source's other job to end;
+// otherwise an automatic job starts with them behind the jobs already
+// running. CacheCovers follows the latest spec. Codes are never refused while
+// another job of the source runs, only dropped when the worker cannot start.
+func (f *Filler) Add(spec Job, codes []string) error {
+	codes = uniqueCodes(codes)
+	if len(codes) == 0 {
+		return nil
+	}
+	spec.Kind, spec.Auto = KindFill, true
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if current := f.jobOf(sourceID); current != nil {
+	current := f.jobOf(spec.SourceID)
+	if current != nil && current.spec.Auto {
+		current.spec.CacheCovers, current.spec.Keep = spec.CacheCovers, spec.Keep
+		current.add(codes)
+		return nil
+	}
+	if current != nil {
+		followUp := f.followUps[spec.SourceID]
+		if followUp == nil {
+			followUp = &job{spec: spec}
+			f.followUps[spec.SourceID] = followUp
+		}
+		followUp.spec.CacheCovers, followUp.spec.Keep = spec.CacheCovers, spec.Keep
+		followUp.add(codes)
+		return nil
+	}
+	next := &job{spec: spec}
+	next.add(codes)
+	return f.startLocked(next)
+}
+
+// Stop ends a source's job, and the automatic job waiting for it. A code
+// being filled finishes; what was filled stays.
+func (f *Filler) Stop(sourceID int64) {
+	f.StopFor(sourceID, StopCanceled)
+}
+
+// StopFor is Stop that records reason as why the job stopped, such as
+// StopSetChanged for a source whose codes are gone.
+func (f *Filler) StopFor(sourceID int64, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopLocked(sourceID, reason, false)
+}
+
+// StopAuto ends a source's automatic job, with reason, and drops the one
+// waiting for the source's other job, which goes on.
+func (f *Filler) StopAuto(sourceID int64, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopLocked(sourceID, reason, true)
+}
+
+// Forget ends a source's jobs and forgets its failures and stop reason, for a
+// source that is gone.
+func (f *Filler) Forget(sourceID int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopLocked(sourceID, "", false)
+	delete(f.failed, sourceID)
+	delete(f.stopped, sourceID)
+}
+
+func (f *Filler) stopLocked(sourceID int64, reason string, autoOnly bool) {
+	delete(f.followUps, sourceID)
+	if current := f.jobOf(sourceID); current != nil && (!autoOnly || current.spec.Auto) {
 		f.removeJob(current)
-		f.stopped[sourceID] = StopCanceled
+		if reason != "" {
+			f.stopped[sourceID] = reason
+		}
 	}
 	select {
 	case f.wake <- struct{}{}:
 	default:
+	}
+}
+
+// endJob removes a job that ended on its own, and starts the automatic job
+// waiting for it, if any, behind the jobs already running. f.mu is held.
+func (f *Filler) endJob(target *job) {
+	f.removeJob(target)
+	sourceID := target.spec.SourceID
+	if followUp := f.followUps[sourceID]; followUp != nil {
+		delete(f.followUps, sourceID)
+		f.jobs = append(f.jobs, followUp)
+		delete(f.stopped, sourceID)
 	}
 }
 
@@ -357,13 +472,17 @@ func (f *Filler) JobState(sourceID int64) JobState {
 	}
 	state.Running, state.Waiting = true, f.jobs[0] != current
 	state.Path, state.Kind, state.CacheCovers, state.Retry = current.spec.Path, current.spec.Kind, current.spec.CacheCovers, current.spec.codes != nil
+	state.Auto = current.spec.Auto
 	state.Current, state.JobFailed, state.Done = current.current, current.failed, current.done
 	state.Held, state.Cursor, state.Selection = len(current.buffer), current.cursor, current.spec.Selection
 	if current.current != "" {
 		state.Held++
 	}
-	if current.spec.codes != nil {
+	switch {
+	case current.spec.codes != nil:
 		state.Left = state.Held
+	case current.spec.Auto:
+		state.Left = state.Held + len(current.added)
 	}
 	return state
 }
@@ -482,38 +601,66 @@ func (f *Filler) next(ctx context.Context) (work, bool) {
 			f.mu.Unlock()
 			return work{code: code, job: current}, true
 		}
-		if current.exhausted {
-			f.removeJob(current)
+		if current.exhausted || (current.spec.Auto && len(current.added) == 0) {
+			f.endJob(current)
 			f.mu.Unlock()
 			continue
 		}
-		spec, cursor := current.spec, current.cursor
+		f.read(ctx, current)
 		f.mu.Unlock()
-		codes, err := spec.Next(ctx, cursor, jobBatch)
-		f.mu.Lock()
-		switch {
-		case f.jobOf(spec.SourceID) != current:
-			// Stopped while the batch was read.
-		case err != nil:
-			if ctx.Err() != nil {
-				f.removeJob(current)
-				break
-			}
-			reason := StopReadFailed
-			if errors.Is(err, ErrSetChanged) {
-				reason = StopSetChanged
-			} else {
-				slog.Warn("card fill could not read its codes", "source_id", spec.SourceID, "error", err)
-			}
-			f.stopped[spec.SourceID] = reason
+	}
+}
+
+// read fills a job's empty buffer with its next batch: the codes Next reads
+// after its cursor, or for an automatic job the codes Keep keeps of the next
+// ones handed to it. A job whose batch cannot be read stops; one that reads
+// nothing ends, except an automatic job, which goes on to its next batch.
+// f.mu is held on entry and on return, and released while the batch is read.
+func (f *Filler) read(ctx context.Context, current *job) {
+	spec, cursor := current.spec, current.cursor
+	var batch []string
+	if spec.Auto {
+		size := min(jobBatch, len(current.added))
+		batch = current.added[:size:size]
+		current.added = current.added[size:]
+	}
+	f.mu.Unlock()
+	var codes []string
+	var err error
+	if spec.Auto {
+		codes, err = spec.Keep(ctx, batch)
+	} else {
+		codes, err = spec.Next(ctx, cursor, jobBatch)
+	}
+	f.mu.Lock()
+	switch {
+	case f.jobOf(spec.SourceID) != current:
+		// Stopped while the batch was read.
+	case err != nil:
+		if ctx.Err() != nil {
 			f.removeJob(current)
-		case len(codes) == 0:
-			f.removeJob(current)
-		default:
-			current.buffer = uniqueCodes(codes)
+			return
+		}
+		reason := StopReadFailed
+		if errors.Is(err, ErrSetChanged) {
+			reason = StopSetChanged
+		} else {
+			slog.Warn("card fill could not read its codes", "source_id", spec.SourceID, "error", err)
+		}
+		// An automatic job waiting for this one reads the same codes, so it
+		// stops too.
+		f.removeJob(current)
+		delete(f.followUps, spec.SourceID)
+		f.stopped[spec.SourceID] = reason
+	case len(codes) == 0:
+		if !spec.Auto {
+			f.endJob(current)
+		}
+	default:
+		current.buffer = uniqueCodes(codes)
+		if !spec.Auto {
 			current.cursor = codes[len(codes)-1]
 		}
-		f.mu.Unlock()
 	}
 }
 
@@ -581,6 +728,7 @@ func (f *Filler) stop() {
 	f.queue = nil
 	f.queued = map[string]bool{}
 	f.jobs = nil
+	f.followUps = map[int64]*job{}
 	f.active = ""
 	f.running = false
 }
