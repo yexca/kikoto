@@ -617,7 +617,11 @@ func TestVideoHEVCRemuxSegmentsShareOneInitializationSection(t *testing.T) {
 		}
 		want := videoHLSTimelineOffsetSeconds + float64(index)*5
 		videoStart, keyframe, videoEnd := fixture.packetTimes(t, path, "v:0")
-		if !keyframe || math.Abs(videoStart-want) > 0.001 || math.Abs(videoEnd-(want+5)) > 1.0/24+0.001 {
+		// A segment starts within half a frame of its time. The source's
+		// timestamps are whole milliseconds, and the MP4 muxer starts each later
+		// segment where the earlier samples' durations end, so a segment may
+		// start a millisecond early; the wrong keyframe would be a frame off.
+		if !keyframe || math.Abs(videoStart-want) > 1.0/48 || math.Abs(videoEnd-(want+5)) > 1.0/24+0.001 {
 			t.Fatalf("segment %d video covers %.4f to %.4f (keyframe %t), want %.1f to %.1f", index, videoStart, videoEnd, keyframe, want, want+5)
 		}
 		audioStart, _, _ := fixture.packetTimes(t, path, "a:0")
