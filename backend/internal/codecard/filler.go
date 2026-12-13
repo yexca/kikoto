@@ -21,6 +21,15 @@ const (
 	jobBatch = 100
 	// recentFills is how many recent fills the average fill time covers.
 	recentFills = 20
+	// maxPauseSteps bounds how often a provider pause doubles: each refusal
+	// in a row waits twice as long as the one before, up to the first pause
+	// times 2^maxPauseSteps.
+	maxPauseSteps = 3
+	// giveUpAfter is how long the provider may refuse in a row before every
+	// job stops with StopProviderUnavailable, so a fill does not keep asking
+	// a provider that is limiting Kikoto for hours. A fill that succeeds
+	// ends the streak.
+	giveUpAfter = time.Hour
 )
 
 var (
@@ -51,6 +60,9 @@ const (
 	// StopAutoOff is an automatic job whose source turned its automatic
 	// fill off.
 	StopAutoOff = "auto_off"
+	// StopProviderUnavailable is a job the provider kept refusing for
+	// giveUpAfter; every job stops with it.
+	StopProviderUnavailable = "provider_unavailable"
 )
 
 // Job kinds, only reported back.
@@ -88,7 +100,9 @@ type Filler struct {
 	start func(func(context.Context)) bool
 	// fill fetches and stores one code's card as options say.
 	fill func(ctx context.Context, code string, options FillOptions) error
-	// pause is how long every code waits after ErrProviderUnavailable.
+	// pause is how long every code waits after the first
+	// ErrProviderUnavailable of a streak; each one after it doubles the wait
+	// (see maxPauseSteps).
 	pause time.Duration
 	now   func() time.Time
 	// wait sleeps for d, or until ctx ends or wake receives.
@@ -101,6 +115,10 @@ type Filler struct {
 	running     bool
 	waitUntil   map[string]time.Time
 	pausedUntil time.Time
+	// refusals counts the provider refusals in a row, and refusedSince is
+	// when the first of them came; a fill that succeeds resets both.
+	refusals     int
+	refusedSince time.Time
 	// jobs are served one at a time, in the order they started.
 	jobs []*job
 	// followUps holds, by source, the automatic job that starts once the
@@ -671,6 +689,10 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 	if item.job != nil {
 		item.job.current = ""
 	}
+	if !errors.Is(err, ErrProviderUnavailable) && !errors.Is(err, context.Canceled) {
+		// The provider answered, so its refusals in a row end.
+		f.refusals = 0
+	}
 	if err == nil {
 		if item.job != nil {
 			item.job.done++
@@ -691,11 +713,12 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 	}
 	now := f.now()
 	if errors.Is(err, ErrProviderUnavailable) {
-		f.pausedUntil = now.Add(f.pause)
+		f.refused(now)
 		f.queue = nil
 		f.queued = map[string]bool{}
 		if item.job != nil {
-			// The code is asked again once the pause ends.
+			// The code is asked again once the pause ends, unless the job
+			// stopped because the provider kept refusing.
 			item.job.buffer = append([]string{item.code}, item.job.buffer...)
 			return
 		}
@@ -719,6 +742,29 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 			delete(f.waitUntil, waiting)
 		}
 	}
+}
+
+// refused pauses every lane after a provider refusal at now: the first of a
+// streak for pause, each later one twice as long as the one before, up to
+// maxPauseSteps doublings. Once the provider has refused for giveUpAfter,
+// every job and every automatic job waiting stops with
+// StopProviderUnavailable, and the next refusal starts a new streak; the
+// pause still holds, so a job started again waits it out first. f.mu is held.
+func (f *Filler) refused(now time.Time) {
+	if f.refusals == 0 {
+		f.refusedSince = now
+	}
+	f.refusals++
+	f.pausedUntil = now.Add(f.pause << min(f.refusals-1, maxPauseSteps))
+	if now.Sub(f.refusedSince) < giveUpAfter {
+		return
+	}
+	f.refusals = 0
+	for _, stopped := range f.jobs {
+		f.stopped[stopped.spec.SourceID] = StopProviderUnavailable
+	}
+	f.jobs = nil
+	f.followUps = map[int64]*job{}
 }
 
 // stop drops both lanes when the worker's context ends.

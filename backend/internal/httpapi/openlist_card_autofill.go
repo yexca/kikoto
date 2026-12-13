@@ -9,49 +9,44 @@ import (
 	"github.com/yexca/kikoto/backend/internal/openlist"
 )
 
-// An OpenList source that turns on autoFillCards fills, after each index run,
-// the cards of the codes that run found new to its index: every run counts,
-// whether a start resumed it, an administrator asked for it, or a source
-// change started it. Of those codes it asks only for the ones no card and no
-// described work covers, as a fill does, on the same job lane (see
-// codecard.Filler.Add): one request at a time, the pages first, the same
-// pause after a rate limit. It never asks for the codes the index held
-// before, never refreshes or rechecks a card, and a restart forgets it; what
-// it left is what an administrator's fill asks for. Turning it off, or a
-// change of address, username, or root, which drops the index, stops it
-// (see stopOpenListAutoFill).
+// An OpenList source that turns on autoFillCards fills the cards of the codes
+// its index runs found new since it turned the fill on: the codes an index run
+// marks added (see openlist.Store.AddedCodes), which turning the fill on
+// clears (see openlist.ClearAdded). The fill starts after each run of the
+// complete index, whether a start resumed it, an administrator asked for it,
+// or a source change started it, and once after the server starts, so a fill
+// a restart dropped picks up what it left. Of those codes it asks only for the
+// ones no card and no described work covers, as a fill does, on the same job
+// lane (see codecard.Filler.Add): one request at a time, the pages first, the
+// same pause after a rate limit. It never asks for the codes the index held
+// before the fill was turned on, and never refreshes or rechecks a card.
+// Turning it off, or a change of address, username, or root, which drops the
+// index, stops it (see stopOpenListAutoFill).
 
-// autoFillOpenListCards hands the codes an index run found new to the
-// source's automatic card fill, when the source turns it on and the run read
-// the index the source's settings still name.
-func (s *Server) autoFillOpenListCards(ctx context.Context, scope openlist.Scope, codes []string) {
-	if _, ok := s.openListAutoFillSource(ctx, scope); !ok {
-		return
-	}
-	keep := s.openListAutoFillKeep(scope)
-	kept := make([]string, 0, len(codes))
-	for start := 0; start < len(codes); start += openListAutoFillBatch {
-		batch, err := keep(ctx, codes[start:min(start+openListAutoFillBatch, len(codes))])
-		if err != nil {
-			if !errors.Is(err, codecard.ErrSetChanged) {
-				slog.Warn("openlist automatic card fill could not read its codes", "source_id", scope.SourceID, "error", err)
-			}
-			return
-		}
-		kept = append(kept, batch...)
-	}
-	if len(kept) == 0 {
-		return
-	}
-	// A save that turns the fill off, or changes the index, stops it while it
-	// holds this lock, so a fill is never added after that stop.
+// autoFillOpenListCards hands the codes the source's index marked added that
+// still need a card to the source's automatic card fill, when the source
+// turns it on and its index is the one the source's settings still name.
+func (s *Server) autoFillOpenListCards(ctx context.Context, scope openlist.Scope) {
+	// A save that turns the fill off or on, or changes the index, stops the
+	// fill or clears the marks while it holds this lock, so a fill never
+	// reads marks or is added across that save.
 	s.remoteSourceConfigMu.RLock()
 	defer s.remoteSourceConfigMu.RUnlock()
 	source, ok := s.openListAutoFillSource(ctx, scope)
 	if !ok {
 		return
 	}
-	err := s.codeCards.Add(codecard.Job{SourceID: source.ID, CacheCovers: source.Config.AutoFillCovers, Keep: keep}, kept)
+	kept, err := s.openListAddedWithoutCard(ctx, scope)
+	if err != nil {
+		if !errors.Is(err, codecard.ErrSetChanged) {
+			slog.Warn("openlist automatic card fill could not read its codes", "source_id", scope.SourceID, "error", err)
+		}
+		return
+	}
+	if len(kept) == 0 {
+		return
+	}
+	err = s.codeCards.Add(codecard.Job{SourceID: source.ID, CacheCovers: source.Config.AutoFillCovers, Keep: s.openListAutoFillKeep(scope)}, kept)
 	if err != nil {
 		slog.Warn("openlist automatic card fill did not start", "source_id", source.ID, "error", err)
 	}
@@ -68,9 +63,35 @@ func (s *Server) openListAutoFillSource(ctx context.Context, scope openlist.Scop
 	return source, ok
 }
 
-// openListAutoFillBatch bounds the codes one check of what still needs a card
-// reads.
+// openListAutoFillBatch bounds the codes one read of what still needs a card
+// returns.
 const openListAutoFillBatch = 100
+
+// openListAddedWithoutCard reads, by code, the codes the source's index
+// marked added that no card and no described work covers, or
+// codecard.ErrSetChanged while the index follows other settings.
+func (s *Server) openListAddedWithoutCard(ctx context.Context, scope openlist.Scope) ([]string, error) {
+	query, args, found, err := s.openListIndex.AddedCodes(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, codecard.ErrSetChanged
+	}
+	set := codecard.CodeSet{Query: query, Args: args}
+	codes := []string{}
+	for after := ""; ; {
+		batch, err := codecard.Pick(ctx, s.db, set, codecard.Selection{Kind: codecard.KindFill}, after, openListAutoFillBatch)
+		if err != nil {
+			return nil, err
+		}
+		codes = append(codes, batch...)
+		if len(batch) < openListAutoFillBatch {
+			return codes, nil
+		}
+		after = batch[len(batch)-1]
+	}
+}
 
 // openListAutoFillKeep returns, of some codes, those the source's index
 // still holds that no card and no described work covers, or

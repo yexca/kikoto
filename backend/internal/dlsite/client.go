@@ -74,6 +74,12 @@ type Client struct {
 
 type ProductOptions struct {
 	Languages []string
+	// Pace runs before each product request after the first of one fetch,
+	// which may ask every candidate site in every language before it reports
+	// that no product exists. A caller that paces its requests passes its wait,
+	// so those requests are paced like separate fetches; an error ends the
+	// fetch with it.
+	Pace func(context.Context) error
 }
 
 func NewClient(httpClient *http.Client) *Client { return DefaultEndpoints().NewClient(httpClient) }
@@ -105,9 +111,19 @@ func (c *Client) FetchProductWithOptions(ctx context.Context, workno string, opt
 	// Report it only when every candidate site and locale answered with an
 	// empty product list. A failed request proves nothing about the product, so
 	// it outranks absence reported by a candidate that was never its home site.
+	// A rate limit ends the fetch at once: the provider asked Kikoto to slow
+	// down, so no other candidate is asked, and a bulk run stops rather than
+	// skip the work as if it had failed on its own.
 	var lastErr, lastFailure error
+	asked := false
 	for _, site := range candidateSites(workno) {
 		for _, language := range NormalizeRequestLanguages(options.Languages) {
+			if asked && options.Pace != nil {
+				if err := options.Pace(ctx); err != nil {
+					return Product{}, err
+				}
+			}
+			asked = true
 			product, err := c.fetchProductFromSite(ctx, site, workno, language)
 			if err == nil {
 				product.Language = language
@@ -115,12 +131,10 @@ func (c *Client) FetchProductWithOptions(ctx context.Context, workno string, opt
 				return product, nil
 			}
 			lastErr = err
-			// A rate limit outranks any later failure, so a bulk run stops
-			// rather than skip the work as if it had failed on its own.
-			if !errors.Is(err, ErrNoProduct) && !IsRateLimited(lastFailure) {
+			if !errors.Is(err, ErrNoProduct) {
 				lastFailure = err
 			}
-			if ctx.Err() != nil || IsTimeout(err) {
+			if ctx.Err() != nil || IsTimeout(err) || IsRateLimited(err) {
 				return Product{}, err
 			}
 		}

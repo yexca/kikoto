@@ -23,9 +23,10 @@ import (
 // more than some days ago, and a recheck for the codes DLsite did not list;
 // both keep each stored card until its new answer replaces it. An
 // administrator starts each from the index panel or the source card; only a
-// source that fills cards on its own starts a fill of the codes an index run
-// found new (see autoFillOpenListCards), and a restart forgets every fill. Its progress is counted
-// from the database, so a fill started again reads only what is left.
+// source that fills cards on its own starts a fill of the codes its index
+// runs found new (see autoFillOpenListCards). A restart forgets every fill.
+// Its progress is counted from the database, so a fill started again reads
+// only what is left.
 
 var errOpenListCardFillActive = &requestError{
 	status: http.StatusConflict, code: "card_fill_active", message: "a card fill of the source is already active",
@@ -67,7 +68,8 @@ type openListCardProgress struct {
 	// filled, since the server started.
 	Failed int `json:"failed"`
 	// StopReason says why the source's last fill stopped early: canceled,
-	// set_changed, read_failed, or auto_off; null when it read all its codes.
+	// set_changed, read_failed, auto_off, or provider_unavailable; null when
+	// it read all its codes.
 	StopReason *string `json:"stopReason"`
 	// ResumeInSeconds is how long DLsite's pause still holds, by the server's
 	// clock; absent while none holds.

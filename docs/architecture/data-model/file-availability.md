@@ -45,8 +45,9 @@ depth, its listing status (`pending`, `listed`, or `failed` with an
 `error_kind`), when it was last listed and last attempted, and how many
 subfolders and work folders its last listing held. `openlist_index_work`
 holds one row per work folder: its path, parent, catalog code, name,
-modification time, and the work id derived from the code, so a code in
-several folders has several rows. `openlist_index_state` holds the settings
+modification time, the work id derived from the code, and `added_at` when
+a run of the complete index added it with a code the index held in no folder
+before, so a code in several folders has several rows. `openlist_index_state` holds the settings
 the rows were listed under (`scope_key`, a fingerprint of the address,
 username, and root, and `scan_depth`), the last complete listing and last
 attempt, how the last run ended, whether the server honored a refresh, a
@@ -67,9 +68,10 @@ search folds text (`search_title`, `search_circle`, `search_tags`, and
 search index worker folds a card whose folded columns are still empty, in
 batches of 500.
 
-Cards are filled one code at a time, with metadata sync's request delay, by
-one in-memory worker with two lanes, so DLsite sees one card request at a
-time. The page lane holds the codes of the pages viewers open, at most 200,
+Cards are filled one code at a time by one in-memory worker with two lanes, so DLsite sees one card request at a
+time, each request with metadata sync's request delay: a code DLsite does not
+list is asked of every candidate site in every language, and each of those
+requests waits the delay too. The page lane holds the codes of the pages viewers open, at most 200,
 the newest page first; its cards always cache their cover. The source lane
 holds the card fills an administrator starts from an OpenList source's index
 panel, for the whole index or one folder's subtree, and the automatic fills
@@ -85,9 +87,14 @@ request leaves the card as it was. Before each code the worker takes the
 page lane first. A failed page code waits ten minutes before a page queues it
 again; a failed fill code is kept, per source, for a retry fill, which asks
 again as a refresh where the failed request was one, until any fill of the
-code succeeds. A rate limit
-or timeout pauses both lanes for five minutes: the page lane is dropped,
-while a fill waits and then asks for the same code again. A fill that cannot
+code succeeds. A rate limit ends the code's request at once, without asking
+another candidate. A rate limit or timeout pauses both lanes, for five
+minutes the first time and twice as long after each refusal in a row, up to 40
+minutes: the page lane is dropped, while a fill waits and then asks for the
+same code again. Once DLsite has refused for an hour in a row, every fill and
+every automatic fill waiting stops with `provider_unavailable`; any answer
+from DLsite ends the streak, and a fill started again first waits out the
+pause. A fill that cannot
 read its next codes stops with `set_changed` when the index no longer holds
 its folder or the source's settings changed, or `read_failed` otherwise; a
 stopped fill keeps `canceled`, and the reason lasts until the source's next
@@ -95,20 +102,24 @@ fill starts. Nothing about a fill is stored: a restart ends it, and a fill
 started again reads only what is left.
 
 An OpenList source with `config.autoFillCards`, which a source leaves off,
-starts an automatic fill when an index run ends, other than by a shutdown,
-whatever started the run, provided the index was complete before the run: it
-asks for the codes of the work folders that run added that the index held in
-no folder before, kept to those with neither a card nor a described work.
-The runs that build an index, the first listing and the one after a change of
-address, username, or root, start none. It never reads the rest of the index,
-so turning it on fills nothing the index already holds, and it never
-refreshes or rechecks a card. While another fill of the source runs, the codes join a
+fills the codes of the work folders whose `added_at` is set, kept to those
+with neither a card nor a described work. A run of an index that was complete
+before it sets `added_at` on the work folders it adds whose code the index
+held in no folder before; the runs that build an index, the first listing and
+the one after a change of address, username, or root, set none, and the save
+that turns `autoFillCards` on clears every mark of the source, so the fill
+reads only codes added after it was turned on. It never reads the rest of the
+index, so turning it on fills nothing the index already holds, and it never
+refreshes or rechecks a card. The automatic fill starts when such a run ends,
+other than by a shutdown, whatever started the run and whether or not it
+added a code, and once for each enabled source after the server starts
+unless a run resumes, which starts it when it ends. While another fill of the source runs, the codes join a
 running automatic fill or wait for the other fill to end, so none is refused
 or dropped. An automatic fill runs, pauses, and stops like any fill, caches
 covers only with `config.autoFillCovers`, and keeps, before each batch of
 100, only the codes the index still holds that are still uncovered. A
-restart forgets it; the codes it left are what an administrator's fill
-reads. Stopping it leaves the setting on, so the next run's codes start
+restart forgets the running fill, and the marks bring back what it left.
+Stopping it leaves the setting on, so the next run's codes start
 another. Turning `autoFillCards` off stops it with `auto_off` and drops one
 waiting for another fill, and a save that drops the index stops the source's
 fill at once with `set_changed`.

@@ -31,6 +31,26 @@ func (s *Store) Codes(ctx context.Context, scope Scope, dir string) (query strin
 		append([]any{scope.SourceID}, rangeArgs...), true, nil
 }
 
+// AddedCodes is Codes over the work folders an index run marked added: those
+// whose code the index held nowhere before, added after the index was first
+// complete and since the source last turned its automatic card fill on (see
+// ClearAdded).
+func (s *Store) AddedCodes(ctx context.Context, scope Scope) (query string, args []any, found bool, err error) {
+	scope = scope.normalized()
+	if _, ok, err := s.current(ctx, scope); err != nil || !ok {
+		return "", nil, false, err
+	}
+	return `SELECT code FROM openlist_index_work WHERE file_source_id = ? AND added_at IS NOT NULL`, []any{scope.SourceID}, true, nil
+}
+
+// ClearAdded forgets which of a source's work folders were marked added, for
+// a source that turns its automatic card fill on: that fill reads only the
+// codes added after. Run it in the transaction that saves the setting.
+func ClearAdded(ctx context.Context, db sqlutil.Execer, sourceID int64) error {
+	_, err := db.ExecContext(ctx, `UPDATE openlist_index_work SET added_at = NULL WHERE file_source_id = ? AND added_at IS NOT NULL`, sourceID)
+	return err
+}
+
 // CodesAmong is Codes over the whole index, kept to the given codes: those of
 // them a work folder of the index still carries.
 func (s *Store) CodesAmong(ctx context.Context, scope Scope, codes []string) (query string, args []any, found bool, err error) {

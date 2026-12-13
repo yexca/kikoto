@@ -280,6 +280,45 @@ func TestFillerJobWaitsOutAProviderPauseAndKeepsItsPlace(t *testing.T) {
 	}
 }
 
+func TestFillerJobWaitsLongerEachRefusalAndStopsOnceTheProviderKeepsRefusing(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[0]] = errors.Join(ErrProviderUnavailable, errors.New("synthetic rate limit"))
+	var asked []time.Time
+	filler.beforeFill = func(string) { asked = append(asked, filler.now) }
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	// Each refusal doubles the pause, up to the bound, until the provider
+	// has refused for an hour.
+	wantPauses := []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 40 * time.Minute}
+	if len(asked) != len(wantPauses)+1 {
+		t.Fatalf("asked %d times, want %d", len(asked), len(wantPauses)+1)
+	}
+	for index, pause := range wantPauses {
+		if got := asked[index+1].Sub(asked[index]); got != pause+2*time.Second {
+			t.Fatalf("wait before ask %d = %v, want the %v pause after a 2s fill", index+2, got, pause)
+		}
+	}
+	state := filler.JobState(7)
+	if state.Running || state.StopReason != StopProviderUnavailable || state.Failed != 0 || state.ResumeIn != 40*time.Minute {
+		t.Fatalf("state after the provider kept refusing = %+v", state)
+	}
+
+	// Started again once the provider answers, the job waits out the pause
+	// and fills everything.
+	delete(filler.fail, codes[0])
+	filler.filled = nil
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	if !slices.Equal(filler.filled, codes) || filler.JobState(7).StopReason != "" {
+		t.Fatalf("filled = %v, state %+v", filler.filled, filler.JobState(7))
+	}
+}
+
 func TestFillerJobRemembersFailuresAndRetriesOnlyThem(t *testing.T) {
 	filler := newManualFiller()
 	codes := syntheticCodes(3)

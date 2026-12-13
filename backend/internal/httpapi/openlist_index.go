@@ -333,7 +333,9 @@ func (s *Server) awaitOpenListIndex(ctx context.Context, source remoteSourceForU
 // runOpenListIndexStartup resumes the index runs a shutdown cut short, and
 // lists the root of an enabled source that has no index yet, such as one saved
 // before indexes were kept, or whose root is not listed, such as one whose
-// root listing a shutdown dropped while it waited for another run.
+// root listing a shutdown dropped while it waited for another run. A source
+// whose run did not resume starts its automatic card fill, which the restart
+// dropped; a resumed run starts it when it ends.
 func (s *Server) runOpenListIndexStartup(ctx context.Context) {
 	timer := time.NewTimer(openListIndexStartupDelay)
 	defer timer.Stop()
@@ -375,6 +377,7 @@ func (s *Server) runOpenListIndexStartup(ctx context.Context) {
 		if resumed {
 			continue
 		}
+		s.autoFillOpenListCards(ctx, runSource.Scope)
 		indexed, err := s.openListIndex.Indexed(ctx, record.ID)
 		listed := false
 		if err == nil && indexed {

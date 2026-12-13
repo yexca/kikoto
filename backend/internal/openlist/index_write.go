@@ -34,10 +34,11 @@ func (s *Store) markFailed(ctx context.Context, sourceID int64, dir, kind string
 // folder listed last. It replaces in place: the folder's old rows stay
 // readable while the new ones are written, and only then are the children the
 // listing no longer has deleted, with their subtrees. Folders it adds are
-// pending; folders it already had keep their status. It reports how many
-// work folders and folders it added and, while OnNewCodes is set, the codes
-// of the work folders it added that the source's index held nowhere before.
-func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, entries []Entry) (int, int, []string, error) {
+// pending; folders it already had keep their status. With markAdded, a work
+// folder it adds whose code the source's index held nowhere before is marked
+// added (see AddedCodes). It reports how many work folders and folders it
+// added.
+func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, entries []Entry, markAdded bool) (int, int, error) {
 	works, dirs := listedChildren(dir, entries)
 	if depth+1 >= scope.Depth {
 		// Folders at the depth bound are not listed, so they are not kept.
@@ -45,11 +46,11 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	}
 	existingDirs, err := s.childPaths(ctx, "openlist_index_dir", scope.SourceID, dir)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, err
 	}
 	existingWorks, err := s.childPaths(ctx, "openlist_index_work", scope.SourceID, dir)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, err
 	}
 	listedDirs := map[string]bool{}
 	newDirs := []string{}
@@ -62,10 +63,10 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	if len(newDirs) > 0 {
 		var total int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM openlist_index_dir WHERE file_source_id = ?`, scope.SourceID).Scan(&total); err != nil {
-			return 0, 0, nil, err
+			return 0, 0, err
 		}
 		if total+len(newDirs) > MaxIndexDirectories {
-			return 0, 0, nil, errTooManyDirs
+			return 0, 0, errTooManyDirs
 		}
 	}
 	listedWorks := map[string]bool{}
@@ -78,20 +79,25 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 			addedCodes = append(addedCodes, work.Code)
 		}
 	}
-	var newCodes []string
-	if s.OnNewCodes != nil && len(addedCodes) > 0 {
-		if newCodes, err = s.unheldCodes(ctx, scope.SourceID, addedCodes); err != nil {
-			return 0, 0, nil, err
+	newCodes := map[string]bool{}
+	if markAdded && len(addedCodes) > 0 {
+		unheld, err := s.unheldCodes(ctx, scope.SourceID, addedCodes)
+		if err != nil {
+			return 0, 0, err
+		}
+		for _, code := range unheld {
+			newCodes[code] = true
 		}
 	}
+	stamp := s.stamp()
 	for start := 0; start < len(works); start += writeBatchSize {
-		if err := s.writeWorks(ctx, scope.SourceID, dir, works[start:min(start+writeBatchSize, len(works))]); err != nil {
-			return 0, 0, nil, err
+		if err := s.writeWorks(ctx, scope.SourceID, dir, works[start:min(start+writeBatchSize, len(works))], newCodes, stamp); err != nil {
+			return 0, 0, err
 		}
 	}
 	for start := 0; start < len(newDirs); start += writeBatchSize {
 		if err := s.addDirs(ctx, scope.SourceID, dir, depth+1, newDirs[start:min(start+writeBatchSize, len(newDirs))]); err != nil {
-			return 0, 0, nil, err
+			return 0, 0, err
 		}
 	}
 	goneWorks := []string{}
@@ -102,21 +108,20 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 	}
 	for start := 0; start < len(goneWorks); start += writeBatchSize {
 		if err := s.dropWorks(ctx, scope.SourceID, goneWorks[start:min(start+writeBatchSize, len(goneWorks))]); err != nil {
-			return 0, 0, nil, err
+			return 0, 0, err
 		}
 	}
 	for child := range existingDirs {
 		if !listedDirs[child] {
 			if err := s.dropSubtree(ctx, scope.SourceID, child); err != nil {
-				return 0, 0, nil, err
+				return 0, 0, err
 			}
 		}
 	}
-	stamp := s.stamp()
 	_, err = s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?, error_kind = NULL, listed_at = ?, attempted_at = ?,
 		dir_count = ?, work_count = ? WHERE file_source_id = ? AND path = ?`,
 		DirListed, stamp, stamp, len(dirs), len(works), scope.SourceID, dir)
-	return newWorks, len(newDirs), newCodes, err
+	return newWorks, len(newDirs), err
 }
 
 // unheldCodes returns, once each, the codes no work folder of the source's
@@ -174,15 +179,18 @@ func (s *Store) childPaths(ctx context.Context, table string, sourceID int64, di
 	return paths, rows.Err()
 }
 
-func (s *Store) writeWorks(ctx context.Context, sourceID int64, dir string, works []WorkFolder) error {
+// writeWorks writes work folders in one transaction. A folder it adds whose
+// code is one of added is marked added at stamp; a folder already written
+// keeps its mark.
+func (s *Store) writeWorks(ctx context.Context, sourceID int64, dir string, works []WorkFolder, added map[string]bool, stamp string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	upsert, err := tx.PrepareContext(ctx, `
-		INSERT INTO openlist_index_work (file_source_id, path, parent_path, code, name, modified_at, remote_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO openlist_index_work (file_source_id, path, parent_path, code, name, modified_at, remote_id, added_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(file_source_id, path) DO UPDATE SET
 			parent_path = excluded.parent_path, code = excluded.code, name = excluded.name,
 			modified_at = excluded.modified_at, remote_id = excluded.remote_id`)
@@ -191,11 +199,14 @@ func (s *Store) writeWorks(ctx context.Context, sourceID int64, dir string, work
 	}
 	defer func() { _ = upsert.Close() }()
 	for _, work := range works {
-		var modified any
+		var modified, addedAt any
 		if !work.Modified.IsZero() {
 			modified = work.Modified.UTC().Format(time.RFC3339)
 		}
-		if _, err := upsert.ExecContext(ctx, sourceID, work.Path, dir, work.Code, work.Name, modified, WorkID(work.Code)); err != nil {
+		if added[work.Code] {
+			addedAt = stamp
+		}
+		if _, err := upsert.ExecContext(ctx, sourceID, work.Path, dir, work.Code, work.Name, modified, WorkID(work.Code), addedAt); err != nil {
 			return err
 		}
 	}

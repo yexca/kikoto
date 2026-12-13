@@ -207,14 +207,13 @@ type Store struct {
 	// OnComplete is called, once, when an index a source change waits for
 	// is complete, with the reason the change recorded.
 	OnComplete func(ctx context.Context, sourceID int64, reason string)
-	// OnNewCodes is called when a run ends, other than by a shutdown, with
-	// the codes of the work folders it added that the source's index held
-	// nowhere before, in the order it found them. Only a run of an index that
-	// was complete before it reports: the runs that build an index, the first
-	// listing or the one after a scope change, report nothing. A run that
-	// added none, and a run cut short by a shutdown, which resumes without
-	// them, call nothing.
-	OnNewCodes func(ctx context.Context, scope Scope, codes []string)
+	// OnAdded is called when a run of an index that was complete before it
+	// ends, other than by a shutdown, whether or not it added a code: such a
+	// run marks the work folders it adds whose code the index held nowhere
+	// before (see AddedCodes). The runs that build an index, the first listing
+	// or the one after a scope change, mark nothing and call nothing; a run cut
+	// short by a shutdown calls it when it resumes and ends.
+	OnAdded func(ctx context.Context, scope Scope)
 
 	now   func() time.Time
 	mu    sync.Mutex

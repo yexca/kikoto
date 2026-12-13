@@ -15,6 +15,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
+	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/outbound"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -242,6 +243,14 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 	addressChanged := previous.Endpoint.APIURL != saved.Endpoint.APIURL
 	if saved.SourceType == sourceTypeDLTree && addressChanged {
 		if err := dltree.Clear(r.Context(), tx, id); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if saved.SourceType == sourceTypeOpenList && saved.Config.AutoFillCards && !previous.Config.AutoFillCards {
+		// The automatic card fill asks only for the codes added after it was
+		// turned on.
+		if err := openlist.ClearAdded(r.Context(), tx, id); err != nil {
 			writeError(w, err)
 			return
 		}

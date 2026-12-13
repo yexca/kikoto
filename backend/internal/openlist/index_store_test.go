@@ -3,6 +3,8 @@ package openlist
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -624,50 +626,83 @@ func (lister *gatedLister) ListRefreshed(ctx context.Context, dir string) ([]Ent
 	return entries, true, err
 }
 
-func TestIndexReportsOnlyTheCodesARunFoundNewToTheIndex(t *testing.T) {
+func TestIndexMarksOnlyTheCodesARunFoundNewToTheIndex(t *testing.T) {
 	fake := &fakeServer{dirs: map[string][]Entry{
 		"/":       {dir("Circle"), dir("RJ00000001")},
 		"/Circle": {dir("RJ00000002"), dir("RJ00000001 Copy")},
 	}}
 	store, id := newIndexStore(t)
-	reports := make(chan []string, 4)
-	store.OnNewCodes = func(_ context.Context, scope Scope, codes []string) {
+	ended := make(chan struct{}, 8)
+	store.OnAdded = func(_ context.Context, scope Scope) {
 		if scope.SourceID != id {
 			t.Errorf("reported for source %d", scope.SourceID)
 		}
-		reports <- codes
-	}
-	next := func(want ...string) {
-		t.Helper()
-		select {
-		case got := <-reports:
-			if strings.Join(got, ",") != strings.Join(want, ",") {
-				t.Fatalf("new codes = %v, want %v", got, want)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("no new codes reported, want %v", want)
-		}
+		ended <- struct{}{}
 	}
 	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
 	source := RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}
-	// The runs that build the index report nothing: what they find is the
-	// index being built. Reports come in order, so the first one below would
-	// show any they made.
+	added := func(want ...string) {
+		t.Helper()
+		query, args, found, err := store.AddedCodes(context.Background(), scope)
+		if err != nil || !found {
+			t.Fatalf("AddedCodes() found %v, err %v", found, err)
+		}
+		got := map[string]bool{}
+		if err := store.collectCodes(context.Background(), query, args, got); err != nil {
+			t.Fatal(err)
+		}
+		codes := slices.Sorted(maps.Keys(got))
+		if strings.Join(codes, ",") != strings.Join(want, ",") {
+			t.Fatalf("added codes = %v, want %v", codes, want)
+		}
+	}
+	// A run reports after it reads as ended, so reports are waited for; they
+	// come in order, so a report a run should not have made shows up as one
+	// too many at a later check.
+	seen := 0
+	reported := func(want int) {
+		t.Helper()
+		for ; seen < want; seen++ {
+			select {
+			case <-ended:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("OnAdded called %d times, want %d", seen, want)
+			}
+		}
+		select {
+		case <-ended:
+			t.Fatalf("OnAdded called more than %d times", want)
+		default:
+		}
+	}
+	// The runs that build the index mark nothing and report nothing: what
+	// they find is the index being built.
 	runAndWait(t, store, source, RunRequest{Kind: RunRoot})
 	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	added()
+	reported(0)
 
-	// Once the index is complete, a refresh reports only the codes it never
+	// Once the index is complete, a refresh marks only the codes it never
 	// held: not a second folder of a code it holds, and not a moved folder.
 	fake.set("/Circle", []Entry{dir("RJ00000002"), dir("RJ00000001 Copy"), dir("RJ00000003")})
 	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
-	next("RJ00000003")
+	added("RJ00000003")
 	fake.set("/", []Entry{dir("Circle")})
 	fake.set("/Circle", []Entry{dir("RJ00000002"), dir("RJ00000001 Copy"), dir("RJ00000003"), dir("RJ00000001")})
 	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
-	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
-	// Reports come in order, so the next one would show any the two
-	// refreshes made.
+	added("RJ00000003")
+	// Every run of the complete index reports, whether or not it added a
+	// code, so an automatic fill a restart dropped starts again.
+	reported(2)
+
+	// Turning the automatic card fill on forgets the marks; later additions
+	// are marked again.
+	if err := ClearAdded(context.Background(), store.db, id); err != nil {
+		t.Fatal(err)
+	}
+	added()
 	fake.set("/", []Entry{dir("Circle"), dir("RJ00000004")})
 	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/"})
-	next("RJ00000004")
+	added("RJ00000004")
+	reported(3)
 }

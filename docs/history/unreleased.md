@@ -32,8 +32,10 @@
   with **Fill N remaining**, **Stop**, or **Retry N failed**; a confirmation
   says about how many requests and how long it takes and can cache covers
   too. A running fill shows its progress and time left, lets pages you browse
-  go first, and continues by itself after DLsite limits requests. The source
-  tab shows the share as a small **Cards** badge.
+  go first, and continues by itself after DLsite limits requests, waiting
+  longer each time DLsite refuses again and stopping once it has refused for
+  an hour. Every request of a work is paced, also for works DLsite does not
+  list. The source tab shows the share as a small **Cards** badge.
 - OpenList source search also matches the title, circle, tags, and voice
   actors on each card, tag, circle, and voice actor filters work for works
   with a card, and the tab sorts by release date, rating, and sales, with
@@ -50,8 +52,9 @@
   with their covers, and leaves the works already indexed, and those a new
   index finds while it is first built, to **Fill N remaining**. The automatic
   fill shares the paced card lane, waits behind a fill already running, says
-  it is automatic under **Work cards**, and stops when the setting is turned
-  off or the source's address, username, or root changes.
+  it is automatic under **Work cards**, picks up the new works it left after a
+  restart, and stops when the setting is turned off or the source's address,
+  username, or root changes.
 
 </details>
 

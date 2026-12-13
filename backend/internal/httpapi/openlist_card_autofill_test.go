@@ -112,3 +112,78 @@ func TestOpenListAutomaticCardFillAsksOnlyForNewCodesUntilTurnedOff(t *testing.T
 		}
 	}
 }
+
+// A restart drops the automatic fill; the server asks again for the codes
+// added since the fill was turned on, and never for those added before.
+func TestOpenListAutomaticCardFillPicksUpAfterARestartWhatItLeft(t *testing.T) {
+	upstream := newFakeOpenListServer(t)
+	server, _ := newOpenListTestServer(t)
+	client := &codeCardDLsiteClient{products: map[string]dlsite.Product{
+		"RJ00000007": {WorkNo: "RJ00000007", WorkName: "Synthetic RJ00000007"},
+		"RJ00000008": {WorkNo: "RJ00000008", WorkName: "Synthetic RJ00000008"},
+	}}
+	server.dlsiteClient = client
+	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
+	created := createOpenListSourceForTest(t, server, actor, upstream.URL)
+	id := strconv.FormatInt(created.ID, 10)
+	save := func(autoFill bool) {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		request := fileSourceCRUDRequest(http.MethodPatch, "/api/file-sources/"+id, `{
+			"displayName":"Example OpenList","sourceType":"openlist","enabled":true,
+			"config":{"rootPath":"Media/ASMR/","scanDepth":2,"capabilities":["metadata"],"autoFillCards":`+strconv.FormatBool(autoFill)+`},
+			"endpoint":{"baseUrl":"`+upstream.URL+`"},
+			"credential":{"username":"reader"}
+		}`, actor)
+		request.SetPathValue("id", id)
+		server.updateFileSource(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("save status = %d, body = %s", recorder.Code, recorder.Body.String())
+		}
+	}
+	addFolder := func(name string) {
+		t.Helper()
+		upstream.mu.Lock()
+		upstream.dirs["/Media/ASMR/Circle"] = append(upstream.dirs["/Media/ASMR/Circle"], map[string]any{"name": name, "is_dir": true})
+		upstream.mu.Unlock()
+		openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"refresh","path":"/Media/ASMR/Circle"}`)
+		waitOpenListIndexIdle(t, server, created.ID)
+	}
+	save(false)
+	waitOpenListIndexIdle(t, server, created.ID)
+	openListIndexCall(t, server.startOpenListIndexRun, actor, http.MethodPost, created.ID, "/runs", `{"action":"continue"}`)
+	waitOpenListIndexIdle(t, server, created.ID)
+	// Added while the automatic fill is off.
+	addFolder("RJ00000007 Before")
+	save(true)
+
+	// A fill that cannot start, as during a shutdown, drops what it was
+	// handed.
+	running := server.codeCards
+	server.codeCards = codecard.NewFiller(func(func(context.Context)) bool { return false }, server.fillCodeCard, codeCardPause)
+	addFolder("RJ00000008 After")
+	if client.requestCount("RJ00000008") != 0 {
+		t.Fatal("a fill that could not start asked for a code")
+	}
+
+	// After the restart, the startup hands the fill what it left.
+	server.codeCards = running
+	source, err := server.loadRemoteSourceForUse(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.autoFillOpenListCards(context.Background(), openListScope(source))
+	deadline := time.Now().Add(10 * time.Second)
+	for client.requestCount("RJ00000008") == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the fill did not ask for the code it left")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	waitOpenListCardFillIdle(t, server, created.ID)
+	for code, want := range map[string]int{"RJ00000001": 0, "RJ00000002": 0, "RJ00000007": 0, "RJ00000008": 1} {
+		if got := client.requestCount(code); got != want {
+			t.Fatalf("requests of %s = %d, want %d", code, got, want)
+		}
+	}
+}

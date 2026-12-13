@@ -107,7 +107,7 @@ func (s *DLsiteSyncer) fetchProductWithLanguages(ctx context.Context, workno str
 		var product dlsite.Product
 		var err error
 		if client, ok := s.client.(DLsiteClientWithOptions); ok {
-			product, err = client.FetchProductWithOptions(ctx, workno, dlsite.ProductOptions{Languages: languages})
+			product, err = client.FetchProductWithOptions(ctx, workno, dlsite.ProductOptions{Languages: languages, Pace: s.waitRequestDelay})
 		} else {
 			product, err = s.client.FetchProduct(ctx, workno)
 		}

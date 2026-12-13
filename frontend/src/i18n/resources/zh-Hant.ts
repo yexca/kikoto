@@ -872,6 +872,7 @@ const adminToolsHant = {
         set_changed: "上次卡片補全已停止：讀取的資料夾發生了變化",
         read_failed: "上次卡片補全已停止：無法讀取索引",
         auto_off: "自動補全已關閉，卡片補全已停止",
+        provider_unavailable: "上次卡片補全已停止：服務方持續限制請求已達一小時",
       },
       badge: "卡片 {{percent}}%",
       badgeLabel: "作品卡片：已涵蓋 {{covered}} / {{total}}",

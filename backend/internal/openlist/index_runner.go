@@ -374,9 +374,10 @@ type runner struct {
 	// accepted.
 	refreshKnown bool
 	streak       int
-	// newCodes are the codes new to the source's index this run added, in
-	// the order it found them (see Store.OnNewCodes).
-	newCodes []string
+	// markAdded marks the work folders of codes new to the source's index
+	// added (see Store.AddedCodes): set for a run of an index that was
+	// complete before it.
+	markAdded bool
 }
 
 func (s *Store) execute(ctx context.Context, source RunSource, request RunRequest, depth int, resumedAt string, run *activeRun) {
@@ -384,13 +385,11 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 		store: s, source: source, request: request, run: run, resumedAt: resumedAt,
 		refresh: request.Kind == RunRefresh || request.Kind == RunRebuild,
 	}
-	// Only an index that was complete before the run has new codes to
-	// report: the codes a first listing, or the listing after a scope change,
+	// Only an index that was complete before the run has codes to mark
+	// added: the codes a first listing, or the listing after a scope change,
 	// finds are the index being built, not works added to the server.
-	var reportsNew bool
-	if s.OnNewCodes != nil {
-		state, ok, err := s.current(ctx, source.Scope)
-		reportsNew = err == nil && ok && state.lastCompleteAt.Valid
+	if state, ok, err := s.current(ctx, source.Scope); err == nil && ok && state.lastCompleteAt.Valid {
+		work.markAdded = true
 	}
 	var outcome runOutcome
 	switch {
@@ -406,8 +405,8 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 	s.end(finishCtx, ctx, source, outcome)
 	next := s.forget(source.SourceID, run)
 	shutdown := ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrRunStopped)
-	if reportsNew && len(work.newCodes) > 0 && !shutdown {
-		s.OnNewCodes(finishCtx, source.Scope, work.newCodes)
+	if work.markAdded && !shutdown && s.OnAdded != nil {
+		s.OnAdded(finishCtx, source.Scope)
 	}
 	if next == nil || ctx.Err() != nil {
 		// A run stopped on request drops its queued root listing; one cut
@@ -583,7 +582,7 @@ func (r *runner) listOne(ctx context.Context, dir string, depth int, counted boo
 			return runOutcome{err: err}
 		}
 	}
-	newWorks, newDirs, newCodes, err := r.store.apply(ctx, r.source.Scope, dir, depth, entries)
+	newWorks, newDirs, err := r.store.apply(ctx, r.source.Scope, dir, depth, entries, r.markAdded)
 	if errors.Is(err, errTooManyDirs) {
 		slog.Warn("openlist index reached its folder bound", "source_id", r.source.SourceID, "bound", MaxIndexDirectories)
 		return runOutcome{stopKind: ErrorTooLarge}
@@ -591,7 +590,6 @@ func (r *runner) listOne(ctx context.Context, dir string, depth int, counted boo
 	if err != nil {
 		return runOutcome{err: err}
 	}
-	r.newCodes = append(r.newCodes, newCodes...)
 	r.store.update(r.run, func(run *activeRun) {
 		run.progress.DirsListed++
 		run.progress.WorksFound += newWorks
@@ -631,7 +629,7 @@ func (r *runner) settleMissing(ctx context.Context, dir string, depth int, count
 	if err != nil || !found || !listing.dropsChild() {
 		return false, runOutcome{}
 	}
-	newWorks, newDirs, newCodes, err := r.store.apply(ctx, r.source.Scope, listing.Dir, depth-listing.Levels, listing.Entries)
+	newWorks, newDirs, err := r.store.apply(ctx, r.source.Scope, listing.Dir, depth-listing.Levels, listing.Entries, r.markAdded)
 	if errors.Is(err, errTooManyDirs) {
 		slog.Warn("openlist index reached its folder bound", "source_id", r.source.SourceID, "bound", MaxIndexDirectories)
 		return false, runOutcome{stopKind: ErrorTooLarge}
@@ -639,7 +637,6 @@ func (r *runner) settleMissing(ctx context.Context, dir string, depth int, count
 	if err != nil {
 		return false, runOutcome{err: err}
 	}
-	r.newCodes = append(r.newCodes, newCodes...)
 	r.streak = 0
 	r.store.update(r.run, func(run *activeRun) {
 		run.progress.WorksFound += newWorks
