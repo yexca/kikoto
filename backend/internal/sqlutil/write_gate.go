@@ -110,6 +110,22 @@ func (g *WriteGate) acquire(ctx context.Context) (uint64, error) {
 	return 0, ctx.Err()
 }
 
+// tryAcquire takes a pass only when no write holds or waits for one, so it
+// never goes ahead of a waiting write. A nil gate always admits.
+func (g *WriteGate) tryAcquire() (uint64, bool) {
+	if g == nil {
+		return 0, true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held || len(g.waiters) != 0 {
+		return 0, false
+	}
+	g.next++
+	g.held, g.holder = true, g.next
+	return g.holder, true
+}
+
 // release ends the pass id. A pass that already ended is ignored.
 func (g *WriteGate) release(id uint64) {
 	if g == nil {

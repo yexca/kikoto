@@ -78,6 +78,24 @@ func (db *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.R
 	return db.writer.ExecContext(ctx, query, args...)
 }
 
+// ErrWriterBusy reports that TryExecContext found another write holding or
+// waiting for the writer.
+var ErrWriterBusy = errors.New("database writer is busy")
+
+// TryExecContext runs a write only when no other write holds or waits for the
+// writer, and otherwise returns ErrWriterBusy at once. It is for best-effort
+// writes that must never wait behind another, such as one a read request
+// makes on the side. Without a gate it cannot tell, so it is ExecContext and
+// ctx alone bounds the wait.
+func (db *DB) TryExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	pass, ok := db.gate.tryAcquire()
+	if !ok {
+		return nil, ErrWriterBusy
+	}
+	defer db.gate.release(pass)
+	return db.writer.ExecContext(ctx, query, args...)
+}
+
 func (db *DB) Begin() (*sql.Tx, error) {
 	return db.BeginTx(context.Background(), nil)
 }

@@ -296,7 +296,9 @@ func TestUpdateCurrentUserRejectsWrongPasswordWithoutPartialUpdate(t *testing.T)
 }
 
 // A browser drops a cookie at its own expiry, so extending a cookie session
-// sends the cookie again; a bearer client keeps its token and gets none.
+// sends the cookie again; a bearer client keeps its token and gets none. A
+// renewal skipped because another write holds the writer neither delays the
+// request nor sends the cookie.
 func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
@@ -311,7 +313,16 @@ func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
 		request := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 		authenticate(request)
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			handler.ServeHTTP(response, request)
+		}()
+		select {
+		case <-served:
+		case <-time.After(5 * time.Second):
+			t.Fatal("auth request waited for the writer")
+		}
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"authenticated":true`) {
 			t.Fatalf("auth status = %d, body = %s", response.Code, response.Body.String())
 		}
@@ -330,6 +341,19 @@ func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 		return session.ID
+	}
+
+	busyToken := twoDaysOld()
+	writer, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := func() []*http.Cookie {
+		defer func() { _ = writer.Close() }()
+		return sessionCookies(func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: busyToken}) })
+	}()
+	if len(busy) != 0 {
+		t.Fatalf("cookie session cookies while the writer is held = %#v, want none", busy)
 	}
 
 	cookieToken := twoDaysOld()

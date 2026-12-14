@@ -383,12 +383,17 @@ Metadata sync may look up a purchase bonus's parent product (see
 - A session expires 30 days after its last use (`account.SessionIdleLifetime`).
   Any request it authenticates, by bearer token, cookie, or media ticket,
   extends the stored expiry to 30 days from that request once the expiry is
-  more than a day short of that, so a session is written at most once a day.
-  The token never changes, and the extension cannot shorten an expiry or
-  revive a deleted session. A renewed cookie session gets its cookie again
-  with the new expiry; a bearer client keeps its token. The extension is best
-  effort: a failed write leaves the request authenticated. Sign-out, a password
-  change, and account changes still end sessions at once.
+  more than a day short of that, so a renewal that commits is not due again
+  for a day. The token never changes, and the extension cannot shorten an
+  expiry or revive a deleted session. A cookie session that this request
+  renewed gets its cookie again with the new expiry; a bearer client keeps its
+  token. The extension is best effort and never makes the request wait: while
+  another write holds or waits for the database writer, it is skipped, and the
+  request stays authenticated with its own context. The server starts at most
+  one renewal attempt per session a minute (`sessionRenewRetry`), so a burst
+  of requests makes one attempt and a skipped renewal is tried again by a use
+  after that. Sign-out, a password change, and account changes still end
+  sessions at once.
 - A media ticket is the only credential that goes in a URL. A native shell's
   bearer session requests one with `POST /api/auth/media-ticket` and
   `X-Kikoto-Mobile: 1`; cookie sessions, Demo, and development get none. The

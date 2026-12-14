@@ -10,13 +10,15 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 type Store struct {
-	db *sqlutil.DB
+	db       *sqlutil.DB
+	renewals sessionRenewals
 }
 
 const DemoUsername = "__demo__"
@@ -149,11 +151,45 @@ const (
 	// SessionIdleLifetime is how long a session lasts without use. Each use
 	// extends it, so a session in use does not expire.
 	SessionIdleLifetime = 30 * 24 * time.Hour
-	// sessionRenewInterval bounds the extension writes to one per session in
-	// this interval; the expiry can therefore trail a full lifetime by as much.
+	// sessionRenewInterval is how far the expiry may trail a full lifetime
+	// before a use extends it, so a session's expiry is written at most once
+	// in this interval.
 	sessionRenewInterval = 24 * time.Hour
-	sessionTimeLayout    = "2006-01-02 15:04:05"
+	// sessionRenewRetry is how long after one renewal attempt the same session
+	// starts no other, so a burst of requests makes one attempt and a skipped
+	// renewal is tried again by a later use.
+	sessionRenewRetry = time.Minute
+	// sessionRenewTimeout bounds a renewal statement that got the writer.
+	sessionRenewTimeout = 250 * time.Millisecond
+	sessionTimeLayout   = "2006-01-02 15:04:05"
 )
+
+// sessionRenewals remembers, per session key, until when no renewal attempt
+// starts. It lives in the process: a restart only allows one more attempt.
+type sessionRenewals struct {
+	mu        sync.Mutex
+	notBefore map[string]time.Time
+}
+
+// begin reports whether a renewal attempt for key may start at now, and if so
+// holds off every other attempt for key until sessionRenewRetry has passed.
+func (r *sessionRenewals) begin(key string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for held, until := range r.notBefore {
+		if !now.Before(until) {
+			delete(r.notBefore, held)
+		}
+	}
+	if _, held := r.notBefore[key]; held {
+		return false
+	}
+	if r.notBefore == nil {
+		r.notBefore = make(map[string]time.Time)
+	}
+	r.notBefore[key] = now.Add(sessionRenewRetry)
+	return true
+}
 
 // ActiveSession is the account of a valid session. RenewedUntil is the
 // session's new expiry when this use extended it, and zero otherwise.
@@ -171,7 +207,8 @@ func (s *Store) UseSession(ctx context.Context, sessionID string, now time.Time)
 // bearer token, as one use. A media ticket names its session this way. An
 // expired session is deleted and reported as sql.ErrNoRows; a valid one is
 // extended to a full SessionIdleLifetime from now once its expiry is more than
-// sessionRenewInterval short of that.
+// sessionRenewInterval short of that. The extension never makes the use wait:
+// see renewSession.
 func (s *Store) UseSessionKey(ctx context.Context, key string, now time.Time) (ActiveSession, error) {
 	var userID int64
 	var expiresAt string
@@ -193,27 +230,36 @@ func (s *Store) UseSessionKey(ctx context.Context, key string, now time.Time) (A
 		return ActiveSession{}, loadErr
 	}
 	session := ActiveSession{User: user}
-	if err == nil && parsed.Before(now.Add(SessionIdleLifetime-sessionRenewInterval)) {
+	if err == nil && parsed.Before(now.Add(SessionIdleLifetime-sessionRenewInterval)) && s.renewals.begin(key, now) {
 		session.RenewedUntil = s.renewSession(ctx, key, userID, now)
 	}
 	return session, nil
 }
 
 // renewSession extends the session under key to a full lifetime from now and
-// returns the new expiry, or zero when nothing changed. It is best effort: a
-// failed write leaves the current expiry, which the next use tries again. The
-// condition never shortens an expiry and cannot revive a deleted session.
+// returns the new expiry, or zero when nothing changed. It is best effort and
+// rides on a request, so it never waits for the writer: while another write
+// holds or waits for it, the renewal is skipped, and a later use tries again.
+// Its statement has its own short deadline, so the request's context stays
+// usable. The condition never shortens an expiry and cannot revive a deleted
+// session.
 func (s *Store) renewSession(ctx context.Context, key string, userID int64, now time.Time) time.Time {
 	renewed := now.Add(SessionIdleLifetime).UTC()
 	value := renewed.Format(sessionTimeLayout)
-	result, err := s.db.ExecContext(ctx, "UPDATE user_session SET expires_at = ? WHERE id = ? AND expires_at < ?", value, key, value)
+	renewCtx, cancel := context.WithTimeout(ctx, sessionRenewTimeout)
+	defer cancel()
+	result, err := s.db.TryExecContext(renewCtx, "UPDATE user_session SET expires_at = ? WHERE id = ? AND expires_at < ?", value, key, value)
 	if err == nil {
 		var changed int64
 		if changed, err = result.RowsAffected(); err == nil && changed > 0 {
 			return renewed
 		}
 	}
-	if err != nil && !errors.Is(err, context.Canceled) {
+	switch {
+	case err == nil:
+	case errors.Is(err, sqlutil.ErrWriterBusy), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		slog.Debug("session renewal skipped", "user_id", userID, "error", err)
+	default:
 		slog.Warn("session renewal failed", "user_id", userID, "error", err)
 	}
 	return time.Time{}
