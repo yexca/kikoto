@@ -1679,3 +1679,137 @@ test("a source manager fills the remaining work cards from the source tab's badg
   await expect(section.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("card-fill-running.png") });
 });
+
+test("@desktop the index panel offers Fill beside Retry and shows only the selected folder's cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockRemoteSource(page, () => undefined);
+  await page.route("**/api/library-sources", (route) =>
+    route.fulfill({
+      json: [
+        librarySourceFixture({
+          id: 1,
+          code: "example_remote",
+          displayName: "Example Remote",
+          sourceType: "openlist",
+          catalog: false,
+        }),
+      ] satisfies LibrarySource[],
+    }),
+  );
+  // Failed refreshes still hold their cards, so they are not among the codes left.
+  const cards: OpenListCards = {
+    codes: 100,
+    described: 10,
+    found: 70,
+    notFound: 0,
+    remaining: 20,
+    foundOlderThan: {},
+    running: false,
+    waiting: false,
+    path: "",
+    retry: false,
+    auto: false,
+    cacheCovers: false,
+    current: "",
+    failed: 50,
+    etaSeconds: null,
+    secondsPerRequest: 1.5,
+    kind: "refresh",
+    done: 0,
+    left: null,
+    stopReason: null,
+  };
+  const summary: OpenListIndexSummary = {
+    status: "complete",
+    running: false,
+    works: 100,
+    dirs: { listed: 3, pending: 0, failed: 0 },
+    lastCompleteAt: null,
+    lastAttemptAt: null,
+    stopReason: null,
+    cards,
+  };
+  await page.route("**/api/remote-sources/1/works?*", (route) =>
+    route.fulfill({ json: remoteWorksResponseFixture([], { index: summary, sortApplied: false }) }),
+  );
+  await page.route("**/api/file-sources/1/openlist-index", (route) =>
+    route.fulfill({
+      json: {
+        ...summary,
+        sourceId: 1,
+        rootPath: "/works",
+        scanDepth: 3,
+        run: null,
+        refreshBypassesServerCache: null,
+      } satisfies OpenListIndexState,
+    }),
+  );
+  const dir = (path: string, name: string, depth: number) => ({
+    path,
+    name,
+    depth,
+    status: "listed" as const,
+    running: false,
+    errorKind: null,
+    listedAt: null,
+    attemptedAt: null,
+    dirCount: depth === 0 ? 2 : 0,
+    workCount: 0,
+    subtree: { works: depth === 0 ? 100 : 50, pending: 0, failed: 0 },
+    expandable: depth === 0,
+  });
+  const root = dir("/works", "works", 0);
+  const circleA = dir("/works/Circle A", "Circle A", 1);
+  const circleB = dir("/works/Circle B", "Circle B", 1);
+  const heldCircleB: Array<() => void> = [];
+  await page.route("**/api/file-sources/1/openlist-index/dirs*", async (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    if (path === circleB.path) {
+      // Circle B's cards answer only when the test says, and then fail.
+      await new Promise<void>((resolve) => heldCircleB.push(resolve));
+      await route.fulfill({ status: 500, json: { error: "Internal error", code: "internal" } satisfies ApiErrorBody });
+      return;
+    }
+    const listing: OpenListIndexDirListing =
+      path === circleA.path
+        ? {
+            dir: circleA,
+            children: [],
+            cards: { codes: 40, described: 4, found: 6, notFound: 0, remaining: 30, foundOlderThan: {} },
+          }
+        : { dir: root, children: [circleA, circleB], cards };
+    await route.fulfill({ json: listing });
+  });
+  await page.route("**/api/file-sources/1/openlist-index/works*", (route) =>
+    route.fulfill({ json: { works: [], total: 0, page: 1, pageSize: 50 } }),
+  );
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+
+  await page.getByRole("button", { name: "Work cards: 80 of 100 covered", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "OpenList index" });
+  const source = panel.getByRole("region", { name: "Work cards" }).first();
+  await expect(source.getByRole("button", { name: "Fill 20 remaining", exact: true })).toBeVisible();
+  await expect(source.getByRole("button", { name: "Retry 50 failed", exact: true })).toBeVisible();
+
+  await panel.getByRole("button", { name: /^Circle A/ }).click();
+  const details = panel.getByRole("region", { name: "Circle A", exact: true });
+  await expect(details.getByText("10 / 40 covered", { exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Fill this folder", exact: true })).toBeVisible();
+
+  // Until Circle B's cards arrive, and after they fail, nothing of Circle A's stays.
+  await panel.getByRole("button", { name: /^Circle B/ }).click();
+  const other = panel.getByRole("region", { name: "Circle B", exact: true });
+  await expect(other.getByRole("heading", { name: "Circle B", exact: true })).toBeVisible();
+  await expect(other.getByRole("region", { name: "Work cards" })).toHaveCount(0);
+  await expect.poll(() => heldCircleB.length).toBeGreaterThan(0);
+  const failed = page.waitForResponse(
+    (response) => response.url().includes("/openlist-index/dirs?") && response.status() === 500,
+  );
+  for (const answer of heldCircleB) answer();
+  await failed;
+  await expect(other.getByRole("region", { name: "Work cards" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Fill this folder", exact: true })).toHaveCount(0);
+});

@@ -131,7 +131,14 @@ export function OpenListIndexDirDetails({
         {cacheNote && <p className="text-xs text-muted-foreground">{t("openListIndex.serverCacheNote")}</p>}
       </div>
       {/* The root's fill is the source's, offered with its cards above. */}
-      <FolderCards sourceId={sourceId} path={dir.path} {...cards} canFill={cards.canFill && dir.depth > 0} />
+      <FolderCards
+        key={`cards:${dir.path}`}
+        sourceId={sourceId}
+        path={dir.path}
+        indexRevision={revision}
+        {...cards}
+        canFill={cards.canFill && dir.depth > 0}
+      />
       <OpenListIndexWorks key={dir.path} sourceId={sourceId} path={dir.path} revision={revision} />
     </section>
   );
@@ -149,10 +156,16 @@ function Fact({ label, value, warn = false }: { label: string; value: number | s
   );
 }
 
-/** The cards of a folder's subtree, read with the folder, and a fill of the codes left there. */
+/**
+ * The cards of a folder's subtree, read with the folder, and a fill of the
+ * codes left there. Keyed by the folder, it shows nothing until that folder's
+ * numbers arrive, and drops them when a later read fails. It reads again when
+ * the index or its cards may have changed.
+ */
 function FolderCards({
   sourceId,
   path,
+  indexRevision,
   revision,
   canFill,
   secondsPerRequest,
@@ -160,6 +173,8 @@ function FolderCards({
 }: {
   sourceId: number;
   path: string;
+  indexRevision: number;
+  /** The cards revision. */
   revision: number;
   canFill: boolean;
   secondsPerRequest: number;
@@ -171,8 +186,9 @@ function FolderCards({
   useEffect(() => {
     return startLoad((signal) => api.getOpenListIndexDir(sourceId, path, signal), {
       onSuccess: (listing) => setCoverage(listing.cards),
+      onError: () => setCoverage(null),
     });
-  }, [sourceId, path, revision]);
+  }, [sourceId, path, indexRevision, revision]);
   if (!coverage || coverage.codes === 0) return null;
   const number = (value: number) => formatNumber(value, resolvedLocale);
   return (

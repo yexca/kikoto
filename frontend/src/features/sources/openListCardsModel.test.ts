@@ -4,7 +4,7 @@ import type { OpenListCards } from "@/lib/api";
 
 import {
   openListCardFillEstimate,
-  openListCardsAction,
+  openListCardsActions,
   openListCardsDefaultRefreshAge,
   openListCardsPercent,
   openListCardsProgress,
@@ -37,11 +37,17 @@ function cards(overrides: Partial<OpenListCards> = {}): OpenListCards {
 }
 
 describe("openListCardsModel", () => {
-  it("offers Stop while a fill runs, Fill while other codes are left, and Retry when only failed ones are", () => {
-    expect(openListCardsAction(cards({ running: true }))).toBe("stop");
-    expect(openListCardsAction(cards({ failed: 3 }))).toBe("fill");
-    expect(openListCardsAction(cards({ remaining: 3, failed: 3 }))).toBe("retry");
-    expect(openListCardsAction(cards({ remaining: 0 }))).toBeNull();
+  it("offers Stop alone while a fill runs, Fill while codes without a card are left, and Retry while any failed", () => {
+    expect(openListCardsActions(cards({ running: true, failed: 3 }))).toEqual(["stop"]);
+    expect(openListCardsActions(cards({ remaining: 25 }))).toEqual(["fill"]);
+    expect(openListCardsActions(cards({ remaining: 0, failed: 3 }))).toEqual(["retry"]);
+    expect(openListCardsActions(cards({ remaining: 0 }))).toEqual([]);
+  });
+
+  it("offers Fill and Retry together when failed refreshes outnumber, or are outnumbered by, the codes left", () => {
+    // Failed refreshes still hold their cards, so they are not among the codes left.
+    expect(openListCardsActions(cards({ remaining: 10, failed: 50 }))).toEqual(["fill", "retry"]);
+    expect(openListCardsActions(cards({ remaining: 50, failed: 10 }))).toEqual(["fill", "retry"]);
   });
 
   it("reaches 100 percent only when every code is covered", () => {

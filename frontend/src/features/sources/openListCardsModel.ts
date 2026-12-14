@@ -48,14 +48,17 @@ export function openListCardsDefaultRefreshAge(coverage: OpenListCardCoverage) {
 }
 
 /**
- * The one control the cards call for: Stop while a fill runs, Fill while
- * codes other than the failed ones are left (a fill asks for those too), and
- * Retry while only failed codes are left.
+ * The controls the cards call for: Stop alone while a fill runs; otherwise
+ * Fill while codes without a card are left, and Retry while failed codes
+ * exist. Failed codes need not be among the codes left: a failed refresh or
+ * recheck still holds its card, so both can be offered together.
  */
-export function openListCardsAction(cards: OpenListCards): "stop" | "fill" | "retry" | null {
-  if (cards.running) return "stop";
-  if (cards.remaining > cards.failed) return "fill";
-  return cards.failed > 0 ? "retry" : null;
+export function openListCardsActions(cards: OpenListCards): Array<"stop" | "fill" | "retry"> {
+  if (cards.running) return ["stop"];
+  const actions: Array<"fill" | "retry"> = [];
+  if (cards.remaining > 0) actions.push("fill");
+  if (cards.failed > 0) actions.push("retry");
+  return actions;
 }
 
 /**

@@ -25,7 +25,7 @@ import {
   OPENLIST_CARD_FILL_ACTIVE,
   OPENLIST_CARD_REFRESH_AGES,
   openListCardFillEstimate,
-  openListCardsAction,
+  openListCardsActions,
   openListCardsCovered,
   openListCardsDefaultRefreshAge,
   openListCardsOlderThan,
@@ -36,7 +36,7 @@ import {
 /**
  * A source's work cards under its index: how many codes a card covers, how
  * many DLsite does not list, how many failed, why the last fill stopped early,
- * and the controls the state calls for: Fill, Retry, or Stop, and a refresh of
+ * and the controls the state calls for: Fill and Retry, or Stop, and a refresh of
  * old cards or a recheck of the codes not found. A running fill shows its
  * progress, its estimate, and when a DLsite pause ends. `compact` fits a
  * source card in Settings.
@@ -60,7 +60,7 @@ export function OpenListCardsSection({
   const { resolvedLocale } = useLocale();
   const [stopping, setStopping] = useState(false);
   const number = (value: number) => formatNumber(value, resolvedLocale);
-  const action = openListCardsAction(cards);
+  const actions = openListCardsActions(cards);
   const parts = [
     t("openListIndex.cards.coverage", { covered: number(openListCardsCovered(cards)), total: number(cards.codes) }),
   ];
@@ -101,23 +101,36 @@ export function OpenListCardsSection({
             </span>
           )}
         </p>
-        {!readOnly && action === "stop" && (
-          <Button variant={variant} size="sm" className={buttonClass} disabled={stopping} onClick={() => void stop()}>
-            {stopping ? <Loader2 className={cn(iconClass, "animate-spin")} /> : <Square className={iconClass} />}
-            {t("openListIndex.stop")}
-          </Button>
-        )}
-        {!readOnly && (action === "fill" || action === "retry") && (
-          <OpenListCardFillButton
-            sourceId={sourceId}
-            count={action === "retry" ? cards.failed : cards.remaining}
-            secondsPerRequest={cards.secondsPerRequest}
-            mode={action}
-            variant={variant}
-            className={buttonClass}
-            iconClassName={iconClass}
-            onState={onState}
-          />
+        {!readOnly && actions.length > 0 && (
+          <div className="flex shrink-0 flex-wrap justify-end gap-1">
+            {actions.map((action) =>
+              action === "stop" ? (
+                <Button
+                  key={action}
+                  variant={variant}
+                  size="sm"
+                  className={buttonClass}
+                  disabled={stopping}
+                  onClick={() => void stop()}
+                >
+                  {stopping ? <Loader2 className={cn(iconClass, "animate-spin")} /> : <Square className={iconClass} />}
+                  {t("openListIndex.stop")}
+                </Button>
+              ) : (
+                <OpenListCardFillButton
+                  key={action}
+                  sourceId={sourceId}
+                  count={action === "retry" ? cards.failed : cards.remaining}
+                  secondsPerRequest={cards.secondsPerRequest}
+                  mode={action}
+                  variant={variant}
+                  className={buttonClass}
+                  iconClassName={iconClass}
+                  onState={onState}
+                />
+              ),
+            )}
+          </div>
         )}
       </div>
       {(canRefresh || canRecheck) && (

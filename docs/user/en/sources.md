@@ -134,8 +134,9 @@ Once a source is indexed, its work cards can be filled for the whole index
 instead of page by page. Under the index line, the source's card in
 System -> Library and the top of the index panel show **Work cards**: how
 many of the indexed works a card covers, how many DLsite does not list, and
-how many failed, with **Fill N remaining**, **Stop** while a fill runs, or
-**Retry N failed** when only failed ones are left. A work counts as covered
+how many failed, with **Fill N remaining** while works without a card are
+left and **Retry N failed** while any failed, or **Stop** while a fill runs.
+A work counts as covered
 when the Library has its metadata or DLsite described it. Selecting a folder
 in the panel shows the cards of that folder and the folders below it, with
 **Fill this folder**. The source tab shows the share as a small **Cards**
