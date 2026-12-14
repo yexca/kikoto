@@ -25,10 +25,10 @@
     "test:e2e:mobile": "playwright test --project=mobile-chromium"
   },
   "dependencies": {
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/core": "^8.6.3",
-    "@capacitor/network": "^8.0.1",
-    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/network": "^9.0.2",
+    "@capacitor/preferences": "^9.0.2",
     "@radix-ui/react-slot": "^1.5.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -41,9 +41,9 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.6.3",
-    "@capacitor/cli": "^8.6.3",
-    "@capacitor/ios": "^8.6.3",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.4",
