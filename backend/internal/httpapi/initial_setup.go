@@ -197,14 +197,7 @@ func (s *Server) completeInitialSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.setSessionCookie(r, w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    session.ID,
-		Path:     "/",
-		Expires:  session.ExpiresAt,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	s.writeSessionCookie(r, w, session.ID, session.ExpiresAt)
 	response := map[string]any{"authenticated": true, "user": s.withPasswordManagement(session.User)}
 	if isMobileAuthRequest(r) {
 		response["sessionToken"] = session.ID

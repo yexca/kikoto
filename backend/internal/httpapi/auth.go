@@ -37,7 +37,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(withMetadataLanguageMemo(r.Context())))
 			return
 		}
-		user, ticket, err := s.currentUserFromRequest(r.Context(), r)
+		resolved, err := s.currentUserFromRequest(r.Context(), r)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				next.ServeHTTP(w, r.WithContext(withMetadataLanguageMemo(r.Context())))
@@ -46,9 +46,14 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			writeError(w, err)
 			return
 		}
-		ctx := context.WithValue(r.Context(), currentUserKey, user)
-		if ticket != "" {
-			ctx = withMediaTicket(ctx, ticket)
+		// A browser drops the cookie at its own expiry, so a renewed cookie
+		// session is sent again with the new one. A bearer client keeps its token.
+		if !resolved.cookieRenewedUntil.IsZero() {
+			s.writeSessionCookie(r, w, resolved.cookie, resolved.cookieRenewedUntil)
+		}
+		ctx := context.WithValue(r.Context(), currentUserKey, resolved.user)
+		if resolved.ticket != "" {
+			ctx = withMediaTicket(ctx, resolved.ticket)
 		}
 		if s.cfg.IsDemo() {
 			w.Header().Add("Vary", demoMetadataLanguagesHeader)
@@ -58,43 +63,57 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// currentUserFromRequest returns the request's user and, when a media ticket
-// authenticated it, that ticket. A ticket counts only on a request with
-// neither a bearer token nor a session cookie.
-func (s *Server) currentUserFromRequest(ctx context.Context, r *http.Request) (currentUser, string, error) {
+// resolvedRequest is the user a request authenticates as. ticket is the media
+// ticket that authenticated it, if any; cookieRenewedUntil is the new expiry
+// of the session cookie it presented when this request extended that session.
+type resolvedRequest struct {
+	user               currentUser
+	ticket             string
+	cookie             string
+	cookieRenewedUntil time.Time
+}
+
+// currentUserFromRequest resolves the request's user. Every session use
+// extends the session (account.SessionIdleLifetime). A ticket counts only on a
+// request with neither a bearer token nor a session cookie.
+func (s *Server) currentUserFromRequest(ctx context.Context, r *http.Request) (resolvedRequest, error) {
 	if s.cfg.IsDemo() {
 		user, err := s.accountStore.LoadByUsername(ctx, account.DemoUsername)
 		if err != nil {
-			return currentUser{}, "", err
+			return resolvedRequest{}, err
 		}
 		user.Permissions = account.DemoPermissions()
 		user.DemoMode = true
-		return s.withPasswordManagement(user), "", nil
+		return resolvedRequest{user: s.withPasswordManagement(user)}, nil
 	}
 	if s.cfg.IsDevelopment() {
 		user, err := s.accountStore.LoadByUsername(ctx, s.cfg.DevelopmentUsername())
 		if err != nil {
-			return currentUser{}, "", err
+			return resolvedRequest{}, err
 		}
 		user.DevMode = true
-		return s.withPasswordManagement(user), "", nil
+		return resolvedRequest{user: s.withPasswordManagement(user)}, nil
 	}
 	if sessionID := bearerSessionID(r); sessionID != "" {
-		user, err := s.accountStore.UserForSession(ctx, sessionID, time.Now())
-		return s.withPasswordManagement(user), "", err
+		session, err := s.accountStore.UseSession(ctx, sessionID, time.Now())
+		return resolvedRequest{user: s.withPasswordManagement(session.User)}, err
 	}
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
-		user, err := s.accountStore.UserForSession(ctx, cookie.Value, time.Now())
-		return s.withPasswordManagement(user), "", err
+		session, err := s.accountStore.UseSession(ctx, cookie.Value, time.Now())
+		return resolvedRequest{
+			user:               s.withPasswordManagement(session.User),
+			cookie:             cookie.Value,
+			cookieRenewedUntil: session.RenewedUntil,
+		}, err
 	}
 	if ticket := presentedMediaTicket(r); ticket != "" {
 		now := time.Now()
 		if key, ok := s.mediaTickets.sessionKey(ticket, now); ok {
-			user, err := s.accountStore.UserForSessionKey(ctx, key, now)
-			return s.withPasswordManagement(user), ticket, err
+			session, err := s.accountStore.UseSessionKey(ctx, key, now)
+			return resolvedRequest{user: s.withPasswordManagement(session.User), ticket: ticket}, err
 		}
 	}
-	return currentUser{}, "", sql.ErrNoRows
+	return resolvedRequest{}, sql.ErrNoRows
 }
 
 func (s *Server) withPasswordManagement(user currentUser) currentUser {
@@ -338,14 +357,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	attempt.Succeed()
 	s.loginDelay.Succeed(accountKey)
 
-	s.setSessionCookie(r, w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    session.ID,
-		Path:     "/",
-		Expires:  session.ExpiresAt,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	s.writeSessionCookie(r, w, session.ID, session.ExpiresAt)
 	payload := map[string]any{"authenticated": true, "user": s.withPasswordManagement(session.User)}
 	if isMobileAuthRequest(r) {
 		payload["sessionToken"] = session.ID
@@ -373,6 +385,18 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// writeSessionCookie sends the session cookie for token, expiring with its session.
+func (s *Server) writeSessionCookie(r *http.Request, w http.ResponseWriter, token string, expiresAt time.Time) {
+	s.setSessionCookie(r, w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  expiresAt,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func (s *Server) setSessionCookie(r *http.Request, w http.ResponseWriter, cookie *http.Cookie) {

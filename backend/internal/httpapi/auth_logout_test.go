@@ -66,7 +66,7 @@ func TestLogoutRevokesAllPresentedCredentialsOrReportsFailure(t *testing.T) {
 				t.Fatalf("logout = %d %s", response.Code, response.Body.String())
 			}
 			for index, token := range tokens {
-				_, err := s.accountStore.UserForSession(context.Background(), token, time.Now())
+				_, err := s.accountStore.UseSession(context.Background(), token, time.Now())
 				wantValid := failed || (index == 0 && scenario == "cookie") || (index == 1 && (scenario == "bearer" || scenario == "same"))
 				if wantValid && err != nil || !wantValid && !errors.Is(err, sql.ErrNoRows) {
 					t.Fatalf("credential %d valid=%t, error=%v", index, wantValid, err)

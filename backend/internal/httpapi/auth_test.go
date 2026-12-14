@@ -200,10 +200,10 @@ func TestUpdateCurrentUserChangesAccountManagedProfileAndPasswordAndKeepsCurrent
 		t.Fatal("password credential was not replaced")
 	}
 	sessions := account.NewStore(db)
-	if _, err := sessions.UserForSession(context.Background(), currentCookie.Value, time.Now()); err != nil {
+	if _, err := sessions.UseSession(context.Background(), currentCookie.Value, time.Now()); err != nil {
 		t.Fatalf("current session after password change: %v", err)
 	}
-	if _, err := sessions.UserForSession(context.Background(), otherCookie.Value, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := sessions.UseSession(context.Background(), otherCookie.Value, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("other session after password change error = %v, want sql.ErrNoRows", err)
 	}
 
@@ -290,8 +290,64 @@ func TestUpdateCurrentUserRejectsWrongPasswordWithoutPartialUpdate(t *testing.T)
 	if displayName != "listener" || !verifyPassword("listener-password", passwordHash) {
 		t.Fatalf("failed update persisted display %q or changed password", displayName)
 	}
-	if _, err := account.NewStore(db).UserForSession(context.Background(), cookie.Value, time.Now()); err != nil {
+	if _, err := account.NewStore(db).UseSession(context.Background(), cookie.Value, time.Now()); err != nil {
 		t.Fatalf("current session after rejected update: %v", err)
+	}
+}
+
+// A browser drops a cookie at its own expiry, so extending a cookie session
+// sends the cookie again; a bearer client keeps its token and gets none.
+func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
+	createTestAdministrator(t, server, "root", "root-password")
+	root, err := server.accountStore.LoadByUsername(context.Background(), "root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.Routes()
+	sessionCookies := func(authenticate func(*http.Request)) []*http.Cookie {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+		authenticate(request)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"authenticated":true`) {
+			t.Fatalf("auth status = %d, body = %s", response.Code, response.Body.String())
+		}
+		var cookies []*http.Cookie
+		for _, cookie := range response.Result().Cookies() {
+			if cookie.Name == sessionCookieName {
+				cookies = append(cookies, cookie)
+			}
+		}
+		return cookies
+	}
+	twoDaysOld := func() string {
+		t.Helper()
+		session, err := server.accountStore.CreateSession(context.Background(), root.ID, time.Now().Add(-48*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+
+	cookieToken := twoDaysOld()
+	before := time.Now()
+	renewed := sessionCookies(func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: cookieToken}) })
+	if len(renewed) != 1 || renewed[0].Value != cookieToken || !renewed[0].HttpOnly ||
+		renewed[0].Expires.Before(before.Add(account.SessionIdleLifetime-time.Minute)) {
+		t.Fatalf("renewed cookie session cookies = %#v, want the same token expiring a full lifetime from now", renewed)
+	}
+
+	bearerToken := twoDaysOld()
+	if cookies := sessionCookies(func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+bearerToken) }); len(cookies) != 0 {
+		t.Fatalf("renewed bearer session cookies = %#v, want none", cookies)
+	}
+
+	fresh := loginTestSession(t, handler, "root", "root-password")
+	if cookies := sessionCookies(func(r *http.Request) { r.AddCookie(fresh) }); len(cookies) != 0 {
+		t.Fatalf("fresh cookie session cookies = %#v, want none until it is due", cookies)
 	}
 }
 

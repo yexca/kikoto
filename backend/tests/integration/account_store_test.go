@@ -39,13 +39,13 @@ func TestStoreManagesIdentityAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user, err := store.UserForSession(ctx, session.ID, time.Now()); err != nil || user.ID != root.ID {
-		t.Fatalf("UserForSession() = %#v, %v", user, err)
+	if active, err := store.UseSession(ctx, session.ID, time.Now()); err != nil || active.User.ID != root.ID {
+		t.Fatalf("UseSession() = %#v, %v", active, err)
 	}
 	if err := store.DeleteSession(ctx, session.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.UserForSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := store.UseSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("deleted session error = %v, want sql.ErrNoRows", err)
 	}
 }
@@ -194,7 +194,7 @@ func TestStoreManagesUsersAndProtectsLastSuperAdmin(t *testing.T) {
 	if _, err := store.Authenticate(ctx, created.Username, "new-listener-password", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.UserForSession(ctx, oldSession.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := store.UseSession(ctx, oldSession.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("administrator password reset left old session active: %v", err)
 	}
 	if err := store.DeleteManagedUser(ctx, root.ID, created.ID); err != nil {

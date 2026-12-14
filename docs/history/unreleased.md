@@ -73,6 +73,8 @@
   phone, Kikoto returns to the sign-in page instead of showing pages that say
   the service is unavailable. It notices on the first refused request, and
   when the app returns to the foreground.
+- Signing in lasts as long as you keep using Kikoto: a session expires only
+  after 30 days without use, instead of 30 days after you signed in.
 
 </details>
 

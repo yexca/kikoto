@@ -119,7 +119,7 @@ func TestRecoverAdministratorRestoresAccessAndRevokesSessions(t *testing.T) {
 	if _, err := store.Authenticate(ctx, "synthetic-admin", "synthetic-recovered", time.Now()); err != nil {
 		t.Fatalf("recovered password rejected: %v", err)
 	}
-	if _, err := store.UserForSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := store.UseSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("session after recovery error = %v, want it revoked", err)
 	}
 	var actor sql.NullInt64
@@ -203,7 +203,7 @@ func TestApplyEnvironmentRecoveryAppliesEachValueOnce(t *testing.T) {
 	if _, err := store.Authenticate(ctx, "root", "synthetic-app-password", time.Now()); err != nil {
 		t.Fatalf("repeated reset replaced the password changed in the app: %v", err)
 	}
-	if _, err := store.UserForSession(ctx, session.ID, time.Now()); err != nil {
+	if _, err := store.UseSession(ctx, session.ID, time.Now()); err != nil {
 		t.Fatalf("repeated reset revoked a session: %v", err)
 	}
 
@@ -233,7 +233,7 @@ func TestSyncEnvironmentAdministratorAppliesChangedPasswordOnly(t *testing.T) {
 	if changed, err := store.SyncEnvironmentAdministrator(ctx, "root", "synthetic-env-password"); err != nil || changed {
 		t.Fatalf("unchanged sync changed %t, %v", changed, err)
 	}
-	if _, err := store.UserForSession(ctx, session.ID, time.Now()); err != nil {
+	if _, err := store.UseSession(ctx, session.ID, time.Now()); err != nil {
 		t.Fatalf("unchanged sync revoked a session: %v", err)
 	}
 
@@ -243,7 +243,7 @@ func TestSyncEnvironmentAdministratorAppliesChangedPasswordOnly(t *testing.T) {
 	if _, err := store.Authenticate(ctx, "root", "synthetic-env-password", time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("old environment password error = %v, want sql.ErrNoRows", err)
 	}
-	if _, err := store.UserForSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := store.UseSession(ctx, session.ID, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("changed sync left an old session active: %v", err)
 	}
 	if _, err := store.SyncEnvironmentAdministrator(ctx, "root", "replace-with-a-long-random-password"); !errors.Is(err, ErrPlaceholderPassword) {

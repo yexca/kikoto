@@ -145,20 +145,40 @@ func (s *Store) load(ctx context.Context, predicate string, value any) (User, er
 	return user, nil
 }
 
-func (s *Store) UserForSession(ctx context.Context, sessionID string, now time.Time) (User, error) {
-	return s.UserForSessionKey(ctx, sessionKey(sessionID), now)
+const (
+	// SessionIdleLifetime is how long a session lasts without use. Each use
+	// extends it, so a session in use does not expire.
+	SessionIdleLifetime = 30 * 24 * time.Hour
+	// sessionRenewInterval bounds the extension writes to one per session in
+	// this interval; the expiry can therefore trail a full lifetime by as much.
+	sessionRenewInterval = 24 * time.Hour
+	sessionTimeLayout    = "2006-01-02 15:04:05"
+)
+
+// ActiveSession is the account of a valid session. RenewedUntil is the
+// session's new expiry when this use extended it, and zero otherwise.
+type ActiveSession struct {
+	User         User
+	RenewedUntil time.Time
 }
 
-// UserForSessionKey loads the user of the session stored under key, the
-// SessionKey of its bearer token, with the same expiry handling as
-// UserForSession. A media ticket names its session this way.
-func (s *Store) UserForSessionKey(ctx context.Context, key string, now time.Time) (User, error) {
+// UseSession resolves the bearer token sessionID as one use of its session.
+func (s *Store) UseSession(ctx context.Context, sessionID string, now time.Time) (ActiveSession, error) {
+	return s.UseSessionKey(ctx, sessionKey(sessionID), now)
+}
+
+// UseSessionKey resolves the session stored under key, the digest of its
+// bearer token, as one use. A media ticket names its session this way. An
+// expired session is deleted and reported as sql.ErrNoRows; a valid one is
+// extended to a full SessionIdleLifetime from now once its expiry is more than
+// sessionRenewInterval short of that.
+func (s *Store) UseSessionKey(ctx context.Context, key string, now time.Time) (ActiveSession, error) {
 	var userID int64
 	var expiresAt string
 	if err := s.db.QueryRowContext(ctx, "SELECT user_id, expires_at FROM user_session WHERE id = ?", key).Scan(&userID, &expiresAt); err != nil {
-		return User{}, err
+		return ActiveSession{}, err
 	}
-	parsed, err := time.Parse("2006-01-02 15:04:05", expiresAt)
+	parsed, err := time.Parse(sessionTimeLayout, expiresAt)
 	if err != nil {
 		parsed, err = time.Parse(time.RFC3339, expiresAt)
 	}
@@ -166,9 +186,37 @@ func (s *Store) UserForSessionKey(ctx context.Context, key string, now time.Time
 		if _, err := s.db.ExecContext(ctx, "DELETE FROM user_session WHERE id = ?", key); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("expired session cleanup failed", "user_id", userID, "error", err)
 		}
-		return User{}, sql.ErrNoRows
+		return ActiveSession{}, sql.ErrNoRows
 	}
-	return s.LoadByID(ctx, userID)
+	user, loadErr := s.LoadByID(ctx, userID)
+	if loadErr != nil {
+		return ActiveSession{}, loadErr
+	}
+	session := ActiveSession{User: user}
+	if err == nil && parsed.Before(now.Add(SessionIdleLifetime-sessionRenewInterval)) {
+		session.RenewedUntil = s.renewSession(ctx, key, userID, now)
+	}
+	return session, nil
+}
+
+// renewSession extends the session under key to a full lifetime from now and
+// returns the new expiry, or zero when nothing changed. It is best effort: a
+// failed write leaves the current expiry, which the next use tries again. The
+// condition never shortens an expiry and cannot revive a deleted session.
+func (s *Store) renewSession(ctx context.Context, key string, userID int64, now time.Time) time.Time {
+	renewed := now.Add(SessionIdleLifetime).UTC()
+	value := renewed.Format(sessionTimeLayout)
+	result, err := s.db.ExecContext(ctx, "UPDATE user_session SET expires_at = ? WHERE id = ? AND expires_at < ?", value, key, value)
+	if err == nil {
+		var changed int64
+		if changed, err = result.RowsAffected(); err == nil && changed > 0 {
+			return renewed
+		}
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		slog.Warn("session renewal failed", "user_id", userID, "error", err)
+	}
+	return time.Time{}
 }
 
 // Authenticate returns sql.ErrNoRows for any rejected credential. An unknown,
@@ -220,8 +268,8 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, now time.Time) 
 	if err != nil {
 		return Session{}, err
 	}
-	expiresAt := now.Add(30 * 24 * time.Hour).UTC()
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO user_session (id, user_id, expires_at) VALUES (?, ?, ?)", sessionKey(sessionID), userID, expiresAt.Format("2006-01-02 15:04:05")); err != nil {
+	expiresAt := now.Add(SessionIdleLifetime).UTC()
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO user_session (id, user_id, expires_at) VALUES (?, ?, ?)", sessionKey(sessionID), userID, expiresAt.Format(sessionTimeLayout)); err != nil {
 		return Session{}, err
 	}
 	return Session{ID: sessionID, ExpiresAt: expiresAt, User: user}, nil
