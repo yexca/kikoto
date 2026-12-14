@@ -517,7 +517,11 @@ anonymous user.
 - Gradle wrapper distributions require an official
   `distributionSha256Sum`. Android dependency changes also require an
   intentional update of `gradle/verification-metadata.xml`; review every new
-  component and checksum before accepting the generated diff.
+  component and checksum before accepting the generated diff. Gradle records
+  only the artifacts the generating machine downloads, and the Android Gradle
+  Plugin's `aapt2` is published per operating system: keep both the
+  `-linux.jar` that CI uses and the `-windows.jar`, checking each against the
+  checksum Google Maven publishes.
 - Pin third-party GitHub Actions to full commit SHAs and retain the release tag
   as a comment for readability. Checkout steps must not persist credentials
   unless a specific job requires a later authenticated Git operation. Set up

@@ -12,6 +12,26 @@
       "reason": "Standard SVG XML namespace used in authored test fixtures (an active-file security fixture and a sized image-viewer fixture); it is not fetched."
     },
     {
+      "url": "https://schema.gradle.org/dependency-verification",
+      "files": ["frontend/android/gradle/verification-metadata.xml"],
+      "reason": "Gradle dependency-verification XML namespace that Gradle writes into the generated verification metadata; it is not fetched."
+    },
+    {
+      "url": "http://www.w3.org/2001/XMLSchema-instance",
+      "files": ["frontend/android/gradle/verification-metadata.xml"],
+      "reason": "Standard XML Schema instance namespace that Gradle writes into the generated verification metadata; it is not fetched."
+    },
+    {
+      "url": "https://schema.gradle.org/dependency-verification/dependency-verification-1.4.xsd",
+      "files": ["frontend/android/gradle/verification-metadata.xml"],
+      "reason": "Public Gradle schema location that Gradle writes into the generated verification metadata; the build does not fetch it."
+    },
+    {
+      "url": "https://github.com/gradle/gradle/blob/3d91ce3b8caaf77ad09f381f43615b715b53f72c/platforms/jvm/plugins-application/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt",
+      "files": ["frontend/android/gradlew"],
+      "reason": "Upstream Gradle start-script template cited in the comment header of the generated Gradle wrapper script."
+    },
+    {
       "url": "https://opencollective.com/parcel",
       "files": ["frontend/package-lock.json"],
       "reason": "Public upstream funding metadata for the Lightning CSS packages resolved by Tailwind's PostCSS integration."
@@ -184,14 +204,6 @@
       "url": "https://github.com/ionic-team/capacitor/**",
       "files": ["README.md"],
       "reason": "Public upstream Capacitor issues, pull requests, and releases documenting the Android 10 keyboard-layout fix."
-    },
-    {
-      "url": "https://github.com/ionic-team/capacitor-swift-pm.git",
-      "files": [
-        "frontend/ios/App/CapApp-SPM/Package.swift",
-        "frontend/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-      ],
-      "reason": "Public upstream Capacitor Swift package that the generated iOS shell resolves through Swift Package Manager."
     },
     {
       "url": "http://www.apple.com/DTDs/PropertyList-1.0.dtd",

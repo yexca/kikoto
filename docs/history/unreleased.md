@@ -1,5 +1,9 @@
 # Unreleased
 
+> [!IMPORTANT]
+> The Android app needs Android 8.0 or later. On Android 7.x the installed
+> version keeps working, but this release does not install over it.
+
 <details>
 <summary><strong>Library and work detail</strong></summary>
 
@@ -91,5 +95,9 @@
   names (GO-2026-7051), and proxied trailers (GO-2026-7052), and stops an
   HTTP/2 connection made through an HTTPS proxy from being reused for another
   destination (GO-2026-7049).
+- The Android and iOS apps run on Capacitor 9. The Android app builds with
+  Android Gradle Plugin 9.4 and Gradle 9.8 against Android 17 (API 37) and
+  still targets Android 16. The iOS app builds Capacitor from the installed
+  npm package through Swift Package Manager instead of a prebuilt framework.
 
 </details>
