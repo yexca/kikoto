@@ -563,7 +563,8 @@ export const adminToolsEnglish = {
         set_changed: "The last card run stopped because the folder it read changed",
         read_failed: "The last card run stopped because the index could not be read",
         auto_off: "The automatic card run stopped because it was turned off",
-        provider_unavailable: "The last card run stopped because the provider kept limiting requests for an hour",
+        provider_unavailable:
+          "The last card run stopped because the provider kept limiting, refusing, or not answering requests for an hour",
       },
       badge: "Cards {{percent}}%",
       badgeLabel: "Work cards: {{covered}} of {{total}} covered",

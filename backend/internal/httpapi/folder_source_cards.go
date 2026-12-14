@@ -14,7 +14,8 @@ import (
 )
 
 // codeCardPause is how long card fills wait after DLsite refused or failed to
-// answer, so browsing never keeps asking a provider that is limiting Kikoto.
+// answer (see codeCardProviderFault), so browsing never keeps asking a
+// provider that is limiting or refusing Kikoto, or that it cannot reach.
 const codeCardPause = 5 * time.Minute
 
 // newCodeCardFiller returns the one card fill worker: the page lane of
@@ -173,6 +174,8 @@ func applyCodeCard(work *remoteWorkSummary, card codecard.Card) {
 // chose so. A code that has a card is asked only for a refresh, and its card
 // stays until the answer replaces it: a failed request keeps it, and a found
 // card DLsite no longer lists keeps what it says and is only marked fetched.
+// A failure that is DLsite's rather than the code's is reported as
+// codecard.ErrProviderUnavailable (see codeCardProviderFault).
 func (s *Server) fillCodeCard(ctx context.Context, code string, options codecard.FillOptions) error {
 	stored, err := codecard.Lookup(ctx, s.db, []string{code})
 	if err != nil {
@@ -195,7 +198,12 @@ func (s *Server) fillCodeCard(ctx context.Context, code string, options codecard
 		if ctx.Err() == nil {
 			slog.Warn("code card request failed", "work_code", code, "error", err)
 		}
-		if dlsite.IsRateLimited(err) || dlsite.IsTimeout(err) || dlsite.IsRetryableHTTPError(err) {
+		if dlsite.IsRefused(err) {
+			// A refusal may be the code's own, so the fill checks it against
+			// another code (see codecard.ErrProviderRefused).
+			return errors.Join(codecard.ErrProviderRefused, err)
+		}
+		if codeCardProviderFault(err) {
 			return errors.Join(codecard.ErrProviderUnavailable, err)
 		}
 		return err
@@ -220,6 +228,16 @@ func (s *Server) fillCodeCard(ctx context.Context, code string, options codecard
 		}
 	}
 	return s.codeCardStored(codecard.Save(ctx, s.db, card, time.Now()))
+}
+
+// codeCardProviderFault reports a failed request that says DLsite, not the
+// code, is at fault, and would fail the same for every code: a rate limit, a
+// refusal of this server's network, a timeout, a server error worth retrying,
+// or no response at all. The card fill pauses on it instead of failing the
+// code (see codecard.ErrProviderUnavailable).
+func codeCardProviderFault(err error) bool {
+	return dlsite.IsRateLimited(err) || dlsite.IsRefused(err) || dlsite.IsUnreachable(err) ||
+		dlsite.IsTimeout(err) || dlsite.IsRetryableHTTPError(err)
 }
 
 // codeCardStored notes that a card may have changed, so the card counts are

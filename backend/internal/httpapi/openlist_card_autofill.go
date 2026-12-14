@@ -18,7 +18,7 @@ import (
 // a restart dropped picks up what it left. Of those codes it asks only for the
 // ones no card and no described work covers, as a fill does, on the same job
 // lane (see codecard.Filler.Add): one request at a time, the pages first, the
-// same pause after a rate limit. It never asks for the codes the index held
+// same pause while DLsite limits, refuses, or cannot be reached. It never asks for the codes the index held
 // before the fill was turned on, and never refreshes or rechecks a card.
 // Turning it off, or a change of address, username, or root, which drops the
 // index, stops it (see stopOpenListAutoFill).

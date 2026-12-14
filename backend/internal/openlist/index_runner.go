@@ -386,8 +386,9 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 		refresh: request.Kind == RunRefresh || request.Kind == RunRebuild,
 	}
 	// Only an index that was complete before the run has codes to mark
-	// added: the codes a first listing, or the listing after a scope change,
-	// finds are the index being built, not works added to the server.
+	// added: the codes a first listing, or the listing after a scope change
+	// or a deeper folder depth (see changeDepth), finds are the index being
+	// built, not works added to the server.
 	if state, ok, err := s.current(ctx, source.Scope); err == nil && ok && state.lastCompleteAt.Valid {
 		work.markAdded = true
 	}

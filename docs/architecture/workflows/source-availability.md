@@ -110,7 +110,8 @@ by a caller that read the source before a save, does not start. A run asked
 in Settings brings the index to the source's settings first. A run that
 ends, other than by a shutdown, reports the codes of the work folders it
 added that the index held in no folder before, whichever run it was, when the
-index was complete before the run; a source
+index was complete under its current settings before the run, so not while a
+deeper folder depth is still being listed; a source
 with `config.autoFillCards` fills their cards (see
 [File Availability](../data-model/file-availability.md)). A save that changes the address, username,
 or root deletes the index, stops the source's card fill, and lists the new

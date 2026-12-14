@@ -706,3 +706,66 @@ func TestIndexMarksOnlyTheCodesARunFoundNewToTheIndex(t *testing.T) {
 	added("RJ00000004")
 	reported(3)
 }
+
+func TestIndexMarksNothingADeeperDepthFindsOnlyLaterAdditions(t *testing.T) {
+	fake := &fakeServer{dirs: map[string][]Entry{
+		"/":              {dir("Circle"), dir("RJ00000001")},
+		"/Circle":        {dir("Series")},
+		"/Circle/Series": {dir("RJ00000002")},
+	}}
+	store, id := newIndexStore(t)
+	scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 2}
+	source := RunSource{Scope: scope, Lister: newTestClient(t, fake, Credentials{}, nil)}
+	added := func(want ...string) {
+		t.Helper()
+		query, args, found, err := store.AddedCodes(context.Background(), source.Scope)
+		if err != nil || !found {
+			t.Fatalf("AddedCodes() found %v, err %v", found, err)
+		}
+		got := map[string]bool{}
+		if err := store.collectCodes(context.Background(), query, args, got); err != nil {
+			t.Fatal(err)
+		}
+		if codes := slices.Sorted(maps.Keys(got)); strings.Join(codes, ",") != strings.Join(want, ",") {
+			t.Fatalf("added codes = %v, want %v", codes, want)
+		}
+	}
+	configure := func(depth int) {
+		t.Helper()
+		source.Depth = depth
+		if change, err := store.Configure(context.Background(), source.Scope); err != nil || change != ChangeDepth {
+			t.Fatalf("change = %v, err = %v", change, err)
+		}
+	}
+	runAndWait(t, store, source, RunRequest{Kind: RunRoot})
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	if summary := summaryOf(t, store, source.Scope); summary.Status != IndexComplete || summary.Works != 1 {
+		t.Fatalf("depth 2 = %+v", summary)
+	}
+
+	// The works a deeper depth reaches were on the server all along: the
+	// run that lists them builds the index and marks none of them added.
+	configure(3)
+	if summary := summaryOf(t, store, source.Scope); summary.Status != IndexPartial || summary.LastCompleteAt != nil {
+		t.Fatalf("a deeper index = %+v, want it partial and not complete since", summary)
+	}
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	if summary := summaryOf(t, store, source.Scope); summary.Status != IndexComplete || summary.Works != 2 {
+		t.Fatalf("depth 3 = %+v", summary)
+	}
+	added()
+
+	// Once complete at the new depth, a work that appears is marked again.
+	fake.set("/Circle/Series", []Entry{dir("RJ00000002"), dir("RJ00000003")})
+	runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
+	added("RJ00000003")
+
+	// Lowering the depth and raising it back marks nothing either.
+	configure(2)
+	configure(3)
+	runAndWait(t, store, source, RunRequest{Kind: RunContinue})
+	if summary := summaryOf(t, store, source.Scope); summary.Status != IndexComplete || summary.Works != 3 {
+		t.Fatalf("depth 3 again = %+v", summary)
+	}
+	added()
+}

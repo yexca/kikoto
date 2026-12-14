@@ -85,28 +85,45 @@ func (s *Store) reset(ctx context.Context, scope Scope, existing bool) error {
 	return tx.Commit()
 }
 
+// changeDepth keeps the rows still in scope at a new folder depth. A deeper
+// index that is left incomplete also forgets when it was last complete, so
+// the runs that list its new levels build the index, as a first listing
+// does, instead of marking the works they find there added (see
+// Store.OnAdded): those were on the server all along. One that stays complete
+// keeps the time, since it has no folder whose listing could reach deeper.
 func (s *Store) changeDepth(ctx context.Context, scope Scope, previous int) error {
 	if scope.Depth > previous {
-		if _, err := s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `UPDATE openlist_index_dir SET status = ?
 			WHERE file_source_id = ? AND depth = ? AND status = ?`, DirPending, scope.SourceID, previous-1, DirListed); err != nil {
 			return err
 		}
-	} else {
-		if err := s.execInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
-			SELECT rowid FROM openlist_index_dir WHERE file_source_id = ? AND depth >= ? LIMIT ?)`, scope.SourceID, scope.Depth); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE openlist_index_state SET scan_depth = ?,
+			last_complete_at = CASE WHEN EXISTS (
+				SELECT 1 FROM openlist_index_dir WHERE file_source_id = ? AND status <> ?) THEN NULL ELSE last_complete_at END
+			WHERE file_source_id = ?`, scope.Depth, scope.SourceID, DirListed, scope.SourceID); err != nil {
 			return err
 		}
-		if err := s.execInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
-			SELECT work.rowid FROM openlist_index_work AS work
-			WHERE work.file_source_id = ? AND NOT EXISTS (
-				SELECT 1 FROM openlist_index_dir AS dir WHERE dir.file_source_id = work.file_source_id AND dir.path = work.parent_path)
-			LIMIT ?)`, scope.SourceID); err != nil {
-			return err
-		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET dir_count = 0 WHERE file_source_id = ? AND depth = ?`,
-			scope.SourceID, scope.Depth-1); err != nil {
-			return err
-		}
+		return tx.Commit()
+	}
+	if err := s.execInBatches(ctx, `DELETE FROM openlist_index_dir WHERE rowid IN (
+		SELECT rowid FROM openlist_index_dir WHERE file_source_id = ? AND depth >= ? LIMIT ?)`, scope.SourceID, scope.Depth); err != nil {
+		return err
+	}
+	if err := s.execInBatches(ctx, `DELETE FROM openlist_index_work WHERE rowid IN (
+		SELECT work.rowid FROM openlist_index_work AS work
+		WHERE work.file_source_id = ? AND NOT EXISTS (
+			SELECT 1 FROM openlist_index_dir AS dir WHERE dir.file_source_id = work.file_source_id AND dir.path = work.parent_path)
+		LIMIT ?)`, scope.SourceID); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE openlist_index_dir SET dir_count = 0 WHERE file_source_id = ? AND depth = ?`,
+		scope.SourceID, scope.Depth-1); err != nil {
+		return err
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE openlist_index_state SET scan_depth = ? WHERE file_source_id = ?`, scope.Depth, scope.SourceID)
 	return err

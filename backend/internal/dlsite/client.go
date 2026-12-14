@@ -66,6 +66,38 @@ func IsRateLimited(err error) bool {
 		statusErr.StatusCode == http.StatusServiceUnavailable && strings.TrimSpace(statusErr.RetryAfter) != ""
 }
 
+// IsRefused reports a response that refuses the client itself rather than
+// answer for one product: 401 or 403, which DLsite gives a network it does
+// not serve. Every product would get it, so a fetch stops at it and a bulk
+// run waits instead of failing each work in turn.
+func IsRefused(err error) bool {
+	var statusErr HTTPStatusError
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+	return statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden
+}
+
+// ErrUnreachable marks a request that got no response at all, such as a
+// failed DNS lookup, a refused connection, or a proxy that would not connect.
+// A timeout and a cancelled request are not marked: IsTimeout and the
+// context report those. The error it wraps stays in the chain for the log.
+var ErrUnreachable = errors.New("dlsite could not be reached")
+
+// IsUnreachable reports a request that got no response (see ErrUnreachable).
+func IsUnreachable(err error) bool {
+	return errors.Is(err, ErrUnreachable)
+}
+
+// unreachable marks err, from a request that got no response, with
+// ErrUnreachable, unless the request timed out or ctx ended.
+func unreachable(ctx context.Context, err error) error {
+	if ctx.Err() != nil || IsTimeout(err) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrUnreachable, err)
+}
+
 type Client struct {
 	httpClient *http.Client
 	endpoints  Endpoints
@@ -111,9 +143,11 @@ func (c *Client) FetchProductWithOptions(ctx context.Context, workno string, opt
 	// Report it only when every candidate site and locale answered with an
 	// empty product list. A failed request proves nothing about the product, so
 	// it outranks absence reported by a candidate that was never its home site.
-	// A rate limit ends the fetch at once: the provider asked Kikoto to slow
-	// down, so no other candidate is asked, and a bulk run stops rather than
-	// skip the work as if it had failed on its own.
+	// A rate limit, a refusal, or a request that got no response ends the
+	// fetch at once: the provider asked Kikoto to slow down, refused it, or
+	// could not be reached, which another candidate would only repeat, so no
+	// other candidate is asked, and a bulk run stops rather than skip the
+	// work as if it had failed on its own.
 	var lastErr, lastFailure error
 	asked := false
 	for _, site := range candidateSites(workno) {
@@ -134,7 +168,7 @@ func (c *Client) FetchProductWithOptions(ctx context.Context, workno string, opt
 			if !errors.Is(err, ErrNoProduct) {
 				lastFailure = err
 			}
-			if ctx.Err() != nil || IsTimeout(err) || IsRateLimited(err) {
+			if ctx.Err() != nil || IsTimeout(err) || IsRateLimited(err) || IsRefused(err) || IsUnreachable(err) {
 				return Product{}, err
 			}
 		}
@@ -280,7 +314,7 @@ func (c *Client) fetchProductBody(ctx context.Context, site, endpoint string) ([
 
 	response, err := c.httpClient.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, unreachable(ctx, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 

@@ -87,14 +87,22 @@ request leaves the card as it was. Before each code the worker takes the
 page lane first. A failed page code waits ten minutes before a page queues it
 again; a failed fill code is kept, per source, for a retry fill, which asks
 again as a refresh where the failed request was one, until any fill of the
-code succeeds. A rate limit ends the code's request at once, without asking
-another candidate. A rate limit or timeout pauses both lanes, for five
-minutes the first time and twice as long after each refusal in a row, up to 40
-minutes: the page lane is dropped, while a fill waits and then asks for the
-same code again. Once DLsite has refused for an hour in a row, every fill and
-every automatic fill waiting stops with `provider_unavailable`; any answer
-from DLsite ends the streak, and a fill started again first waits out the
-pause. A fill that cannot
+code succeeds. A rate limit, a refusal (401 or 403, which DLsite gives a
+network it does not serve), or a request that gets no response, such as a
+failed DNS lookup or a refused connection, ends the code's request at once,
+without asking another candidate. Any of those, a timeout, or a retryable
+server error (502, 503, or 504) is DLsite's failure rather than the code's,
+and pauses both lanes instead of failing the code, for five minutes the first
+time and twice as long after each refusal in a row, up to 40 minutes: the
+page lane is dropped, while a fill waits and then asks for the same code
+again. A refused code may be that code's alone, so a fill holds it aside and
+asks the next code after the pause; once DLsite has answered a request since,
+the held code is asked again, and refused again it fails on its own without
+another pause. Once DLsite has refused for an hour in a row, every fill and every
+automatic fill waiting stops with `provider_unavailable`, which names the
+category and never the failure itself; any answer from DLsite, a code it
+does not list included, ends the streak, and a fill started again first
+waits out the pause. A fill that cannot
 read its next codes stops with `set_changed` when the index no longer holds
 its folder or the source's settings changed, or `read_failed` otherwise; a
 stopped fill keeps `canceled`, and the reason lasts until the source's next
@@ -105,8 +113,10 @@ An OpenList source with `config.autoFillCards`, which a source leaves off,
 fills the codes of the work folders whose `added_at` is set, kept to those
 with neither a card nor a described work. A run of an index that was complete
 before it sets `added_at` on the work folders it adds whose code the index
-held in no folder before; the runs that build an index, the first listing and
-the one after a change of address, username, or root, set none, and the save
+held in no folder before; the runs that build an index set none: the first
+listing, the one after a change of address, username, or root, and those
+after a deeper folder depth, which clears the last complete listing when it
+leaves folders to list, until the index is complete again. The save
 that turns `autoFillCards` on clears every mark of the source, so the fill
 reads only codes added after it was turned on. It never reads the rest of the
 index, so turning it on fills nothing the index already holds, and it never

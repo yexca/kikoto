@@ -866,7 +866,7 @@ const adminToolsHans = {
         set_changed: "上次卡片补全已停止：读取的文件夹发生了变化",
         read_failed: "上次卡片补全已停止：无法读取索引",
         auto_off: "自动补全已关闭，卡片补全已停止",
-        provider_unavailable: "上次卡片补全已停止：服务方持续限制请求已达一小时",
+        provider_unavailable: "上次卡片补全已停止：服务方持续限制、拒绝请求或无法连接已达一小时",
       },
       badge: "卡片 {{percent}}%",
       badgeLabel: "作品卡片：已覆盖 {{covered}} / {{total}}",

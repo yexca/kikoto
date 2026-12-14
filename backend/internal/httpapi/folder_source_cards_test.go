@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 )
 
@@ -164,5 +166,36 @@ func TestOpenListCardsShowWhatIsKnownAndFillTheRestFromDLsite(t *testing.T) {
 	cover := filepath.Join(server.cfg.CacheRoot, "cover", filepath.FromSlash(coverAssetRelativePath("RJ00000001", ".jpg")))
 	if _, err := os.Stat(cover); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cover after cleanup: %v", err)
+	}
+}
+
+// A failure that would be the same for every code pauses the card fill
+// instead of failing the code, like a rate limit: a refusal of this server's
+// network, or no response at all. A failure of one code's request, and a code
+// DLsite does not list, are that code's alone.
+func TestCodeCardFillPausesOnlyForFailuresOfDLsiteItself(t *testing.T) {
+	server, db := newOpenListTestServer(t)
+	server.dlsiteClient = &codeCardDLsiteClient{failures: map[string]error{
+		"RJ00000002": dlsite.HTTPStatusError{Status: "403 Forbidden", StatusCode: http.StatusForbidden},
+		"RJ00000003": fmt.Errorf("%w: %w", dlsite.ErrUnreachable, errors.New("synthetic connection refused")),
+		"RJ00000004": errors.New("synthetic malformed product"),
+	}}
+	for code, pauses := range map[string]bool{"RJ00000002": true, "RJ00000003": true, "RJ00000004": false} {
+		err := server.fillCodeCard(context.Background(), code, codecard.FillOptions{})
+		if err == nil || errors.Is(err, codecard.ErrProviderUnavailable) != pauses {
+			t.Errorf("fillCodeCard(%s) = %v, want a provider pause %v", code, err, pauses)
+		}
+		// Only the refusal may be the code's own, so only it is checked
+		// against another code.
+		if refused := errors.Is(err, codecard.ErrProviderRefused); refused != (code == "RJ00000002") {
+			t.Errorf("fillCodeCard(%s) = %v, refusal %v", code, err, refused)
+		}
+	}
+	if err := server.fillCodeCard(context.Background(), "RJ00000005", codecard.FillOptions{}); err != nil {
+		t.Fatalf("fillCodeCard() of an unlisted code = %v", err)
+	}
+	var stored int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM code_card`).Scan(&stored); err != nil || stored != 1 {
+		t.Fatalf("stored cards = %d, err %v; want only the unlisted code's", stored, err)
 	}
 }

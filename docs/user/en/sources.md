@@ -155,7 +155,9 @@ Kikoto then fills the cards of the works that run found new, caching their
 covers too with **Also cache their covers**. The works the index already
 holds stay for **Fill N remaining**, also when you turn the setting on, and
 so do the works a new index finds while it is first built, or rebuilt after
-the address, username, or root changes. While it runs, **Work cards** reads
+the address, username, or root changes, and the works more **Folder levels**
+reach until the index has been listed completely again: those were on the
+server all along. While it runs, **Work cards** reads
 **Filling cards of new works**; **Stop** ends it until the index's next run.
 Works found while another fill runs wait for it instead of being dropped, and
 a restart only interrupts it: once the server is back, Kikoto fills the new
@@ -164,16 +166,20 @@ works it left.
 A fill asks DLsite one work at a time with the request delay of a metadata
 sync. Pages someone is browsing go first, so a fill never slows browsing
 down. While it runs, a progress bar shows how much of the source is done
-with an estimate of the time left; while DLsite limits requests, the fill
-pauses, names the time it continues, and then continues by itself without
-losing its place. The pause lasts five minutes at first and doubles each time
-DLsite refuses again, up to 40 minutes; when DLsite keeps refusing for an
-hour, the fill stops. One source fills at a time; a second
-source's fill waits for the first. A fill and its failures last until the
-server restarts; starting a fill again then asks only for the works still
-without a card. When a fill stops on its own, **Work cards** says why: the
-folder it read changed, the index could not be read, automatic filling was
-turned off, or DLsite kept limiting requests for an hour.
+with an estimate of the time left. While DLsite limits requests, refuses the
+server's network, or cannot be reached at all, the fill pauses instead of
+counting every work as failed, names the time it continues, and then
+continues by itself without losing its place. The pause lasts five minutes at
+first and doubles each time DLsite refuses again, up to 40 minutes; when
+DLsite keeps refusing or stays out of reach for an hour, the fill stops. A
+work DLsite does not list is recorded as not found and does not pause the
+fill, and a work DLsite refuses while it answers the others only fails that
+work. One source fills at a time;
+a second source's fill waits for the first. A fill and its failures last
+until the server restarts; starting a fill again then asks only for the
+works still without a card. When a fill stops on its own, **Work cards** says
+why: the folder it read changed, the index could not be read, automatic
+filling was turned off, or DLsite kept refusing requests for an hour.
 
 Cards keep what DLsite said when they were filled. **Refresh older cards**
 asks DLsite again about the cards older than an age you choose, from 30 days

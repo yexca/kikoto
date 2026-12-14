@@ -319,6 +319,57 @@ func TestFillerJobWaitsLongerEachRefusalAndStopsOnceTheProviderKeepsRefusing(t *
 	}
 }
 
+// A refusal pauses the job, which then asks a different code: when the
+// provider answers it, the refused code is asked once more and, refused
+// again, fails alone without another pause, so one code the provider refuses
+// cannot hold the fill up or stop it.
+func TestFillerJobFailsACodeTheProviderRefusesAloneAndGoesOn(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	filler.fail[codes[0]] = errors.Join(ErrProviderRefused, errors.New("synthetic 403"))
+	var asked []time.Time
+	filler.beforeFill = func(string) { asked = append(asked, filler.now) }
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	want := []string{codes[0], codes[1], codes[0], codes[2]}
+	if !slices.Equal(filler.filled, want) {
+		t.Fatalf("filled = %v, want %v", filler.filled, want)
+	}
+	if got := asked[1].Sub(asked[0]); got != 5*time.Minute+2*time.Second {
+		t.Fatalf("wait after the first refusal = %v, want the first pause", got)
+	}
+	if got := asked[3].Sub(asked[2]); got != 2*time.Second {
+		t.Fatalf("wait after the code's own refusal = %v, want none", got)
+	}
+	state := filler.JobState(7)
+	if state.Running || state.StopReason != "" || state.Failed != 1 || state.ResumeIn != 0 {
+		t.Fatalf("state after the job = %+v, want one failed code and no pause", state)
+	}
+}
+
+// A refusal of every code is the provider's: the job keeps pausing, fails
+// none of its codes, and stops once the provider has refused for an hour.
+func TestFillerJobStopsWhenTheProviderRefusesEveryCode(t *testing.T) {
+	filler := newManualFiller()
+	codes := syntheticCodes(3)
+	for _, code := range codes {
+		filler.fail[code] = errors.Join(ErrProviderRefused, errors.New("synthetic 403"))
+	}
+	if err := filler.Start(listJob(7, codes, false)); err != nil {
+		t.Fatal(err)
+	}
+	filler.runWorker()
+	state := filler.JobState(7)
+	if state.Running || state.StopReason != StopProviderUnavailable || state.Failed != 0 || state.ResumeIn != 40*time.Minute {
+		t.Fatalf("state after the provider kept refusing = %+v", state)
+	}
+	if len(filler.filled) != 5 || filler.filled[0] != codes[0] || slices.Contains(filler.filled[1:], codes[2]) {
+		t.Fatalf("filled = %v, want the first code held aside and the second asked after each pause", filler.filled)
+	}
+}
+
 func TestFillerJobRemembersFailuresAndRetriesOnlyThem(t *testing.T) {
 	filler := newManualFiller()
 	codes := syntheticCodes(3)

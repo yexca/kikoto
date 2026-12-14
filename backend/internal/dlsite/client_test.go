@@ -148,6 +148,62 @@ func TestFetchProductStopsAtARateLimit(t *testing.T) {
 	}
 }
 
+// A refusal of the client's network, like a rate limit, is what the fetch
+// reports, and it asks no other candidate, which would be refused the same.
+func TestFetchProductStopsAtARefusal(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	_, err := newTestClient(server).FetchProductWithOptions(context.Background(), "RJ00000001", ProductOptions{Languages: []string{"ja-jp", "en-us"}})
+	if !IsRefused(err) || errors.Is(err, ErrNoProduct) {
+		t.Fatalf("FetchProduct() error = %v, want the refusal", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("requests = %d, want only the one that was refused", got)
+	}
+}
+
+type countingTransport struct {
+	next  http.RoundTripper
+	calls atomic.Int32
+}
+
+func (transport *countingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	transport.calls.Add(1)
+	return transport.next.RoundTrip(request)
+}
+
+// A request that gets no response, such as one whose connection is refused,
+// is reported as unreachable, and no other candidate is asked.
+func TestFetchProductStopsWhenDLsiteCannotBeReached(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	httpClient := server.Client()
+	transport := &countingTransport{next: httpClient.Transport}
+	httpClient.Transport = transport
+	client := Endpoints{webBaseURL: server.URL, imageBaseURL: server.URL}.NewClient(httpClient)
+	server.Close()
+
+	_, err := client.FetchProductWithOptions(context.Background(), "RJ00000001", ProductOptions{Languages: []string{"ja-jp", "en-us"}})
+	if !IsUnreachable(err) || IsTimeout(err) || errors.Is(err, ErrNoProduct) {
+		t.Fatalf("FetchProduct() error = %v, want it unreachable", err)
+	}
+	if got := transport.calls.Load(); got != 1 {
+		t.Fatalf("requests = %d, want only the first", got)
+	}
+
+	// A cancelled request is the caller's, not a provider that cannot be
+	// reached.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := client.FetchProduct(ctx, "RJ00000001"); IsUnreachable(err) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled FetchProduct() error = %v", err)
+	}
+}
+
 // A code DLsite does not list is asked of every candidate site in every
 // language, and each request after the first waits for the caller's pace.
 func TestFetchProductPacesEveryCandidateAfterTheFirst(t *testing.T) {

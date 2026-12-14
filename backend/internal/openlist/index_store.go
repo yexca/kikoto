@@ -211,8 +211,9 @@ type Store struct {
 	// ends, other than by a shutdown, whether or not it added a code: such a
 	// run marks the work folders it adds whose code the index held nowhere
 	// before (see AddedCodes). The runs that build an index, the first listing
-	// or the one after a scope change, mark nothing and call nothing; a run cut
-	// short by a shutdown calls it when it resumes and ends.
+	// or the one after a scope change or a deeper folder depth, mark nothing
+	// and call nothing; a run cut short by a shutdown calls it when it resumes
+	// and ends.
 	OnAdded func(ctx context.Context, scope Scope)
 
 	now   func() time.Time

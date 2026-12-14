@@ -3,6 +3,7 @@ package codecard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -27,16 +28,23 @@ const (
 	maxPauseSteps = 3
 	// giveUpAfter is how long the provider may refuse in a row before every
 	// job stops with StopProviderUnavailable, so a fill does not keep asking
-	// a provider that is limiting Kikoto for hours. A fill that succeeds
-	// ends the streak.
+	// for hours a provider that is limiting or refusing Kikoto, or that it
+	// cannot reach. A fill the provider answers ends the streak.
 	giveUpAfter = time.Hour
 )
 
 var (
 	// ErrProviderUnavailable is a fill failure that says the provider, not
-	// the code, is at fault, such as a rate limit. The page lane is dropped,
-	// a job waits, and nothing is asked until the pause ends.
+	// the code, is at fault, such as a rate limit, a refusal of this server's
+	// network, or a provider that cannot be reached. The page lane is
+	// dropped, a job waits, and nothing is asked until the pause ends.
 	ErrProviderUnavailable = errors.New("card provider unavailable")
+	// ErrProviderRefused is an ErrProviderUnavailable that refuses the
+	// request outright, such as 403. It pauses every lane like any other,
+	// but it may be the code's own: a job asks a different code after the
+	// pause, and once the provider has answered another request since, a
+	// code refused again fails alone, without a pause (see Filler.done).
+	ErrProviderRefused = fmt.Errorf("%w: request refused", ErrProviderUnavailable)
 	// ErrJobActive reports a job of the source that is already active.
 	ErrJobActive = errors.New("a card fill of the source is already active")
 	// ErrSetChanged is what a job's Next returns once the codes it reads are
@@ -46,6 +54,9 @@ var (
 	// errNotStarted reports a worker that could not start, such as during
 	// shutdown.
 	errNotStarted = errors.New("the card fill could not start")
+	// errOwnRefusal marks an ErrProviderRefused that is the code's own: the
+	// provider answered another request since it first refused the code.
+	errOwnRefusal = errors.New("the provider refused only this code")
 )
 
 // Reasons a job stopped before it read all its codes. Only the reason is
@@ -119,6 +130,9 @@ type Filler struct {
 	// when the first of them came; a fill that succeeds resets both.
 	refusals     int
 	refusedSince time.Time
+	// answers counts the requests the provider answered, so a job can tell
+	// whether it answered any since it refused a code (see job.refused).
+	answers int
 	// jobs are served one at a time, in the order they started.
 	jobs []*job
 	// followUps holds, by source, the automatic job that starts once the
@@ -176,6 +190,12 @@ type job struct {
 	// added holds, in order, the codes handed to an automatic job that it has
 	// not read yet.
 	added []string
+	// refused is a code the provider refused (see ErrProviderRefused),
+	// held aside so the job asks a different code after the pause. It is
+	// asked again once the provider has answered since refusedAt, a count
+	// of its answers, or when the job has nothing else left.
+	refused   string
+	refusedAt int
 }
 
 // add hands codes to an automatic job, after those it holds; a code it holds
@@ -183,6 +203,7 @@ type job struct {
 func (j *job) add(codes []string) {
 	held := make(map[string]bool, len(j.buffer)+len(j.added)+1)
 	held[j.current] = true
+	held[j.refused] = true
 	for _, code := range j.buffer {
 		held[code] = true
 	}
@@ -496,6 +517,9 @@ func (f *Filler) JobState(sourceID int64) JobState {
 	if current.current != "" {
 		state.Held++
 	}
+	if current.refused != "" && current.refused != current.current {
+		state.Held++
+	}
 	switch {
 	case current.spec.codes != nil:
 		state.Left = state.Held
@@ -612,6 +636,13 @@ func (f *Filler) next(ctx context.Context) (work, bool) {
 			continue
 		}
 		current := f.jobs[0]
+		nothingElse := len(current.buffer) == 0 && (current.exhausted || (current.spec.Auto && len(current.added) == 0))
+		if current.refused != "" && current.refused != current.current && (f.answers > current.refusedAt || nothingElse) {
+			code := current.refused
+			current.current, f.active = code, code
+			f.mu.Unlock()
+			return work{code: code, job: current}, true
+		}
 		if len(current.buffer) > 0 {
 			code := current.buffer[0]
 			current.buffer = current.buffer[1:]
@@ -692,6 +723,19 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 	if !errors.Is(err, ErrProviderUnavailable) && !errors.Is(err, context.Canceled) {
 		// The provider answered, so its refusals in a row end.
 		f.refusals = 0
+		f.answers++
+	}
+	heldAside := item.job != nil && item.code == item.job.refused
+	// A refusal with no answer since the code was held aside proves nothing
+	// about the code.
+	unproven := errors.Is(err, ErrProviderRefused) && f.answers <= item.job.refusedAt
+	if heldAside && !errors.Is(err, context.Canceled) && !unproven {
+		// The code held aside is settled by this answer; refused again after
+		// the provider answered another request, it fails below on its own.
+		item.job.refused = ""
+		if errors.Is(err, ErrProviderRefused) {
+			err = errors.Join(errOwnRefusal, err)
+		}
 	}
 	if err == nil {
 		if item.job != nil {
@@ -712,14 +756,22 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 		return
 	}
 	now := f.now()
-	if errors.Is(err, ErrProviderUnavailable) {
+	if errors.Is(err, ErrProviderUnavailable) && !errors.Is(err, errOwnRefusal) {
 		f.refused(now)
 		f.queue = nil
 		f.queued = map[string]bool{}
 		if item.job != nil {
 			// The code is asked again once the pause ends, unless the job
-			// stopped because the provider kept refusing.
-			item.job.buffer = append([]string{item.code}, item.job.buffer...)
+			// stopped because the provider kept refusing. A refused code is
+			// held aside instead, so a different code proves whether the
+			// provider refuses everything or only this one.
+			switch {
+			case heldAside:
+			case errors.Is(err, ErrProviderRefused) && item.job.refused == "":
+				item.job.refused, item.job.refusedAt = item.code, f.answers
+			default:
+				item.job.buffer = append([]string{item.code}, item.job.buffer...)
+			}
 			return
 		}
 	}

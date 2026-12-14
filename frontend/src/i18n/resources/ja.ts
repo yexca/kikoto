@@ -900,7 +900,8 @@ const adminToolsJapanese = {
         set_changed: "読み込み中のフォルダーが変わったため、前回のカード取得は停止しました",
         read_failed: "インデックスを読み込めなかったため、前回のカード取得は停止しました",
         auto_off: "自動取得がオフになったため、カード取得は停止しました",
-        provider_unavailable: "提供元が 1 時間リクエストを制限し続けたため、前回のカード取得は停止しました",
+        provider_unavailable:
+          "提供元が 1 時間リクエストを制限・拒否し続けたか応答しなかったため、前回のカード取得は停止しました",
       },
       badge: "カード {{percent}}%",
       badgeLabel: "作品カード：{{total}} 件中 {{covered}} 件取得済み",

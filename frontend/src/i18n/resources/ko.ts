@@ -891,7 +891,7 @@ const adminToolsKorean = {
         set_changed: "읽던 폴더가 바뀌어 마지막 카드 작업이 중지됨",
         read_failed: "인덱스를 읽지 못해 마지막 카드 작업이 중지됨",
         auto_off: "자동 가져오기를 꺼서 카드 작업이 중지됨",
-        provider_unavailable: "제공처가 1시간 동안 요청을 계속 제한해 마지막 카드 작업이 중지됨",
+        provider_unavailable: "제공처가 1시간 동안 요청을 계속 제한·거부하거나 응답하지 않아 마지막 카드 작업이 중지됨",
       },
       badge: "카드 {{percent}}%",
       badgeLabel: "작품 카드: {{total}}개 중 {{covered}}개 확보",
