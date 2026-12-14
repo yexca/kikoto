@@ -157,17 +157,25 @@ func TestOpenListAutomaticCardFillPicksUpAfterARestartWhatItLeft(t *testing.T) {
 	addFolder("RJ00000007 Before")
 	save(true)
 
+	// The fill an index run starts reads codeCards under this lock, and may
+	// still be reading it once the run reports idle.
+	swapCodeCards := func(filler *codecard.Filler) {
+		server.remoteSourceConfigMu.Lock()
+		defer server.remoteSourceConfigMu.Unlock()
+		server.codeCards = filler
+	}
+
 	// A fill that cannot start, as during a shutdown, drops what it was
 	// handed.
 	running := server.codeCards
-	server.codeCards = codecard.NewFiller(func(func(context.Context)) bool { return false }, server.fillCodeCard, codeCardPause)
+	swapCodeCards(codecard.NewFiller(func(func(context.Context)) bool { return false }, server.fillCodeCard, codeCardPause))
 	addFolder("RJ00000008 After")
 	if client.requestCount("RJ00000008") != 0 {
 		t.Fatal("a fill that could not start asked for a code")
 	}
 
 	// After the restart, the startup hands the fill what it left.
-	server.codeCards = running
+	swapCodeCards(running)
 	source, err := server.loadRemoteSourceForUse(context.Background(), created.ID)
 	if err != nil {
 		t.Fatal(err)
