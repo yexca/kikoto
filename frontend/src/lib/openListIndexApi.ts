@@ -56,7 +56,8 @@ export type OpenListCardFillKind = "fill" | "refresh" | "recheck" | "retry";
  * Why a card fill stopped early: the administrator's Stop, an index that
  * changed, an index it could not read, or automatic fill turned off.
  */
-export type OpenListCardFillStopReason = "canceled" | "set_changed" | "read_failed" | "auto_off" | "provider_unavailable";
+export type OpenListCardFillStopReason =
+  "canceled" | "set_changed" | "read_failed" | "auto_off" | "provider_unavailable";
 
 /**
  * A source's cards with the card fill an administrator started, or the
