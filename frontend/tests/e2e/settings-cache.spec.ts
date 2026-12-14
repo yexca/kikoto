@@ -1886,6 +1886,7 @@ test("@desktop the OpenList index panel opens folders on demand and follows a ru
   const summary: OpenListIndexSummary = {
     status: "partial",
     running: false,
+    followUp: false,
     works: 12,
     dirs: { listed: 2, pending: 4, failed: 1 },
     lastCompleteAt: null,

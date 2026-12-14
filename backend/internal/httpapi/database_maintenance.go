@@ -296,7 +296,10 @@ func (s *Server) runDatabaseCleanupTask(ctx context.Context, key string) (int, e
 	case databaseCleanupTaskOldRankings:
 		return s.cleanupOldRankingSnapshots(ctx, time.Now())
 	case databaseCleanupTaskCodeCards:
-		return s.clearCodeCards(ctx)
+		removed, err := s.clearCodeCards(ctx)
+		// The card counts a running fill keeps would outlast the cards.
+		s.openListCoverages.drop()
+		return removed, err
 	}
 	query, ok := databaseCleanupDeleteQueries[key]
 	if !ok {

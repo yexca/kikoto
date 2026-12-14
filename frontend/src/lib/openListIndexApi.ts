@@ -100,6 +100,8 @@ export type OpenListCards = OpenListCardCoverage & {
 export type OpenListIndexSummary = {
   status: OpenListIndexStatus;
   running: boolean;
+  /** A run just ended and what follows it, the automatic card fill or a queued root listing, is still starting. */
+  followUp: boolean;
   /** Distinct work codes in the index. */
   works: number;
   dirs: { listed: number; pending: number; failed: number };

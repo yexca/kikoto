@@ -1393,6 +1393,7 @@ test("an OpenList tab shows an unindexed source as empty and an incomplete index
   let index: OpenListIndexSummary = {
     status: "none",
     running: false,
+    followUp: false,
     works: 0,
     dirs: { listed: 0, pending: 1, failed: 0 },
     lastCompleteAt: null,
@@ -1513,6 +1514,7 @@ test("a source manager opens the OpenList index from the source tab", async ({ p
   const summary: OpenListIndexSummary = {
     status: "none",
     running: false,
+    followUp: false,
     works: 0,
     dirs: { listed: 0, pending: 1, failed: 0 },
     lastCompleteAt: null,
@@ -1588,6 +1590,7 @@ test("a source manager fills the remaining work cards from the source tab's badg
   const summary: OpenListIndexSummary = {
     status: "complete",
     running: false,
+    followUp: false,
     works: 10,
     dirs: { listed: 1, pending: 0, failed: 0 },
     lastCompleteAt: null,
@@ -1724,6 +1727,7 @@ test("@desktop the index panel offers Fill beside Retry and shows only the selec
   const summary: OpenListIndexSummary = {
     status: "complete",
     running: false,
+    followUp: false,
     works: 100,
     dirs: { listed: 3, pending: 0, failed: 0 },
     lastCompleteAt: null,

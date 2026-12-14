@@ -404,6 +404,9 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 	// source change waiting for a complete index.
 	finishCtx := context.WithoutCancel(ctx)
 	s.end(finishCtx, ctx, source, outcome)
+	// What follows the run reads as starting until it has started, so a
+	// viewer never sees nothing running in between (see Summary.FollowUp).
+	defer s.followUp(source.SourceID)()
 	next := s.forget(source.SourceID, run)
 	shutdown := ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrRunStopped)
 	if work.markAdded && !shutdown && s.OnAdded != nil {

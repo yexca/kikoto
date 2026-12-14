@@ -4,6 +4,7 @@ import type { OpenListIndexDir, OpenListIndexSummary } from "@/lib/api";
 
 import {
   mergeOpenListIndexListing,
+  openListIndexActive,
   openListIndexContinueLabel,
   openListIndexErrorKey,
   openListIndexStopReason,
@@ -14,6 +15,7 @@ function summary(overrides: Partial<OpenListIndexSummary> = {}): OpenListIndexSu
   return {
     status: "partial",
     running: false,
+    followUp: false,
     works: 0,
     dirs: { listed: 1, pending: 2, failed: 0 },
     lastCompleteAt: null,
@@ -54,6 +56,13 @@ describe("OpenList index model", () => {
     expect(openListIndexStopReason(summary({ stopReason: "canceled" }))).toBe("canceled");
     expect(openListIndexStopReason(summary({ stopReason: "rate_limited", running: true }))).toBeNull();
     expect(openListIndexStopReason(summary({ stopReason: "rate_limited", status: "complete" }))).toBeNull();
+  });
+
+  it("keeps reading the index between a run and the card fill that follows it", () => {
+    expect(openListIndexActive(summary())).toBe(false);
+    expect(openListIndexActive(summary({ running: true }))).toBe(true);
+    // A run ended and its automatic card fill has not started yet.
+    expect(openListIndexActive(summary({ followUp: true }))).toBe(true);
   });
 
   it("reads a failure category it does not know as unavailable", () => {

@@ -138,9 +138,13 @@ A source's card progress is counted from the tables: its distinct indexed
 codes, those a described work covers, those with a `found` or `not_found`
 card and no described work, the rest, and for each refresh age (30, 90, 180,
 and 365 days) the `found` cards older than it as `foundOlderThan`. The counts
-are kept in memory per source, folder, and index state for up to 30 seconds;
-a stored card or the cleanup task drops them at once. The index state, the
-source list, and a source tab's index summary carry them as `cards`, with
+are kept in memory per source, folder, and index state for up to 30 seconds.
+While no source's card fill runs, a stored card drops them at once; while
+one runs, they are kept for the 30 seconds whatever it stores, and so is the
+count of what it still asks for until it reads its next batch, so they are
+exact again once the last fill ends. The cleanup task drops them at once.
+The index state, the source list, and a source tab's index summary carry
+them as `cards`, with
 the running fill's kind (`fill`, `refresh`, `recheck`, or `retry`), whether
 it is the automatic fill (`auto`), folder,
 current code, codes asked and codes left, the seconds a pause still holds,

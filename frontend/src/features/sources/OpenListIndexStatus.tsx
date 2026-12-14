@@ -10,6 +10,7 @@ import { api, type FileSource, type OpenListIndexState, type OpenListIndexSummar
 import { cn } from "@/lib/tailwindClassNames";
 
 import {
+  openListIndexActive,
   openListIndexCanContinue,
   openListIndexLeft,
   openListIndexContinueLabel,
@@ -45,7 +46,7 @@ export function OpenListIndexStatus({
   const summary = source.openListIndex;
   const applyState = (state: OpenListIndexState) =>
     onSourceChanged({ ...source, openListIndex: openListIndexSummaryOf(state) });
-  useOpenListIndexPoll(source.id, (summary.running || Boolean(summary.cards?.running)) && !panelOpen, applyState);
+  useOpenListIndexPoll(source.id, openListIndexActive(summary) && !panelOpen, applyState);
 
   const run = async (action: "continue" | "stop") => {
     setRequesting(true);

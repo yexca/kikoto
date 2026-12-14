@@ -194,7 +194,7 @@ func (s *Server) serveRemoteSourceWorksPage(w http.ResponseWriter, r *http.Reque
 	remotePage, err := listRemoteSourcePage(ctx, client, request.Page, request.PageSize, request.Plan, request.UpstreamOrder, request.Direction, request.Seed)
 	if err != nil {
 		s.setBrowsedSourceHealth(ctx, source, "unavailable")
-		s.writeRemoteWorksUnavailable(w, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
+		s.writeRemoteWorksUnavailable(w, ctx, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
 		return nil
 	}
 	s.setBrowsedSourceHealth(ctx, source, "healthy")
@@ -261,7 +261,7 @@ func (s *Server) writeRemoteSourceWorksResult(w http.ResponseWriter, ctx context
 	}
 	if err != nil {
 		s.setBrowsedSourceHealth(ctx, source, "unavailable")
-		s.writeRemoteWorksUnavailable(w, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
+		s.writeRemoteWorksUnavailable(w, ctx, source, request.Page, request.PageSize, request.Sort, request.Direction, diagnosticURL, err)
 		return nil
 	}
 	s.setBrowsedSourceHealth(ctx, source, "healthy")
@@ -304,6 +304,7 @@ func remotePageTotal(page kikoeru.WorksPage) int {
 
 func (s *Server) writeRemoteWorksUnavailable(
 	w http.ResponseWriter,
+	ctx context.Context,
 	source remoteSourceForUse,
 	page int,
 	pageSize int,
@@ -330,7 +331,7 @@ func (s *Server) writeRemoteWorksUnavailable(
 		},
 		Sort:      sortName,
 		Direction: direction,
-		Index:     s.remoteWorksIndexSummary(context.Background(), source),
+		Index:     s.remoteWorksIndexSummary(ctx, source),
 	})
 }
 

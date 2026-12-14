@@ -39,8 +39,17 @@ export function openListIndexErrorKey(kind: string | null | undefined): OpenList
 
 /** The source-level part of a full index state, as cards and source tabs carry it. */
 export function openListIndexSummaryOf(state: OpenListIndexState): OpenListIndexSummary {
-  const { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards } = state;
-  return { status, running, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards };
+  const { status, running, followUp, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards } = state;
+  return { status, running, followUp, works, dirs, lastCompleteAt, lastAttemptAt, stopReason, cards };
+}
+
+/**
+ * Whether a viewer of an index reads it again: while a run or card fill is
+ * active, and while what follows a run that just ended is starting, so an
+ * automatic card fill after a run shows without a reload.
+ */
+export function openListIndexActive(summary: Pick<OpenListIndexSummary, "running" | "followUp" | "cards">): boolean {
+  return summary.running || summary.followUp || Boolean(summary.cards?.running);
 }
 
 /**

@@ -110,7 +110,8 @@ type Server struct {
 	// OpenList sources; see newCodeCardFiller.
 	codeCards *codecard.Filler
 	// codeCardGeneration changes whenever a code card is stored or the cards
-	// are cleared, so openListCoverages counts a source's cards again.
+	// are cleared, so openListCoverages counts a source's cards again, at
+	// once while no card fill runs (see openListCoverageCache).
 	codeCardGeneration             atomic.Uint64
 	openListCoverages              openListCoverageCache
 	localMediaIndexMu              sync.Mutex

@@ -138,7 +138,9 @@ The index endpoints require `sources:write` and answer 409
 - `GET /api/file-sources/{id}/openlist-index` answers the index state: its
   status (`none`, `partial`, or `complete`), work and folder counts, last
   complete listing and attempt, why the last run stopped, the active run's
-  progress, whether the server honored a refresh, and the source's `cards`
+  progress, `followUp` while a run that just ended is still starting what
+  follows it (the automatic card fill or a queued root listing), whether the
+  server honored a refresh, and the source's `cards`
   (see [File Availability](../data-model/file-availability.md)).
 - `GET /api/file-sources/{id}/openlist-index/dirs?path=` answers one folder
   and its subfolders, each with its listing status, counts, and its subtree's
@@ -168,8 +170,9 @@ The index endpoints require `sources:write` and answer 409
   card fill after the code being requested and answers the state.
 
 `GET /api/file-sources` gives an OpenList source an `openListIndex` with the
-index status, counts, run, stop reason, and `cards`, and its tab's works
-answer carries the same summary as `index`. A summary names no path.
+index status, counts, run, `followUp`, stop reason, and `cards`, and its
+tab's works answer carries the same summary as `index`. A summary names no
+path.
 
 ## DLTree Listings
 

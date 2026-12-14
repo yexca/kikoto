@@ -111,7 +111,7 @@ func (s *Server) openListCodeSet(ctx context.Context, scope openlist.Scope, dir 
 // again once the index changed. found is false while the index does not hold
 // the folder.
 func (s *Server) openListCoverage(ctx context.Context, scope openlist.Scope, dir, indexStamp string) (codecard.Coverage, bool, error) {
-	return s.openListCoverages.get(scope, dir+"\x00"+indexStamp, s.codeCardGeneration.Load(), func() (codecard.Coverage, bool, error) {
+	return s.openListCoverages.get(scope, dir+"\x00"+indexStamp, s.codeCardGeneration.Load(), s.codeCards.Busy(), func() (codecard.Coverage, bool, error) {
 		set, found, err := s.openListCodeSet(ctx, scope, dir)
 		if err != nil || !found {
 			return codecard.Coverage{}, false, err
@@ -168,17 +168,21 @@ func (s *Server) openListCardProgress(ctx context.Context, scope openlist.Scope,
 }
 
 // openListCardFillLeft counts what a running fill still asks for: the codes
-// it holds and those its selection still picks after its cursor. A retry
-// holds all of its codes.
+// it holds and those its selection still picks after its cursor, which the
+// coverage cache keeps until the fill reads its next batch or for
+// openListCoverageTTL. A retry holds all of its codes.
 func (s *Server) openListCardFillLeft(ctx context.Context, scope openlist.Scope, job codecard.JobState) (int64, error) {
 	if job.Left >= 0 {
 		return int64(job.Left), nil
 	}
-	set, found, err := s.openListCodeSet(ctx, scope, job.Path)
-	if err != nil || !found {
-		return int64(job.Held), err
-	}
-	after, err := codecard.CountPicked(ctx, s.db, set, job.Selection, job.Cursor)
+	key := job.Path + "\x00" + job.Selection.Kind + "\x00" + job.Selection.Before.UTC().Format(time.RFC3339Nano) + "\x00" + job.Cursor
+	after, err := s.openListCoverages.fillLeft(scope, key, func() (int64, error) {
+		set, found, err := s.openListCodeSet(ctx, scope, job.Path)
+		if err != nil || !found {
+			return 0, err
+		}
+		return codecard.CountPicked(ctx, s.db, set, job.Selection, job.Cursor)
+	})
 	return int64(job.Held) + after, err
 }
 

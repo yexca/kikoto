@@ -24,6 +24,7 @@ import { OpenListIndexDirDetails } from "./OpenListIndexDirDetails";
 import {
   mergeOpenListIndexListing,
   OPENLIST_INDEX_RUN_ACTIVE,
+  openListIndexActive,
   openListIndexCanContinue,
   openListIndexContinueLabel,
   openListIndexRunProgress,
@@ -166,7 +167,7 @@ export function OpenListIndexPanel({
 
   const indexRunning = Boolean(state?.running);
   const cardsRunning = Boolean(state?.cards?.running);
-  useOpenListIndexPoll(sourceId, indexRunning || cardsRunning, (next) => {
+  useOpenListIndexPoll(sourceId, state ? openListIndexActive(state) : false, (next) => {
     applyState(next);
     if (indexRunning || next.running) {
       void refreshTree();

@@ -132,8 +132,12 @@ type DirCounts struct {
 
 // Summary is an index at a glance. It names no path.
 type Summary struct {
-	Status         string    `json:"status"`
-	Running        bool      `json:"running"`
+	Status  string `json:"status"`
+	Running bool   `json:"running"`
+	// FollowUp says a run just ended and what follows it, the source's
+	// automatic card fill or a root listing queued on the run, is still
+	// starting, so a viewer following the run reads again to see it.
+	FollowUp       bool      `json:"followUp"`
 	Works          int64     `json:"works"`
 	Dirs           DirCounts `json:"dirs"`
 	LastCompleteAt *string   `json:"lastCompleteAt"`
@@ -220,6 +224,36 @@ type Store struct {
 	mu    sync.Mutex
 	runs  map[int64]*activeRun
 	locks map[int64]*sync.Mutex
+	// followUps counts, by source, the runs that ended and are still starting
+	// what follows them (see Summary.FollowUp). Guarded by mu.
+	followUps map[int64]int
+}
+
+// followUp marks the source as starting what follows a run that is ending,
+// from before the run stops reading as active, and returns the call that
+// ends the mark once that has started. It holds no lock past its own.
+func (s *Store) followUp(sourceID int64) func() {
+	s.mu.Lock()
+	if s.followUps == nil {
+		s.followUps = map[int64]int{}
+	}
+	s.followUps[sourceID]++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.followUps[sourceID]--; s.followUps[sourceID] <= 0 {
+			delete(s.followUps, sourceID)
+		}
+	}
+}
+
+// followingUp reports whether a run of the source ended and is still
+// starting what follows it.
+func (s *Store) followingUp(sourceID int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.followUps[sourceID] > 0
 }
 
 // NewStore returns a store over db.
@@ -298,7 +332,7 @@ func nullable(value sql.NullString) *string {
 // settings reads as none.
 func (s *Store) Summary(ctx context.Context, scope Scope) (Summary, error) {
 	scope = scope.normalized()
-	summary := Summary{Status: IndexNone, Running: s.Active(scope.SourceID)}
+	summary := Summary{Status: IndexNone, Running: s.Active(scope.SourceID), FollowUp: s.followingUp(scope.SourceID)}
 	row, ok, err := s.current(ctx, scope)
 	if err != nil || !ok {
 		return summary, err

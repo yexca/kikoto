@@ -483,6 +483,13 @@ func (f *Filler) JobState(sourceID int64) JobState {
 	return state
 }
 
+// Busy reports whether any source's job runs or waits for the worker.
+func (f *Filler) Busy() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.jobs) > 0
+}
+
 // work is one code the worker fills, from the page lane or from a job.
 type work struct {
 	code string
