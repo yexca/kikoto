@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import {
   api,
   type RecordActivity,
+  type RecordFolder,
   type RecordRoot,
   type RecordSectionName,
   type RecordSectionPage,
@@ -31,7 +32,14 @@ export type RecordTreeState =
   | { status: "idle" }
   | { status: "loading"; folderId: number }
   | { status: "error"; folderId: number }
-  | { status: "ready"; folderId: number; trail: RecordCrumb[]; sections: RecordSections };
+  | {
+      status: "ready";
+      folderId: number;
+      trail: RecordCrumb[];
+      /** The listed folder as the server names it; null at the root. */
+      folder: RecordFolder | null;
+      sections: RecordSections;
+    };
 
 type AnySection = RecordSectionState<{ id: number }>;
 
@@ -137,6 +145,7 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
         status: "ready",
         folderId,
         trail: result.trail.map(crumbFromFolder),
+        folder: result.trail[result.trail.length - 1] ?? null,
         sections: sections as unknown as RecordSections,
       };
     };

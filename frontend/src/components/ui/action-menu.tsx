@@ -19,7 +19,7 @@ export type ActionMenuItem = {
   onSelect: () => void;
 };
 
-/** What a menu acts on, named at the top of the phone sheet. */
+/** What a menu acts on, named at the top of the phone sheet, its title on up to three lines. */
 export type ActionMenuSubject = {
   title: string;
   /** A second line, such as a file's length and size. */
@@ -199,7 +199,10 @@ export function ActionMenu({
             <div className="flex min-w-0 items-center gap-3 border-b px-4 pb-3 pt-1">
               {subject.media}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-base font-semibold">{subject.title}</p>
+                {/* The sheet has room for a long name over a few lines. */}
+                <p className="line-clamp-3 break-words text-base font-semibold leading-snug [overflow-wrap:anywhere]">
+                  {subject.title}
+                </p>
                 {subject.detail && <p className="truncate text-sm text-muted-foreground">{subject.detail}</p>}
               </div>
             </div>

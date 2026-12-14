@@ -1,4 +1,4 @@
-import { Headphones, Trash2 } from "lucide-react";
+import { Headphones } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +24,7 @@ import {
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback } from "@/player/videoPlaybackModel";
 
+import { recordItemActions } from "./recordItemActions";
 import { RecordProgressTracker, resumePosition } from "./recordProgress";
 import { baseName } from "./recordsModel";
 
@@ -41,7 +42,7 @@ type Source = { forceTranscode: boolean; playback: VideoPlaybackInfo | null };
  * while the video plays, and steps through the folder's videos. It enters
  * fullscreen only from its controls. The header plays the video's sound
  * as audio, which hands it to the global player from the moment it reached,
- * and keeps Delete behind More. Remount it per video (`key`) so each starts
+ * and keeps Details and Delete behind More. Remount it per video (`key`) so each starts
  * with its own progress.
  */
 export function RecordMediaPlayer({
@@ -58,6 +59,7 @@ export function RecordMediaPlayer({
   onStep,
   onListen,
   onBackgroundListen,
+  onInfo,
   onDelete,
   onClose,
   onProgressSaved,
@@ -80,6 +82,8 @@ export function RecordMediaPlayer({
   onListen: (position: number) => void;
   /** Plays the video's sound in the global player from `position` while the page is hidden; the player stays. */
   onBackgroundListen: (position: number) => void;
+  /** Shows the video's details, its whole name among them. */
+  onInfo: () => void;
   /** Reviews deleting the video, which pauses; absent for a viewer who may not delete files. */
   onDelete?: () => void;
   onClose: () => void;
@@ -292,30 +296,25 @@ export function RecordMediaPlayer({
         >
           <Headphones className="h-5 w-5" />
         </Button>
-        {onDelete && (
-          <ActionMenu
-            sheet={phone}
-            quiet
-            label={t("records.actions.more")}
-            buttonLabel={t("records.actions.more")}
-            buttonLabelClassName="hidden"
-            triggerClassName="h-11 w-11"
-            align="end"
-            subject={{ title }}
-            items={[
-              {
-                key: "delete",
-                label: t("records.delete.action"),
-                icon: <Trash2 className="h-4 w-4" />,
-                destructive: true,
-                onSelect: () => {
-                  stage.current?.pause();
-                  onDelete();
-                },
-              },
-            ]}
-          />
-        )}
+        <ActionMenu
+          sheet={phone}
+          quiet
+          label={t("records.actions.more")}
+          buttonLabel={t("records.actions.more")}
+          buttonLabelClassName="hidden"
+          triggerClassName="h-11 w-11"
+          align="end"
+          subject={{ title: asset.name }}
+          items={recordItemActions(
+            t,
+            onInfo,
+            onDelete &&
+              (() => {
+                stage.current?.pause();
+                onDelete();
+              }),
+          )}
+        />
       </VideoPlayerHeader>
       {/* The stage fits both the width and the height, so the controls stay on screen. */}
       <VideoStage

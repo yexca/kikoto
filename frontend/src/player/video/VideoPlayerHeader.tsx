@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { MediaOverlayTitle } from "@/components/media-overlay";
 import { Button } from "@/components/ui/button";
 
 import { VideoShortcutsButton } from "./VideoShortcutsButton";
@@ -14,7 +15,7 @@ type Step = {
 
 /**
  * The header of a full-screen video player: close, the title with the item's
- * place in its list, the shortcut guide, the caller's own actions, and
+ * place in its list (selecting a long title shows all of it), the shortcut guide, the caller's own actions, and
  * previous and next.
  */
 export function VideoPlayerHeader({
@@ -51,14 +52,7 @@ export function VideoPlayerHeader({
       >
         <X className="h-5 w-5" />
       </Button>
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-sm font-medium sm:text-base" title={title}>
-          {title}
-        </h2>
-        <p className="text-xs tabular-nums text-muted-foreground">
-          {t("videoPlayback.position", { current: index + 1, total })}
-        </p>
-      </div>
+      <MediaOverlayTitle title={title} detail={t("videoPlayback.position", { current: index + 1, total })} />
       {shortcuts && <VideoShortcutsButton />}
       {children}
       {[

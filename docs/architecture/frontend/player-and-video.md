@@ -119,8 +119,9 @@ work video player (`features/work-detail/media`), which steps through the
 folder's videos. It and Record's video player play outside the global player
 with one layout: the media overlay (`components/media-overlay`), the
 full-screen dark modal that Record's photo viewer also uses; a header with
-close, the title and the item's place in its list, previous and next, the
-caller's own actions (Record's audio only, the work's audio track menu), and
+close, the title (`MediaOverlayTitle`, one line until selected) and the item's
+place in its list, previous and next, the caller's own actions (Record's audio
+and item menu, the work's audio track menu), and
 outside the phone layout a shortcuts button that lists the shortcuts; a status
 area for the failure with Retry, the preparing spinner, and the question
 whether to continue from a saved position; and the video stage

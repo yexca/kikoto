@@ -30,8 +30,10 @@ Demo browses and plays its generated sample library as usual, with a notice
 above it saying the files are samples. It saves no progress, and its delete
 review ends in the read-only warning instead of the trash.
 
-The single-row header places the breadcrumb on the left and the inline
-workflow status and the Continue watching picker on the right. It has no
+The header row places the breadcrumb of the folders above the open one on the
+left and the inline workflow status and the Continue watching picker on the
+right; below the root, the open folder's name follows under it as a wrapping
+heading, with a Details button once the folder's listing arrives. It has no
 Scan or Refresh: a scan starts from Workflows or a trigger, or from the
 never-scanned empty page.
 The page follows the record workflows through the root's `activity`: while a
@@ -103,13 +105,22 @@ track has no work, so listening history, lyrics, queue restoration, and
 display-name refresh skip it, and the cover leads to its Record folder instead
 of a work.
 
+## Item Menus and Details
+
+Tiles clamp names to two lines and file rows, which are narrowed to a readable
+width, to three; the overlays' header titles fold to one line and expand when
+selected. The full name lives in Details. The Record video player keeps its
+actions in a row under the stage: **Play as audio** and an action menu. That
+menu, one at the top of the photo viewer, one at the end of each file row, and
+one beside each video and folder tile's name hold Details for every viewer and
+Delete for an account with `downloads:manage` (`recordItemActions`); the phone
+sheet names the item on up to three lines. Details is a dialog with the whole
+name and the path inside the record root, each copyable, and the listing's
+facts about the item; the open folder's heading opens it for that folder.
+
 ## Deleting
 
-The Record video player keeps its actions in a row under the stage: **Play as
-audio** and an action menu. For an account with `downloads:manage`, that
-menu, one at the top of the photo viewer, one at the end of each file row,
-which is narrowed to a readable width, and one beside each folder tile's name
-hold Delete. The delete dialog renders outside the overlay, so its keys never
+The delete dialog renders outside the overlay, so its keys never
 reach the viewer, and the media overlay leaves Escape to a dialog opened over
 it. The dialog is the shared two-step delete review (`components/delete-review`)
 that work detail's media batch delete also uses; it shows only the path inside

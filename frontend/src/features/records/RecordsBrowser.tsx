@@ -18,6 +18,7 @@ import {
   RecordSectionMore,
   RecordVideoTile,
 } from "./RecordGrid";
+import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
 import { RecordEmptyNotice, RecordLoading, RecordRetryNotice, RecordSetupNotice } from "./RecordStates";
@@ -53,7 +54,8 @@ function isEditableElement(target: EventTarget | null) {
  * its own full-screen video player and photo viewer. Audio files, and a
  * video's sound on request, play in the global player with the folder's other
  * files of the same kind as the queue. An account that may delete files moves
- * a file or a folder to the record trash after a review. The folder and any open overlay live in
+ * a file or a folder to the record trash after a review. Any file or folder shows its details, its whole
+ * name among them, from its More menu. The folder and any open overlay live in
  * the URL, so Back, Forward, and reload keep the place.
  */
 export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: string }) {
@@ -96,6 +98,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
 
   const listing = tree.status === "ready" && tree.folderId === location.folderId ? tree : null;
   const sections = listing?.sections ?? null;
+  const listedFolder = listing?.folder ?? null;
 
   const playableItems = useMemo(
     () =>
@@ -266,6 +269,11 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           }
       : null;
 
+  // The file or folder whose details are open.
+  const [inspecting, setInspecting] = useState<RecordInfoTarget | null>(null);
+  const inspectAsset = useStableCallback((asset: RecordAsset) => setInspecting({ kind: "file", asset }));
+  const inspectFolder = useStableCallback((folder: RecordFolder) => setInspecting({ kind: "folder", folder }));
+
   // The file or folder whose deletion is under review.
   const [deleting, setDeleting] = useState<RecordDeleteTarget | null>(null);
   const reviewDelete = useStableCallback((asset: RecordAsset) => setDeleting({ kind: "file", asset }));
@@ -348,6 +356,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           key={folder.id}
           folder={folder}
           onOpen={openFolder}
+          onInfo={inspectFolder}
           onDelete={canDelete ? reviewFolderDelete : undefined}
         />
       ))}
@@ -363,6 +372,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           progress={progress.get(video.id)}
           onOpen={openVideo}
           onListen={listenToVideoTile}
+          onInfo={inspectAsset}
           onDelete={canDelete ? reviewDelete : undefined}
         />
       ))}
@@ -382,6 +392,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
       files={sections.files.items}
       progress={progress}
       onPlay={playAudio}
+      onInfo={inspectAsset}
       onDelete={canDelete ? reviewDelete : undefined}
     />
   );
@@ -405,6 +416,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         scan={scan.state}
         onOpenCrumb={openCrumb}
         onOpenContinue={openContinue}
+        onFolderInfo={listedFolder ? () => inspectFolder(listedFolder) : undefined}
       />
 
       {tree.status === "error" ? (
@@ -491,6 +503,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           onStep={stepOverlay}
           onListen={(position) => listenToVideo(overlayVideo.id, position)}
           onBackgroundListen={(position) => playSection("videos", overlayVideo.id, position)}
+          onInfo={() => inspectAsset(overlayVideo)}
           onDelete={canDelete ? () => reviewDelete(overlayVideo) : undefined}
           onClose={closeOverlay}
           onProgressSaved={rememberProgress}
@@ -504,10 +517,12 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           previous={overlaySiblings.previous}
           next={overlaySiblings.next}
           onStep={(id) => navigate((at, state) => stepOverlayNavigation(at, state, id))}
+          onInfo={() => inspectAsset(overlayPhoto)}
           onDelete={canDelete ? () => reviewDelete(overlayPhoto) : undefined}
           onClose={closeOverlay}
         />
       )}
+      {inspecting && <RecordInfoDialog target={inspecting} onClose={() => setInspecting(null)} />}
       {deleting && (
         <RecordDeleteDialog target={deleting} demo={demo} onCancel={() => setDeleting(null)} onDeleted={finishDelete} />
       )}

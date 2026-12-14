@@ -50,10 +50,12 @@ record/
 
 Record shows one folder at a time. The path bar at the top stays on one line,
 with **Continue watching** at the right end: the Record icon
-leads back to the root, the folders above lead back to themselves, and the open
-folder's name comes last. A phone shows the folder above the open one and a
-wide screen the four nearest; the folders between fold into **…**, which lists
-them, and a name too long for the line is shortened. The
+leads back to the root, and the folders above the open one lead back to
+themselves. A phone shows the folder just above the open one and a wide screen
+the three nearest; the folders between fold into **…**, which lists them, and a
+name too long for the line is shortened. Under the path bar, the open folder's
+name shows in full, on as many lines as it needs, with
+[**Details**](#details) beside it. The
 address keeps the open folder, so browser Back, Forward, and reload return to
 the same place; Backspace also steps up one folder.
 
@@ -68,10 +70,10 @@ have watched; photos as square thumbnails. Beside a video's name, **Play as
 audio** plays its sound in the global audio player from where you stopped, with
 the folder's other videos queued after it as sound. Thumbnails are made the first time a
 folder shows them, so a large folder can take a moment the first time. The
-folder's artwork images stay hidden.
+folder's artwork images stay hidden. A tile shows up to two lines of its name.
 
-**Files** lists everything else in the folder, one row each with its type and
-size: audio files with their length and a bar for how much you have heard,
+**Files** lists everything else in the folder, one row each with its name on up
+to three lines, its type, and its size: audio files with their length and a bar for how much you have heard,
 subtitles, metadata, and any other file. An audio file that carries cover art
 shows it in its row. Selecting an audio file plays it, as described in
 [Listening to audio](#listening-to-audio).
@@ -144,7 +146,7 @@ videos, and Back or Esc closes the player.
 At the top right of the video player, **Play as audio** closes the player and
 continues the video's sound in the global audio player from the same moment,
 with the folder's other videos queued after it as sound. **More actions** beside it
-holds **Delete**.
+holds [**Details**](#details) and **Delete**.
 
 On Android and on iPhone or iPad, **Background playback** along the bottom of
 the video is on unless you turn it off, and the choice is kept for your
@@ -181,14 +183,26 @@ works as it does for Library audio. The position is saved as it is for videos.
 Record audio has no lyrics, does not count toward listening history, and stays
 out of the queue the player restores after a reload.
 
+## Details
+
+Every file and folder has a **More actions** menu: at the top right of the
+video player, at the top of the photo viewer, at the end of each row under
+**Files**, and beside the name of each video and folder tile. On a phone it
+rises from the bottom of the screen and names the file or folder at its top, on
+up to three lines, with a video's length and size. Its **Details** shows the
+whole name and the path inside the record root, each with a copy button, and
+what Record knows about the item: a file's type, size, length, picture size,
+and subtitle file, or how many subfolders and files a folder holds. Photos have
+no menu in the grid; open one to reach it.
+
+The video player and the photo viewer show the name on one line at the top;
+select it to show the whole name, and again to fold it back.
+
 ## Deleting files and folders
 
 An account with file management access (`downloads:manage`) can delete Record
-files and folders. **Delete** is in a **More actions** menu: at the top right
-of the video player, at the top of the photo viewer, at the end of each row under
-**Files**, and beside the name of each video and folder tile. On a phone the menu
-rises from the bottom of the screen and names the file or folder at its top, with
-a video's length and size. A review names the file or
+files and folders. **Delete** is in the [**More actions** menu](#details), under
+**Details**. A review names the file or
 folder by its path inside the record root and lists what goes and what stays;
 **Continue**, then **Move to trash**, deletes it. After a file is deleted, the
 viewer moves on to the next video or photo, or closes when there is none.

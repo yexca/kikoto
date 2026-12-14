@@ -13,6 +13,11 @@
 - The Delete folder and forget work review in Manage files uses the whole
   screen instead of being cut off at the workspace's edges, and dialogs with
   only a title, such as Manage files, keep a compact header.
+- Record shows long names in full. The open folder's name appears under the
+  path bar, file rows show up to three lines of a name, and selecting the
+  title in the video player or photo viewer shows all of it. Every file and
+  folder's **More actions** menu, now there for every account, opens
+  **Details** with the whole name and path to copy.
 
 </details>
 

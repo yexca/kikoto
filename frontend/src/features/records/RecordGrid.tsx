@@ -8,7 +8,6 @@ import {
   Music,
   Play,
   Subtitles,
-  Trash2,
   Video,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
@@ -21,6 +20,7 @@ import { assetURL, type RecordAsset, type RecordFolder, type RecordProgress } fr
 import { cn } from "@/lib/tailwindClassNames";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
+import { recordItemActions } from "./recordItemActions";
 import { watchedFraction } from "./recordProgress";
 import { baseName, fileTypeLabel, formatFileSize, formatPlaybackTime } from "./recordsModel";
 
@@ -93,10 +93,13 @@ export function RecordSection({ title, count, children }: { title: string; count
 export const RecordFolderTile = memo(function RecordFolderTile({
   folder,
   onOpen,
+  onInfo,
   onDelete,
 }: {
   folder: RecordFolder;
   onOpen: (folder: RecordFolder) => void;
+  /** Shows the folder's details, its whole name among them. */
+  onInfo: (folder: RecordFolder) => void;
   /** Reviews deleting the folder; absent for a viewer who may not delete files. */
   onDelete?: (folder: RecordFolder) => void;
 }) {
@@ -126,13 +129,12 @@ export const RecordFolderTile = memo(function RecordFolderTile({
           </span>
         )}
       </span>
-      <span className={cn("min-w-0 px-0.5", onDelete && "pr-9")}>
+      <span className="min-w-0 px-0.5 pr-9">
         <span className="line-clamp-2 break-words text-sm font-medium group-hover:text-primary">{folder.name}</span>
         <span className="block text-xs text-muted-foreground">{t("records.itemCount", { count: items })}</span>
       </span>
     </button>
   );
-  if (!onDelete) return tile;
   // The menu sits beside the name, outside the tile's button.
   return (
     <div className="relative min-w-0">
@@ -149,7 +151,8 @@ export const RecordFolderTile = memo(function RecordFolderTile({
               </MenuSubjectPicture>
             ),
           }}
-          onDelete={() => onDelete(folder)}
+          onInfo={() => onInfo(folder)}
+          onDelete={onDelete && (() => onDelete(folder))}
         />
       </div>
     </div>
@@ -182,17 +185,20 @@ function MenuSubjectPicture({ src, children }: { src?: string; children: ReactNo
 
 /**
  * The More menu of a Record file row, video tile, or folder tile, which holds
- * Delete. On a phone it opens as a sheet that names the item it acts on.
+ * Details and, for a viewer who may delete files, Delete. On a phone it opens
+ * as a sheet that names the item it acts on.
  */
 function RecordItemMenu({
   name,
   subject,
+  onInfo,
   onDelete,
   triggerClassName = "h-9 w-9 text-muted-foreground",
 }: {
   name: string;
   subject: ActionMenuSubject;
-  onDelete: () => void;
+  onInfo: () => void;
+  onDelete?: () => void;
   triggerClassName?: string;
 }) {
   const { t } = useTranslation();
@@ -207,15 +213,7 @@ function RecordItemMenu({
       buttonLabelClassName="hidden"
       triggerClassName={triggerClassName}
       subject={subject}
-      items={[
-        {
-          key: "delete",
-          label: t("records.delete.action"),
-          icon: <Trash2 className="h-4 w-4" />,
-          destructive: true,
-          onSelect: onDelete,
-        },
-      ]}
+      items={recordItemActions(t, onInfo, onDelete)}
     />
   );
 }
@@ -226,6 +224,7 @@ export const RecordVideoTile = memo(function RecordVideoTile({
   caption,
   onOpen,
   onListen,
+  onInfo,
   onDelete,
 }: {
   video: RecordAsset;
@@ -235,6 +234,8 @@ export const RecordVideoTile = memo(function RecordVideoTile({
   onOpen: (id: number) => void;
   /** Plays the video's sound in the global player from where it was left. */
   onListen?: (id: number) => void;
+  /** Shows the video's details, its whole name among them. */
+  onInfo: (video: RecordAsset) => void;
   /** Reviews deleting the video; absent for a viewer who may not delete files. */
   onDelete?: (video: RecordAsset) => void;
 }) {
@@ -244,7 +245,6 @@ export const RecordVideoTile = memo(function RecordVideoTile({
   const fraction = watchedFraction(progress);
   const title = baseName(video.name);
   const duration = video.durationSeconds ?? progress?.durationSeconds;
-  const actions = (onListen ? 1 : 0) + (onDelete ? 1 : 0);
   const tile = (
     <button
       type="button"
@@ -298,13 +298,12 @@ export const RecordVideoTile = memo(function RecordVideoTile({
           </span>
         )}
       </span>
-      <span className={cn("min-w-0 px-0.5", actions === 1 && "pr-7", actions === 2 && "pr-14")}>
+      <span className={cn("min-w-0 px-0.5", onListen ? "pr-14" : "pr-7")}>
         <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">{title}</span>
         {caption && <span className="block truncate text-xs text-muted-foreground">{caption}</span>}
       </span>
     </button>
   );
-  if (actions === 0) return tile;
   // The actions sit outside the tile's button, level with the name's first
   // line: a box shaped like the thumbnail places them just under it.
   return (
@@ -324,27 +323,26 @@ export const RecordVideoTile = memo(function RecordVideoTile({
               <Headphones className="h-4 w-4" />
             </Button>
           )}
-          {onDelete && (
-            <RecordItemMenu
-              name={video.name}
-              subject={{
-                title,
-                detail: [
-                  duration ? formatPlaybackTime(duration) : null,
-                  video.sizeBytes !== undefined ? formatFileSize(video.sizeBytes) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-                media: (
-                  <MenuSubjectPicture src={video.thumbnailUrl}>
-                    <Video className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />
-                  </MenuSubjectPicture>
-                ),
-              }}
-              onDelete={() => onDelete(video)}
-              triggerClassName={plainTileAction}
-            />
-          )}
+          <RecordItemMenu
+            name={video.name}
+            subject={{
+              title: video.name,
+              detail: [
+                duration ? formatPlaybackTime(duration) : null,
+                video.sizeBytes !== undefined ? formatFileSize(video.sizeBytes) : null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              media: (
+                <MenuSubjectPicture src={video.thumbnailUrl}>
+                  <Video className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />
+                </MenuSubjectPicture>
+              ),
+            }}
+            onInfo={() => onInfo(video)}
+            onDelete={onDelete && (() => onDelete(video))}
+            triggerClassName={plainTileAction}
+          />
         </div>
       </div>
     </div>
@@ -416,18 +414,22 @@ function FileThumbnail({ file }: { file: RecordAsset }) {
 
 /**
  * A folder's files that are not tiles, one row each with its type and size.
- * Audio rows play in the global player and show how much was heard. For a
- * viewer who may delete files, each row ends with a More menu holding Delete.
+ * Audio rows play in the global player and show how much was heard. A long
+ * name wraps over up to three lines. Each row ends with a More menu holding
+ * Details and, for a viewer who may delete files, Delete.
  */
 export const RecordFileList = memo(function RecordFileList({
   files,
   progress,
   onPlay,
+  onInfo,
   onDelete,
 }: {
   files: readonly RecordAsset[];
   progress: ReadonlyMap<number, RecordProgress>;
   onPlay: (id: number) => void;
+  /** Shows a file's details, its whole name among them. */
+  onInfo: (file: RecordAsset) => void;
   /** Reviews deleting a file; absent for a viewer who may not delete files. */
   onDelete?: (file: RecordAsset) => void;
 }) {
@@ -454,7 +456,9 @@ export const RecordFileList = memo(function RecordFileList({
               )}
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm font-medium group-hover:text-primary">{file.name}</span>
+              <span className="line-clamp-3 break-words text-sm font-medium leading-snug group-hover:text-primary [overflow-wrap:anywhere]">
+                {file.name}
+              </span>
               <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
                 <span className="truncate">{details.join(" · ")}</span>
                 {heard?.completed && (
@@ -492,21 +496,20 @@ export const RecordFileList = memo(function RecordFileList({
             ) : (
               <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2">{body}</div>
             )}
-            {onDelete && (
-              <RecordItemMenu
-                name={file.name}
-                subject={{
-                  title: file.name,
-                  detail: details.join(" · "),
-                  media: (
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted">
-                      <FileThumbnail file={file} />
-                    </span>
-                  ),
-                }}
-                onDelete={() => onDelete(file)}
-              />
-            )}
+            <RecordItemMenu
+              name={file.name}
+              subject={{
+                title: file.name,
+                detail: details.join(" · "),
+                media: (
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted">
+                    <FileThumbnail file={file} />
+                  </span>
+                ),
+              }}
+              onInfo={() => onInfo(file)}
+              onDelete={onDelete && (() => onDelete(file))}
+            />
           </li>
         );
       })}
