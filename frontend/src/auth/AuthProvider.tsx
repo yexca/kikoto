@@ -1,5 +1,5 @@
 import { USER_PREFERENCES_CHANGED } from "@/lib/recommendationSession";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -9,7 +9,7 @@ import {
   type InitialSetupPayload,
   type RuntimeSettings,
 } from "@/lib/api";
-import { ApiSessionChangedError, apiSessionVersion } from "@/lib/apiSession";
+import { ApiSessionChangedError, apiSessionVersion, subscribeSessionRejected } from "@/lib/apiSession";
 import { setDemoMetadataLanguageUser } from "@/lib/demoMetadataLanguages";
 import { createEffectScope } from "@/lib/effectScope";
 
@@ -40,6 +40,9 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+// Returning to the foreground asks again at most this often.
+const FOREGROUND_RECHECK_MS = 60_000;
 
 // A request that never got an answer, or a server error, says nothing about
 // the viewer's session. Other rejections keep the signed-out fallback.
@@ -76,10 +79,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId]);
 
+  const lastCheckedRef = useRef(0);
   const refresh = useCallback(async () => {
     const state = await api.me();
     setAuth(state);
     setBootstrapFailed(false);
+    lastCheckedRef.current = Date.now();
   }, [setAuth]);
 
   const refreshRuntime = useCallback(async () => {
@@ -108,6 +113,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void bootstrap().finally(() => setIsLoading(false));
   }, [bootstrap]);
+
+  // A signed-in viewer stays signed in only while the server accepts the
+  // session, which can expire or be revoked while the app stays open. A refused
+  // request, or a return to the foreground, asks again; only the server's answer
+  // changes the state, never a failure to reach it.
+  const signedIn = auth?.authenticated === true;
+  const signedInRef = useRef(signedIn);
+  useEffect(() => {
+    signedInRef.current = signedIn;
+  }, [signedIn]);
+  const recheckingRef = useRef(false);
+  const recheckSession = useCallback(() => {
+    if (!signedInRef.current || recheckingRef.current) return;
+    recheckingRef.current = true;
+    lastCheckedRef.current = Date.now();
+    void (async () => {
+      try {
+        const state = await api.me();
+        setAuth(state);
+        setBootstrapFailed(false);
+        // Signed-out readers are told less about the instance; read what they may see.
+        if (!state.authenticated) await refreshRuntime();
+      } catch {
+        // An unreachable server or a changed session says nothing about this one.
+      } finally {
+        recheckingRef.current = false;
+      }
+    })();
+  }, [refreshRuntime, setAuth]);
+
+  useEffect(() => subscribeSessionRejected(recheckSession), [recheckSession]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastCheckedRef.current < FOREGROUND_RECHECK_MS) return;
+      recheckSession();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [recheckSession]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

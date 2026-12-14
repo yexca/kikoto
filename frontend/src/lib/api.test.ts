@@ -17,7 +17,7 @@ vi.mock("@/lib/serverConfig", () => ({
 vi.mock("@/lib/mobileDiagnostics", () => ({ recordApiError }));
 
 import { api, ApiError, assetURL } from "./api";
-import { apiSessionVersion, changeApiSession, observeApiPrincipal } from "./apiSession";
+import { apiSessionVersion, changeApiSession, observeApiPrincipal, subscribeSessionRejected } from "./apiSession";
 import { getText } from "./apiTransport";
 import { setDemoMetadataLanguageUser, writeDemoMetadataLanguages } from "./demoMetadataLanguages";
 
@@ -149,6 +149,32 @@ describe("API client transport", () => {
     expect(loginInit.method).toBe("POST");
     expect(loginInit.body).toBe(JSON.stringify({ username: "synthetic-user", password: "synthetic-password" }));
     expect(setStoredSessionToken).toHaveBeenCalledWith("synthetic-new-token");
+  });
+
+  it("reports a refused session only for authenticated requests of the current session", async () => {
+    const refused = vi.fn();
+    const unsubscribe = subscribeSessionRejected(refused);
+    const refusal = () => jsonResponse({ error: "login required", code: "authentication_required" }, 401);
+    const delayed = deferred<Response>();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => refusal())
+      .mockImplementationOnce(async () => refusal())
+      .mockImplementationOnce(() => delayed.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      await expect(api.listUsers()).rejects.toMatchObject({ status: 401 });
+      await expect(api.health("https://server.example.invalid")).rejects.toMatchObject({ status: 401 });
+      const stale = api.listUsers();
+      changeApiSession();
+      delayed.resolve(refusal());
+      await expect(stale).rejects.toThrow("The session has changed.");
+    } finally {
+      unsubscribe();
+    }
+
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 
   it.each([false, true])("authenticates plain-text previews when native=%s", async (native) => {

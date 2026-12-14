@@ -138,6 +138,14 @@ is disabled; when it is enabled, the same client enters the read-only-capable
 Library shell. Stored theme mode, style, and color are applied before React
 renders, including on the sign-in and Demo surfaces.
 
+A session can end on the server while the client stays open, by expiry or
+revocation. Any authenticated Kikoto request answered with 401, and a return to
+the foreground at least a minute after the last check, makes a signed-in
+client load the current user again; one check runs at a time. Only the server's
+answer changes the signed-in state: a signed-out answer shows the sign-in
+surface, or the anonymous shell when anonymous access is enabled, and an
+unreachable server keeps the known state.
+
 Native server health checks omit both bearer credentials and cookies and reject
 redirects. Switching the normalized server URL, including its base path, clears
 the old credential in browser storage and native preferences before publishing

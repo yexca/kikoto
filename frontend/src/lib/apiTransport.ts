@@ -1,5 +1,5 @@
 import { apiMutationResources, apiReadResources } from "@/lib/apiRequestResources";
-import { apiSessionSignal, apiSessionVersion, assertApiSession } from "@/lib/apiSession";
+import { apiSessionSignal, apiSessionVersion, assertApiSession, reportSessionRejected } from "@/lib/apiSession";
 import { SITE_MAINTENANCE_EVENT } from "@/lib/appEvents";
 import { DEMO_METADATA_LANGUAGES_HEADER, demoMetadataLanguagesHeaderValue } from "@/lib/demoMetadataLanguages";
 import { combineAbortSignals, retryInvalidatedRequest, sharedInflightRequests } from "@/lib/inflightRequests";
@@ -313,6 +313,8 @@ export async function fetchAPI(path: string, init: RequestInit = {}, baseURL?: s
     const response = await fetch(url, requestInit({ ...init, signal }, authenticate));
     assertApiSession(version);
     signal.throwIfAborted();
+    // Kikoto answers 401 only when a request has no session it accepts.
+    if (authenticate && response.status === 401) reportSessionRejected(version);
     responseContexts.set(response, { version, signal, complete });
     returnedResponse = true;
     return response;

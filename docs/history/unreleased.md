@@ -69,6 +69,10 @@
   filter, use a quiet gray. Text a model wrote carries an outlined AI mark with
   a sparkle, and in the file name and lyrics lists the row shown in the side
   panel is tinted while a row with an unsaved edit carries a band.
+- When your sign-in expires or is revoked while the app stays open, as on a
+  phone, Kikoto returns to the sign-in page instead of showing pages that say
+  the service is unavailable. It notices on the first refused request, and
+  when the app returns to the foreground.
 
 </details>
 

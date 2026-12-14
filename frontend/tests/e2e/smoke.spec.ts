@@ -79,6 +79,52 @@ test("a server outage at startup offers a retry instead of the sign-in page", as
   await expect(page.getByRole("heading", { name: "Sign in to Kikoto", exact: true })).toHaveCount(0);
 });
 
+// The session ends on the server while the app stays open, as when it expires.
+async function mockEndingSession(page: Page, { refusedPath }: { refusedPath?: string } = {}) {
+  await mockAppShell(page, false);
+  const session = { signedIn: true };
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") {
+      await route.fulfill({ json: session.signedIn ? authenticatedStateFixture() : anonymousAuthState });
+      return;
+    }
+    if (!session.signedIn && path === refusedPath) {
+      await route.fulfill({
+        status: 401,
+        json: { error: "login required", code: "authentication_required" } satisfies ApiErrorBody,
+      });
+      return;
+    }
+    await route.fallback();
+  });
+  return session;
+}
+
+test("a request refused for an ended session returns to the sign-in page", async ({ page }) => {
+  const session = await mockEndingSession(page, { refusedPath: "/api/circles" });
+  await page.goto("/");
+  await expect(page.locator("footer").getByRole("button", { name: "Library", exact: true })).toBeVisible();
+
+  session.signedIn = false;
+  await page.locator("footer").getByRole("button", { name: "Circles", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Sign in to Kikoto", exact: true })).toBeVisible();
+});
+
+test("returning to the foreground after a while notices an ended session", async ({ page }) => {
+  await page.clock.install();
+  const session = await mockEndingSession(page);
+  await page.goto("/");
+  await expect(page.locator("footer").getByRole("button", { name: "Library", exact: true })).toBeVisible();
+
+  session.signedIn = false;
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+  await expect(page.getByRole("heading", { name: "Sign in to Kikoto", exact: true })).toBeVisible();
+});
+
 test("@smoke renders the anonymous library shell", async ({ page }) => {
   await mockAppShell(page);
   await page.goto("/");

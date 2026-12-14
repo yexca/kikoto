@@ -53,3 +53,22 @@ export function observeApiPrincipal(id: number | null) {
 export function assertApiSession(version: number) {
   if (version !== generation) throw new ApiSessionChangedError();
 }
+
+const rejectionListeners = new Set<() => void>();
+
+/**
+ * Hears Kikoto refuse the credential of the current session, as when it expired
+ * or was revoked; whoever owns the sign-in state asks who is signed in again.
+ */
+export function subscribeSessionRejected(listener: () => void) {
+  rejectionListeners.add(listener);
+  return () => {
+    rejectionListeners.delete(listener);
+  };
+}
+
+/** Reports a refusal from a request of session `version`; a refusal from an older session is not news. */
+export function reportSessionRejected(version: number) {
+  if (version !== generation) return;
+  rejectionListeners.forEach((listener) => listener());
+}
