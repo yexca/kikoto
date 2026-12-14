@@ -142,9 +142,19 @@ Tests inside a package run one after another, and the race detector slows the
 SQLite-heavy packages many times over, so CI runs the race suite as six
 slices on separate runners. `make RACE_SHARD=1/6 backend-race-shard` runs one
 slice; `make backend-race` still runs the whole suite in one process.
+`make backend-race-parallel` builds the race test binaries once and then runs
+every slice at once in the same checkout, `RACE_SLICES` of them (six by
+default), printing each slice's output when it ends; on a workstation with
+several cores it finishes in about the time of its slowest slice. Each slice
+tests `RACE_SLICE_PARALLELISM` packages at a time (two by default), because
+every package links its own race test binary and `go test` would otherwise
+start one per CPU in every slice, which exhausts a workstation's memory.
 `scripts/go-test-shard.mjs` lists every test, example, and fuzz target, places
 them on slices by their recorded race-detector durations, and runs its slice
-with a single `go test -run` pattern. `go test` starts a slice's packages in
+with a single `go test -run` pattern. When that pattern would not fit one
+command line, which on Windows holds 32 KiB, the slice runs as several
+`go test` runs in turn, each with the whole of its packages' names, and
+reports every failure of them together. `go test` starts a slice's packages in
 import path order on as many slots as the runner has CPUs and runs each
 package's tests one after another, so placement estimates a slice by that
 schedule and balances each package's serial time as well as the slice total.
@@ -168,8 +178,14 @@ same checks over a matrix of inputs may run a smaller part of it when its
 package's `raceEnabled` test constant is set, as the recommendation paging
 tests in `internal/library` do. A test whose subject is row volume rather than
 concurrency, such as the statement bind limit of the circle list in
-`internal/httpapi`, may skip under it. The coverage job runs every such test
-in full without the race detector.
+`internal/httpapi`, may skip under it. In `internal/storage`, a test that
+replays the numbered migration chain skips under it through
+`skipChainUnderRace`, which `openMigratedThrough`, `migrateThrough`, and
+`migrateToHead` call: it applies SQL from one goroutine, so the detector has
+nothing to find, while instrumenting the pure-Go SQLite engine makes it many
+times slower. A test of concurrent migration, such as concurrent startup, keeps
+running under the detector. The coverage job runs every such test in full
+without the race detector.
 
 A slice never reports success for work it did not do. The sharding script
 refuses a listing that holds no test, fails when a selected test reports no

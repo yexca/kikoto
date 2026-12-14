@@ -18,8 +18,9 @@ import { pathToFileURL } from "node:url";
 
 const packages = "./...";
 const listed = /^(Test|Example|Fuzz)[\p{L}\p{N}_]*$/u;
-// A single argument is limited to 128 KiB on Linux.
-const maxPatternBytes = 100_000;
+// A single argument is limited to 128 KiB on Linux, and a whole command line,
+// which the package list shares, to 32 KiB on Windows.
+const maxPatternBytes = process.platform === "win32" ? 24_000 : 100_000;
 // Race-detector seconds per package and test, recorded by the CI slices and
 // refreshed with `make RACE_RUN=<run id> backend-race-durations`.
 const durationsFile = new URL("./go-test-durations.json", import.meta.url);
@@ -258,13 +259,48 @@ export function skippedTests(outcomes) {
     .sort();
 }
 
-export function runPattern(names) {
+export function runPattern(names, limit = maxPatternBytes) {
   const pattern = `^(${names.join("|")})$`;
-  if (Buffer.byteLength(pattern) > maxPatternBytes)
+  if (Buffer.byteLength(pattern) > limit)
     throw new Error(
       "The test name pattern is too long for one argument; use more shards.",
     );
   return pattern;
+}
+
+// Splits a slice into `go test` runs whose name pattern fits one argument.
+// Each package's selected names go into the same run, and a run takes
+// packages in order until the next name would overflow it, so a package links
+// its test binary once unless its own names fill more than one run.
+export function runBatches(tests, selection, limit = maxPatternBytes) {
+  const selected = new Set(selection.names);
+  const batches = [];
+  let current = null;
+  for (const pkg of selection.packages) {
+    const names = [...(tests.get(pkg) ?? [])]
+      .filter((name) => selected.has(name))
+      .sort();
+    for (const name of names) {
+      const bytes = Buffer.byteLength(name) + 1;
+      if (current && !current.names.has(name)) {
+        if (current.bytes + bytes > limit) current = null;
+      }
+      if (!current) {
+        // "^(", ")$", less the separator the first name does not need.
+        current = { names: new Set(), packages: new Set(), bytes: 3 };
+        batches.push(current);
+      }
+      if (!current.names.has(name)) {
+        current.names.add(name);
+        current.bytes += bytes;
+      }
+      current.packages.add(pkg);
+    }
+  }
+  return batches.map((batch) => ({
+    pattern: runPattern([...batch.names], limit),
+    packages: [...batch.packages],
+  }));
 }
 
 // Prints a `go test -json` stream the way `go test` prints it without -v: the
@@ -370,25 +406,34 @@ function record(run, path) {
 
 // Runs the selected tests, printing them as `go test` does and, when
 // GO_TEST_JSON names a file, keeping their events there for `record`.
-async function run(args, tests, selection) {
+async function run(runs, tests, selection) {
   const outcomes = new Map();
   const events = process.env.GO_TEST_JSON
     ? createWriteStream(process.env.GO_TEST_JSON)
     : null;
-  const child = spawn("go", ["test", "-json", ...args], {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const exited = new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", (code) => resolve(code ?? 1));
-  });
-  const report = createReporter((text) => process.stdout.write(text));
-  for await (const line of createInterface({ input: child.stdout })) {
-    events?.write(`${line}\n`);
-    recordOutcome(outcomes, line);
-    report(line);
+  if (runs.length > 1)
+    console.log(
+      `The test name pattern is too long for one command line; the slice runs as ${runs.length} go test runs in turn.`,
+    );
+  let code = 0;
+  for (const args of runs) {
+    const child = spawn("go", ["test", "-json", ...args], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const exited = new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (status) => resolve(status ?? 1));
+    });
+    const report = createReporter((text) => process.stdout.write(text));
+    for await (const line of createInterface({ input: child.stdout })) {
+      events?.write(`${line}\n`);
+      recordOutcome(outcomes, line);
+      report(line);
+    }
+    // Every run goes ahead after a failure, so one slice reports all of them.
+    const status = await exited;
+    if (code === 0) code = status;
   }
-  const code = await exited;
   if (events) await new Promise((resolve) => events.end(resolve));
   const skipped = skippedTests(outcomes);
   if (skipped.length)
@@ -450,7 +495,12 @@ async function main() {
   if (!selection.names.length) return;
   process.exit(
     await run(
-      [...flags, "-run", runPattern(selection.names), ...selection.packages],
+      runBatches(tests, selection).map((batch) => [
+        ...flags,
+        "-run",
+        batch.pattern,
+        ...batch.packages,
+      ]),
       tests,
       selection,
     ),

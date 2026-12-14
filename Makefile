@@ -1,6 +1,6 @@
 .PHONY: backend-format backend-lint backend-verify backend-vuln backend-test backend-test-container backend-coverage backend-vet backend-race backend-build backend-run frontend-install frontend-dev frontend-build frontend-coverage frontend-format frontend-lint frontend-docs frontend-i18n frontend-audit frontend-audit-signatures dependency-audit frontend-playwright-install frontend-e2e-smoke frontend-e2e android-sync android-test android-build ios-sync ios-build docker-build docker-up docker-down docker-status docker-logs smoke smoke-api smoke-up smoke-down smoke-status smoke-logs sensitive-check sensitive-check-test privacy-check ci-style ci-backend ci-frontend ci-local ci
 .PHONY: ci-plan ci-plan-test ci-results ci-backend-static ci-backend-coverage ci-backend-race ci-production production-smoke production-e2e
-.PHONY: backend-race-shard backend-race-durations go-test-shard-test
+.PHONY: backend-race-shard backend-race-parallel backend-race-durations go-test-shard-test
 .PHONY: frontend-e2e-container frontend-e2e-linux playwright-image-check
 .PHONY: pr-description-check pr-description-test
 .PHONY: actionlint ci-metrics ci-metrics-test
@@ -11,6 +11,11 @@ DOCKER_BUILD ?= $(DOCKER) build
 DOCKER_BUILD_ARGS ?=
 E2E_ARGS ?=
 RACE_SHARD ?= 1/1
+# The slices of make backend-race-parallel, the race slice count of CI.
+RACE_SLICES ?= 6
+# Packages each of those slices tests at once. Every package links a race test
+# binary, so the slices together keep about RACE_SLICES times this many alive.
+RACE_SLICE_PARALLELISM ?= 2
 RACE_EVENTS ?=
 RACE_RUN ?=
 RECOMMENDATION_PERF_ARGS ?=
@@ -388,6 +393,20 @@ ci-backend-race: backend-race
 backend-race-shard: export GO_TEST_JSON := $(if $(RACE_EVENTS),$(abspath $(RACE_EVENTS)))
 backend-race-shard:
 	cd backend && $(NODE) ../scripts/go-test-shard.mjs $(RACE_SHARD) -race -timeout=20m
+
+# Every slice of the race suite at once in this checkout, for a workstation
+# with several cores; backend-race runs the suite in one process, which a
+# serial package such as internal/httpapi holds to one core. It builds the test
+# binaries once first, so the slices do not compile the same packages side by
+# side, and holds each slice to RACE_SLICE_PARALLELISM packages at a time, so
+# the slices together stay within a workstation's memory. Each slice's output
+# appears when it ends: make backend-race-parallel
+backend-race-parallel:
+	cd backend && $(GO) test -race -run '^$$' ./... > /dev/null
+	$(MAKE) --no-print-directory -j$(RACE_SLICES) --output-sync=target $(addprefix backend-race-slice-,$(shell seq 1 $(RACE_SLICES)))
+
+backend-race-slice-%:
+	cd backend && $(NODE) ../scripts/go-test-shard.mjs $*/$(RACE_SLICES) -race -p=$(RACE_SLICE_PARALLELISM) -timeout=20m
 
 # Records each test's race-detector duration, which the slices balance by, from
 # the events that the race slices of a successful CI run uploaded. Refresh it

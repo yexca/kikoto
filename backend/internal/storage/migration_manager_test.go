@@ -120,6 +120,7 @@ func TestMigrateUpgradesExistingDatabaseThroughNumberedChain(t *testing.T) {
 }
 
 func TestMigratePreservesMislabeledV060Baseline(t *testing.T) {
+	skipChainUnderRace(t)
 	previousCatalog := copyNumberedMigrations(t, filepath.Join("..", "..", "migrations"))
 	contents, err := migrations.Files.ReadFile("baseline/034_v0.6.0.sql")
 	if err != nil {
@@ -260,6 +261,7 @@ func TestMigrateCanRerunOnSingleConnectionMemoryDatabase(t *testing.T) {
 }
 
 func TestMigrateAdoptsLegacyMigrationLedger(t *testing.T) {
+	skipChainUnderRace(t)
 	db := openMigrationManagerDB(t)
 	migrationDir := filepath.Join("..", "..", "migrations")
 	initialSQL, err := os.ReadFile(filepath.Join(migrationDir, "001_initial.sql"))
@@ -295,6 +297,7 @@ func TestMigrateAdoptsLegacyMigrationLedger(t *testing.T) {
 }
 
 func TestMigrateBaselineMatchesCompleteIncrementalChain(t *testing.T) {
+	skipChainUnderRace(t)
 	migrationDir := filepath.Join("..", "..", "migrations")
 	incrementalDir := copyNumberedMigrations(t, migrationDir)
 

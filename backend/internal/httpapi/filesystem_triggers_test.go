@@ -642,7 +642,9 @@ func waitForFilesystemTriggerError(t *testing.T, db *sqlutil.DB, want string) {
 
 func waitForFilesystemCondition(t *testing.T, condition func() bool, message string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// A passing condition returns at once; the deadline only bounds a failure,
+	// so it allows for a workstation running every race slice at once.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if condition() {
 			return

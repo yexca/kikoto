@@ -20,6 +20,20 @@ var chainImages = struct {
 	byVersion map[int][]byte
 }{byVersion: map[int][]byte{}}
 
+// skipChainUnderRace skips a test that replays the numbered migration chain
+// while the race detector instruments the test binary. Such a test applies
+// SQL from one goroutine, so the detector has nothing to find, yet it makes
+// the pure-Go SQLite engine many times slower: these tests were nearly all of
+// the package's race time. The coverage run executes them in full, and every
+// package that opens a storagetest database still migrates the embedded
+// catalog under the detector.
+func skipChainUnderRace(t *testing.T) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("replays the numbered migration chain; the coverage run covers it without the race detector")
+	}
+}
+
 // While a build passes a multiple of chainImageStride it keeps that image too,
 // so a later test at a lower version replays at most one stride.
 const chainImageStride = 8
@@ -31,6 +45,7 @@ const chainImageStride = 8
 // test copies does not depend on which test built it.
 func openMigratedThrough(t *testing.T, version int) *sqlutil.DB {
 	t.Helper()
+	skipChainUnderRace(t)
 	image := chainImage(t, version)
 	path := filepath.Join(t.TempDir(), "migration-manager.db")
 	if err := os.WriteFile(path, image, 0o600); err != nil {
@@ -49,6 +64,7 @@ func openMigratedThrough(t *testing.T, version int) *sqlutil.DB {
 // before any later migration runs.
 func migrateThrough(t *testing.T, db *sqlutil.DB, version int) {
 	t.Helper()
+	skipChainUnderRace(t)
 	sourceDir := filepath.Join("..", "..", "migrations")
 	if err := Migrate(db, copyNumberedMigrationsThrough(t, sourceDir, version)); err != nil {
 		t.Fatalf("migrate through %03d: %v", version, err)
@@ -60,6 +76,7 @@ func migrateThrough(t *testing.T, db *sqlutil.DB, version int) {
 // every later migration.
 func migrateToHead(t *testing.T, db *sqlutil.DB) {
 	t.Helper()
+	skipChainUnderRace(t)
 	if err := Migrate(db, filepath.Join("..", "..", "migrations")); err != nil {
 		t.Fatalf("migrate to head: %v", err)
 	}

@@ -8,6 +8,7 @@ import {
   parseShard,
   parseTestList,
   recordOutcome,
+  runBatches,
   runPattern,
   selectShard,
   shardSeconds,
@@ -217,6 +218,34 @@ test("the run pattern anchors the names and refuses an oversized argument", () =
   assert.throws(() =>
     runPattern(Array.from({ length: 10000 }, (_, index) => `TestName${index}`)),
   );
+});
+
+test("a slice whose pattern does not fit one argument runs as several go test runs, each package in one", () => {
+  const tests = new Map([
+    ["example/a", new Set(["TestAlpha", "TestBeta", "TestShared"])],
+    ["example/b", new Set(["TestGamma", "TestShared"])],
+    ["example/c", new Set(["TestDelta", "TestOther"])],
+  ]);
+  const selection = {
+    names: ["TestAlpha", "TestBeta", "TestShared", "TestGamma", "TestDelta"],
+    packages: ["example/a", "example/b", "example/c"],
+  };
+  assert.deepEqual(runBatches(tests, selection), [
+    {
+      pattern: "^(TestAlpha|TestBeta|TestShared|TestGamma|TestDelta)$",
+      packages: ["example/a", "example/b", "example/c"],
+    },
+  ]);
+  const limit = Buffer.byteLength("^(TestAlpha|TestBeta|TestShared)$");
+  const batches = runBatches(tests, selection, limit);
+  assert.deepEqual(batches, [
+    { pattern: "^(TestAlpha|TestBeta|TestShared)$", packages: ["example/a"] },
+    { pattern: "^(TestGamma|TestShared)$", packages: ["example/b"] },
+    { pattern: "^(TestDelta)$", packages: ["example/c"] },
+  ]);
+  for (const batch of batches)
+    assert.ok(Buffer.byteLength(batch.pattern) <= limit);
+  assert.throws(() => runBatches(tests, selection, 8));
 });
 
 test("a listing without any test is refused instead of partitioned into empty shards", () => {

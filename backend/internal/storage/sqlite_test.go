@@ -470,6 +470,7 @@ func TestNormalizedTagMigrationBackfillsEscapedUnicodeSnapshots(t *testing.T) {
 }
 
 func TestWorkCodeAliasMigrationBackfillsDeclaredLanguageEditions(t *testing.T) {
+	skipChainUnderRace(t)
 	migrationDir := filepath.Join("..", "..", "migrations")
 	preAliasDir := t.TempDir()
 	entries, err := os.ReadDir(migrationDir)
@@ -547,6 +548,7 @@ func TestWorkCodeAliasMigrationBackfillsDeclaredLanguageEditions(t *testing.T) {
 }
 
 func TestMigrateUpgradesV010DatabaseThroughCurrentMigrations(t *testing.T) {
+	skipChainUnderRace(t)
 	migrationDir := filepath.Join("..", "..", "migrations")
 	initialSQL, err := os.ReadFile(filepath.Join(migrationDir, "001_initial.sql"))
 	if err != nil {
