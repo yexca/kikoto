@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -253,15 +252,9 @@ func NewPolicy(destinations []Destination, options Options) (*Policy, error) {
 		return nil, violation("outbound destination allowlist is empty")
 	}
 	if options.ProxyResolvesHostnames {
-		if policy.allowPublicOrigins || len(policy.allowedHostPatterns) > 0 {
-			return nil, violation("proxy hostname resolution requires exact destination origins")
+		if err := policy.allowProxyHostnameResolution(); err != nil {
+			return nil, err
 		}
-		for _, rule := range policy.endpoints {
-			if rule.allowPrivate {
-				return nil, violation("proxy hostname resolution requires public destination origins")
-			}
-		}
-		policy.proxyResolvesHostnames = true
 	}
 	return policy, nil
 }
@@ -816,68 +809,4 @@ var nonPublicPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("2002::/16"),
 	netip.MustParsePrefix("3fff::/20"),
 	netip.MustParsePrefix("5f00::/16"),
-}
-
-func canonicalDestination(value *url.URL) (string, string, error) {
-	if value == nil {
-		return "", "", violation("outbound URL is missing")
-	}
-	scheme := strings.ToLower(value.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", "", violation("outbound URL must use HTTP or HTTPS")
-	}
-	host, err := canonicalHost(value.Hostname())
-	if err != nil {
-		return "", "", err
-	}
-	port := value.Port()
-	if port == "" {
-		if scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	endpoint, err := canonicalEndpoint(host, port)
-	if err != nil {
-		return "", "", err
-	}
-	return scheme + "://" + endpoint, endpoint, nil
-}
-
-func canonicalEndpoint(host string, port string) (string, error) {
-	host, err := canonicalHost(host)
-	if err != nil {
-		return "", err
-	}
-	portNumber, err := strconv.Atoi(port)
-	if err != nil || portNumber < 1 || portNumber > 65535 {
-		return "", violation("outbound URL port is invalid")
-	}
-	return net.JoinHostPort(host, strconv.Itoa(portNumber)), nil
-}
-
-func canonicalHost(host string) (string, error) {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	if host == "" || strings.Contains(host, "%") {
-		return "", violation("outbound URL hostname is invalid")
-	}
-	if address, err := netip.ParseAddr(host); err == nil {
-		return address.Unmap().String(), nil
-	}
-	if len(host) > 253 {
-		return "", violation("outbound URL hostname is invalid")
-	}
-	for _, label := range strings.Split(host, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return "", violation("outbound URL hostname is invalid")
-		}
-		for _, character := range label {
-			if character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || character == '-' || character == '_' {
-				continue
-			}
-			return "", violation("outbound URL hostname is invalid")
-		}
-	}
-	return host, nil
 }

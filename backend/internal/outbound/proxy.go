@@ -77,6 +77,22 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	return nil, lastErr
 }
 
+// allowProxyHostnameResolution enables Options.ProxyResolvesHostnames for a
+// policy whose origins are exact and public, so no caller input can name a
+// host that skips local address validation.
+func (p *Policy) allowProxyHostnameResolution() error {
+	if p.allowPublicOrigins || len(p.allowedHostPatterns) > 0 {
+		return violation("proxy hostname resolution requires exact destination origins")
+	}
+	for _, rule := range p.endpoints {
+		if rule.allowPrivate {
+			return violation("proxy hostname resolution requires public destination origins")
+		}
+	}
+	p.proxyResolvesHostnames = true
+	return nil
+}
+
 // proxyResolvesHost reports whether the proxy receives this destination's
 // hostname. Plain SOCKS5 declares local resolution; a bypassed destination is
 // dialed directly and an IP literal needs no DNS, so both keep local checks.
