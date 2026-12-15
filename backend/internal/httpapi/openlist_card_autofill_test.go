@@ -14,7 +14,10 @@ import (
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 )
 
-// heldDLsiteClient holds the request of one code until release is closed.
+// heldDLsiteClient holds the request of one code until release is closed. A
+// request is counted when it is asked, before the hold: a stopped job no
+// longer reports running while its held request is still out, so a count
+// taken once the job reads idle must not depend on that request returning.
 type heldDLsiteClient struct {
 	*codeCardDLsiteClient
 	held     string
@@ -23,11 +26,12 @@ type heldDLsiteClient struct {
 }
 
 func (client *heldDLsiteClient) FetchProduct(ctx context.Context, workno string) (dlsite.Product, error) {
+	product, err := client.codeCardDLsiteClient.FetchProduct(ctx, workno)
 	if workno == client.held {
 		close(client.started)
 		<-client.released
 	}
-	return client.codeCardDLsiteClient.FetchProduct(ctx, workno)
+	return product, err
 }
 
 func TestOpenListAutomaticCardFillAsksOnlyForNewCodesUntilTurnedOff(t *testing.T) {
