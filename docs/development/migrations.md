@@ -218,6 +218,7 @@ these first rows and continues through the numbered chain:
 | `baseline/102_v0.11.0.sql` | v0.11.0 | Packaged |
 | `baseline/104_v0.11.1.sql` | v0.11.1 and v0.11.2 | Packaged |
 | `baseline/107_v0.12.0.sql` | v0.12.0 | Packaged |
+| `baseline/110_v0.12.1.sql` | v0.12.1 | Packaged |
 | `compat/<schema>_dev.sql` | Development builds of the unreleased chain | Development baseline; development mode only |
 
 A checksum-only entry validates a recorded ledger row in every mode and is
@@ -275,5 +276,6 @@ matches the backup.
 | v0.11.0 | `102` | `102_v0.11.0.sql` |
 | v0.11.1, v0.11.2 | `104` | `104_v0.11.1.sql` |
 | v0.12.0 | `107` | `107_v0.12.0.sql` |
+| v0.12.1 | `110` | `110_v0.12.1.sql` |
 
 Per-release upgrade steps are in the [release notes](../history/index.md).

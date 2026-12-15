@@ -60,7 +60,7 @@ docker compose up -d
 打开 <http://127.0.0.1:7655>，输入 `docker compose logs kikoto` 中的初始化令牌，并创建管理员；随后**设置媒体库**会运行首次扫描。每一步的说明参见[入门指南](../user/zh-Hans/getting-started.md)。
 
 - **Windows**：[Kikoto Helper](https://github.com/yexca/kikoto-helper) 会为你部署和管理 Kikoto。
-- **Android 和 iOS**：APK 和未签名的 IPA 会附在每个[发布版本](https://github.com/yexca/kikoto/releases)中。
+- **Android 和 iOS**：APK 和未签名的 IPA 会附在每个[发布版本](https://github.com/yexca/kikoto/releases)中。应用需要 Android 8.0 或 iOS 16.4 及以上版本。
 - **升级**：备份 `config/`，运行 `docker compose up -d --pull always`，并阅读[发布说明](../history/index.md)。
 
 > [!WARNING]

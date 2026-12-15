@@ -81,7 +81,8 @@ docker compose up -d
 - **Windows**: [Kikoto Helper](https://github.com/yexca/kikoto-helper)가 Kikoto를
   대신 배포하고 관리합니다.
 - **Android와 iOS**: APK와 서명되지 않은 IPA가 각
-  [릴리스](https://github.com/yexca/kikoto/releases)에 첨부됩니다.
+  [릴리스](https://github.com/yexca/kikoto/releases)에 첨부됩니다. 앱을
+  사용하려면 Android 8.0 이상 또는 iOS 16.4 이상이 필요합니다.
 - **업그레이드**: `config/`를 백업하고 `docker compose up -d --pull always`를
   실행한 다음 [릴리스 노트](../history/index.md)를 읽으세요.
 

@@ -85,7 +85,8 @@ library** runs the first scan. See
 - **Windows**: [Kikoto Helper](https://github.com/yexca/kikoto-helper) deploys
   and manages Kikoto for you.
 - **Android and iOS**: the APK and the unsigned IPA are attached to each
-  [release](https://github.com/yexca/kikoto/releases).
+  [release](https://github.com/yexca/kikoto/releases). The apps need
+  Android 8.0 or iOS 16.4 or later.
 - **Upgrade**: back up `config/`, run `docker compose up -d --pull always`,
   and read the [release notes](docs/history/index.md).
 

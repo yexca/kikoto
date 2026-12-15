@@ -60,7 +60,7 @@ docker compose up -d
 <http://127.0.0.1:7655> を開き、`docker compose logs kikoto` に表示されるセットアップトークンを入力して、管理者を作成します。続いて **ライブラリを設定** が最初のスキャンを実行します。各手順は[はじめに](../user/ja/getting-started.md)で説明しています。
 
 - **Windows**: [Kikoto Helper](https://github.com/yexca/kikoto-helper) が Kikoto のデプロイと管理を行います。
-- **Android と iOS**: APK と未署名の IPA が、各[リリース](https://github.com/yexca/kikoto/releases)に添付されています。
+- **Android と iOS**: APK と未署名の IPA が、各[リリース](https://github.com/yexca/kikoto/releases)に添付されています。アプリには Android 8.0 以降または iOS 16.4 以降が必要です。
 - **アップグレード**: `config/` をバックアップし、`docker compose up -d --pull always` を実行して、[リリースノート](../history/index.md)を確認してください。
 
 > [!WARNING]
