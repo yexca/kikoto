@@ -36,12 +36,14 @@ func DefaultEndpoints() Endpoints {
 }
 
 // Policy constrains requests to these endpoint origins. A non-nil proxy
-// routes them through that operator-configured forward proxy.
+// routes them through that operator-configured forward proxy, which resolves
+// these fixed public hostnames itself so a local resolver that substitutes
+// or blocks their answers does not stop proxied metadata requests.
 func (e Endpoints) Policy(proxy *url.URL) (*outbound.Policy, error) {
 	return outbound.NewPolicy([]outbound.Destination{
 		{URL: e.webBaseURL},
 		{URL: e.imageBaseURL},
-	}, outbound.Options{Proxy: proxy})
+	}, outbound.Options{Proxy: proxy, ProxyResolvesHostnames: true})
 }
 
 // NewClient creates a client constrained to these endpoint origins when the

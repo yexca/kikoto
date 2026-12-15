@@ -308,7 +308,10 @@ overrides), LLM provider and speech recognition requests, and other built-in
 requests such as the update check. An LLM provider or speech recognition
 service on Kikoto's own machine is reached at an address only that machine
 resolves, so it always connects directly.
-Destination names are resolved and validated locally, including for `socks5h`.
+Destination names are resolved and validated locally, including for `socks5h`,
+except built-in DLsite hostnames behind an `http`, `https`, or `socks5h`
+proxy: those fixed public names go to the proxy, which resolves them, so the
+proxy must only reach public destinations for them.
 **Bypass proxy** lists up to 64 hostnames, `*.domain` suffixes, IP addresses,
 and networks that every scope reaches directly; it starts with loopback, the
 container host names, private and link-local networks, and `*.local`,
@@ -320,7 +323,8 @@ HTTP(S) proxies use CONNECT tunnels to a validated numeric address for both
 HTTP and HTTPS destinations; SOCKS proxies also receive a numeric destination.
 The original HTTP Host and HTTPS certificate verification remain intact. A
 proxy must support CONNECT to the required destination ports, and the container
-must be able to resolve source hostnames. A refusing proxy fails closed.
+must be able to resolve source hostnames other than proxied DLsite ones. A
+refusing proxy fails closed.
 The proxy's configured private-address exception does not extend to
 source-returned URLs. Personal Kikoeru account imports keep their separate
 direct-only route. A request

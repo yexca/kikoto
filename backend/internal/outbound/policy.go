@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,10 +54,19 @@ type Options struct {
 	// proxy parsed by ParseProxyURL. The proxy endpoint keeps the configured
 	// private-address exception; destination URLs and redirects are still
 	// validated here. Destination DNS is validated locally and proxies receive
-	// numeric addresses, preserving the address boundary and DNS pinning.
+	// numeric addresses, preserving the address boundary and DNS pinning,
+	// unless ProxyResolvesHostnames applies.
 	// Credentials set programmatically in Proxy.User authenticate to the
 	// proxy; the endpoint itself must still pass ParseProxyURL.
 	Proxy *url.URL
+	// ProxyResolvesHostnames sends a destination hostname to an HTTP, HTTPS,
+	// or SOCKS5h proxy instead of resolving it locally, so the proxy's DNS
+	// answers. It has no effect without Proxy, for a SOCKS5 proxy, or for a
+	// bypassed or IP-literal destination, which keep local validation. It is
+	// accepted only for fixed public origins, never with AllowPublicOrigins,
+	// AllowedHostPatterns, or a private-origin exception: the proxy becomes
+	// the destination's address boundary, so no caller input may name a host.
+	ProxyResolvesHostnames bool
 }
 
 type Policy struct {
@@ -73,6 +81,8 @@ type Policy struct {
 	headerTimeout       time.Duration
 	proxy               *url.URL
 	proxyEndpoint       string
+	// proxyResolvesHostnames lets the proxy resolve destination hostnames.
+	proxyResolvesHostnames bool
 	// bypass names destinations a proxied policy dials directly.
 	bypass ProxyBypass
 }
@@ -240,6 +250,11 @@ func NewPolicy(destinations []Destination, options Options) (*Policy, error) {
 	}
 	if len(policy.origins) == 0 && !policy.allowPublicOrigins && len(policy.allowedHostPatterns) == 0 {
 		return nil, violation("outbound destination allowlist is empty")
+	}
+	if options.ProxyResolvesHostnames {
+		if err := policy.allowProxyHostnameResolution(); err != nil {
+			return nil, err
+		}
 	}
 	return policy, nil
 }
@@ -642,12 +657,35 @@ func (p *Policy) validatedAddresses(ctx context.Context, host string, rule endpo
 	if len(addresses) > maxResolvedAddresses {
 		return nil, violation("outbound hostname resolved to too many addresses")
 	}
+	_, literalErr := netip.ParseAddr(host)
 	for _, address := range addresses {
 		if err := validateAddress(address, rule.allowPrivate); err != nil {
+			if literalErr != nil && isSubstituteDNSAnswer(address) {
+				return nil, violation("outbound hostname resolved to a reserved address, likely a fake-IP proxy DNS or DNS filtering answer instead of the real address")
+			}
 			return nil, err
 		}
 	}
 	return addresses, nil
+}
+
+// substituteDNSAnswerPrefixes are reserved ranges no public hostname uses but
+// that local DNS returns in place of a real answer: fake-IP proxy modes answer
+// from the benchmarking range, and filtered resolvers answer from the Teredo
+// range.
+var substituteDNSAnswerPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("2001::/32"),
+}
+
+func isSubstituteDNSAnswer(address netip.Addr) bool {
+	address = address.Unmap()
+	for _, prefix := range substituteDNSAnswerPrefixes {
+		if prefix.Contains(address) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Policy) allowsPublicHost(host string) bool {
@@ -771,68 +809,4 @@ var nonPublicPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("2002::/16"),
 	netip.MustParsePrefix("3fff::/20"),
 	netip.MustParsePrefix("5f00::/16"),
-}
-
-func canonicalDestination(value *url.URL) (string, string, error) {
-	if value == nil {
-		return "", "", violation("outbound URL is missing")
-	}
-	scheme := strings.ToLower(value.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", "", violation("outbound URL must use HTTP or HTTPS")
-	}
-	host, err := canonicalHost(value.Hostname())
-	if err != nil {
-		return "", "", err
-	}
-	port := value.Port()
-	if port == "" {
-		if scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	endpoint, err := canonicalEndpoint(host, port)
-	if err != nil {
-		return "", "", err
-	}
-	return scheme + "://" + endpoint, endpoint, nil
-}
-
-func canonicalEndpoint(host string, port string) (string, error) {
-	host, err := canonicalHost(host)
-	if err != nil {
-		return "", err
-	}
-	portNumber, err := strconv.Atoi(port)
-	if err != nil || portNumber < 1 || portNumber > 65535 {
-		return "", violation("outbound URL port is invalid")
-	}
-	return net.JoinHostPort(host, strconv.Itoa(portNumber)), nil
-}
-
-func canonicalHost(host string) (string, error) {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	if host == "" || strings.Contains(host, "%") {
-		return "", violation("outbound URL hostname is invalid")
-	}
-	if address, err := netip.ParseAddr(host); err == nil {
-		return address.Unmap().String(), nil
-	}
-	if len(host) > 253 {
-		return "", violation("outbound URL hostname is invalid")
-	}
-	for _, label := range strings.Split(host, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return "", violation("outbound URL hostname is invalid")
-		}
-		for _, character := range label {
-			if character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || character == '-' || character == '_' {
-				continue
-			}
-			return "", violation("outbound URL hostname is invalid")
-		}
-	}
-	return host, nil
 }

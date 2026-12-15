@@ -11,7 +11,8 @@ const MaxProxyBypassEntries = 64
 // ProxyBypass lists destinations a proxied policy connects to directly: exact
 // hostnames, "*.domain" for every subdomain of a domain, and IP addresses or
 // networks. Destination names are resolved here rather than by the proxy, so
-// a network also matches a hostname that resolves into it. A bypassed
+// a network also matches a hostname that resolves into it, except under a
+// policy whose proxy resolves hostnames: those match only by name. A bypassed
 // destination keeps every address rule of the policy.
 type ProxyBypass struct {
 	hosts    map[string]bool
