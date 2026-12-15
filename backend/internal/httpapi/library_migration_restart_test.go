@@ -116,8 +116,14 @@ func waitForTestLibraryMigration(t *testing.T, server *Server) int64 {
 			t.Fatalf("library migration failed in %s: %+v", status.Phase, status)
 		}
 		if status.Status == "completed" {
-			if server.layoutMigrationActive.Load() {
-				t.Fatal("maintenance remains active after migration")
+			// The migration records completion before it leaves maintenance,
+			// so a poll can see the status a moment before the flag clears.
+			left := time.Now().Add(testHangTimeout)
+			for server.layoutMigrationActive.Load() {
+				if time.Now().After(left) {
+					t.Fatal("maintenance remains active after migration")
+				}
+				time.Sleep(time.Millisecond)
 			}
 			var scanRunID int64
 			if err := server.db.QueryRow(`SELECT scan_run_id FROM library_layout_migration WHERE id = 1`).Scan(&scanRunID); err != nil {
