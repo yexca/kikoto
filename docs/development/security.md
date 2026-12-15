@@ -53,7 +53,12 @@ default clients and transports elsewhere
 - Preserve these checks when a proxy is configured. Resolve locally and send
   only the validated numeric destination through CONNECT or SOCKS, retaining
   the original HTTP Host and HTTPS certificate verification. A proxy's private
-  endpoint exception grants no additional destination permission.
+  endpoint exception grants no additional destination permission. Only a
+  policy whose origins are fixed public hostnames, with no compatibility
+  mode, host allowlist, or private-origin exception, may let the proxy
+  resolve them (`ProxyResolvesHostnames`); the built-in DLsite policy is the
+  one that does. Never enable it where a caller, setting, or response can
+  name the host.
 - Bound connection and response time, metadata body size, media destination
   size, concurrency, and retry count. Stream large bodies instead of buffering
   them.

@@ -15,7 +15,9 @@ credentials on allowed origin changes, validates the complete DNS answer, and
 dials one of those same validated numeric addresses. Built-in public metadata
 destinations reject private and reserved addresses; a NAT64 well-known-prefix
 address (`64:ff9b::/96`) is judged by the IPv4 address it embeds, so DNS64
-networks keep working. Administrator-configured
+networks keep working. A hostname rejected for an answer in `198.18.0.0/15` or
+`2001::/32`, the ranges fake-IP proxy DNS and filtering resolvers return,
+reports that likely cause. Administrator-configured
 source origins may explicitly reach private LAN addresses.
 
 Requests to a compatible remote source send `Accept-Language`: on behalf of a
@@ -73,7 +75,14 @@ may instead name one operator-configured forward proxy, optionally with
 credentials; it then dials only that proxy endpoint, with the configured
 private-address exception, while URL, origin, and redirect checks still apply
 to each request. Destination DNS is validated locally, and HTTP(S) CONNECT or
-SOCKS tunnels target the same validated numeric address. Original Host and TLS
+SOCKS tunnels target the same validated numeric address. The built-in DLsite
+policy (`outbound.Options.ProxyResolvesHostnames`) is the one exception: its
+fixed public origins take no host from callers or responses, so an HTTP,
+HTTPS, or SOCKS5h proxy receives their hostnames and resolves them, and a
+local resolver that substitutes or blocks DLsite answers does not stop proxied
+metadata. That proxy is the address boundary for those two hostnames. A plain
+SOCKS5 proxy, a bypassed hostname, and the direct route resolve them locally.
+Original Host and TLS
 certificate checks are preserved; a configured proxy does not expand a
 destination's private-address permission. The
 `outbound_proxy_config` setting holds an ordered proxy list, routes for the
@@ -82,10 +91,13 @@ and a bypass list; a stored configuration without the bypass list uses
 `proxyconfig.DefaultBypass`. `internal/proxyconfig` validates it and resolves
 a scope to proxies. A proxied policy dials a destination the bypass list
 matches by hostname or by validated address directly, under the same address
-rules. Each
+rules; a hostname the proxy resolves can match only by name. Each
 request path builds one policy transport per resolved proxy behind a priority
 failover transport; the opt-in direct fallback adds a direct policy transport
-that the failover always tries last. The DLsite transport and the pooled remote-source
+that the failover always tries last. A policy violation ends the failover
+without trying later routes, so a DLsite answer that a plain SOCKS5 route
+rejects locally also skips a later route whose proxy would resolve the
+hostname. The DLsite transport and the pooled remote-source
 transports rebuild when their resolved proxies or bypass list change and close the previous
 idle connections. A legacy `metadata_proxy_url` value is read as a DLsite route
 until the proxy configuration is first saved. Connection, response-header, response-read idle,

@@ -251,8 +251,13 @@ of [Cleanup](#cleanup).
   `host.docker.internal` in a container) but does not let you edit it, so only
   the protocol, port, and optional username and password are set. Other
   proxies also take an address. Protocols are HTTP, HTTPS, SOCKS5, and
-  SOCKS5h. Saved passwords are never shown again; leave the field empty to keep
-  one. Every change saves immediately.
+  SOCKS5h. With HTTP, HTTPS, or SOCKS5h the proxy looks up DLsite addresses
+  itself, so DLsite requests work through it even when the server's own DNS
+  returns wrong DLsite addresses. With SOCKS5 Kikoto looks them up, and a
+  wrong address fails the DLsite request without trying the proxies listed
+  below it, so place SOCKS5 proxies after the others. Saved passwords are
+  never shown again; leave the field empty to keep one. Every change saves
+  immediately.
 - **Proxy scope** chooses where proxies apply: **DLsite** (metadata, covers,
   and creator catalogs), **Remote sources** (browsing, playback, and
   downloads), **ASR & LLM** ([speech recognition services](#asr-services) and
@@ -271,7 +276,8 @@ of [Cleanup](#cleanup).
   domain, an IP address, or a network such as `192.168.0.0/16`. Kikoto
   resolves hostnames itself, so a network also matches a hostname that
   resolves into it: `nas` resolving to an address in `192.168.0.0/16` connects
-  directly. The list starts with this machine, the container host,
+  directly. DLsite hostnames that the proxy looks up match only by name.
+  The list starts with this machine, the container host,
   private networks, and local domain names: `localhost`, `127.0.0.0/8`, `::1`, `host.docker.internal`, `gateway.docker.internal`, `host.containers.internal`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`, `*.local`, `*.lan`, `*.internal`, `*.home.arpa`. Edit it as chips,
   then **Save bypass list**; **Restore defaults** brings the default list back
   for saving. Bypassing the proxy never lets a request reach an address it

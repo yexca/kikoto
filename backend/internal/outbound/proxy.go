@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"time"
 
@@ -41,6 +42,9 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, p.connectTimeout)
 	defer cancel()
+	if p.proxyResolvesHost(host) {
+		return p.dialProxy(dialCtx, network, net.JoinHostPort(host, port))
+	}
 	addresses, err := p.validatedAddresses(dialCtx, host, rule)
 	if err != nil {
 		return nil, err
@@ -54,13 +58,10 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 		}
 		target := net.JoinHostPort(resolved.String(), port)
 		var connection net.Conn
-		switch {
-		case bypassHost || p.bypass.matchesAddress(resolved):
+		if bypassHost || p.bypass.matchesAddress(resolved) {
 			connection, err = p.dialContext(dialCtx, network, target)
-		case p.proxy.Scheme == "socks5" || p.proxy.Scheme == "socks5h":
-			connection, err = p.dialSOCKS(dialCtx, network, target)
-		default:
-			connection, err = p.dialHTTPTunnel(dialCtx, network, target)
+		} else {
+			connection, err = p.dialProxy(dialCtx, network, target)
 		}
 		if err == nil {
 			return connection, nil
@@ -76,8 +77,28 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	return nil, lastErr
 }
 
+// proxyResolvesHost reports whether the proxy receives this destination's
+// hostname. Plain SOCKS5 declares local resolution; a bypassed destination is
+// dialed directly and an IP literal needs no DNS, so both keep local checks.
+// Requests reach the dialer only after the policy matched their exact origin.
+func (p *Policy) proxyResolvesHost(host string) bool {
+	if !p.proxyResolvesHostnames || p.proxy.Scheme == "socks5" || p.bypass.matchesHost(host) {
+		return false
+	}
+	_, err := netip.ParseAddr(host)
+	return err != nil
+}
+
+func (p *Policy) dialProxy(ctx context.Context, network string, target string) (net.Conn, error) {
+	if p.proxy.Scheme == "socks5" || p.proxy.Scheme == "socks5h" {
+		return p.dialSOCKS(ctx, network, target)
+	}
+	return p.dialHTTPTunnel(ctx, network, target)
+}
+
 // The SOCKS dialer is allowed to connect only to the configured proxy. The
-// destination passed to its handshake is already numeric, even for SOCKS5h.
+// destination passed to its handshake is numeric, even for SOCKS5h, unless
+// the policy lets the proxy resolve the hostname.
 func (p *Policy) dialSOCKS(ctx context.Context, network string, target string) (net.Conn, error) {
 	var auth *proxy.Auth
 	if p.proxy.User != nil {
