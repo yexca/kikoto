@@ -114,6 +114,7 @@ func assertDemoRecommendationStorageUntouched(t *testing.T, db *sqlutil.DB, serv
 }
 
 func TestDemoRecommendationScoresAgreeAcrossReadSurfacesWithoutReadyCatalog(t *testing.T) {
+	t.Parallel()
 	db, server, sourceID := newDemoRecommendationFixture(t)
 	handler := server.Routes()
 	session := "synthetic-demo-session"
@@ -226,6 +227,7 @@ func TestDemoRecommendationScoresAgreeAcrossReadSurfacesWithoutReadyCatalog(t *t
 }
 
 func TestDemoRecommendationReadOnlyPostValidatesAdmissionAndDefaultSession(t *testing.T) {
+	t.Parallel()
 	db, server, sourceID := newDemoRecommendationFixture(t)
 	handler := server.Routes()
 	var page demoRecommendationTestPage
@@ -277,6 +279,7 @@ func TestDemoRecommendationReadOnlyPostValidatesAdmissionAndDefaultSession(t *te
 }
 
 func TestDemoRecommendationSeededPagingPreservesAdmissionAndAccurateFilters(t *testing.T) {
+	t.Parallel()
 	db, server, sourceID := newDemoRecommendationFixture(t)
 	handler := server.Routes()
 	sessionScores := map[string]int{}
@@ -398,6 +401,7 @@ func TestDemoRecommendationSeededPagingPreservesAdmissionAndAccurateFilters(t *t
 }
 
 func TestDemoRecommendationWorkerReturnsWithoutPublishingOrConsumingDirtyQueue(t *testing.T) {
+	t.Parallel()
 	db, server, _ := newDemoRecommendationFixture(t)
 	var before int
 	if err := db.QueryRow("SELECT COUNT(*) FROM recommendation_catalog_dirty").Scan(&before); err != nil {
@@ -415,7 +419,7 @@ func TestDemoRecommendationWorkerReturnsWithoutPublishingOrConsumingDirtyQueue(t
 	}()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(testHangTimeout):
 		cancel()
 		<-done
 		t.Fatal("Demo starts the real recommendation worker")
@@ -431,6 +435,7 @@ func TestDemoRecommendationWorkerReturnsWithoutPublishingOrConsumingDirtyQueue(t
 }
 
 func TestDemoRecommendationCanonicalFamilyUsesOneScoreWithoutChangingEditionDetail(t *testing.T) {
+	t.Parallel()
 	db, server, sourceID := newDemoRecommendationFixture(t)
 	canonicalCode := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	editionCode := testfixture.WorkCode(testfixture.PrefixRJ, 14)

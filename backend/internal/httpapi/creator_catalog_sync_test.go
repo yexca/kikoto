@@ -6,6 +6,7 @@ import (
 )
 
 func TestCatalogFreshnessState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.August, 12, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name          string
@@ -51,6 +52,7 @@ func TestCatalogFreshnessState(t *testing.T) {
 }
 
 func TestVoiceCatalogSyncStateMarksIncompleteAndChangedAliasesForAttention(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.August, 12, 9, 0, 0, 0, time.UTC)
 	lastSuccess := now.Add(-time.Hour).Format(time.RFC3339)
 	item := voiceSummary{DisplayName: "Example Voice", Aliases: []string{"Example Voice Alias"}}

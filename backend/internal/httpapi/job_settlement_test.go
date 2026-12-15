@@ -46,6 +46,7 @@ func loadJobState(t *testing.T, db *sqlutil.DB, jobID int64) (jobStatus, runStat
 }
 
 func TestUnfinishedJobIsSettledAndReleasesTheQueue(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		runErr    error
@@ -86,6 +87,7 @@ func TestUnfinishedJobIsSettledAndReleasesTheQueue(t *testing.T) {
 }
 
 func TestWorkflowResultWriteKeepsNodeJobAndRunAtomic(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -116,6 +118,7 @@ func TestWorkflowResultWriteKeepsNodeJobAndRunAtomic(t *testing.T) {
 }
 
 func TestRetryableErrorRequeuesJobItsExecutorLeftRunning(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -136,6 +139,7 @@ func TestRetryableErrorRequeuesJobItsExecutorLeftRunning(t *testing.T) {
 }
 
 func TestSettlementLeavesJobHeldByAnotherLease(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -157,6 +161,7 @@ func TestSettlementLeavesJobHeldByAnotherLease(t *testing.T) {
 }
 
 func TestManualRecoveryLeavesExecutingAndQueuedJobsAlone(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -205,6 +210,7 @@ func TestManualRecoveryLeavesExecutingAndQueuedJobsAlone(t *testing.T) {
 }
 
 func TestOrphanSweepSettlesOnlyReleasedLeases(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -238,6 +244,7 @@ func TestOrphanSweepSettlesOnlyReleasedLeases(t *testing.T) {
 // A run cancelled while its job was still working keeps its cancellation when
 // the job writes its result afterwards.
 func TestLateJobResultKeepsCancelledRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -266,6 +273,7 @@ func TestLateJobResultKeepsCancelledRun(t *testing.T) {
 // A single-file job writes its node, job, and run result together, so a
 // failed run write leaves the job running under its lease for settlement.
 func TestSingleFileJobResultIsAtomic(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -292,6 +300,7 @@ func TestSingleFileJobResultIsAtomic(t *testing.T) {
 // A local scan cancelled before it records its result stays cancelled, and its
 // trigger keeps what the cancellation left.
 func TestLateLocalScanResultKeepsCancelledRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), LocalScanDepth: 2})

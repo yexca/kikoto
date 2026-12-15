@@ -13,6 +13,7 @@ import (
 // A mark, rating, personal tag, or list change made through an edition's URL
 // lands on the family's canonical work.
 func TestEditionWritesLandOnTheCanonicalWork(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -66,6 +67,7 @@ func TestEditionWritesLandOnTheCanonicalWork(t *testing.T) {
 // Reads that name an edition see the state its family's canonical work holds:
 // list membership counts, card lists, personal tags, and ratings.
 func TestEditionReadsSeeTheCanonicalWorkState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');

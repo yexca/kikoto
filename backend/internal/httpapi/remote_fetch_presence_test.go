@@ -14,6 +14,7 @@ import (
 // A Fetch that publishes a file a scan already recorded keeps the location on
 // the item that holds it, whichever item the plan names.
 func TestFetchRegistrationKeepsRecordedPathOnItsMediaItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
@@ -67,6 +68,7 @@ func TestFetchRegistrationKeepsRecordedPathOnItsMediaItem(t *testing.T) {
 // location: registration resolves the path's item in its own write
 // transaction, after the scan commits.
 func TestFetchRegistrationWaitsForAScanRecordingThePath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()

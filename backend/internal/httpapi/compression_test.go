@@ -51,6 +51,7 @@ func decodeGzipBody(t *testing.T, response *httptest.ResponseRecorder) string {
 }
 
 func TestGzipCompressesLargeJSONForAcceptingClients(t *testing.T) {
+	t.Parallel()
 	handler := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"items": strings.Repeat("kikoto ", 400)})
 	}
@@ -67,6 +68,7 @@ func TestGzipCompressesLargeJSONForAcceptingClients(t *testing.T) {
 }
 
 func TestGzipLeavesIneligibleResponsesUnchanged(t *testing.T) {
+	t.Parallel()
 	sse := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 		_, _ = io.WriteString(w, "data: "+largeCompressibleBody+"\n\n")
@@ -111,6 +113,7 @@ func TestGzipLeavesIneligibleResponsesUnchanged(t *testing.T) {
 }
 
 func TestGzipFlushCommitsBufferedResponse(t *testing.T) {
+	t.Parallel()
 	handler := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"partial":`)
@@ -149,6 +152,7 @@ func newStaticTestServer(t *testing.T) http.Handler {
 }
 
 func TestStaticAppCacheControlByPathClass(t *testing.T) {
+	t.Parallel()
 	handler := newStaticTestServer(t)
 	for target, want := range map[string]struct {
 		status       int
@@ -183,6 +187,7 @@ func TestStaticAppCacheControlByPathClass(t *testing.T) {
 }
 
 func TestStaticAppCompressesHashedAssetsButNotRanges(t *testing.T) {
+	t.Parallel()
 	handler := newStaticTestServer(t)
 	request := gzipTestRequest("/assets/index-abc123.js", true)
 	response := httptest.NewRecorder()

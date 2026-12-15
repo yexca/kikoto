@@ -51,6 +51,7 @@ func assertCaseScanState(t *testing.T, server *Server, root, availability, folde
 }
 
 func TestIncrementalLocalScanPreservesCaseDistinctScopes(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	requireCaseDistinctScanDirectories(t, root)
 	upper := "A/" + testfixture.WorkCode(testfixture.PrefixRJ, 0)
@@ -85,6 +86,7 @@ func TestIncrementalLocalScanPreservesCaseDistinctScopes(t *testing.T) {
 }
 
 func TestIncrementalLocalScanReconcilesCaseDistinctDuplicateRoots(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	requireCaseDistinctScanDirectories(t, root)
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 0)

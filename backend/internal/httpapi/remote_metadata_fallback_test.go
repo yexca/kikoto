@@ -111,6 +111,7 @@ func syntheticPNG(t *testing.T) []byte {
 // workInfo, and no catalog page is scanned. The configured loopback origins
 // exercise the administrator's private-origin exception.
 func TestRemoteFallbackFillsWorkDLsiteReportsNotFound(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 20, dlsite.ErrNoProduct)
 	var hitsA, hitsB, listHits atomic.Int32
 	remoteA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +231,7 @@ func TestRemoteFallbackFillsWorkDLsiteReportsNotFound(t *testing.T) {
 // Timeouts, rate limits and other retryable DLsite failures never contact a
 // remote source, and neither does an explicit not-found while the switch is off.
 func TestRemoteFallbackRunsOnlyForExplicitNotFoundWhenEnabled(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		failure error
@@ -263,6 +265,7 @@ func TestRemoteFallbackRunsOnlyForExplicitNotFoundWhenEnabled(t *testing.T) {
 
 // A cached catalog description of the same code is reused without a request.
 func TestRemoteFallbackReusesCachedCatalogJSON(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 22, dlsite.ErrNoProduct)
 	var hits atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -304,6 +307,7 @@ func TestRemoteFallbackReusesCachedCatalogJSON(t *testing.T) {
 // oversized body is rejected whole, and a cover on an unconfigured private
 // origin is never fetched.
 func TestRemoteFallbackRequestBoundary(t *testing.T) {
+	t.Parallel()
 	var outsideHits atomic.Int32
 	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		outsideHits.Add(1)
@@ -384,6 +388,7 @@ func TestRemoteFallbackRequestBoundary(t *testing.T) {
 // Cancellation releases a lookup that the source never answers and records no
 // outcome for it.
 func TestRemoteFallbackCancellation(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		t.Run(strconv.FormatBool(explicit), func(t *testing.T) {
 			f := newRemoteFallbackFixture(t, 24, dlsite.ErrNoProduct)
@@ -418,7 +423,7 @@ func TestRemoteFallbackCancellation(t *testing.T) {
 			}()
 			select {
 			case <-started:
-			case <-time.After(5 * time.Second):
+			case <-time.After(testHangTimeout):
 				cancel()
 				t.Fatal("metadata lookup did not start")
 			}
@@ -428,7 +433,7 @@ func TestRemoteFallbackCancellation(t *testing.T) {
 				if !errors.Is(err, context.Canceled) {
 					t.Fatalf("cancelled lookup returned %v", err)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(testHangTimeout):
 				t.Fatal("cancelled lookup did not return")
 			}
 			if status := f.providerStatus(t, "kikoeru_source_example_remote_a"); status != "" {
@@ -439,6 +444,7 @@ func TestRemoteFallbackCancellation(t *testing.T) {
 }
 
 func TestRemoteMetadataFallbackSettingsValidateAndRequeue(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 25, dlsite.ErrNoProduct)
 	capable := f.addSource(t, "A", 10, "https://source.example.invalid/a")
 	disabledCapability := f.addSource(t, "B", 20, "https://source.example.invalid/b")

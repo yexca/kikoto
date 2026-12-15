@@ -72,6 +72,7 @@ func decodeProxySettings(t *testing.T, response *httptest.ResponseRecorder) prox
 }
 
 func TestUpdateSettingsPersistsProxiesWithoutReturningPasswords(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{HostProxyHost: "host.docker.internal"})
 	hostProxy := map[string]any{
@@ -137,6 +138,7 @@ func TestUpdateSettingsPersistsProxiesWithoutReturningPasswords(t *testing.T) {
 }
 
 func TestSettingsReturnEmptyProxySelectionsAsArrays(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	request := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{ID: 1, Permissions: []string{"sources:write"}}))
@@ -165,6 +167,7 @@ func TestSettingsReturnEmptyProxySelectionsAsArrays(t *testing.T) {
 }
 
 func TestLegacyMetadataProxyBecomesDLsiteRoute(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES (?, '"socks5://192.0.2.10:1080"')`, legacyMetadataProxySetting); err != nil {
 		t.Fatal(err)
@@ -216,6 +219,7 @@ func closedProxyURL(t *testing.T) string {
 }
 
 func TestMetadataClientFollowsProxyRouteChanges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	useSyntheticMetadataDNS(t, server)
@@ -243,6 +247,7 @@ func TestMetadataClientFollowsProxyRouteChanges(t *testing.T) {
 }
 
 func TestMetadataClientFailsOverToNextProxyByPriority(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	useSyntheticMetadataDNS(t, server)
@@ -259,6 +264,7 @@ func TestMetadataClientFailsOverToNextProxyByPriority(t *testing.T) {
 }
 
 func TestMetadataClientFailsClosedForUnusableStoredProxy(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES (?, '"ftp://192.0.2.10:21"')`, legacyMetadataProxySetting); err != nil {
 		t.Fatal(err)
@@ -304,6 +310,7 @@ func newForwardRecordingProxy(t *testing.T, hosts *atomic.Value, authorization *
 }
 
 func TestRemoteSourceRequestsFollowProxyRouteAndSourceOverride(t *testing.T) {
+	t.Parallel()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "direct")
 	}))
@@ -372,6 +379,7 @@ func TestRemoteSourceRequestsFollowProxyRouteAndSourceOverride(t *testing.T) {
 }
 
 func TestAppUpdateCheckFollowsOtherProxyRoute(t *testing.T) {
+	t.Parallel()
 	var otherHost, dlsiteHost atomic.Value
 	otherProxy := newForwardRecordingProxy(t, &otherHost, nil)
 	dlsiteProxy := newForwardRecordingProxy(t, &dlsiteHost, nil)
@@ -422,6 +430,7 @@ func TestAppUpdateCheckFollowsOtherProxyRoute(t *testing.T) {
 }
 
 func TestRemoteSourceFallsBackToDirectOnlyWhenEnabled(t *testing.T) {
+	t.Parallel()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "direct")
 	}))

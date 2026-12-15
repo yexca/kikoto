@@ -8,6 +8,7 @@ import (
 )
 
 func TestCopyFileCopiesAcrossChunkBoundaries(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	content := make([]byte, 2*copyFileBufferBytes+123)
 	for index := range content {

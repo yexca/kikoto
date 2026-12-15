@@ -10,6 +10,7 @@ import (
 // A location a folder edit moved to another file in place streams that file at
 // once, not the earlier path a cached target still names.
 func TestMediaStreamTargetFollowsALocationMovedInPlace(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	for _, statement := range []string{

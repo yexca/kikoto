@@ -44,6 +44,7 @@ func runQueuedLocalScan(t *testing.T, server *Server) (int64, error) {
 // An unmounted Docker volume leaves an empty directory behind. A scan of it
 // must not report the whole library missing.
 func TestLocalScanOfUnmountedLibraryRootMarksNothingMissing(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 3})
@@ -93,6 +94,7 @@ func TestLocalScanOfUnmountedLibraryRootMarksNothingMissing(t *testing.T) {
 // A work saved deeper than the scan reaches cannot be seen by that scan, so it
 // must keep its state; the effective depth also rises to reach Fetch folders.
 func TestLocalScanDepthReachesFetchFoldersAndSparesDeeperWorks(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 3})
@@ -134,6 +136,7 @@ func TestLocalScanDepthReachesFetchFoldersAndSparesDeeperWorks(t *testing.T) {
 }
 
 func TestLocalScanInPoolModeSkipsOfflinePoolsAndUnregisteredFolders(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 2})
@@ -191,6 +194,7 @@ func TestLocalScanInPoolModeSkipsOfflinePoolsAndUnregisteredFolders(t *testing.T
 }
 
 func TestLocalScanPreservesCopiesOutsideItsScope(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{localScanModeFull, localScanModeIncremental} {
 		for _, boundary := range []string{"offline pool", "scan depth"} {
 			for _, found := range []bool{true, false} {
@@ -284,6 +288,7 @@ func TestLocalScanPreservesCopiesOutsideItsScope(t *testing.T) {
 // A scan that reads the work folder no longer offers them as files of the
 // work, while the work's real files stay available.
 func TestLocalScanMarksIgnoredEntriesInsideAReadWorkFolderMissing(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 2})
@@ -334,6 +339,7 @@ func assertLocalScanLocationAvailability(t *testing.T, db *sqlutil.DB, path, wan
 // enforces them and by an injected read error everywhere, so the invariant is
 // checked on every platform.
 func TestLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T) {
+	t.Parallel()
 	t.Run("permissions", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("folder permissions are not enforced for this user; the injected read error subtest covers the scan")
@@ -432,6 +438,7 @@ func assertLocalScanLeavesIgnoredAndUnreadableFoldersUnseen(t *testing.T, lock f
 // and it is never indexed in the meantime. A folder in a recycle bin, or in an
 // offline pool, keeps its state.
 func TestLocalScanRetiresFolderRecordsInMetadataDirectories(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 3})
@@ -532,6 +539,7 @@ func TestLocalScanRetiresFolderRecordsInMetadataDirectories(t *testing.T) {
 // while its presence names a folder the scan cannot see. Losing the visible
 // folder leaves that presence's state alone, as a full scan does.
 func TestIncrementalLocalScanKeepsPresenceOfAFolderOutsideItsScope(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 2})
@@ -570,6 +578,7 @@ func TestIncrementalLocalScanKeepsPresenceOfAFolderOutsideItsScope(t *testing.T)
 // folders disappears, the files below it disappear with it, while a folder the
 // scan found, even one inside the vanished record, keeps its files.
 func TestLocalScanMarksFilesOfAVanishedFolderOfASeveralFolderWorkMissing(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot, LocalScanDepth: 3})

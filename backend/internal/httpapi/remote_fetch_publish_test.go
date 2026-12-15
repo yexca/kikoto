@@ -13,6 +13,7 @@ import (
 // including a change made after staging, and a linked subfolder the Fetch
 // does not write into does not stop it.
 func TestFetchIntoAnExistingFolderPlacesOnlyItsOwnFiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, _, plan := newFetchPublishFixture(t)
 	target := filepath.Join(server.cfg.DataRoot, filepath.FromSlash(plan.SaveRoot))
@@ -75,6 +76,7 @@ func TestFetchIntoAnExistingFolderPlacesOnlyItsOwnFiles(t *testing.T) {
 // until the Fetch completes; a placement interrupted between the two renames
 // finishes from the staged file.
 func TestFetchKeepsAReplacedFileRecoverableUntilCompletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, _, plan := newFetchPublishFixture(t)
 	target := filepath.Join(server.cfg.DataRoot, filepath.FromSlash(plan.SaveRoot))
@@ -98,6 +100,7 @@ func TestFetchKeepsAReplacedFileRecoverableUntilCompletion(t *testing.T) {
 // A staged file removed by hand before its placement leaves nothing half
 // done: the replaced file returns to its place and the Fetch stages again.
 func TestFetchPlacementRestoresAReplacedFileWhenItsStagedFileIsGone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db, plan := newFetchPublishFixture(t)
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -131,6 +134,7 @@ func TestFetchPlacementRestoresAReplacedFileWhenItsStagedFileIsGone(t *testing.T
 // A retry that stages a file an earlier attempt already placed finds the same
 // content in the target and keeps the earlier backup of the replaced file.
 func TestFetchRetryKeepsAFileAnEarlierAttemptPlaced(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, _, plan := newFetchPublishFixture(t)
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -153,6 +157,7 @@ func TestFetchRetryKeepsAFileAnEarlierAttemptPlaced(t *testing.T) {
 // back to staging, and the Fetch is verified again rather than left
 // publishing, so a retry publishes the same staged files.
 func TestFetchPublicationThatFailsPartWayPutsBackWhatItPlaced(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db, _ := newFetchPublishFixture(t)
 	root := "Library/RJ00000000"

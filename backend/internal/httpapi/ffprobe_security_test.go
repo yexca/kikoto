@@ -16,6 +16,7 @@ import (
 )
 
 func TestLocalFFprobeRejectsEmbeddedNetworkPlaylist(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		t.Skip("ffprobe is not installed")
 	}
@@ -47,6 +48,7 @@ func TestLocalFFprobeRejectsEmbeddedNetworkPlaylist(t *testing.T) {
 }
 
 func TestLocalFFprobeSeparatesRejectedFilesFromCancelledProbes(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		t.Skip("ffprobe is not installed")
 	}

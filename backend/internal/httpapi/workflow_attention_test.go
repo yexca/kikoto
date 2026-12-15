@@ -14,6 +14,7 @@ import (
 // A run can be acknowledged once it is terminal and nothing retryable is left:
 // a product reported as not found, such as a delisted work, may stay pending.
 func TestWorkflowAcknowledgementRequiresTerminalRunWithoutRetryableIssues(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID := insertWorkflowGraphAPIUser(t, db, "example_reviewer")
@@ -57,6 +58,7 @@ func TestWorkflowAcknowledgementRequiresTerminalRunWithoutRetryableIssues(t *tes
 }
 
 func TestDemoWorkflowAcknowledgementIsReadOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if err := server.BootstrapDemo(context.Background()); err != nil {

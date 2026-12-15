@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseDLsiteSnapshotUsesLanguageEditionOrigin(t *testing.T) {
+	t.Parallel()
 	raw := `{"product":{"workno":"RJ00000001","product_name":"Chinese title","language_editions":[{"workno":"RJ00000000","display_order":1,"label":"日本語","lang":"JPN"},{"workno":"RJ00000001","display_order":3,"label":"簡体中文（公式翻訳）","lang":"CHI_HANS"}]},"_kikoto":{"response_language":"ja-jp","edition_language":"CHI_HANS"}}`
 	metadata := parseDLsiteSnapshot(raw)
 	if metadata.BaseCode != "RJ00000000" {
@@ -30,6 +31,7 @@ func TestParseDLsiteSnapshotUsesLanguageEditionOrigin(t *testing.T) {
 }
 
 func TestWorkSummariesKeepAllProviderTags(t *testing.T) {
+	t.Parallel()
 	genres := ""
 	remoteTags := make([]kikoeru.Tag, 0, 12)
 	for index := 1; index <= 12; index++ {

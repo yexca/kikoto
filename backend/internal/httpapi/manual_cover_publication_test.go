@@ -16,6 +16,7 @@ import (
 )
 
 func TestManualCoverInterruptedCopyDoesNotPublishAnAsset(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	directory := t.TempDir()
@@ -38,6 +39,7 @@ func TestManualCoverInterruptedCopyDoesNotPublishAnAsset(t *testing.T) {
 }
 
 func TestManualCoverFailurePreservesCommittedAssetAndCleansOrphans(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
 	path := filepath.Join(f.server.cfg.DataRoot, "RJ00000000", "cover.jpg")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

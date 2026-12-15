@@ -23,6 +23,7 @@ func directVideoProbe(format string, video playbackProbeStream, audioCodec strin
 }
 
 func TestDirectVideoPlaybackMatchesContainerAndDecoderCapabilities(t *testing.T) {
+	t.Parallel()
 	h264 := func(profile string, level int, pixelFormat string) playbackProbeStream {
 		return playbackProbeStream{CodecName: "h264", CodecTag: "avc1", Profile: profile, Level: level, PixelFmt: pixelFormat, Width: 1920, Height: 1080}
 	}
@@ -232,6 +233,7 @@ func TestDirectVideoPlaybackMatchesContainerAndDecoderCapabilities(t *testing.T)
 }
 
 func TestPlaybackCapabilitiesKeepEveryKnownVideoKey(t *testing.T) {
+	t.Parallel()
 	values := append(slices.Clone(videoPlaybackCapabilityKeys), "video-mp4-h264-flac", "", " AUDIO-MP3 ")
 	query := url.Values{"capabilities": []string{strings.Join(values, ",")}}
 	request := httptest.NewRequest("GET", "/api/media/1/playback?"+query.Encode(), nil)

@@ -15,6 +15,7 @@ import (
 // A paused player stops reading, so the stream handler blocks in a write that
 // does not observe its context. The stop must still end it at once.
 func TestShutdownEndsStreamBlockedOnClientThatStoppedReading(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	writing := make(chan struct{})
 	ended := make(chan error, 1)
@@ -51,12 +52,13 @@ func TestShutdownEndsStreamBlockedOnClientThatStoppedReading(t *testing.T) {
 		if !errors.Is(cause, ErrShuttingDown) {
 			t.Fatalf("stream cancellation cause = %v, want ErrShuttingDown", cause)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("stream blocked on an unread response did not end when shutdown began")
 	}
 }
 
 func TestStreamStartedDuringShutdownIsRefused(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	if err := server.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)

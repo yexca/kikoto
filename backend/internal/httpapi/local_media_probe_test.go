@@ -16,6 +16,7 @@ import (
 )
 
 func TestLocalMediaProbeBatchesOnlyPendingLocalFiles(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, localMediaProbeBatchSize+5)
 	for _, query := range []string{
 		"UPDATE media_file_location SET duration_seconds = 120 WHERE id = 1",
@@ -62,6 +63,7 @@ func TestLocalMediaProbeBatchesOnlyPendingLocalFiles(t *testing.T) {
 }
 
 func TestLocalMediaProbeCancellationAndChangedFile(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -90,6 +92,7 @@ func TestLocalMediaProbeCancellationAndChangedFile(t *testing.T) {
 }
 
 func TestLocalMediaProbeRemembersRejectedFileVersionsOnly(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, 2)
 	calls := map[string]int{}
 	probe := func(_ context.Context, path string) (int64, bool, error) {
@@ -156,6 +159,7 @@ func TestLocalMediaProbeRemembersRejectedFileVersionsOnly(t *testing.T) {
 }
 
 func TestLocalMediaProbeWakeupsCoalesceAndStop(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, 0)
 	var senders sync.WaitGroup
 	for range 100 {
@@ -171,12 +175,13 @@ func TestLocalMediaProbeWakeupsCoalesceAndStop(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("probe worker ignored shutdown")
 	}
 }
 
 func TestLocalMediaProbeRejectsEscapingAndStalePaths(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, 2)
 	if _, err := s.db.Exec("UPDATE media_file_location SET path = '../outside.mp3' WHERE id = 1"); err != nil {
 		t.Fatal(err)

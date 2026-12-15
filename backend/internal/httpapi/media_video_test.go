@@ -8,6 +8,7 @@ import (
 )
 
 func TestLocalAndRemoteMediaKindsRecognizeVideo(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"movie.mp4", "movie.m4v", "movie.webm", "movie.mkv", "movie.mov", "movie.avi", "movie.wmv", "movie.flv", "movie.m2ts", "movie.ts", "movie.3gp", "movie.mxf"} {
 		if kind := localFileKind(path); kind != "video" {
 			t.Fatalf("localFileKind(%q) = %q, want video", path, kind)
@@ -25,6 +26,7 @@ func TestLocalAndRemoteMediaKindsRecognizeVideo(t *testing.T) {
 }
 
 func TestLocalAndRemoteMediaKindsRecognizeWMAAudio(t *testing.T) {
+	t.Parallel()
 	if got := localFileKind("track.wma"); got != "audio" {
 		t.Fatalf("localFileKind(track.wma) = %q, want audio", got)
 	}
@@ -37,6 +39,7 @@ func TestLocalAndRemoteMediaKindsRecognizeWMAAudio(t *testing.T) {
 }
 
 func TestLocalAndRemoteMediaKindsRecognizeOggAudio(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"track.ogg", "track.oga", "track.opus"} {
 		if got := localFileKind(path); got != "audio" {
 			t.Fatalf("localFileKind(%q) = %q, want audio", path, got)
@@ -51,6 +54,7 @@ func TestLocalAndRemoteMediaKindsRecognizeOggAudio(t *testing.T) {
 }
 
 func TestLoadWorkMediaDerivesKindForPreviouslyIndexedWMA(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES (701, 'RJ00000000', 'WMA fixture');
@@ -72,6 +76,7 @@ func TestLoadWorkMediaDerivesKindForPreviouslyIndexedWMA(t *testing.T) {
 }
 
 func TestLoadWorkMediaDerivesStreamURLForAvailableCacheLocation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES (711, 'RJ00000000', 'Cache fixture');
@@ -96,6 +101,7 @@ func TestLoadWorkMediaDerivesStreamURLForAvailableCacheLocation(t *testing.T) {
 }
 
 func TestParseMediaProbeOutputFindsDurationAndAudioStream(t *testing.T) {
+	t.Parallel()
 	duration, hasAudio, ok := parseMediaProbeOutput([]byte(`{
 		"streams":[{"codec_type":"video"},{"codec_type":"audio"}],
 		"format":{"duration":"61.6"}

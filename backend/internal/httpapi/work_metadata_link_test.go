@@ -19,6 +19,7 @@ func metadataLinkRequest(method string, workID int64, body string, permissions .
 }
 
 func TestWorkMetadataLinkRechecksAnUnavailableWorkFromTheLinkedCode(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000050', 'Bonus edition')`)
@@ -86,6 +87,7 @@ func TestWorkMetadataLinkRechecksAnUnavailableWorkFromTheLinkedCode(t *testing.T
 }
 
 func TestWorkMetadataLinkWithoutSyncPermissionOnlyStoresTheLink(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000052', 'Local')`)

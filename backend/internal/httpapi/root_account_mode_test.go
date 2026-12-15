@@ -18,6 +18,7 @@ import (
 )
 
 func TestEnvironmentRootAccountModeLocksManagedAccount(t *testing.T) {
+	t.Parallel()
 	configDir := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{
 		Mode: config.ModeProduction, DatabasePath: filepath.Join(configDir, "kikoto.db"),

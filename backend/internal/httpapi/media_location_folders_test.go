@@ -8,6 +8,7 @@ import (
 )
 
 func TestWorkMediaNamesTheFolderHoldingEachLocalLocation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES

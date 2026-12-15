@@ -12,6 +12,7 @@ import (
 )
 
 func TestSnapshotTagFallbackSurvivesGlobalBackfillMarkerAndEmptyProjectionIsAuthoritative(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	ctx := context.Background()

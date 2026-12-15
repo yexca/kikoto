@@ -18,6 +18,7 @@ import (
 )
 
 func TestMediaLocationCleanupKeepsLargeSelectionInOneRun(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
@@ -65,6 +66,7 @@ func TestMediaLocationCleanupKeepsLargeSelectionInOneRun(t *testing.T) {
 }
 
 func TestMediaLocationCleanupQueuesAndExecutesMixedTargets(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	cacheRoot := t.TempDir()
 	localPath := filepath.Join("RJTEST001", "audio", "local.mp3")
@@ -190,6 +192,7 @@ func TestMediaLocationCleanupQueuesAndExecutesMixedTargets(t *testing.T) {
 // The lyrics folder's marker is never indexed, so no file target deletes it;
 // deleting the work folder takes it along, but no other unindexed file.
 func TestMediaCleanupLocalRootTakesTheLyricsFolderMarker(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	root := filepath.Join(dataRoot, "library", "RJ00000024")
 	if err := os.MkdirAll(filepath.Join(root, "lyrics_kikoto", "ja"), 0o755); err != nil {
@@ -219,6 +222,7 @@ func TestMediaCleanupLocalRootTakesTheLyricsFolderMarker(t *testing.T) {
 }
 
 func TestMediaCleanupLocalRootUsesConfirmedFolderOnly(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	rootA := filepath.Join(dataRoot, "library", "RJ00000020")
 	rootB := filepath.Join(dataRoot, "library", "RJ00000021")
@@ -319,6 +323,7 @@ func TestMediaCleanupLocalRootUsesConfirmedFolderOnly(t *testing.T) {
 }
 
 func TestMediaCleanupFolderReturnsToActiveAfterRootPreflightFailure(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	root := filepath.Join(dataRoot, "library", "RJ00000022")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -368,6 +373,7 @@ func TestMediaCleanupFolderReturnsToActiveAfterRootPreflightFailure(t *testing.T
 }
 
 func TestMediaCleanupCancellationKeepsPendingTargetsAndSkipsForget(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	cacheRoot := t.TempDir()
 	localRoot := filepath.Join(dataRoot, "library", "RJ00000023")
@@ -468,6 +474,7 @@ func TestMediaCleanupCancellationKeepsPendingTargetsAndSkipsForget(t *testing.T)
 }
 
 func TestMediaCleanupRequiresDownloadsManage(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodPost, "/api/media/cleanup", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{
@@ -483,6 +490,7 @@ func TestMediaCleanupRequiresDownloadsManage(t *testing.T) {
 }
 
 func TestMediaCleanupFilesOnlyPreservesWorkState(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	mediaPath := filepath.Join(dataRoot, "RJ00000010", "track.mp3")
 	if err := os.MkdirAll(filepath.Dir(mediaPath), 0o755); err != nil {
@@ -542,6 +550,7 @@ func TestMediaCleanupFilesOnlyPreservesWorkState(t *testing.T) {
 }
 
 func TestMediaCleanupForgetWorkDeletesLogicalFamilyAndUserState(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	rootPath := filepath.Join(dataRoot, "RJ00000011")
 	mediaPath := filepath.Join(rootPath, "track.mp3")
@@ -631,6 +640,7 @@ func TestMediaCleanupForgetWorkDeletesLogicalFamilyAndUserState(t *testing.T) {
 }
 
 func TestMediaCleanupForgetWorkRetainsWorkWhenAnotherSourceIsAvailable(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	rootPath := filepath.Join(dataRoot, "RJ00000013")
 	mediaPath := filepath.Join(rootPath, "track.mp3")
@@ -692,6 +702,7 @@ func TestMediaCleanupForgetWorkRetainsWorkWhenAnotherSourceIsAvailable(t *testin
 }
 
 func TestMediaCleanupForgetWorkRequiresSourcesWrite(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodPost, "/api/media/cleanup", strings.NewReader(`{"mode":"files_and_forget_work","targets":[]}`))
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{
@@ -718,6 +729,7 @@ func assertMediaCleanupCount(t *testing.T, db *sqlutil.DB, query string, args ..
 }
 
 func TestFetchSubmissionRequiresDownloadsManage(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodPost, "/api/remote-sources/1/works/RJTEST001/fetch", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{
@@ -733,6 +745,7 @@ func TestFetchSubmissionRequiresDownloadsManage(t *testing.T) {
 }
 
 func TestFetchPlanRequiresDownloadsManageBecauseItMaySyncMetadata(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodPost, "/api/remote-sources/1/works/RJTEST001/fetch-plan", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{
@@ -750,6 +763,7 @@ func TestFetchPlanRequiresDownloadsManageBecauseItMaySyncMetadata(t *testing.T) 
 // A folder edit rewrites a location's path in place. A cleanup queued before
 // the edit leaves that file alone, deletes the rest, and reports the skip.
 func TestMediaLocationCleanupLeavesAMovedLocationAlone(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	library := filepath.Join(dataRoot, "Library")
 	if err := os.MkdirAll(library, 0o755); err != nil {

@@ -24,6 +24,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
 
+// The trigger tests stay serial: they count runs after short real settle
+// delays, which parallel load can stretch.
+
 type fakeFilesystemWatcher struct {
 	changes     chan localfs.DirectoryChange
 	invalidated chan struct{}

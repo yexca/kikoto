@@ -13,6 +13,7 @@ import (
 )
 
 func TestFetchNotificationListsAndDismissesForOwner(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('notify-user', 'Notify User', 'user')`)
 	if err != nil {
@@ -71,6 +72,7 @@ func TestFetchNotificationListsAndDismissesForOwner(t *testing.T) {
 }
 
 func TestFetchNotificationCompletesSubscriberWithoutOriginalRequestUser(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('subscriber', 'Subscriber', 'user')`)
 	if err != nil {
@@ -104,6 +106,7 @@ func TestFetchNotificationCompletesSubscriberWithoutOriginalRequestUser(t *testi
 }
 
 func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('notify-page-user', 'Notify Page User', 'user')`)
 	if err != nil {

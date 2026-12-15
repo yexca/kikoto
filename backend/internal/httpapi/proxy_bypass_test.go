@@ -28,6 +28,7 @@ func proxyPatch(t *testing.T, proxy map[string]any) string {
 // default bypass list even while the remote-source route uses a proxy, and
 // the list is edited, kept, and validated through the settings API.
 func TestProxyBypassDefaultsAndSettings(t *testing.T) {
+	t.Parallel()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "direct")
 	}))

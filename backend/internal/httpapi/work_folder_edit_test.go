@@ -208,6 +208,7 @@ func localAddition(folderID int64, path string) map[string]any {
 }
 
 func TestWorkFolderEditAddsFamilyFilesAndRemovesUnselected(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{folderEditVTTPath: lyricsFetchVTT})
 	body := map[string]any{
@@ -287,6 +288,7 @@ func TestWorkFolderEditAddsFamilyFilesAndRemovesUnselected(t *testing.T) {
 }
 
 func TestWorkFolderEditPlanResolvesTargetConflicts(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	originalName := strings.TrimPrefix(fixture.originalPath, fixture.root+"/")
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{
@@ -337,6 +339,7 @@ func TestWorkFolderEditPlanResolvesTargetConflicts(t *testing.T) {
 }
 
 func TestWorkFolderEditRejectsUnsafeRequestsWithoutWriting(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{folderEditVTTPath: lyricsFetchVTT})
 	outside := filepath.Join(fixture.dataRoot, "outside.txt")
@@ -423,6 +426,7 @@ func (fixture folderEditFixture) listRemoteAudio(t *testing.T, downloadURL strin
 }
 
 func TestWorkFolderEditFailedDownloadChangesNothing(t *testing.T) {
+	t.Parallel()
 	size := int64(len(folderEditRemoteAudio))
 	for name, test := range map[string]struct {
 		downloadURL string
@@ -472,6 +476,7 @@ func TestWorkFolderEditFailedDownloadChangesNothing(t *testing.T) {
 }
 
 func TestWorkFolderEditFamilyCheckRecordsEveryEditionsAvailability(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var searched []string
 	searchedCodes := func() []string {

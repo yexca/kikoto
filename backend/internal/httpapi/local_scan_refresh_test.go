@@ -16,6 +16,7 @@ import (
 )
 
 func TestFullLocalScanRefreshesIndexedFilesAfterRestart(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"added and removed files", "all files removed", "same-size replacement", "completed empty folder", "duplicate primary folder", "duplicate additional folder"} {
 		t.Run(scenario, func(t *testing.T) {
 			db := openMigratedTestDB(t)
@@ -125,7 +126,8 @@ func TestFullLocalScanRefreshesIndexedFilesAfterRestart(t *testing.T) {
 }
 
 func TestFullLocalScanRefreshCoalescesWithAnIndexWithoutWritingToAnOfflinePool(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
@@ -223,6 +225,7 @@ func TestFullLocalScanRefreshCoalescesWithAnIndexWithoutWritingToAnOfflinePool(t
 }
 
 func TestFullLocalScanKeepsUnchangedIndexedMediaUntouched(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	root := "RJ00000000"
 	if err := os.MkdirAll(filepath.Join(dataRoot, root), 0o755); err != nil {
@@ -282,6 +285,7 @@ func TestFullLocalScanKeepsUnchangedIndexedMediaUntouched(t *testing.T) {
 }
 
 func TestFullLocalScanSkipsAnIndexedTreeWithAnUnreadableDescendant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
@@ -365,6 +369,7 @@ func TestFullLocalScanSkipsAnIndexedTreeWithAnUnreadableDescendant(t *testing.T)
 // cannot be read skips that work, and the rest of the scan, including marking
 // works that are gone missing, still completes.
 func TestFullLocalScanSkipsAWorkWhoseTreeCannotBeReadBelowTheScanDepth(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("folder permissions are not enforced for this user")
 	}
@@ -431,6 +436,7 @@ func TestFullLocalScanSkipsAWorkWhoseTreeCannotBeReadBelowTheScanDepth(t *testin
 // A pool that goes offline after discovery leaves its works as they were and
 // is reported offline, while the other pool's works are still reconciled.
 func TestFullLocalScanSkipsAPoolThatGoesOfflineDuringTheScan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()

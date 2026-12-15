@@ -9,6 +9,7 @@ import (
 // A snapshot that names no voice actor credits the unknown voice actor; once
 // a later snapshot names a real one, the unknown credit goes.
 func TestVoiceCreditsDropTheUnknownVoiceActorOnceARealOneIsCredited(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec("INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000012', 'Example Work')"); err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestVoiceCreditsDropTheUnknownVoiceActorOnceARealOneIsCredited(t *testing.T
 // changed voice credit projection version re-projects every work, so existing
 // data loses its unknown credits too.
 func TestVoiceCreditsKeepARealCreditAgainstAnEmptySnapshot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000025', 'Example Work');

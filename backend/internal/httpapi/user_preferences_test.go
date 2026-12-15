@@ -12,6 +12,7 @@ import (
 )
 
 func TestUserPreferencesIsolationAndRecommendationSessions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, name := range []string{"synthetic-user-a", "synthetic-user-b"} {
 		if _, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES (?, ?, 'user')", name, name); err != nil {
@@ -99,6 +100,7 @@ func TestUserPreferencesIsolationAndRecommendationSessions(t *testing.T) {
 }
 
 func TestUserPreferencesRejectAnonymousAndDemoWrites(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{Mode: config.ModeDemo})
 	for _, handler := range []http.HandlerFunc{server.getUserPreferences, server.updateUserPreferences} {
 		response := httptest.NewRecorder()

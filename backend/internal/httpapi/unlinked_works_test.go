@@ -17,6 +17,7 @@ import (
 )
 
 func TestCheckUnlinkedWorkSourcesEnqueuesOneParentWorkflow(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	if _, err := db.Exec(`
@@ -59,6 +60,7 @@ func TestCheckUnlinkedWorkSourcesEnqueuesOneParentWorkflow(t *testing.T) {
 }
 
 func TestUnlinkedWorkSourceCheckKeepsMissingWorksAndLinksAvailableWorks(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/health":
@@ -127,6 +129,7 @@ func TestUnlinkedWorkSourceCheckKeepsMissingWorksAndLinksAvailableWorks(t *testi
 }
 
 func TestDeleteUnlinkedWorksDeletesWholeFamilyButKeepsFiles(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	dataRoot := t.TempDir()
@@ -200,6 +203,7 @@ func TestDeleteUnlinkedWorksDeletesWholeFamilyButKeepsFiles(t *testing.T) {
 }
 
 func TestDeleteUnlinkedWorksRequiresPermissionAndConfirmation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	server := NewServer(db, config.Config{})

@@ -11,6 +11,7 @@ import (
 )
 
 func TestRemoteWorkSaveRequiredBytesSeparatesDataAndCache(t *testing.T) {
+	t.Parallel()
 	one := int64(100)
 	two := int64(250)
 	plan := remoteWorkSavePlan{Items: []remoteWorkSavePlanItem{
@@ -32,6 +33,7 @@ func TestRemoteWorkSaveRequiredBytesSeparatesDataAndCache(t *testing.T) {
 }
 
 func TestEnsureRemoteWorkSaveDiskReserveCountsExistingTarget(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dataRoot := filepath.Join(root, "data")
 	cacheRoot := filepath.Join(root, "cache")
@@ -54,6 +56,7 @@ func TestEnsureRemoteWorkSaveDiskReserveCountsExistingTarget(t *testing.T) {
 }
 
 func TestRemoteWorkSaveDiskNeedsSkipsCachedAndStagedBytes(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dataRoot := filepath.Join(root, "data")
 	cacheRoot := filepath.Join(root, "cache")

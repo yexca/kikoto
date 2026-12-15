@@ -20,6 +20,7 @@ func occupyRealtimeResource(server *Server, kind realtimeResourceKind, fullQueue
 }
 
 func TestRealtimeLimiterFollowsALimitChange(t *testing.T) {
+	t.Parallel()
 	limiter := newRealtimeLimiter(2, 1)
 	first, err := limiter.acquire(context.Background(), time.Second)
 	if err != nil {
@@ -67,7 +68,7 @@ func TestRealtimeLimiterFollowsALimitChange(t *testing.T) {
 		if err != nil {
 			t.Fatalf("waiting acquire = %v", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("a raised limit did not wake the waiting request")
 	}
 	second()

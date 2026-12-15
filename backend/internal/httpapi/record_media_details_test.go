@@ -77,6 +77,7 @@ func (s recordTestServer) waitForRecordMediaDetails(t *testing.T) {
 // response and says how many are pending; the next listing shows them. A
 // folder that lists no such files reads nothing.
 func TestOpeningARecordFolderReadsItsPendingMediaDetails(t *testing.T) {
+	t.Parallel()
 	srv := newRecordTestServer(t)
 	calls := srv.withRecordProber()
 
@@ -113,6 +114,7 @@ func TestOpeningARecordFolderReadsItsPendingMediaDetails(t *testing.T) {
 // starts no read. Automating either needs library:write, media details takes
 // no Startup trigger, and while Record is off the scan trigger queues nothing.
 func TestRecordScanStartupAndMediaDetailsAfterTriggers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	srv := newRecordTestServer(t)
 	s := srv.server

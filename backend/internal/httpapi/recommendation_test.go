@@ -17,6 +17,7 @@ import (
 )
 
 func TestWorkRecommendationScoreUsesPositiveTagHistory(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	user, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('score-user', 'Score User', 'user')")
@@ -52,6 +53,7 @@ func TestWorkRecommendationScoreUsesPositiveTagHistory(t *testing.T) {
 }
 
 func TestPausedSimilarityNeedsRepeatedEvidence(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -83,6 +85,7 @@ func TestPausedSimilarityNeedsRepeatedEvidence(t *testing.T) {
 }
 
 func TestSimilarityNetsPositiveAgainstShelvedEvidence(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -119,6 +122,7 @@ func TestSimilarityNetsPositiveAgainstShelvedEvidence(t *testing.T) {
 }
 
 func TestFinishedHistoryIsNeutralAffinityEvidence(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -137,6 +141,7 @@ func TestFinishedHistoryIsNeutralAffinityEvidence(t *testing.T) {
 }
 
 func TestFavoritePausedHistoryDoesNotPropagateNegativePreference(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -157,6 +162,7 @@ func TestFavoritePausedHistoryDoesNotPropagateNegativePreference(t *testing.T) {
 }
 
 func TestRecommendationListScoreMatchesBreakdown(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -187,6 +193,7 @@ func TestRecommendationListScoreMatchesBreakdown(t *testing.T) {
 }
 
 func TestRecommendationSeedOrderIsStableAndExploresAcrossSeeds(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, _, _ := seedRecommendationUserCandidateAndTag(t, db)
@@ -229,6 +236,7 @@ func TestRecommendationSeedOrderIsStableAndExploresAcrossSeeds(t *testing.T) {
 }
 
 func TestWorkRecommendationContextUsesFrozenOrderingAndValidatesOwnership(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, _ := seedRecommendationUserCandidateAndTag(t, db)
@@ -297,6 +305,7 @@ func TestWorkRecommendationContextUsesFrozenOrderingAndValidatesOwnership(t *tes
 }
 
 func TestWorkRecommendationWithoutContextReportsAffinityOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)
@@ -337,6 +346,7 @@ func publishRecommendationTestCatalog(t *testing.T, server *Server) {
 }
 
 func TestRecommendationTelemetryRejectsArbitraryFieldsAndAggregates(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('telemetry-user', 'Telemetry User', 'admin')")

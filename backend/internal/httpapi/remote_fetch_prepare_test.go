@@ -10,6 +10,7 @@ import (
 )
 
 func TestPrepareRemoteFetchUsesPersistedMetadata(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
 	result, err := db.Exec("INSERT INTO work (primary_code, title) VALUES ('RJ00000003', 'Cached work')")
@@ -67,6 +68,7 @@ func TestPrepareRemoteFetchUsesPersistedMetadata(t *testing.T) {
 }
 
 func TestRemoteFetchMetadataReadyRejectsLocalizedOriginSnapshot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	result, err := db.Exec("INSERT INTO work (primary_code, title) VALUES ('RJ00000000', '中文标题')")
@@ -112,6 +114,7 @@ func TestRemoteFetchMetadataReadyRejectsLocalizedOriginSnapshot(t *testing.T) {
 }
 
 func TestRemoteFetchMetadataReadyAcceptsNonJapaneseOriginWhenLocaleMatches(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	result, err := db.Exec("INSERT INTO work (primary_code, title) VALUES ('RJ00000002', 'English title')")
@@ -157,6 +160,7 @@ func TestRemoteFetchMetadataReadyAcceptsNonJapaneseOriginWhenLocaleMatches(t *te
 }
 
 func TestRemoteFetchMetadataReadyRejectsRemoteOnlyWorkShell(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	if _, err := db.Exec("INSERT INTO work (primary_code, title) VALUES ('RJ00000001', 'Remote shell')"); err != nil {
@@ -172,6 +176,7 @@ func TestRemoteFetchMetadataReadyRejectsRemoteOnlyWorkShell(t *testing.T) {
 }
 
 func TestRemoteWorkTrackCacheReusesSnapshot(t *testing.T) {
+	t.Parallel()
 	server := newRemoteTextPreviewServer(t, "https://source.example.invalid", "https://source.example.invalid/track.mp3")
 	source, err := server.currentRemoteCacheSource(context.Background(), 7)
 	if err != nil {
@@ -200,6 +205,7 @@ func TestRemoteWorkTrackCacheReusesSnapshot(t *testing.T) {
 }
 
 func TestInvalidateRemoteWorkCacheRemovesOnlySelectedSource(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	server.remoteWorkCache["7:RJ00000002"] = remoteWorkSnapshot{}
 	server.remoteWorkCache["7:RJ00000003"] = remoteWorkSnapshot{}

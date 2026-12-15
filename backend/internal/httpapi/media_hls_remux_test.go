@@ -46,6 +46,7 @@ func keyframesEvery(step float64, end float64) []float64 {
 }
 
 func TestVideoRemuxCutsAtTheKeyframeNearestEachTarget(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		keyframes []float64
@@ -90,6 +91,7 @@ func TestVideoRemuxCutsAtTheKeyframeNearestEachTarget(t *testing.T) {
 }
 
 func TestVideoKeyframePacketsBuildTheRemuxPlaylist(t *testing.T) {
+	t.Parallel()
 	output := strings.Join([]string{
 		"packet|pts_time=1.400000|flags=K__",
 		"packet|pts_time=1.483333|flags=___",
@@ -126,6 +128,7 @@ func TestVideoKeyframePacketsBuildTheRemuxPlaylist(t *testing.T) {
 }
 
 func TestVideoRemuxFFmpegArgsCutAtTheIndexedKeyframes(t *testing.T) {
+	t.Parallel()
 	index := &videoKeyframeIndex{cuts: []float64{0, 5, 10, 15}, packets: []int{0, 120, 240, 360}, end: 18}
 	args := videoRemuxHLSFFmpegArgs("input.mkv", filepath.Join("cache", "100%"), 1, index)
 	hasPair := func(key string, value string) bool {
@@ -161,6 +164,7 @@ func TestVideoRemuxFFmpegArgsCutAtTheIndexedKeyframes(t *testing.T) {
 }
 
 func TestVideoRemuxRequiresADecodableStreamWithinTheBitrateLimit(t *testing.T) {
+	t.Parallel()
 	source := func(codec string, profile string, level int, pixelFormat string) hlsPlaybackSource {
 		return hlsPlaybackSource{Duration: 100, Probe: playbackProbe{
 			Format: playbackProbeFormat{FormatName: "matroska,webm"},
@@ -216,6 +220,7 @@ func mergeCapabilities(sets ...map[string]bool) map[string]bool {
 }
 
 func TestVideoRemuxRevisionsAreSeparateForEachCodec(t *testing.T) {
+	t.Parallel()
 	source := hlsPlaybackSource{Revision: "source"}
 	h264, hevc := videoH264Remux.revision(source), videoHEVCRemux.revision(source)
 	if h264 == hevc || h264 == source.Revision || hevc == source.Revision {
@@ -233,6 +238,7 @@ func TestVideoRemuxRevisionsAreSeparateForEachCodec(t *testing.T) {
 }
 
 func TestVideoHEVCRemuxWritesFMP4SegmentsWithAnInitializationSection(t *testing.T) {
+	t.Parallel()
 	index := &videoKeyframeIndex{cuts: []float64{0, 5, 10, 15}, packets: []int{0, 120, 240, 360}, end: 18.5}
 	args := videoHEVCRemuxHLSFFmpegArgs("input.mkv", filepath.Join("cache", "100%"), 1, index)
 	for _, expected := range [][2]string{
@@ -425,6 +431,7 @@ func (fixture *videoRemuxTestServer) packetTimes(t *testing.T, path string, stre
 }
 
 func TestVideoPlaybackChoosesDirectRemuxOrTranscode(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoRemuxTestServer(t)
 	high := "capabilities=video-mp4-h264-aac,video-h264-main,video-h264-high"
 	for _, test := range []struct {
@@ -473,6 +480,7 @@ func TestVideoPlaybackChoosesDirectRemuxOrTranscode(t *testing.T) {
 }
 
 func TestVideoRemuxSegmentsStartAtTheirKeyframesAcrossEncodes(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoRemuxTestServer(t)
 	info := fixture.playbackInfo(t, 841, "capabilities=video-mp4-h264-aac,video-h264-main,video-h264-high")
 	playlistURL, err := url.Parse(info.URL)
@@ -547,6 +555,7 @@ func TestVideoRemuxSegmentsStartAtTheirKeyframesAcrossEncodes(t *testing.T) {
 }
 
 func TestVideoHEVCRemuxSegmentsShareOneInitializationSection(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoRemuxTestServer(t)
 	if encoders, err := exec.Command(fixture.ffmpeg, "-hide_banner", "-encoders").Output(); err != nil || !bytes.Contains(encoders, []byte(" libx265 ")) {
 		t.Skip("ffmpeg has no libx265 encoder")

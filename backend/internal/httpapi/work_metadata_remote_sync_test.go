@@ -16,6 +16,7 @@ import (
 )
 
 func TestExplicitRemoteMetadataRefreshUsesFreshSnapshotWithoutTrackingFiles(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 60, dlsite.ErrNoProduct)
 	var hits atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,7 @@ func TestExplicitRemoteMetadataRefreshUsesFreshSnapshotWithoutTrackingFiles(t *t
 }
 
 func TestExplicitRemoteMetadataRefreshPreservesDLsiteValues(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 61, nil)
 	if _, err := f.db.Exec("UPDATE work SET title='Synthetic DLsite title' WHERE id=?", f.workID); err != nil {
 		t.Fatal(err)
@@ -109,6 +111,7 @@ func TestExplicitRemoteMetadataRefreshPreservesDLsiteValues(t *testing.T) {
 // Metadata issue recovery can ask one selected remote source instead of DLsite
 // while the automatic fallback is off; its fill settles the not-found issue.
 func TestMetadataIssueRetryAsksSelectedRemoteSource(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 63, dlsite.ErrNoProduct)
 	var hits atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +160,7 @@ func TestMetadataIssueRetryAsksSelectedRemoteSource(t *testing.T) {
 }
 
 func TestExplicitRemoteMetadataRefreshValidatesPermissionAndCapability(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 62, nil)
 	sourceID := f.addSource(t, "A", 10, "https://source.example.invalid")
 	actor := account.User{ID: 1, Permissions: []string{"metadata:sync"}}

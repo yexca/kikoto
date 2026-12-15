@@ -17,6 +17,7 @@ import (
 )
 
 func TestRemoteDownloadEnforcesStreamLimitBeforeReplacingTarget(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("12345678"))
 	}))
@@ -39,6 +40,7 @@ func TestRemoteDownloadEnforcesStreamLimitBeforeReplacingTarget(t *testing.T) {
 }
 
 func TestRemoteCoverUsesBoundedDownloadWriter(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt(download.CoverMaxBytes+1, 10))
 		_, _ = w.Write([]byte("x"))
@@ -57,6 +59,7 @@ func TestRemoteCoverUsesBoundedDownloadWriter(t *testing.T) {
 }
 
 func TestRemoteDownloadRejectsUnconfiguredOriginWithoutRetrying(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	source := remoteSourceForUse{Endpoint: fileSourceEndpoint{
 		APIURL:                "https://source.example.invalid/api",
@@ -83,6 +86,7 @@ func TestRemoteDownloadRejectsUnconfiguredOriginWithoutRetrying(t *testing.T) {
 }
 
 func TestRemoteDownloadHandsLongRateLimitToScheduler(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)

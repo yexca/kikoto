@@ -20,6 +20,7 @@ import (
 )
 
 func TestBuildHLSPlaylistPublishesCompleteDuration(t *testing.T) {
+	t.Parallel()
 	playlist := buildHLSPlaylist(14, "v=revision")
 	if hlsSegmentCount(14) != 3 {
 		t.Fatalf("segment count = %d, want 3", hlsSegmentCount(14))
@@ -38,6 +39,7 @@ func TestBuildHLSPlaylistPublishesCompleteDuration(t *testing.T) {
 }
 
 func TestVideoHLSFFmpegArgsBoundTheProfileToTheSegmentGrid(t *testing.T) {
+	t.Parallel()
 	args := videoHLSFFmpegArgs("input.avi", filepath.Join("cache", "100%"), 2, 14)
 	hasPair := func(key string, value string) bool {
 		for index := 0; index+1 < len(args); index++ {
@@ -86,6 +88,7 @@ func TestVideoHLSFFmpegArgsBoundTheProfileToTheSegmentGrid(t *testing.T) {
 }
 
 func TestVideoHLSSessionStopsAheadIdleOrOverTheByteLimit(t *testing.T) {
+	t.Parallel()
 	newSession := func(dir string) *hlsSession {
 		return &hlsSession{
 			profile: &videoHLSProfile, dir: dir, startedAt: time.Now(), requestedAt: time.Now(),
@@ -145,6 +148,7 @@ func TestVideoHLSSessionStopsAheadIdleOrOverTheByteLimit(t *testing.T) {
 }
 
 func TestVideoHLSCanGenerateLaterSegmentFirstAndReuseIt(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")
@@ -372,6 +376,7 @@ func (fixture *videoHLSTestServer) firstPacketTime(t *testing.T, path string, st
 }
 
 func TestVideoHLSSessionRestartsOnSeekOnTheSharedSegmentGrid(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoHLSTestServer(t, 420)
 	revision := fixture.coldRevision(t)
 	if count := hlsSegmentCount(420); count != 70 {
@@ -434,6 +439,7 @@ func TestVideoHLSSessionRestartsOnSeekOnTheSharedSegmentGrid(t *testing.T) {
 }
 
 func TestVideoHLSSessionStopsAheadOfTheViewer(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoHLSTestServer(t, 420)
 	revision := fixture.coldRevision(t)
 	if response := fixture.serve(context.Background(), revision, 0); response.Code != http.StatusOK {
@@ -465,6 +471,7 @@ func TestVideoHLSSessionStopsAheadOfTheViewer(t *testing.T) {
 }
 
 func TestVideoHLSRequestCancellationLeavesTheSharedEncodeRunning(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoHLSTestServer(t, 120)
 	revision := fixture.coldRevision(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -505,6 +512,7 @@ func TestVideoHLSRequestCancellationLeavesTheSharedEncodeRunning(t *testing.T) {
 }
 
 func TestTranscodeCacheDefaultLimitAndLRUEviction(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -532,6 +540,7 @@ func TestTranscodeCacheDefaultLimitAndLRUEviction(t *testing.T) {
 }
 
 func TestTranscodeCacheScanIncludesCompleteAudioAndOnlyStalePartialFiles(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{CacheRoot: cacheRoot})
 	readyPath := writeCacheTestFile(t, cacheRoot, "transcodes/hls/1/revision/segment-000000.ts", "ready", time.Hour)

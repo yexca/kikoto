@@ -13,6 +13,7 @@ import (
 )
 
 func TestServeMediaTextDetectsShiftJIS(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	relPath := filepath.ToSlash(filepath.Join("Library", "RJ00000000", "notes.txt"))
 	fullPath := filepath.Join(dataRoot, filepath.FromSlash(relPath))

@@ -16,6 +16,7 @@ import (
 // preferences and manual edits change presentation without requesting sibling
 // works or claiming that remote metadata is a successful DLsite sync.
 func TestRemoteFallbackLanguageTitlesReachDetailAndPersonalPreferences(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 40, dlsite.ErrNoProduct)
 	translated := testfixture.WorkCode(testfixture.PrefixRJ, 41)
 	var hits atomic.Int32

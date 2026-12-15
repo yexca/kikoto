@@ -11,6 +11,7 @@ import (
 )
 
 func TestAIProviderReceiveMaximumAPI(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"llm", "asr"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newManualOverrideFixture(t, config.Config{})

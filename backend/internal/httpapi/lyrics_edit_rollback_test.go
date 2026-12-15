@@ -12,6 +12,7 @@ import (
 )
 
 func TestLyricsEditRollbackDiagnosticsStayOutOfAPIResponses(t *testing.T) {
+	t.Parallel()
 	for _, cause := range []error{lyricsEditConflictError{}, symlinkMediaLocationError{}, mediaCleanupTargetConflictError{}} {
 		privatePath := filepath.Join(t.TempDir(), "staged-original.vtt")
 		err := errors.Join(cause, &os.PathError{Op: "rename", Path: privatePath, Err: os.ErrPermission})
@@ -24,6 +25,7 @@ func TestLyricsEditRollbackDiagnosticsStayOutOfAPIResponses(t *testing.T) {
 }
 
 func TestLyricsEditRestoresSourcesOccupiedByEarlierPublications(t *testing.T) {
+	t.Parallel()
 	var f lyricsFetchFixture
 	f = newLyricsFetchFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		// A destination is occupied while the remote addition is staged.
@@ -58,6 +60,7 @@ func TestLyricsEditRestoresSourcesOccupiedByEarlierPublications(t *testing.T) {
 }
 
 func TestLyricsEditKeepsStagingWhenRollbackCannotRestoreASource(t *testing.T) {
+	t.Parallel()
 	f := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	f.write(t, map[string]string{"lyrics_kikoto/en/b.vtt": "original-A", "lyrics_kikoto/ja/b.vtt": "original-B"})
 	language := "zh-cn"

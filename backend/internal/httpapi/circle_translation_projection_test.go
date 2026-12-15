@@ -11,6 +11,7 @@ import (
 )
 
 func TestCircleProjectionAssignsTranslatedCatalogAndAvailabilityToOriginCircle(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64
@@ -134,6 +135,7 @@ func TestCircleProjectionAssignsTranslatedCatalogAndAvailabilityToOriginCircle(t
 }
 
 func TestTranslationOnlyCircleWithoutWorkPartyRelationIsHidden(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64
@@ -186,6 +188,7 @@ func TestTranslationOnlyCircleWithoutWorkPartyRelationIsHidden(t *testing.T) {
 }
 
 func TestLoadCircleWorksLimitsLogicalWorksAfterEditionExpansion(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64

@@ -14,6 +14,7 @@ import (
 // Bulk metadata sync must populate the voice list without a restart or a
 // work-detail refresh, including when another work fails or a snapshot exists.
 func TestBulkMetadataSyncPopulatesVoiceList(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name             string
 		existingSnapshot bool

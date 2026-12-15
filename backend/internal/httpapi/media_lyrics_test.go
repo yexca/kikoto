@@ -15,6 +15,7 @@ import (
 )
 
 func TestLocalFileKindRecognizesSupportedLyrics(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"01_track.lrc", "01_track.srt", "01_track.mp3.vtt", "字幕.ass"} {
 		if got := localFileKind(path); got != "text" {
 			t.Fatalf("localFileKind(%q) = %q, want text", path, got)
@@ -26,6 +27,7 @@ func TestLocalFileKindRecognizesSupportedLyrics(t *testing.T) {
 }
 
 func TestWorkDetailSeparatesMediaAndLoadsLyricsPreference(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO user_account (id, username, role) VALUES (7, 'listener', 'user')",
@@ -81,6 +83,7 @@ func TestWorkDetailSeparatesMediaAndLoadsLyricsPreference(t *testing.T) {
 }
 
 func TestEnsureLocalMediaIndexedHonorsCompletedEmptyScan(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (31, 'RJTEST031', 'Empty work')",
@@ -100,6 +103,7 @@ func TestEnsureLocalMediaIndexedHonorsCompletedEmptyScan(t *testing.T) {
 }
 
 func TestEnsureLocalMediaIndexedIndexesRequestedEditionDespiteSiblingMedia(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	originPath := filepath.Join(dataRoot, "RJ00000005")
 	translationPath := filepath.Join(dataRoot, "RJ00000006")
@@ -166,6 +170,7 @@ func TestEnsureLocalMediaIndexedIndexesRequestedEditionDespiteSiblingMedia(t *te
 }
 
 func TestGetWorkMediaIndexesLocallyPresentEditionOnlyOnce(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	originRoot := filepath.Join(dataRoot, "RJ00000017")
 	if err := os.MkdirAll(originRoot, 0o755); err != nil {
@@ -232,6 +237,7 @@ func TestGetWorkMediaIndexesLocallyPresentEditionOnlyOnce(t *testing.T) {
 }
 
 func TestWorkDetailEditionCoverFallsBackToCanonicalAsset(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	coverFile := coverAssetRelativePath("RJ00000019", ".jpg")
 	coverPath := filepath.Join(cacheRoot, "cover", filepath.FromSlash(coverFile))
@@ -264,6 +270,7 @@ func TestWorkDetailEditionCoverFallsBackToCanonicalAsset(t *testing.T) {
 }
 
 func TestLoadWorkTranslationsPromotesMaterializedEditionMediaState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -302,6 +309,7 @@ func TestLoadWorkTranslationsPromotesMaterializedEditionMediaState(t *testing.T)
 }
 
 func TestLoadWorkTranslationsDoesNotTreatRemoteMediaAsLocal(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES (88, 'RJ00000012', 'Cached work');
@@ -342,6 +350,7 @@ func TestLoadWorkTranslationsDoesNotTreatRemoteMediaAsLocal(t *testing.T) {
 }
 
 func TestLoadWorkTranslationsOnlyResolvesDeclaredLegacyCodes(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -380,6 +389,7 @@ func TestLoadWorkTranslationsOnlyResolvesDeclaredLegacyCodes(t *testing.T) {
 }
 
 func TestResolveMediaWorkIDForRequestUsesMediaBearingEdition(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -407,6 +417,7 @@ func TestResolveMediaWorkIDForRequestUsesMediaBearingEdition(t *testing.T) {
 }
 
 func TestResolveMediaWorkIDForRequestDoesNotFallbackFromSelectedTranslation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -443,6 +454,7 @@ func translationMediaStateForCode(items []workTranslation, code string) string {
 }
 
 func TestIndexLocalMediaForWorkCoalescesConcurrentRequests(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	workPath := filepath.Join(dataRoot, "RJ00000002")
 	if err := os.MkdirAll(workPath, 0o755); err != nil {
@@ -503,6 +515,7 @@ func TestIndexLocalMediaForWorkCoalescesConcurrentRequests(t *testing.T) {
 }
 
 func TestRefreshWorkLocalFilesForcesReindex(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	workPath := filepath.Join(dataRoot, "RJTEST041")
 	if err := os.MkdirAll(workPath, 0o755); err != nil {

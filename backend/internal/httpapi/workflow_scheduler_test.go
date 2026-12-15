@@ -14,6 +14,7 @@ import (
 // bulk writer wait in the queue, also for a request that would run its job
 // inline.
 func TestWorkflowJobsOfDifferentWorkflowsRunAtOnce(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()

@@ -31,6 +31,7 @@ func describeLyricsChoices(choices []mediaLyricsChoice) []string {
 }
 
 func TestWorkMediaLyricsChoicesLeadWithAssignments(t *testing.T) {
+	t.Parallel()
 	items := []mediaItemDetail{
 		lyricsChoiceItem(1, "audio", "mp3/01 First.mp3",
 			mediaLyricsAssignmentDetail{Language: "zh-cn", LyricsMediaItemID: 12},
@@ -69,6 +70,7 @@ func TestWorkMediaLyricsChoicesLeadWithAssignments(t *testing.T) {
 }
 
 func TestWorkMediaLyricsNameMatchSurvivesItsAssignment(t *testing.T) {
+	t.Parallel()
 	items := []mediaItemDetail{
 		lyricsChoiceItem(1, "audio", "01 First.mp3", mediaLyricsAssignmentDetail{Language: "", LyricsMediaItemID: 11}),
 		lyricsChoiceItem(11, "text", "01 First.lrc"),
@@ -85,6 +87,7 @@ func TestWorkMediaLyricsNameMatchSurvivesItsAssignment(t *testing.T) {
 }
 
 func TestRemoteTrackLyricsChoicesNameFilesOfTheSameTree(t *testing.T) {
+	t.Parallel()
 	tracks := []remoteTrackDetail{
 		{Type: "folder", Title: "Disc 1", Children: []remoteTrackDetail{
 			{Type: "audio", Title: "01.wma"},
@@ -115,6 +118,7 @@ func lyricsEditTestItem(key string, relative string, language string, action str
 }
 
 func TestLyricsEditPairsNamesFirstThenTrackOrder(t *testing.T) {
+	t.Parallel()
 	audio := []lyricsEditAudio{
 		newLyricsEditAudio(1, "mp3/Track1.Original opening.mp3"),
 		newLyricsEditAudio(2, "mp3/Track2.Original ending.mp3"),
@@ -142,6 +146,7 @@ func TestLyricsEditPairsNamesFirstThenTrackOrder(t *testing.T) {
 }
 
 func TestLyricsEditPairingKeepsATracksLyricsAndSkipsLeftOutFiles(t *testing.T) {
+	t.Parallel()
 	audio := []lyricsEditAudio{
 		newLyricsEditAudio(1, "mp3/01 Opening.mp3", "zh-cn"),
 		newLyricsEditAudio(2, "mp3/02 Ending.mp3"),

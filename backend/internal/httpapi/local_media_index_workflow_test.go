@@ -102,6 +102,7 @@ func (f localMediaIndexFixture) runQueued(t *testing.T, runID int64) map[string]
 }
 
 func TestLocalMediaIndexIncrementalIndexesOnlyUnscannedWorksAndFullIndexesAll(t *testing.T) {
+	t.Parallel()
 	fixture := newLocalMediaIndexFixture(t)
 	unscanned := fixture.addWork(t, "RJ00000010", "available", false)
 	scanned := fixture.addWork(t, "RJ00000011", "available", true)
@@ -134,6 +135,7 @@ func TestLocalMediaIndexIncrementalIndexesOnlyUnscannedWorksAndFullIndexesAll(t 
 }
 
 func TestLocalMediaIndexKeepsOneActiveRunAndRetryKeepsMode(t *testing.T) {
+	t.Parallel()
 	fixture := newLocalMediaIndexFixture(t)
 	trigger := workflowRunTrigger{Type: "manual", Reason: "manual"}
 	first, err := fixture.server.enqueueLocalMediaIndex(context.Background(), trigger, localMediaIndexModeFull)
@@ -173,6 +175,7 @@ func TestLocalMediaIndexKeepsOneActiveRunAndRetryKeepsMode(t *testing.T) {
 }
 
 func TestCreateLocalMediaIndexRunValidatesMode(t *testing.T) {
+	t.Parallel()
 	fixture := newLocalMediaIndexFixture(t)
 	actor := account.User{ID: 1, Permissions: []string{"workflows:run", "metadata:sync"}}
 	post := func(body string) *httptest.ResponseRecorder {
@@ -203,6 +206,7 @@ func TestCreateLocalMediaIndexRunValidatesMode(t *testing.T) {
 // Full; Startup belongs to the scans, and an After trigger follows only the
 // local scan.
 func TestLocalMediaIndexTriggerKinds(t *testing.T) {
+	t.Parallel()
 	fixture := newLocalMediaIndexFixture(t)
 	ownerID := insertWorkflowGraphAPIUser(t, fixture.db, "local-media-index-owner")
 	if err := fixture.server.ensureSystemWorkflowDefinitions(context.Background()); err != nil {

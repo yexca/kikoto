@@ -67,6 +67,7 @@ func TestVideoKeyframeIndexOutlivesTheServer(t *testing.T) {
 }
 
 func TestOpeningAWorkPrefetchesTheKeyframesOfItsVideos(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoRemuxTestServer(t)
 	request := httptest.NewRequest(http.MethodGet, "/api/works/840/media", nil)
 	request.SetPathValue("id", "840")
@@ -107,6 +108,7 @@ func TestOpeningAWorkPrefetchesTheKeyframesOfItsVideos(t *testing.T) {
 }
 
 func TestDemoReadsKeyframesOnlyForAPlayback(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{Mode: config.ModeDemo, DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
 	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
 	server.prefetchWorkVideoKeyframes([]mediaItemDetail{{
@@ -122,6 +124,7 @@ func TestDemoReadsKeyframesOnlyForAPlayback(t *testing.T) {
 }
 
 func TestPlaybackKeyframeScanTakesTheSlotFromAPrefetch(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoRemuxTestServer(t)
 	server := fixture.server
 	prefetched, played := fixture.source(t, 841), fixture.source(t, 843)

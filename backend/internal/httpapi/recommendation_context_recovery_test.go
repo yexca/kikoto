@@ -17,6 +17,7 @@ import (
 )
 
 func TestRecommendationContextExpiryIsDistinctFromInvalidOwnership(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userID, candidateID, tagID := seedRecommendationUserCandidateAndTag(t, db)

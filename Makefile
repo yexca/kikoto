@@ -16,6 +16,10 @@ RACE_SLICES ?= 6
 # Packages each of those slices tests at once. Every package links a race test
 # binary, so the slices together keep about RACE_SLICES times this many alive.
 RACE_SLICE_PARALLELISM ?= 2
+# Parallel tests each of those packages runs at once, the default of a 4-CPU CI
+# runner. Media tests spawn ffprobe under a 5 s probe timeout, which more
+# concurrent tests across every slice can starve.
+RACE_TEST_PARALLELISM ?= 4
 RACE_EVENTS ?=
 RACE_RUN ?=
 RECOMMENDATION_PERF_ARGS ?=
@@ -395,18 +399,18 @@ backend-race-shard:
 	cd backend && $(NODE) ../scripts/go-test-shard.mjs $(RACE_SHARD) -race -timeout=20m
 
 # Every slice of the race suite at once in this checkout, for a workstation
-# with several cores; backend-race runs the suite in one process, which a
-# serial package such as internal/httpapi holds to one core. It builds the test
-# binaries once first, so the slices do not compile the same packages side by
-# side, and holds each slice to RACE_SLICE_PARALLELISM packages at a time, so
-# the slices together stay within a workstation's memory. Each slice's output
-# appears when it ends: make backend-race-parallel
+# with several cores; backend-race runs the suite in one process, where a
+# package whose tests run one after another keeps the run going on one core.
+# It builds the test binaries once first, so the slices do not compile the
+# same packages side by side, and holds each slice to RACE_SLICE_PARALLELISM
+# packages at a time, so the slices together stay within a workstation's
+# memory. Each slice's output appears when it ends: make backend-race-parallel
 backend-race-parallel:
 	cd backend && $(GO) test -race -run '^$$' ./... > /dev/null
 	$(MAKE) --no-print-directory -j$(RACE_SLICES) --output-sync=target $(addprefix backend-race-slice-,$(shell seq 1 $(RACE_SLICES)))
 
 backend-race-slice-%:
-	cd backend && $(NODE) ../scripts/go-test-shard.mjs $*/$(RACE_SLICES) -race -p=$(RACE_SLICE_PARALLELISM) -timeout=20m
+	cd backend && $(NODE) ../scripts/go-test-shard.mjs $*/$(RACE_SLICES) -race -p=$(RACE_SLICE_PARALLELISM) -parallel=$(RACE_TEST_PARALLELISM) -timeout=20m
 
 # Records each test's race-detector duration, which the slices balance by, from
 # the events that the race slices of a successful CI run uploaded. Refresh it

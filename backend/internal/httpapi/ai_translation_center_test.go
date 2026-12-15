@@ -3,6 +3,7 @@ package httpapi
 import "testing"
 
 func TestTranslationLanguageStageFromItemStates(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		states map[string]int

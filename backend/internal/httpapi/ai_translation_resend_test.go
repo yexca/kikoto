@@ -16,6 +16,7 @@ import (
 // A resend accepted while a later language is in flight must still run, and
 // cancellation during that same window must keep the run cancelled.
 func TestAITranslationResendWhileAnotherLanguageRuns(t *testing.T) {
+	t.Parallel()
 	for _, cancel := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel_%t", cancel), func(t *testing.T) {
 			var calls atomic.Int32
@@ -116,6 +117,7 @@ func TestAITranslationResendWhileAnotherLanguageRuns(t *testing.T) {
 }
 
 func TestAITranslationSettlementKeepsUnfinishedRequestUnknown(t *testing.T) {
+	t.Parallel()
 	f, response, _ := queuedLyricsTranslation(t)
 	ctx := context.Background()
 	job, claimed, err := f.server.claimNextQueuedWorkflowJob(ctx, "translation-settlement-test")

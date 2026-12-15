@@ -74,6 +74,7 @@ func (fixture mediaTextFixture) text(id string) *httptest.ResponseRecorder {
 // A text file previews from wherever its bytes are: the library, the cache, or
 // the remote source it is tracked from.
 func TestServeMediaTextReadsLocalCacheAndRemoteLocations(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamRequests++
@@ -104,6 +105,7 @@ func TestServeMediaTextReadsLocalCacheAndRemoteLocations(t *testing.T) {
 // The stored URL of a remote location is untrusted: it is requested only when
 // it stays on the source's configured origin, and only for an enabled source.
 func TestServeMediaTextKeepsRemoteLocationsOnTheConfiguredSource(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamRequests++
@@ -127,6 +129,7 @@ func TestServeMediaTextKeepsRemoteLocationsOnTheConfiguredSource(t *testing.T) {
 }
 
 func TestServeMediaTextBoundsRemoteResponses(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(strings.Repeat("a", maxTextPreviewBytes+1)))
 	}))
@@ -140,6 +143,7 @@ func TestServeMediaTextBoundsRemoteResponses(t *testing.T) {
 }
 
 func TestServeMediaAssetServesCachedImages(t *testing.T) {
+	t.Parallel()
 	fixture := newMediaTextFixture(t, "https://source.example.invalid")
 	request := httptest.NewRequest(http.MethodGet, "/api/media/6/asset", nil)
 	request.SetPathValue("id", "6")
@@ -155,6 +159,7 @@ func TestServeMediaAssetServesCachedImages(t *testing.T) {
 // text preview for: every text extension the local endpoint reads, plus any
 // file the source itself lists as text.
 func TestGetRemoteSourceWorkTextAcceptsEveryPreviewableTextFile(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("synthetic text\n"))
 	}))

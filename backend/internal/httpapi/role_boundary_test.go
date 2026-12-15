@@ -94,6 +94,7 @@ func assertAllowedOutcome(t *testing.T, response *httptest.ResponseRecorder, wan
 }
 
 func TestRemoteActionsRequireTrackOrFetchCapability(t *testing.T) {
+	t.Parallel()
 	fixture := newRoleBoundaryFixture(t)
 	// No remote source is configured, so an allowed request reaches the
 	// handler and ends in a deterministic status and API error code without
@@ -130,6 +131,7 @@ func TestRemoteActionsRequireTrackOrFetchCapability(t *testing.T) {
 }
 
 func TestContributorKeepsNoAdministrativeSurface(t *testing.T) {
+	t.Parallel()
 	fixture := newRoleBoundaryFixture(t)
 	routes := []struct {
 		method, target, body string
@@ -167,6 +169,7 @@ func TestContributorKeepsNoAdministrativeSurface(t *testing.T) {
 }
 
 func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
+	t.Parallel()
 	fixture := newRoleBoundaryFixture(t)
 	contributor, err := fixture.server.accountStore.LoadByUsername(context.Background(), "synthetic-contributor")
 	if err != nil {
@@ -221,6 +224,7 @@ func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
 }
 
 func TestContributorCannotChangeTriggersItCouldNotCreate(t *testing.T) {
+	t.Parallel()
 	fixture := newRoleBoundaryFixture(t)
 	var definitionID, triggerID int64
 	if err := fixture.server.db.QueryRow(`SELECT id FROM workflow_definition WHERE code = 'local_library_scan'`).Scan(&definitionID); err != nil {
@@ -246,6 +250,7 @@ func TestContributorCannotChangeTriggersItCouldNotCreate(t *testing.T) {
 }
 
 func TestContributorRoleAssignment(t *testing.T) {
+	t.Parallel()
 	if got := strings.Join(account.PermissionsForRole("contributor"), ","); got != "library:read,playback:use,favorites:write,tags:write,workflows:run,remote:track,remote:fetch" {
 		t.Fatalf("contributor permissions = %s", got)
 	}

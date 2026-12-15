@@ -18,6 +18,7 @@ import (
 )
 
 func TestUpdateMediaProgressUpsertsCanonicalWorkCursorWithLocationIdentity(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('progress-user', 'Progress User', 'user')")
@@ -112,6 +113,7 @@ func TestUpdateMediaProgressUpsertsCanonicalWorkCursorWithLocationIdentity(t *te
 }
 
 func TestUpdateMediaProgressRejectsLocationFromAnotherMediaItemWithoutReplacingCursor(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('location-user', 'Location User', 'user')")
@@ -152,6 +154,7 @@ func TestUpdateMediaProgressRejectsLocationFromAnotherMediaItemWithoutReplacingC
 }
 
 func TestUpdateMediaProgressReturnsNotFoundWithoutCreatingCursor(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('missing-progress-user', 'Missing Progress User', 'user')")
@@ -175,6 +178,7 @@ func TestUpdateMediaProgressReturnsNotFoundWithoutCreatingCursor(t *testing.T) {
 }
 
 func TestCanceledMediaProgressPersistenceDoesNotBlockTheNextWriter(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('cancel-progress-user', 'Cancel Progress User', 'user')")
@@ -208,7 +212,7 @@ func TestCanceledMediaProgressPersistenceDoesNotBlockTheNextWriter(t *testing.T)
 	}()
 
 	// The blocked write waits for the writer connection the blocker holds.
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(testHangTimeout)
 	for db.WriterStats().WaitCount == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
@@ -222,7 +226,7 @@ func TestCanceledMediaProgressPersistenceDoesNotBlockTheNextWriter(t *testing.T)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("blocked progress write error = %v, want context.Canceled", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		_ = blocker.Rollback()
 		t.Fatal("canceled progress request did not return")
 	}
@@ -239,14 +243,14 @@ func TestCanceledMediaProgressPersistenceDoesNotBlockTheNextWriter(t *testing.T)
 		if response.Code != http.StatusOK {
 			t.Fatalf("next progress status = %d, body = %s", response.Code, response.Body.String())
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("next progress write remained blocked after cancellation")
 	}
 	// On Windows, sqlite3_interrupt cleanup may finish just after the handler
 	// returns. Drain the pool before TempDir attempts to remove the database.
 	for _, pool := range []*sql.DB{db.Writer(), db.Readers()} {
 		pool.SetMaxIdleConns(0)
-		closeDeadline := time.Now().Add(time.Second)
+		closeDeadline := time.Now().Add(testHangTimeout)
 		for pool.Stats().OpenConnections != 0 && time.Now().Before(closeDeadline) {
 			time.Sleep(time.Millisecond)
 		}
@@ -269,6 +273,7 @@ func patchMediaProgress(t *testing.T, server *Server, user account.User, mediaIt
 // A legacy progress write keeps to the checkpoint order: it does not replace a
 // cursor whose report occurred later.
 func TestUpdateMediaProgressKeepsALaterReportedCursor(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	later := time.Now().Add(time.Hour).UnixMilli()

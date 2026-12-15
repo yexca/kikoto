@@ -145,6 +145,7 @@ func changeSmartListMembership(t *testing.T, server *Server, body string) {
 }
 
 func TestSmartListShowsRuleMatchesAndHandEditsWithoutFavoritingMatches(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	list := createSmartList(t, server, "Example Smart", `{"require":[{"kind":"metadata","id":101}],"exclude":[{"kind":"metadata","id":102}]}`)
 	listQuery := "listId=" + strconv.FormatInt(list.ID, 10)
@@ -218,6 +219,7 @@ func TestSmartListShowsRuleMatchesAndHandEditsWithoutFavoritingMatches(t *testin
 }
 
 func TestWorkCardsNameHandAddedListsBeforeRuleMatches(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	code, body := callSmartListHandler(t, server.createFavoriteList, http.MethodPost, "/api/favorite-lists", `{"name":"Example List"}`, smartListUser)
 	if code != http.StatusCreated {
@@ -265,6 +267,7 @@ func TestWorkCardsNameHandAddedListsBeforeRuleMatches(t *testing.T) {
 }
 
 func TestSmartListReportsNewMatchesUntilSeen(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	list := createSmartList(t, server, "Example Sleep", `{"require":[{"kind":"user","id":7}]}`)
 	listQuery := "listId=" + strconv.FormatInt(list.ID, 10)
@@ -311,6 +314,7 @@ func TestSmartListReportsNewMatchesUntilSeen(t *testing.T) {
 // A work matches when it carries every required tag, at least one tag of the
 // any group, and no excluded tag.
 func TestSmartRuleCombinesRequiredAnyAndExcludedTags(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	list := createSmartList(t, server, "Example Groups", `{"require":[{"kind":"metadata","id":101}],"any":[{"kind":"metadata","id":102},{"kind":"user","id":7}]}`)
 	listQuery := "listId=" + strconv.FormatInt(list.ID, 10)
@@ -336,6 +340,7 @@ func TestSmartRuleCombinesRequiredAnyAndExcludedTags(t *testing.T) {
 }
 
 func TestSmartRuleRefusesUnusableTagsAndFollowsTagChanges(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	for name, rule := range map[string]string{
 		"another account's tag": `{"require":[{"kind":"user","id":9}]}`,
@@ -392,6 +397,7 @@ func TestSmartRuleRefusesUnusableTagsAndFollowsTagChanges(t *testing.T) {
 }
 
 func TestConvertSmartListKeepsTheShownWorksAsFavorites(t *testing.T) {
+	t.Parallel()
 	server, db := openSmartListTestServer(t)
 	list := createSmartList(t, server, "Example Convert", `{"require":[{"kind":"metadata","id":101}]}`)
 	listKey := strconv.FormatInt(list.ID, 10)
@@ -427,6 +433,7 @@ func TestConvertSmartListKeepsTheShownWorksAsFavorites(t *testing.T) {
 }
 
 func TestSmartRuleTagsAndPreviewNeedOnlyLibraryRead(t *testing.T) {
+	t.Parallel()
 	server, _ := openSmartListTestServer(t)
 	reader := currentUser{ID: 1, Permissions: []string{"library:read"}}
 	code, body := callSmartListHandler(t, server.listSmartRuleTags, http.MethodGet, "/api/favorite-lists/rule-tags?q=example", "", reader)

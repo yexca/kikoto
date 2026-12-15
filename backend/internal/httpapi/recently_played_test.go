@@ -8,6 +8,7 @@ import (
 )
 
 func TestRecentlyPlayedWorksKeepsCompletedWorkCursor(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	user, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('recent-user', 'Recent User', 'user')")

@@ -99,6 +99,7 @@ func (s mediaTicketTestServer) issueTicket(t *testing.T) string {
 // A native shell's bearer session gets a ticket; a browser cookie session,
 // a request without the mobile header, and an anonymous visitor do not.
 func TestMediaTicketIsIssuedToNativeBearerSessionsOnly(t *testing.T) {
+	t.Parallel()
 	s := newMediaTicketTestServer(t)
 
 	before := time.Now()
@@ -153,6 +154,7 @@ func TestMediaTicketIsIssuedToNativeBearerSessionsOnly(t *testing.T) {
 // A ticket reads the allowlisted media streams with GET or HEAD while it is
 // valid, and nothing else.
 func TestMediaTicketReadsOnlyMediaStreams(t *testing.T) {
+	t.Parallel()
 	s := newMediaTicketTestServer(t)
 	ticket := s.issueTicket(t)
 
@@ -204,6 +206,7 @@ func TestMediaTicketReadsOnlyMediaStreams(t *testing.T) {
 }
 
 func TestMediaTicketRouteAllowlist(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]bool{
 		"/api/media/7/stream":                                  true,
 		"/api/records/assets/7/stream":                         true,
@@ -234,6 +237,7 @@ func TestMediaTicketRouteAllowlist(t *testing.T) {
 // Each request loads the ticket's session and user again, so signing out and
 // disabling the account end the ticket at once.
 func TestMediaTicketEndsWithItsSessionAndAccount(t *testing.T) {
+	t.Parallel()
 	s := newMediaTicketTestServer(t)
 	ticket := s.issueTicket(t)
 	if _, err := s.server.db.Exec(`UPDATE user_account SET enabled = 0 WHERE username = 'listener'`); err != nil {
@@ -261,6 +265,7 @@ func TestMediaTicketEndsWithItsSessionAndAccount(t *testing.T) {
 // what a bearer user reaches, and a request whose ticket fails stays a
 // local-only visitor.
 func TestMediaTicketKeepsTheAnonymousLocalOnlyPolicy(t *testing.T) {
+	t.Parallel()
 	s := newMediaTicketTestServer(t)
 	if _, err := s.server.db.Exec(`INSERT INTO app_setting (key, value_json) VALUES ('anonymous_access_enabled', 'true')`); err != nil {
 		t.Fatal(err)
@@ -288,6 +293,7 @@ func TestMediaTicketKeepsTheAnonymousLocalOnlyPolicy(t *testing.T) {
 // A playlist read with a ticket lists its segments with the same ticket, so
 // a player that sends no headers can load them; a bearer playlist does not.
 func TestMediaTicketHLSPlaylistCarriesTheTicket(t *testing.T) {
+	t.Parallel()
 	s := newMediaTicketTestServer(t)
 	ticket := s.issueTicket(t)
 

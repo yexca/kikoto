@@ -17,6 +17,7 @@ import (
 // the source is listed as unavailable, sends nothing upstream, and works again
 // once an administrator saves it.
 func TestRemoteSourceWithUnreadableStoredSettingsIsNotUsedUntilSaved(t *testing.T) {
+	t.Parallel()
 	var upstreamRequests atomic.Int64
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamRequests.Add(1)

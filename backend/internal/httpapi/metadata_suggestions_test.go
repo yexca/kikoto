@@ -87,6 +87,7 @@ func metadataSuggestionRequest(target string, actor *account.User) *http.Request
 }
 
 func TestMetadataSuggestionsRequireReadPermissionAndIgnoreShortQueries(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataSuggestionFixture(t)
 
 	unauthorized := httptest.NewRecorder()
@@ -114,6 +115,7 @@ func TestMetadataSuggestionsRequireReadPermissionAndIgnoreShortQueries(t *testin
 }
 
 func TestMetadataSuggestionsSearchCanonicalNamesAliasesAndIdentifiers(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataSuggestionFixture(t)
 
 	circlesResponse := httptest.NewRecorder()
@@ -162,6 +164,7 @@ func TestMetadataSuggestionsSearchCanonicalNamesAliasesAndIdentifiers(t *testing
 }
 
 func TestMetadataSuggestionQueryBoundsRequestedLimit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		rawLimit string
 		want     int

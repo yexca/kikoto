@@ -8,6 +8,7 @@ import (
 )
 
 func TestAutomaticDatabaseCleanupRunsOnlyRetentionTasks(t *testing.T) {
+	t.Parallel()
 	want := []string{databaseCleanupTaskExpiredSessions, databaseCleanupTaskOldRuns, databaseCleanupTaskOldRankings}
 	if !reflect.DeepEqual(databaseAutoCleanupTasks, want) {
 		t.Fatalf("automatic tasks = %v, want %v", databaseAutoCleanupTasks, want)
@@ -20,6 +21,7 @@ func TestAutomaticDatabaseCleanupRunsOnlyRetentionTasks(t *testing.T) {
 }
 
 func TestDatabaseCleanupTasksContinueAfterAFailure(t *testing.T) {
+	t.Parallel()
 	called := []string{}
 	results := runDatabaseCleanupTasks(context.Background(), databaseAutoCleanupTasks, func(_ context.Context, key string) (int, error) {
 		called = append(called, key)

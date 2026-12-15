@@ -31,6 +31,7 @@ func (client *heldDLsiteClient) FetchProduct(ctx context.Context, workno string)
 }
 
 func TestOpenListAutomaticCardFillAsksOnlyForNewCodesUntilTurnedOff(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	server, _ := newOpenListTestServer(t)
 	server.cfg.CacheRoot = t.TempDir()
@@ -116,6 +117,7 @@ func TestOpenListAutomaticCardFillAsksOnlyForNewCodesUntilTurnedOff(t *testing.T
 // A restart drops the automatic fill; the server asks again for the codes
 // added since the fill was turned on, and never for those added before.
 func TestOpenListAutomaticCardFillPicksUpAfterARestartWhatItLeft(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	server, _ := newOpenListTestServer(t)
 	client := &codeCardDLsiteClient{products: map[string]dlsite.Product{

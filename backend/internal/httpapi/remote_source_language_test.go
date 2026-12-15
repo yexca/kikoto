@@ -11,6 +11,7 @@ import (
 )
 
 func TestRemoteAcceptLanguageEndsWithSourceFallback(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		name       string
 		priorities []string
@@ -33,6 +34,7 @@ func TestRemoteAcceptLanguageEndsWithSourceFallback(t *testing.T) {
 // source fallback last; a viewer without a preference, anonymous browsing and
 // requests whose results are stored for everyone ask in the fallback alone.
 func TestRemoteSourceRequestsUseViewerOrFallbackLanguages(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	seen := []string{}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +97,7 @@ func TestRemoteSourceRequestsUseViewerOrFallbackLanguages(t *testing.T) {
 }
 
 func TestRemoteWorkDefaultsToFirstPreferredLanguageItDescribes(t *testing.T) {
+	t.Parallel()
 	work := kikoeru.Work{ID: 1, SourceID: "RJ00000001", Title: "Example remote", Tags: []kikoeru.Tag{
 		{Name: "Example tag", I18n: map[string]kikoeru.LocalizedTag{"ja-jp": {Name: "例のタグ"}, "en-us": {Name: "Example tag"}}},
 	}}

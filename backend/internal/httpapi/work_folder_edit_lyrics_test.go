@@ -26,6 +26,7 @@ func (fixture folderEditFixture) siblingWithManagedLyrics(t *testing.T) int64 {
 }
 
 func TestWorkFolderEditCopiesManagedLyricsIntoAMarkedLyricsFolder(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.siblingWithManagedLyrics(t)
 	body := map[string]any{"additions": []any{localAddition(siblingFolderID, folderEditManagedLyricsPath)}}
@@ -51,6 +52,7 @@ func TestWorkFolderEditCopiesManagedLyricsIntoAMarkedLyricsFolder(t *testing.T) 
 // lyrics and reports the bindings it no longer stores, rather than dropping
 // them silently.
 func TestWorkFolderEditReportsLyricsBindingsQueuedBeforeTheUpdate(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.siblingWithManagedLyrics(t)
 	job := fixture.apply(t, map[string]any{"additions": []any{localAddition(siblingFolderID, folderEditManagedLyricsPath)}})
@@ -85,6 +87,7 @@ func TestWorkFolderEditReportsLyricsBindingsQueuedBeforeTheUpdate(t *testing.T) 
 }
 
 func TestWorkFolderEditNeverWritesIntoALyricsFolderItDidNotCreate(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.siblingWithManagedLyrics(t)
 	if err := os.MkdirAll(fixture.targetFile("lyrics_kikoto"), 0o755); err != nil {

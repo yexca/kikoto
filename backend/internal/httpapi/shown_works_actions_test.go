@@ -77,6 +77,7 @@ func (env subscriptionTestEnv) queuedCodes(t *testing.T, runID int64) string {
 }
 
 func TestRankingMetadataSyncTakesTheShownOrderWhenAsked(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	contributor := env.addUser(t, "ranking-contributor", "contributor")
 	now := time.Now().UTC().Truncate(time.Second)
@@ -161,6 +162,7 @@ func TestRankingMetadataSyncTakesTheShownOrderWhenAsked(t *testing.T) {
 }
 
 func TestShownWorksSourceCheckAsksOnlyAboutWorksNotKnownAvailable(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/health":
@@ -240,6 +242,7 @@ func TestShownWorksSourceCheckAsksOnlyAboutWorksNotKnownAvailable(t *testing.T) 
 }
 
 func TestReleaseFeedActionsTakeTheAccountsShownPage(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	otherID := insertWorkflowGraphAPIUser(t, env.db, "subscriber-two")
 	admin := strconv.FormatInt(env.adminID, 10)
@@ -280,6 +283,7 @@ func TestReleaseFeedActionsTakeTheAccountsShownPage(t *testing.T) {
 }
 
 func TestRankingAndFeedStateWatchedCodesToWatchAccounts(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	viewer := env.addUser(t, "ranking-viewer", "user")
 	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)

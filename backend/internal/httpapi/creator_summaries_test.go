@@ -11,6 +11,7 @@ import (
 )
 
 func TestListCirclesPagesSummariesWithLatestKnownWork(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO party (id, display_name) VALUES (1, 'Alpha circle'), (2, 'Beta circle')",
@@ -53,6 +54,7 @@ func TestListCirclesPagesSummariesWithLatestKnownWork(t *testing.T) {
 // The circle list aggregates every circle at once; its IN lists must stay under
 // SQLite's 32766 bound-parameter limit however many circles exist.
 func TestListCirclesLoadsMoreCirclesThanOneStatementCanBind(t *testing.T) {
+	t.Parallel()
 	if raceEnabled {
 		t.Skip("the bind limit is a property of row volume, which the race detector slows many times over; the uninstrumented run checks it")
 	}
@@ -89,6 +91,7 @@ func TestListCirclesLoadsMoreCirclesThanOneStatementCanBind(t *testing.T) {
 }
 
 func TestCircleDetailReadDoesNotQueueARefreshWorkflow(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO party (id, display_name) VALUES (1, 'Example Circle')",
@@ -130,6 +133,7 @@ func TestCircleDetailReadDoesNotQueueARefreshWorkflow(t *testing.T) {
 }
 
 func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := &Server{db: db}
 
@@ -146,6 +150,7 @@ func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
 }
 
 func TestLoadVoiceSummariesIncludesLatestKnownWork(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title, release_date) VALUES (1, 'RJ00000001', 'Older voice work', '2024-01-01'), (2, 'RJ00000002', 'Latest voice work', '2025-02-03')",
@@ -168,6 +173,7 @@ func TestLoadVoiceSummariesIncludesLatestKnownWork(t *testing.T) {
 }
 
 func TestLoadCircleAvailableWorksCountsCanonicalUnionOnce(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO party (id, display_name) VALUES (1, 'Example Circle')",
@@ -225,6 +231,7 @@ func TestLoadCircleAvailableWorksCountsCanonicalUnionOnce(t *testing.T) {
 // Favorite and tag filters select creators before their counts and latest works
 // are read; the selected creators must still be fully summarized.
 func TestFavoriteCreatorFiltersStillSummarizeTheSelectedCreators(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO user_account (id, username, role) VALUES (1, 'listener', 'user')",
@@ -293,6 +300,7 @@ func TestFavoriteCreatorFiltersStillSummarizeTheSelectedCreators(t *testing.T) {
 // The voice list reads every voice actor in one statement. Its union of credited
 // and catalog works must be built once, not re-run for each person.
 func TestVoiceSummaryQueryBuildsWorkRootsOnce(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	rows, err := db.Query("EXPLAIN QUERY PLAN "+voiceSummaryQuery("", false), 0)
 	if err != nil {

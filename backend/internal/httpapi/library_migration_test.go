@@ -14,6 +14,7 @@ import (
 )
 
 func TestLibraryMigrationMovesWorkAndFetchTransactionTogether(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root := t.TempDir()
 	code := "RJ00000000"
@@ -171,6 +172,7 @@ func TestLibraryMigrationMovesWorkAndFetchTransactionTogether(t *testing.T) {
 }
 
 func TestRebaseLibraryRootWhenFetchPoolChanges(t *testing.T) {
+	t.Parallel()
 	current := libraryLayout{Mode: storagepool.ModePools, Pools: []storagepool.Pool{{Path: "disk1", ID: "pool-one"}, {Path: "disk2", ID: "pool-two"}}, FetchPool: "disk1"}
 	requested := libraryLayoutUpdate{Mode: storagepool.ModePools, Pools: []string{"disk1", "disk2"}, FetchPool: "disk2"}
 	for _, test := range []struct {
@@ -190,6 +192,7 @@ func TestRebaseLibraryRootWhenFetchPoolChanges(t *testing.T) {
 }
 
 func TestRewriteMigrationJSONOnlyChangesPathFields(t *testing.T) {
+	t.Parallel()
 	raw := `{"workCode":"RJ00000000","saveRoot":"RJ00000000","archive_path":".kikoto-trash/fetch/11/work"}`
 	got := rewriteMigrationJSON(raw, []layoutMigrationMove{
 		{From: "RJ00000000", To: "disk1/RJ00000000"},
@@ -203,6 +206,7 @@ func TestRewriteMigrationJSONOnlyChangesPathFields(t *testing.T) {
 }
 
 func TestLibraryMigrationCleanupResumesAfterPartialSourceRemoval(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"original", "pool/original"} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(name)), 0o755); err != nil {
@@ -227,6 +231,7 @@ func TestLibraryMigrationCleanupResumesAfterPartialSourceRemoval(t *testing.T) {
 }
 
 func TestLibraryMigrationCompletesAfterLocalScan(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	code := "RJ00000000"
 	unindexedCode := "RJ00000001"
@@ -301,6 +306,7 @@ func TestLibraryMigrationCompletesAfterLocalScan(t *testing.T) {
 }
 
 func TestLibraryMigrationRejectsOfflineCurrentPoolAndLinkedTarget(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: root})

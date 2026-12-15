@@ -14,6 +14,7 @@ import (
 )
 
 func TestDemoFavoritesRefreshOnlyEligibleLocalAssociations(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{Mode: config.ModeDemo})
 	ctx := context.Background()
@@ -83,6 +84,7 @@ func TestDemoFavoritesRefreshOnlyEligibleLocalAssociations(t *testing.T) {
 }
 
 func TestDemoWorkflowAPIShowsOnlyExamples(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if err := s.BootstrapDemo(context.Background()); err != nil {
@@ -191,6 +193,7 @@ func TestDemoWorkflowAPIShowsOnlyExamples(t *testing.T) {
 // Demo's Updates and Users tabs show samples, which a restart replaces
 // rather than adds to, and changing a sample user stays refused.
 func TestDemoShowsSampleUpdatesAndUsers(t *testing.T) {
+	t.Parallel()
 	s := newDemoAdmissionServer(t)
 	ctx := context.Background()
 	if err := s.ensureSystemWorkflowDefinitions(ctx); err != nil {

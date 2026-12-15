@@ -20,6 +20,7 @@ import (
 )
 
 func TestManualOverridePatchPreservesOmittedFieldsAndResetsOnlyExplicitFields(t *testing.T) {
+	t.Parallel()
 	for _, reset := range []string{`{"title":null}`, `{"title":"  "}`} {
 		t.Run(reset, func(t *testing.T) {
 			fixture := newManualOverrideFixture(t, config.Config{})
@@ -65,6 +66,7 @@ func TestManualOverridePatchPreservesOmittedFieldsAndResetsOnlyExplicitFields(t 
 }
 
 func TestMetadataEntryWritesRequireLibraryWriteAndDemoIsReadOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, role := range []string{"admin", "super_admin", "user"} {
 		t.Run(role, func(t *testing.T) {
@@ -119,6 +121,7 @@ func TestMetadataEntryWritesRequireLibraryWriteAndDemoIsReadOnly(t *testing.T) {
 }
 
 func TestCircleManualNameSurvivesProviderRefreshAndAliasesSearch(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()
 	tx, err := fixture.db.Begin()
@@ -163,6 +166,7 @@ func TestCircleManualNameSurvivesProviderRefreshAndAliasesSearch(t *testing.T) {
 }
 
 func TestFlatRemoteCoversMoveOnceAndExistingProviderCoverWins(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{CacheRoot: root})
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 0)

@@ -18,6 +18,7 @@ import (
 )
 
 func TestSnapshotWritesRetainCommittedEmptyTagsBeforeQueueRepair(t *testing.T) {
+	t.Parallel()
 	for _, emptyBy := range []string{"remove", "hide"} {
 		for _, provider := range []string{"dlsite", "example_remote_a"} {
 			for _, change := range []string{"insert", "update", "delete"} {
@@ -90,6 +91,7 @@ func TestSnapshotWritesRetainCommittedEmptyTagsBeforeQueueRepair(t *testing.T) {
 }
 
 func TestRemoteCatalogTagsAndManualSharedTagsAreCombined(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -127,6 +129,7 @@ func TestRemoteCatalogTagsAndManualSharedTagsAreCombined(t *testing.T) {
 }
 
 func TestTagCompletionCollapsesMergedAliasesIntoFinalTargetIncludingHiddenMatches(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -182,6 +185,7 @@ func TestTagCompletionCollapsesMergedAliasesIntoFinalTargetIncludingHiddenMatche
 }
 
 func TestMetadataTagQueueWorkerDrainsBacklogWithoutTickPerBatch(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	tx, err := db.Begin()
@@ -205,7 +209,7 @@ func TestMetadataTagQueueWorkerDrainsBacklogWithoutTickPerBatch(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	done := make(chan struct{})
 	go func() { defer close(done); s.runMetadataTagQueueWorker(ctx) }()

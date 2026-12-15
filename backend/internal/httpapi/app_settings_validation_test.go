@@ -12,6 +12,7 @@ import (
 // A value of the wrong type is reported for the field it was sent in, so the
 // caller knows which input to correct.
 func TestUpdateSettingsNamesTheFieldWithTheWrongType(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	for body, want := range map[string]string{
 		`{"cacheLimitGb":1.5}`:      "cacheLimitGb must be a whole number",
@@ -33,6 +34,7 @@ func TestUpdateSettingsNamesTheFieldWithTheWrongType(t *testing.T) {
 // A scan depth the Fetch folders outgrew only blocks a save that sets the scan
 // depth. Other settings save, and the conflict is reported under its own code.
 func TestUpdateSettingsChecksScanDepthOnlyWhenItIsSent(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO app_setting (key, value_json) VALUES ('local_scan_depth', '2')`,

@@ -15,6 +15,7 @@ import (
 )
 
 func TestDemoReadPathsDoNotPersistOperationalState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cacheRoot := t.TempDir()
 	server := NewServer(db, config.Config{Mode: config.ModeDemo, CacheRoot: cacheRoot})
@@ -81,6 +82,7 @@ func TestDemoReadPathsDoNotPersistOperationalState(t *testing.T) {
 }
 
 func TestDemoCircleLookupDoesNotCreatePlaceholder(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	request := httptest.NewRequest(http.MethodGet, "/api/circles/RG123456", nil)
@@ -102,6 +104,7 @@ func TestDemoCircleLookupDoesNotCreatePlaceholder(t *testing.T) {
 }
 
 func TestDemoCreatorAggregatesExcludeRestrictedWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if _, err := db.Exec(`INSERT OR IGNORE INTO metadata_provider (code, display_name) VALUES ('dlsite', 'DLsite')`); err != nil {

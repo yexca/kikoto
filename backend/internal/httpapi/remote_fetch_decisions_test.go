@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 )
 
 func TestRemoteFetchSourceOptionsLoadsAlternativeSourcesAfterReleasingCursor(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/workInfo/RJ00000001":
@@ -49,7 +49,7 @@ func TestRemoteFetchSourceOptionsLoadsAlternativeSourcesAfterReleasingCursor(t *
 
 	// The single test connection turns a remote lookup under the open candidate
 	// cursor into a deadline failure instead of a hang.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	options := server.remoteFetchSourceOptions(ctx, primary, "RJ00000001", primaryFiles)
 

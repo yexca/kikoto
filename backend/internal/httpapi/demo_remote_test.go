@@ -86,6 +86,7 @@ func demoRemotePresenceCodes(t *testing.T, db *sqlutil.DB, presenceType string, 
 }
 
 func TestDemoRemoteSourceReplacesConfiguredSourcesWithRandomLocalCatalog(t *testing.T) {
+	t.Parallel()
 	db, s := newDemoRemoteFixture(t, 6)
 	ctx := context.Background()
 	// The Library folds this admitted language edition into its original work.
@@ -261,6 +262,7 @@ func demoSourceWorksPath(t *testing.T, db *sqlutil.DB, code string) string {
 }
 
 func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
+	t.Parallel()
 	db, s, code, audio := newDemoRemoteMediaFixture(t)
 	base := demoSourceWorksPath(t, db, demoRemoteSourceCode)
 	get := func(target string, header http.Header) *httptest.ResponseRecorder {
@@ -302,6 +304,7 @@ func TestDemoRemoteSourceServesCatalogAndLocalMediaInProcess(t *testing.T) {
 }
 
 func TestDemoOpenListAndDLTreeSourcesHoldDrawnWorksInProcess(t *testing.T) {
+	t.Parallel()
 	db, s, code, audio := newDemoRemoteMediaFixture(t)
 	if _, err := db.Exec("UPDATE work SET release_date = '2024-05-01' WHERE primary_code = ?", code); err != nil {
 		t.Fatal(err)
@@ -395,6 +398,7 @@ func TestDemoOpenListAndDLTreeSourcesHoldDrawnWorksInProcess(t *testing.T) {
 }
 
 func TestDemoSourceClientsNeverLeaveTheProcess(t *testing.T) {
+	t.Parallel()
 	_, s := newDemoRemoteFixture(t, 0)
 	requests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

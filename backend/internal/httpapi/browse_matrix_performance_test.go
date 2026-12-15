@@ -19,6 +19,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The performance experiments stay serial, so other tests cannot skew their
+// measurements.
+
 // Opt-in, with no latency assertions. Run without builds or other benchmarks.
 func TestBrowseMatrixPerformance(t *testing.T) {
 	if os.Getenv("KIKOTO_BROWSE_PERF") != "1" {

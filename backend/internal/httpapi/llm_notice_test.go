@@ -13,6 +13,7 @@ import (
 )
 
 func TestServiceConfigurationWaitsForTheExternalServiceNotice(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{HostProxyHost: "gateway.example.invalid"})
 	if _, err := fixture.db.Exec("UPDATE user_account SET role = 'admin' WHERE id = ?", fixture.userID); err != nil {
 		t.Fatal(err)

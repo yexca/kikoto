@@ -17,8 +17,12 @@ import (
 	"time"
 )
 
+// realtimeProbeTimeout bounds one playback probe, the wait for a probe slot
+// included. It is a variable only so that the package's tests, which run
+// probes beside many other tests, can set a longer bound before they start.
+var realtimeProbeTimeout = 5 * time.Second
+
 const (
-	realtimeProbeTimeout          = 5 * time.Second
 	realtimeProbeQueueTimeout     = 1 * time.Second
 	realtimeProbeSlotsSize        = 2
 	realtimeProbeQueueSize        = 2

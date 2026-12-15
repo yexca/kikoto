@@ -15,6 +15,7 @@ import (
 )
 
 func TestMetadataCirclesAreOrganizedByMakerCodeWithLatestCover(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	// Names run opposite to codes, so a name order would reverse the list. A
@@ -70,6 +71,7 @@ func TestMetadataCirclesAreOrganizedByMakerCodeWithLatestCover(t *testing.T) {
 }
 
 func TestVoicesSortByPersonIDOnlyWhenRequested(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for ordinal := 0; ordinal < 2; ordinal++ {
 		metadataReviewExec(t, db, "INSERT INTO work(id,primary_code,title) VALUES (?,?,'Example Work')", ordinal+1, testfixture.WorkCode(testfixture.PrefixRJ, ordinal))

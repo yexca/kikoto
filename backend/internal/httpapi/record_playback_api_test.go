@@ -74,6 +74,7 @@ func (s recordTestServer) recordPlaybackInfo(t *testing.T, name string, query st
 }
 
 func TestRecordPlaybackUsesTheLibraryPlaybackPipeline(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	server.addRecordPlaybackFiles(t, map[string]playbackProbe{
 		"live/Stream.ts":  h264AACProbe("mpegts"),
@@ -139,6 +140,7 @@ func TestRecordPlaybackUsesTheLibraryPlaybackPipeline(t *testing.T) {
 }
 
 func TestRecordTreeClassifiesAudioAndOffersDownloads(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	server.addRecordPlaybackFiles(t, map[string]playbackProbe{"trip/Narration.flac": {}})
 	asset := func(name string) record.Asset {

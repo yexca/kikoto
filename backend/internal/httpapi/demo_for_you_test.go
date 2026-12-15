@@ -41,6 +41,7 @@ func newDemoAdmissionServer(t *testing.T) *Server {
 // Demo shows For you as a random sample of the admitted local works and
 // records no impression, while every other write stays refused.
 func TestDemoForYouSamplesAdmittedWorksWithoutRecording(t *testing.T) {
+	t.Parallel()
 	s := newDemoAdmissionServer(t)
 	response := httptest.NewRecorder()
 	s.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/for-you/draw", strings.NewReader(`{}`)))
@@ -88,6 +89,7 @@ func TestDemoForYouSamplesAdmittedWorksWithoutRecording(t *testing.T) {
 // A column prefers works no other column shows, and repeats one only when the
 // library runs out.
 func TestDemoForYouDrawPrefersUnshownWorks(t *testing.T) {
+	t.Parallel()
 	works := []demoShowcaseWork{{id: 1}, {id: 2}, {id: 3}}
 	first := func(int) int { return 0 }
 	draw := demoForYouDraw(works, []library.ForYouColumn{library.ForYouTryNew}, []int64{1, 2}, first)
@@ -108,6 +110,7 @@ func TestDemoForYouDrawPrefersUnshownWorks(t *testing.T) {
 // Demo shows Translate with AI's plan and the sample models, and still refuses
 // the request.
 func TestDemoShowsTranslationPlanAndSampleModels(t *testing.T) {
+	t.Parallel()
 	s := newDemoAdmissionServer(t)
 	get := func(path string) *httptest.ResponseRecorder {
 		response := httptest.NewRecorder()
@@ -154,6 +157,7 @@ func TestDemoShowsTranslationPlanAndSampleModels(t *testing.T) {
 // Demo lists where Manage files could take files from without recording
 // anything, and refuses the edit.
 func TestDemoListsFolderEditSourcesAndRefusesTheEdit(t *testing.T) {
+	t.Parallel()
 	s := newDemoAdmissionServer(t)
 	// Outside Demo, listing records the folder these files imply.
 	if _, err := s.db.Exec(`

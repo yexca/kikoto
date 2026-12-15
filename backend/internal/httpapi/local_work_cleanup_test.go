@@ -131,6 +131,7 @@ func (f *localWorkCleanupFixture) count(query string, args ...any) int {
 }
 
 func TestLocalWorkCleanupListsFamiliesByAdministratorRatingAndSize(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(401, "RJ00000001", 10)
 	f.addLocalWork(402, "RJ00000002", 30)
@@ -192,6 +193,7 @@ func localWorkCleanupCodes(result localWorkCleanupListResponse) string {
 }
 
 func TestLocalWorkCleanupSearchFiltersOrdersAndKeepsAtMostItsLimit(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(421, "RJ00000021", 50)
 	f.addLocalWork(422, "RJ00000022", 40)
@@ -237,6 +239,7 @@ func TestLocalWorkCleanupSearchFiltersOrdersAndKeepsAtMostItsLimit(t *testing.T)
 }
 
 func TestLocalWorkCleanupSearchNarrowsToAStoragePool(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	ctx := context.Background()
 	if err := f.server.saveSettingValue(ctx, settingLibraryMode, storagepool.ModePools); err != nil {
@@ -268,6 +271,7 @@ func TestLocalWorkCleanupSearchNarrowsToAStoragePool(t *testing.T) {
 }
 
 func TestLocalWorkCleanupRequestGuards(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(411, "RJ00000011", 10)
 	f.rate(1, 411, 4, "finished")
@@ -298,6 +302,7 @@ func TestLocalWorkCleanupRequestGuards(t *testing.T) {
 }
 
 func TestLocalWorkCleanupRefusesAnOfflineLibrary(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(421, "RJ00000021", 10)
 	works := f.confirmed("rating=unrated")
@@ -316,6 +321,7 @@ func TestLocalWorkCleanupRefusesAnOfflineLibrary(t *testing.T) {
 }
 
 func TestLocalWorkCleanupDeletesFilesAndClearsOnlyTheAdministratorsState(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(431, "RJ00000031", 10)
 	f.addLocalWork(432, "RJ00000032", 10)
@@ -363,6 +369,7 @@ func TestLocalWorkCleanupDeletesFilesAndClearsOnlyTheAdministratorsState(t *test
 }
 
 func TestLocalWorkCleanupForgetsFamiliesForEveryAccountUnlessASourceRemains(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(441, "RJ00000041", 10)
 	f.addLocalWork(442, "RJ00000042", 10)
@@ -425,6 +432,7 @@ func TestLocalWorkCleanupForgetsFamiliesForEveryAccountUnlessASourceRemains(t *t
 }
 
 func TestLocalWorkCleanupFinishesOtherWorksAndRetriesTheOneThatFailed(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(451, "RJ00000051", 20)
 	f.addLocalWork(452, "RJ00000052", 10)
@@ -524,6 +532,7 @@ func (f *localWorkCleanupFixture) addSecondFolder(folderID, workID int64, root s
 // moved out of the library, the folders moved before it go back, and the work
 // keeps every file, its rating, and its folders for a retry.
 func TestLocalWorkCleanupDeletesNoFolderWhenOneCannotBeMoved(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(495, "RJ00000095", 10)
 	f.addSecondFolder(4951, 495, "Extra/RJ00000095")
@@ -608,6 +617,7 @@ func TestLocalWorkCleanupDeletesNoFolderWhenOneCannotBeMoved(t *testing.T) {
 // A folder an interrupted attempt moved out of the library is deleted by the
 // next attempt, or returned to its place when the run gives the folder back.
 func TestLocalWorkCleanupFinishesOrReturnsAFolderAnInterruptedAttemptMoved(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(496, "RJ00000096", 10)
 	f.addLocalWork(497, "RJ00000097", 10)
@@ -657,6 +667,7 @@ func TestLocalWorkCleanupFinishesOrReturnsAFolderAnInterruptedAttemptMoved(t *te
 }
 
 func TestLocalWorkCleanupRemovesSystemSidecarsWithTheFolder(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(471, "RJ00000071", 10)
 	root := filepath.Join(f.dataRoot, "RJ00000071")
@@ -681,6 +692,7 @@ func TestLocalWorkCleanupRemovesSystemSidecarsWithTheFolder(t *testing.T) {
 }
 
 func TestLocalWorkCleanupListsOnlyDemoWorksInDemo(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(481, "RJ00000081", 10)
 	f.addLocalWork(482, "RJ00000082", 10)
@@ -694,6 +706,7 @@ func TestLocalWorkCleanupListsOnlyDemoWorksInDemo(t *testing.T) {
 }
 
 func TestLocalWorkCleanupLeavesAFolderAddedAfterConfirmation(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(491, "RJ00000091", 10)
 	if _, err := f.server.enqueueLocalWorkCleanup(context.Background(), 1, localWorkCleanupRequest{Works: f.confirmed("rating=unrated")}); err != nil {
@@ -727,6 +740,7 @@ func TestLocalWorkCleanupLeavesAFolderAddedAfterConfirmation(t *testing.T) {
 }
 
 func TestLocalWorkCleanupIsRefusedInDemo(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{Mode: config.ModeDemo})
 	request := httptest.NewRequest(http.MethodPost, "/api/maintenance/local-works/cleanup", strings.NewReader(`{"works":[]}`))
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{
@@ -740,6 +754,7 @@ func TestLocalWorkCleanupIsRefusedInDemo(t *testing.T) {
 }
 
 func TestLocalWorkCleanupRetryOfForgettingNeedsSourcesWrite(t *testing.T) {
+	t.Parallel()
 	forget := workflowJobRecord{WorkerType: "media_location_cleanup", PayloadJSON: mustJSON(mediaCleanupJobPayload{Mode: mediaCleanupForgetWork})}
 	if permissions := workflowJobRetryPermissions(forget); strings.Join(permissions, ",") != "downloads:manage,sources:write" {
 		t.Fatalf("forget retry permissions = %v", permissions)
@@ -751,6 +766,7 @@ func TestLocalWorkCleanupRetryOfForgettingNeedsSourcesWrite(t *testing.T) {
 }
 
 func TestLocalWorkCleanupIndexesFilesNobodyOpenedBeforeDeleting(t *testing.T) {
+	t.Parallel()
 	f := newLocalWorkCleanupFixture(t)
 	f.addLocalWork(461, "RJ00000061", 10)
 	// A file added after the folder was indexed, and a folder never indexed.
@@ -783,6 +799,7 @@ func TestLocalWorkCleanupIndexesFilesNobodyOpenedBeforeDeleting(t *testing.T) {
 }
 
 func TestLocalWorkCleanupForgetRequiresSourcesWrite(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodPost, "/api/maintenance/local-works/cleanup", strings.NewReader(`{"forget":true,"works":[]}`))
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{

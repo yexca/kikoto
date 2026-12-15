@@ -12,6 +12,7 @@ import (
 )
 
 func TestOptionalBodyAcceptsAnAbsentBodyAndBoundsAPresentOne(t *testing.T) {
+	t.Parallel()
 	type request struct {
 		SourceID int64 `json:"sourceId"`
 	}
@@ -51,6 +52,7 @@ func TestOptionalBodyAcceptsAnAbsentBodyAndBoundsAPresentOne(t *testing.T) {
 }
 
 func TestMistypedOptionalBodyAnswersBadRequestWithoutRunning(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: t.TempDir()})
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	permissions := []string{"metadata:sync", "remote:track", "remote:fetch"}

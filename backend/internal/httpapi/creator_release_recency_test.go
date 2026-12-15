@@ -9,6 +9,7 @@ import (
 )
 
 func TestCreatorReleaseRecencyRequiresARecentValidDate(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.November, 16, 12, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		date string
@@ -29,6 +30,7 @@ func TestCreatorReleaseRecencyRequiresARecentValidDate(t *testing.T) {
 }
 
 func TestSubscriptionRefreshRejectsLateDiscoveredOldWorks(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	env.addCircle(t, 10, "RG00001", []string{"RJ00000001"}, recentPull())
 	response := env.request(t, env.adminID, http.MethodPost, "/api/subscriptions", map[string]any{"kind": "circle", "circleId": "RG00001"}, env.server.createCreatorSubscription)

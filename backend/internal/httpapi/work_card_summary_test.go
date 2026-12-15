@@ -8,6 +8,7 @@ import (
 )
 
 func TestWorksWithLyricsRequiresKnownEnabledLyricsAvailability(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -79,6 +80,7 @@ func TestWorksWithLyricsRequiresKnownEnabledLyricsAvailability(t *testing.T) {
 }
 
 func TestWorksWithLyricsFollowsPlaybackLyricsResolution(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -137,6 +139,7 @@ func TestWorksWithLyricsFollowsPlaybackLyricsResolution(t *testing.T) {
 }
 
 func TestWorksWithLyricsUsesOtherEditionsOnlyWithoutOwnTracks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -176,6 +179,7 @@ func TestWorksWithLyricsUsesOtherEditionsOnlyWithoutOwnTracks(t *testing.T) {
 }
 
 func TestTrackedPresenceForkStateUsesWholeLogicalFamily(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title) VALUES
@@ -227,6 +231,7 @@ func TestTrackedPresenceForkStateUsesWholeLogicalFamily(t *testing.T) {
 }
 
 func TestParseSourcePresenceSummaryKeepsDistinctOwners(t *testing.T) {
+	t.Parallel()
 	items := parseSourcePresenceSummary(
 		"tracked|available|311|example_remote|Example Remote|a||RJ00000002|311," +
 			"tracked|available|311|example_remote|Example Remote|b||RJ00000003|312",

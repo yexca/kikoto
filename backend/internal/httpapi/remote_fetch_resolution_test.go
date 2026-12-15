@@ -10,6 +10,7 @@ import (
 )
 
 func TestApplyRemoteFetchSourceDecisionSelectsPerFileSource(t *testing.T) {
+	t.Parallel()
 	size := int64(42)
 	item := remoteWorkSavePlanItem{Path: "audio/track.mp3"}
 	options := []remoteFetchSourceOption{
@@ -28,6 +29,7 @@ func TestApplyRemoteFetchSourceDecisionSelectsPerFileSource(t *testing.T) {
 }
 
 func TestKeepBothAllocatesSafeTarget(t *testing.T) {
+	t.Parallel()
 	dataRoot := filepath.Join(t.TempDir(), "data")
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: dataRoot, CacheRoot: filepath.Join(t.TempDir(), "cache")})
 	existing := filepath.Join(dataRoot, "source", "RJ00000000", "track.mp3")
@@ -51,6 +53,7 @@ func TestKeepBothAllocatesSafeTarget(t *testing.T) {
 }
 
 func TestFinishFetchPresenceKeepsSourceWithoutCreatingTracked(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -90,6 +93,7 @@ func TestFinishFetchPresenceKeepsSourceWithoutCreatingTracked(t *testing.T) {
 }
 
 func TestFinishFetchPresencePreservesExistingTrackedSource(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()

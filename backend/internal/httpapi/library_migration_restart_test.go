@@ -159,6 +159,7 @@ func startTestLibraryMigration(t *testing.T, server *Server, requested libraryLa
 }
 
 func TestV061DatabaseBootsIntoPoolMigrationWithLegacyWorkflowReview(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"disk1", "RJ00000000"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
@@ -250,6 +251,7 @@ func TestV061DatabaseBootsIntoPoolMigrationWithLegacyWorkflowReview(t *testing.T
 }
 
 func TestLibraryMigrationRoundTripFromEmptyRoot(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name string
 		work bool
@@ -303,6 +305,7 @@ func TestLibraryMigrationRoundTripFromEmptyRoot(t *testing.T) {
 }
 
 func TestLibraryMigrationResumesAfterRestart(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"copy", "cleanup", "scan"} {
 		t.Run(phase, func(t *testing.T) {
 			root := t.TempDir()
@@ -374,7 +377,7 @@ func TestLibraryMigrationResumesAfterRestart(t *testing.T) {
 			waitForTestLibraryMigration(t, restarted)
 			select {
 			case <-result:
-			case <-time.After(2 * time.Second):
+			case <-time.After(testHangTimeout):
 				t.Fatal("migration resume did not return")
 			}
 			for _, name := range []string{"first.mp3", "second.mp3"} {

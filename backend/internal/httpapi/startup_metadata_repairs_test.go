@@ -16,7 +16,7 @@ import (
 
 func waitStartupRepair(t *testing.T, s *Server, key, want string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testHangTimeout)
 	for time.Now().Before(deadline) {
 		var raw string
 		if s.db.QueryRow("SELECT value_json FROM app_setting WHERE key=?", key).Scan(&raw) == nil {
@@ -40,6 +40,7 @@ func waitStartupRepair(t *testing.T, s *Server, key, want string) {
 }
 
 func TestStartupRepairsFailIndependentlyContinueOtherCoversAndRetry(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cache := t.TempDir()
 	s := NewServer(db, config.Config{CacheRoot: cache})
@@ -132,6 +133,7 @@ func TestStartupRepairsFailIndependentlyContinueOtherCoversAndRetry(t *testing.T
 // when a database was projected in another language, re-projects stored tag
 // names in the original language.
 func TestRetireInstanceMetadataLanguageReprojectsNonOriginDatabases(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		name, languages, legacy string
 		reproject               bool

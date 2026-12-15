@@ -23,6 +23,7 @@ func demoServiceRequest(f manualOverrideFixture, method, target, body string) *h
 // Demo lists sample services over the real presets for inspection, and every
 // one names an origin no request can reach.
 func TestDemoListsSampleServicesOverRealPresets(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{Mode: "demo", HostProxyHost: "192.0.2.10"})
 
 	var services struct {
@@ -73,6 +74,7 @@ func TestDemoListsSampleServicesOverRealPresets(t *testing.T) {
 }
 
 func TestDemoRefusesServiceConfiguration(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{Mode: "demo"})
 	for name, call := range map[string]struct {
 		handler http.HandlerFunc

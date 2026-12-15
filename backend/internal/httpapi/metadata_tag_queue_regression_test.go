@@ -16,6 +16,7 @@ import (
 )
 
 func TestHiddenNameCreationReturnsExplicitConflictAndKeepsDraftAtomic(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -63,6 +64,7 @@ func TestHiddenNameCreationReturnsExplicitConflictAndKeepsDraftAtomic(t *testing
 }
 
 func TestLargeTagMergeRetainsOldLinksUntilBoundedRepairAndInvalidatesSearch(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	ctx := context.Background()

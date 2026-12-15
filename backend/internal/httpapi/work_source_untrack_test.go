@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunWorkSourceUntrackDoesNotExposeCachePaths(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	if _, err := db.Exec(`
@@ -40,6 +41,7 @@ func TestRunWorkSourceUntrackDoesNotExposeCachePaths(t *testing.T) {
 // Untracking a source while a Fetch of the work is queued keeps the cache files
 // that Fetch still stages; the other cache files of the source are cleared.
 func TestRunWorkSourceUntrackKeepsCacheAnActiveFetchNeeds(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	const fetched, other = "media/example_remote/RJ/RJ00000000/fetched.mp3", "media/example_remote/RJ/RJ00000000/other.mp3"

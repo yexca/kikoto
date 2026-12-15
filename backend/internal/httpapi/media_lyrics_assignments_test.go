@@ -62,6 +62,7 @@ func assignedLyricsFor(t *testing.T, db *sqlutil.DB, audioID int64) (int64, bool
 }
 
 func TestLyricsAssignmentsAreSharedAndIndependentOfPersonalPreference(t *testing.T) {
+	t.Parallel()
 	db := seedLyricsAssignmentFamily(t)
 	if _, err := db.Exec("INSERT INTO user_media_lyrics_preference (user_id, audio_media_item_id, lyrics_media_item_id) VALUES (7, 21, 23)"); err != nil {
 		t.Fatal(err)
@@ -115,6 +116,7 @@ func TestLyricsAssignmentsAreSharedAndIndependentOfPersonalPreference(t *testing
 }
 
 func TestLyricsAssignmentsKeepOneFilePerLanguage(t *testing.T) {
+	t.Parallel()
 	db := seedLyricsAssignmentFamily(t)
 	if _, err := db.Exec(`INSERT INTO user_preference (user_id, metadata_languages) VALUES (7, '["zh-cn"]')`); err != nil {
 		t.Fatal(err)
@@ -173,6 +175,7 @@ func TestLyricsAssignmentsKeepOneFilePerLanguage(t *testing.T) {
 }
 
 func TestLyricsAssignmentsRejectInvalidLinksAtomically(t *testing.T) {
+	t.Parallel()
 	for _, testCase := range []struct {
 		name   string
 		body   string
@@ -210,6 +213,7 @@ func TestLyricsAssignmentsRejectInvalidLinksAtomically(t *testing.T) {
 }
 
 func TestLyricsAssignmentsRequireLibraryWrite(t *testing.T) {
+	t.Parallel()
 	db := seedLyricsAssignmentFamily(t)
 	server := NewServer(db, config.Config{})
 	response := putLyricsAssignments(server, "11", `{"assignments":[{"audioMediaItemId":21,"lyricsMediaItemId":22}]}`, "playback:use")
@@ -225,6 +229,7 @@ func TestLyricsAssignmentsRequireLibraryWrite(t *testing.T) {
 }
 
 func TestDemoRejectsLyricsMutationsBeforeTheHandler(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{Mode: config.ModeDemo})
 	if err := server.BootstrapDemo(context.Background()); err != nil {
 		t.Fatal(err)

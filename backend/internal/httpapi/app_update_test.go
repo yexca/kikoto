@@ -21,6 +21,7 @@ func (fn updateRoundTripper) RoundTrip(request *http.Request) (*http.Response, e
 }
 
 func TestHighestStableReleaseIgnoresPreReleasesAndNonVersionTags(t *testing.T) {
+	t.Parallel()
 	got := highestStableRelease([]githubRelease{{TagName: "v0.4.1"}, {TagName: "v0.5.0-rc.1"}, {TagName: "main"}, {TagName: "v0.10.0"}})
 	if got != "v0.10.0" {
 		t.Fatalf("highestStableRelease() = %q, want v0.10.0", got)
@@ -28,6 +29,7 @@ func TestHighestStableReleaseIgnoresPreReleasesAndNonVersionTags(t *testing.T) {
 }
 
 func TestHighestStableReleaseIgnoresUnpublishedReleases(t *testing.T) {
+	t.Parallel()
 	got := highestStableRelease([]githubRelease{{TagName: "v0.4.1"}, {TagName: "v0.6.0", Draft: true}, {TagName: "v0.5.0", Prerelease: true}})
 	if got != "v0.4.1" {
 		t.Fatalf("highestStableRelease() = %q, want v0.4.1", got)
@@ -35,6 +37,7 @@ func TestHighestStableReleaseIgnoresUnpublishedReleases(t *testing.T) {
 }
 
 func TestAppUpdateEndpointsBuildReleaseURL(t *testing.T) {
+	t.Parallel()
 	endpoints := appUpdateEndpoints{releasesURL: "https://example.test/releases"}
 	if got := endpoints.releaseURL("v0.5.0"); got != "https://example.test/releases/tag/v0.5.0" {
 		t.Fatalf("releaseURL() = %q", got)
@@ -45,6 +48,7 @@ func TestAppUpdateEndpointsBuildReleaseURL(t *testing.T) {
 }
 
 func TestAppUpdateCachesSuccessfulGitHubResult(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := NewServer(nil, config.Config{})
 	server.updateHTTPClient = &http.Client{Transport: updateRoundTripper(func(request *http.Request) (*http.Response, error) {
@@ -67,6 +71,7 @@ func TestAppUpdateCachesSuccessfulGitHubResult(t *testing.T) {
 }
 
 func TestAppUpdateSanitizesUpstreamFailure(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	server.updateHTTPClient = &http.Client{Transport: updateRoundTripper(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("private upstream detail"))}, nil
@@ -88,6 +93,7 @@ func appUpdateBodyOfSize(size int) string {
 }
 
 func TestAppUpdateClientRefusesRedirectsAndBoundsResponses(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"at_limit_accepted", "over_limit_rejected", "redirect_same_origin", "redirect_other_origin"} {
 		t.Run(scenario, func(t *testing.T) {
 			var otherHits, sameOriginRedirectHits atomic.Int32

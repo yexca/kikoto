@@ -101,6 +101,7 @@ func disableAutoAccept(t *testing.T, db interface {
 }
 
 func TestAITranslationTranslatesOnlyWhatIsMissingAndSharesItsReview(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := prefixingLLM(t, &requests)
 	f := newManualOverrideFixture(t, config.Config{})
@@ -187,6 +188,7 @@ func TestAITranslationTranslatesOnlyWhatIsMissingAndSharesItsReview(t *testing.T
 }
 
 func TestAITranslationRefusesAcceptanceAfterTheSourceChanged(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := prefixingLLM(t, &requests)
 	f := newManualOverrideFixture(t, config.Config{})
@@ -220,6 +222,7 @@ func TestAITranslationRefusesAcceptanceAfterTheSourceChanged(t *testing.T) {
 }
 
 func TestAITranslationCancelledRunStopsUnsentItems(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()
 	if _, err := f.db.Exec("UPDATE work SET age_rating = 'general' WHERE id = ?", f.workID); err != nil {
@@ -301,6 +304,7 @@ func translationLyricsFileWith(t *testing.T, fixture asrFixture, content string)
 }
 
 func TestAITranslationTranslatesLyricsFromAFileAndPublishesThem(t *testing.T) {
+	t.Parallel()
 	fixture, provider, requests := newTranslationFixture(t)
 	disableAutoAccept(t, fixture.db)
 	ctx := context.Background()
@@ -349,6 +353,7 @@ func TestAITranslationTranslatesLyricsFromAFileAndPublishesThem(t *testing.T) {
 }
 
 func TestAITranslationRefusesLyricsWithoutAFile(t *testing.T) {
+	t.Parallel()
 	fixture, provider, _ := newTranslationFixture(t)
 	ctx := context.Background()
 	actor := translationActor(t, fixture.server, fixture.userID)
@@ -380,6 +385,7 @@ func TestAITranslationRefusesLyricsWithoutAFile(t *testing.T) {
 // the lyrics file each track reads, not the work's original language; fallback
 // lyrics have no declared language and match every declared source.
 func TestAITranslationChecksLyricsDirectionsByTheirFileLanguage(t *testing.T) {
+	t.Parallel()
 	fixture, provider, _ := newTranslationFixture(t)
 	ctx := context.Background()
 	actor := translationActor(t, fixture.server, fixture.userID)
@@ -465,6 +471,7 @@ func requestErrorCode(t *testing.T, err error) string {
 }
 
 func TestAITranslationTranslatesDisplayNamesAndSkipsNumberedOnes(t *testing.T) {
+	t.Parallel()
 	fixture, provider, requests := newTranslationFixture(t)
 	ctx := context.Background()
 	folder := filepath.Join(fixture.dataRoot, "RJ00000001", "mp3")
@@ -529,6 +536,7 @@ func TestAITranslationTranslatesDisplayNamesAndSkipsNumberedOnes(t *testing.T) {
 }
 
 func TestAITranslationAppliesFinishedItemsAndResendsOneThatCouldNotApply(t *testing.T) {
+	t.Parallel()
 	fixture, provider, requests := newTranslationFixture(t)
 	ctx := context.Background()
 	// A file where the Simplified Chinese lyrics folder belongs stops that

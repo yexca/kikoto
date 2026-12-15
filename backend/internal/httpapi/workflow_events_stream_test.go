@@ -14,6 +14,7 @@ import (
 )
 
 func TestWorkflowEventStreamSendsEventsFromCursorAndTerminalTick(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO workflow_definition (id, code, display_name) VALUES (41, 'synthetic_stream', 'Synthetic stream')`); err != nil {
 		t.Fatal(err)
@@ -69,6 +70,7 @@ func (recorder *flushHookRecorder) Flush() {
 // An event committed together with the run's terminal status while the
 // stream writes earlier events is still sent before the stream closes.
 func TestWorkflowEventStreamSendsEventsCommittedWithTheTerminalStatus(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	execFetchTestStatements(t, db,
 		`INSERT INTO workflow_definition (id, code, display_name) VALUES (42, 'synthetic_stream', 'Synthetic stream')`,

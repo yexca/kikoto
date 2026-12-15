@@ -25,6 +25,7 @@ func postCircleRefresh(t *testing.T, server *Server, body string) *httptest.Resp
 // An unknown maker id is never created by a read, per-user state, or a detail
 // refresh; the circle follow workflow's catalog fetch is what adds it.
 func TestUnknownCircleIsNotCreatedByDetailRequests(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	if err := server.ensureSystemWorkflowDefinitions(context.Background()); err != nil {
@@ -78,6 +79,7 @@ func TestUnknownCircleIsNotCreatedByDetailRequests(t *testing.T) {
 
 // A failed first fetch removes only an untouched placeholder.
 func TestDiscardUnfetchedCircleKeepsCirclesWithState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec("INSERT INTO user_account (id, username, role) VALUES (1, 'listener', 'user')"); err != nil {
 		t.Fatal(err)
@@ -126,6 +128,7 @@ func TestDiscardUnfetchedCircleKeepsCirclesWithState(t *testing.T) {
 }
 
 func TestCircleRefreshQueuesARefreshOnlyFollowRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO party (id, display_name) VALUES (1, 'Example Circle')",

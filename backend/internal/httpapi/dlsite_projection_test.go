@@ -9,6 +9,7 @@ import (
 )
 
 func TestLoadWorkMetadataPresentationReturnsPriorityDefaultAndAllVariants(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (primary_code, title) VALUES

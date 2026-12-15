@@ -209,6 +209,7 @@ func sortOpenListSourceWorks(t *testing.T, server *Server, actor account.User, i
 }
 
 func TestOpenListSourceListsWorkFoldersBelowItsRootAndServesTheirFiles(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	server, db := newOpenListTestServer(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
@@ -261,6 +262,7 @@ func TestOpenListSourceListsWorkFoldersBelowItsRootAndServesTheirFiles(t *testin
 }
 
 func TestOpenListIncompleteIndexIsNotAnAbsence(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	server, db := newOpenListTestServer(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write", "library:read"}}
@@ -319,6 +321,7 @@ func indexedOpenListSource(t *testing.T) (*fakeOpenListServer, *Server, account.
 }
 
 func TestOpenListSearchMatchesFolderNamesAndWhatDescribesEachCode(t *testing.T) {
+	t.Parallel()
 	_, server, actor, id := indexedOpenListSource(t)
 	ctx := t.Context()
 	// RJ00000001 is a library work a provider describes, whose card is not
@@ -376,6 +379,7 @@ func TestOpenListSearchMatchesFolderNamesAndWhatDescribesEachCode(t *testing.T) 
 }
 
 func TestOpenListWorkGoneFromTheServerIsNotFoundAndItsFolderIsListedAgain(t *testing.T) {
+	t.Parallel()
 	upstream, server, actor, id := indexedOpenListSource(t)
 	if _, _, err := server.loadRemoteWorkCached(t.Context(), id, "RJ00000001"); err != nil {
 		t.Fatal(err)
@@ -406,6 +410,7 @@ func TestOpenListWorkGoneFromTheServerIsNotFoundAndItsFolderIsListedAgain(t *tes
 }
 
 func TestOpenListWorkStaysIndexedWhileTheFolderAboveItStillListsIt(t *testing.T) {
+	t.Parallel()
 	upstream, server, actor, id := indexedOpenListSource(t)
 	// The work folder cannot be read, but its parent still lists it, as when
 	// the storage behind it is briefly unmounted.
@@ -429,6 +434,7 @@ func TestOpenListWorkStaysIndexedWhileTheFolderAboveItStillListsIt(t *testing.T)
 }
 
 func TestOpenListIndexPanelAnswersFoldersWorksAndRunRequests(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	server, db := newOpenListTestServer(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
@@ -487,6 +493,7 @@ func TestOpenListIndexPanelAnswersFoldersWorksAndRunRequests(t *testing.T) {
 }
 
 func TestOpenListSourceIsCheckedOnceItsIndexIsComplete(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	fixture := newSourcePresenceCheckFixture(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
@@ -565,6 +572,7 @@ func TestOpenListSourceIsCheckedOnceItsIndexIsComplete(t *testing.T) {
 }
 
 func TestOpenListSourceKeepsItsPasswordOnlyForTheSameSignIn(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})

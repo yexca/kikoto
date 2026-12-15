@@ -47,6 +47,7 @@ func libraryLayoutRequest(t *testing.T, server *Server, method, target, body str
 }
 
 func TestPrepareLibraryLayoutLeavesFreshInstallUnconfiguredWithScansOff(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	clearLibraryMode(t, db)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir()})
@@ -76,6 +77,7 @@ func TestPrepareLibraryLayoutLeavesFreshInstallUnconfiguredWithScansOff(t *testi
 }
 
 func TestLibraryLayoutOffersLegacyWorkflowReviewOnlyForPreservedDefinitions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir()})
 	checkReview := func(want bool) {
@@ -108,6 +110,7 @@ func TestLibraryLayoutOffersLegacyWorkflowReviewOnlyForPreservedDefinitions(t *t
 }
 
 func TestPrepareLibraryLayoutKeepsUpgradedInstanceStandard(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	clearLibraryMode(t, db)
 	if _, err := db.Exec("UPDATE schema_state SET last_successful_app_version = 'v0.6.1'"); err != nil {
@@ -130,6 +133,7 @@ func TestPrepareLibraryLayoutKeepsUpgradedInstanceStandard(t *testing.T) {
 }
 
 func TestPrepareLibraryLayoutSkipsOnboardingAfterReleaseThatOfferedIt(t *testing.T) {
+	t.Parallel()
 	for _, previous := range []string{"v0.7.0", "v0.8.2", "v0.0.0-dev"} {
 		t.Run(previous, func(t *testing.T) {
 			db := openMigratedTestDB(t)
@@ -152,6 +156,7 @@ func TestPrepareLibraryLayoutSkipsOnboardingAfterReleaseThatOfferedIt(t *testing
 }
 
 func TestPrepareLibraryLayoutKeepsFreshInstallOnboardingAcrossRestarts(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	clearLibraryMode(t, db)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir()})
@@ -181,6 +186,7 @@ func TestPrepareLibraryLayoutKeepsFreshInstallOnboardingAcrossRestarts(t *testin
 }
 
 func TestLibraryLayoutRegistersPoolsAndRequiresMigrationForModeAndFetch(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	for _, name := range []string{"disk1", "disk2", ".kikoto-staging", "RJ00000041 Example"} {
 		if err := os.MkdirAll(filepath.Join(dataRoot, name), 0o755); err != nil {
@@ -240,6 +246,7 @@ func TestLibraryLayoutRegistersPoolsAndRequiresMigrationForModeAndFetch(t *testi
 }
 
 func TestFetchDestinationFollowsFetchPool(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: dataRoot})

@@ -14,6 +14,7 @@ import (
 // count covers the whole stored catalog whatever works page or filter is shown,
 // and equals what the stored-catalog retry's missing-metadata filter accepts.
 func TestCircleDetailCountsMetadataMissingWorksAcrossTheCatalog(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64

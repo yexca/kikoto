@@ -30,6 +30,7 @@ func readTranslationCoverage(t *testing.T, s *Server, query string) map[string]t
 // accepted translation, shared tag names, file display names and lyrics. Each
 // missing filter lists the families lacking that part.
 func TestTranslationCoverageReportsSourcesAndFiltersMissingParts(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	original, translated := testfixture.WorkCode(testfixture.PrefixRJ, 0), testfixture.WorkCode(testfixture.PrefixRJ, 1)
@@ -100,6 +101,7 @@ func TestTranslationCoverageReportsSourcesAndFiltersMissingParts(t *testing.T) {
 }
 
 func TestTranslationCoverageRequiresMetadataAccessAndValidLanguage(t *testing.T) {
+	t.Parallel()
 	s := NewServer(openMigratedTestDB(t), config.Config{})
 	if response := metadataRequest(s.listTranslationCoverage, http.MethodGet, "/api/metadata/translation-coverage?language=zh-cn", "", "library:read"); response.Code != http.StatusForbidden {
 		t.Fatalf("reader = %d %s", response.Code, response.Body)

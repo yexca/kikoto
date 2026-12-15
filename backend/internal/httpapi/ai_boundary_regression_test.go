@@ -12,6 +12,7 @@ import (
 )
 
 func TestAIPolicyRequiresExplicitRules(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	acceptServiceNoticeForTest(t, f)
 	for _, body := range []string{
@@ -33,6 +34,7 @@ func TestAIPolicyRequiresExplicitRules(t *testing.T) {
 }
 
 func TestASRRechecksSendBoundaryAfterDecoding(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"disabled", "maximum", "model", "policy", "permission", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newASRFixture(t, 2)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestApplicationSecurityHeadersProtectSPARoutesAndAPIErrors(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "index.html"), []byte("<!doctype html><div id=\"root\"></div>"), 0o600); err != nil {
 		t.Fatal(err)

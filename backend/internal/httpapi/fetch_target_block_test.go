@@ -13,6 +13,7 @@ import (
 )
 
 func TestLyricsEditNeverOffersToReplaceAFolder(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const managed = "lyrics_kikoto/ja/" + sidecar
@@ -52,6 +53,7 @@ func TestLyricsEditNeverOffersToReplaceAFolder(t *testing.T) {
 }
 
 func TestLyricsEditNamesAFileThatBlocksTheLyricsFolder(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	fixture.write(t, map[string]string{sidecar: lyricsFetchVTT, "lyrics_kikoto/ja": "not a folder"})
@@ -77,6 +79,7 @@ func TestLyricsEditNamesAFileThatBlocksTheLyricsFolder(t *testing.T) {
 // A work can ship a folder of the lyrics folder's name. Kikoto neither adds
 // lyrics into it nor offers its files as managed lyrics to delete.
 func TestLyricsEditLeavesALyricsFolderKikotoDidNotCreate(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const shipped = "lyrics_kikoto/ja/Track1.lrc"
@@ -112,6 +115,7 @@ func TestLyricsEditLeavesALyricsFolderKikotoDidNotCreate(t *testing.T) {
 // On a case-insensitive filesystem a folder whose name differs only in case
 // would take the lyrics under a path the index does not know.
 func TestLyricsRootRefusesANameThatDiffersOnlyInCase(t *testing.T) {
+	t.Parallel()
 	workRoot := t.TempDir()
 	if err := os.Mkdir(filepath.Join(workRoot, "Lyrics_Kikoto"), 0o755); err != nil {
 		t.Fatal(err)
@@ -125,6 +129,7 @@ func TestLyricsRootRefusesANameThatDiffersOnlyInCase(t *testing.T) {
 }
 
 func TestAddingGeneratedLyricsExplainsAFileBlockingTheLyricsFolder(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 3)
 	_, id, _ := fixture.create(t, "ja-jp")
 	if err := fixture.server.runNextQueuedWorkflowJob(t.Context()); err != nil {
@@ -160,6 +165,7 @@ func TestAddingGeneratedLyricsExplainsAFileBlockingTheLyricsFolder(t *testing.T)
 }
 
 func TestAddingGeneratedLyricsLeavesALyricsFolderKikotoDidNotCreate(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 3)
 	_, id, _ := fixture.create(t, "ja-jp")
 	if err := fixture.server.runNextQueuedWorkflowJob(t.Context()); err != nil {
@@ -184,6 +190,7 @@ func TestAddingGeneratedLyricsLeavesALyricsFolderKikotoDidNotCreate(t *testing.T
 }
 
 func TestWorkFolderEditKeepsFoldersAndBlockingFilesOutOfReplace(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{
 		"extra/notes.txt": "synthetic notes",

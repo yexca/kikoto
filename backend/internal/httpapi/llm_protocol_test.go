@@ -18,6 +18,7 @@ import (
 )
 
 func TestLLMNativeProtocolsThroughConfiguredPrivateOrigin(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"openai", "anthropic", "ollama"} {
 		t.Run(kind, func(t *testing.T) {
 			var requests atomic.Int32
@@ -98,6 +99,7 @@ func TestLLMNativeProtocolsThroughConfiguredPrivateOrigin(t *testing.T) {
 	}
 }
 func TestLLMOllamaConstrainsEntryCountsAndSendsTuning(t *testing.T) {
+	t.Parallel()
 	var body struct {
 		Format struct {
 			Required   []string `json:"required"`
@@ -151,6 +153,7 @@ func llmEnvelopeOfSize(size int) string {
 }
 
 func TestLLMTransportRefusesRedirectsAndBoundsResponses(t *testing.T) {
+	t.Parallel()
 	isTimeout := func(err error) bool {
 		var network net.Error
 		return errors.As(err, &network) && network.Timeout() && errors.Is(err, llm.ErrResultUnknown)
@@ -248,6 +251,7 @@ func TestLLMTransportRefusesRedirectsAndBoundsResponses(t *testing.T) {
 	}
 }
 func TestLLMDemoAndLeastPrivilegeBoundary(t *testing.T) {
+	t.Parallel()
 	// Demo lists sample translation models (TestDemoShowsTranslationPlanAndSampleModels) and refuses the rest.
 	f := newManualOverrideFixture(t, config.Config{Mode: "demo"})
 	for _, handler := range []http.HandlerFunc{f.server.listLLMTranslations} {

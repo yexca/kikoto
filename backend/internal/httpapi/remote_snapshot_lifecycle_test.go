@@ -8,12 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 )
 
 func TestRemoteSnapshotRejectsLateWorkAndTracksAfterSourceChanges(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"work", "tracks"} {
 		for _, mutation := range []string{"update", "disable", "delete", "invalidate"} {
 			t.Run(stage+"/"+mutation, func(t *testing.T) {
@@ -33,7 +33,7 @@ func TestRemoteSnapshotRejectsLateWorkAndTracksAfterSourceChanges(t *testing.T) 
 				s := newRemoteTextPreviewServer(t, old.URL, old.URL+"/media/track.mp3")
 				clear(s.remoteWorkCache)
 				clear(s.remoteWorkTracksCache)
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 				defer cancel()
 				completed := make(chan error, 1)
 				go func() {
@@ -116,6 +116,7 @@ func writeRemoteSnapshotFixture(w http.ResponseWriter, r *http.Request, title st
 }
 
 func TestRemoteCacheReadsCurrentSourcePolicyEvenWithoutExplicitInvalidation(t *testing.T) {
+	t.Parallel()
 	s := newRemoteTextPreviewServer(t, "https://source.example.invalid", "https://media.example.invalid/track.mp3")
 	if _, err := s.db.Exec("UPDATE file_source SET enabled = 0 WHERE id = 7"); err != nil {
 		t.Fatal(err)

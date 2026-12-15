@@ -11,6 +11,7 @@ import (
 )
 
 func TestCachePathLockSerializesSameFinalPath(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{CacheRoot: t.TempDir()})
 	firstRelease, err := server.acquireCachePathLock(context.Background(), "media/synthetic/RJ/000/RJ00000000/track.mp3")
 	if err != nil {
@@ -40,12 +41,13 @@ func TestCachePathLockSerializesSameFinalPath(t *testing.T) {
 			t.Fatal(next.err)
 		}
 		next.release()
-	case <-time.After(time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("second cache path holder did not acquire after release")
 	}
 }
 
 func TestFindAvailableCacheLocationRejectsWrongSizedFile(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cacheRoot := t.TempDir()
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})

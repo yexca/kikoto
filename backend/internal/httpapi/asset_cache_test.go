@@ -9,6 +9,7 @@ import (
 )
 
 func TestServeRevalidatedFileUsesIdentityETag(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "cover.png")
 	if err := os.WriteFile(path, []byte("current image"), 0o600); err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 // A translated edition's failures must share its family's source row and
 // pagination slot. Clearing metadata must not clear a missing-source reason.
 func TestWorkMaintenanceGroupsFamiliesBeforePagination(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	for i := range 27 {
@@ -91,6 +92,7 @@ func TestWorkMaintenanceGroupsFamiliesBeforePagination(t *testing.T) {
 }
 
 func TestWorkMaintenancePermissionsAndRunScope(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	seedMetadataIssue(t, db, 0)
@@ -152,6 +154,7 @@ func TestWorkMaintenancePermissionsAndRunScope(t *testing.T) {
 }
 
 func TestWorkMaintenanceDemoShowsOnlyEligibleWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedMetadataIssue(t, db, 0)
 	seedMetadataIssue(t, db, 1)
@@ -170,6 +173,7 @@ func TestWorkMaintenanceDemoShowsOnlyEligibleWorks(t *testing.T) {
 }
 
 func TestWorkMaintenanceCatalogDemoKeepsEligibilityWithoutPendingIssues(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedMetadataIssue(t, db, 0)
 	seedMetadataIssue(t, db, 1)
@@ -190,6 +194,7 @@ func TestWorkMaintenanceCatalogDemoKeepsEligibilityWithoutPendingIssues(t *testi
 // Custom works have their own view; the catalog and attention views list only
 // catalog works, even for a custom work without an available source.
 func TestWorkMaintenanceSeparatesCustomWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	seedMetadataIssue(t, db, 0)
@@ -227,6 +232,7 @@ func TestWorkMaintenanceSeparatesCustomWorks(t *testing.T) {
 // A catalog family DLsite was never asked about needs metadata attention until
 // any edition has an outcome, and recovery queues its first sync.
 func TestWorkMaintenanceListsUnsyncedFamilies(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	unsynced, canonical, edition := testfixture.WorkCode(testfixture.PrefixRJ, 0), testfixture.WorkCode(testfixture.PrefixRJ, 1), testfixture.WorkCode(testfixture.PrefixRJ, 2)
@@ -289,6 +295,7 @@ func TestWorkMaintenanceListsUnsyncedFamilies(t *testing.T) {
 // then any other available source, then none. Only sources:write receives the
 // no-source reason, while every viewer sees the tier.
 func TestWorkMaintenanceRanksSourceTiers(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	local, edition, remote, none := testfixture.WorkCode(testfixture.PrefixRJ, 0), testfixture.WorkCode(testfixture.PrefixRJ, 1),
@@ -331,6 +338,7 @@ func TestWorkMaintenanceRanksSourceTiers(t *testing.T) {
 // The view counts match the lists each view returns and leave out a view the
 // caller may not open.
 func TestWorkMaintenanceCountsFollowViewPermissions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	seedMetadataIssue(t, db, 0)

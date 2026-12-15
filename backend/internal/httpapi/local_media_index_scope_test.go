@@ -14,6 +14,7 @@ import (
 )
 
 func TestRefreshPreservesAdditionalFoldersOutsideScanScope(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"offline", "deep", "online"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()

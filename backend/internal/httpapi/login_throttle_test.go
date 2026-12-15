@@ -22,6 +22,7 @@ func postLogin(handler http.Handler, remoteAddr string, username string, passwor
 }
 
 func TestLoginLocksRepeatedFailuresForClientAndUsername(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "synthetic-root-password")
@@ -48,6 +49,7 @@ func TestLoginLocksRepeatedFailuresForClientAndUsername(t *testing.T) {
 }
 
 func TestLoginClientKeyTrustsForwardedForOnlyFromConfiguredProxy(t *testing.T) {
+	t.Parallel()
 	proxy := netip.MustParsePrefix("192.0.2.0/24")
 	cases := []struct {
 		name       string
@@ -81,6 +83,7 @@ func TestLoginClientKeyTrustsForwardedForOnlyFromConfiguredProxy(t *testing.T) {
 // username: they only delay the next attempts on it, and its owner still
 // signs in.
 func TestLoginNeverLocksAUsernameOutAcrossClients(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "synthetic-root-password")

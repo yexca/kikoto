@@ -16,6 +16,7 @@ import (
 )
 
 func TestAudioPlaybackInfoDecidesFromTheProbedCodecNotTheExtension(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")

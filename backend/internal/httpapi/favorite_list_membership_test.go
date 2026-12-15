@@ -62,6 +62,7 @@ func favoriteMembershipRows(t *testing.T, server *Server) map[int64][]int64 {
 }
 
 func TestFavoriteListMembershipBatchPreservesUnnamedLists(t *testing.T) {
+	t.Parallel()
 	server := seedFavoriteMembershipBatch(t)
 	user := currentUser{ID: 1, Permissions: []string{"library:read", "favorites:write"}}
 
@@ -114,6 +115,7 @@ func TestFavoriteListMembershipBatchPreservesUnnamedLists(t *testing.T) {
 }
 
 func TestFavoriteListMembershipBatchRejectsWithoutPartialWrites(t *testing.T) {
+	t.Parallel()
 	server := seedFavoriteMembershipBatch(t)
 	user := currentUser{ID: 1, Permissions: []string{"library:read", "favorites:write"}}
 	before := favoriteMembershipRows(t, server)
@@ -143,6 +145,7 @@ func TestFavoriteListMembershipBatchRejectsWithoutPartialWrites(t *testing.T) {
 }
 
 func TestWorkListsLeadWithTheMostRecentAddition(t *testing.T) {
+	t.Parallel()
 	server := seedFavoriteMembershipBatch(t)
 	user := currentUser{ID: 1, Permissions: []string{"library:read", "favorites:write"}}
 	// Work 3 joins Study last and Later first; work 2 joins two lists in the

@@ -14,6 +14,7 @@ import (
 )
 
 func TestManualOnlyLanguagePreservesOriginalDefaultAndSharedTags(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()
 	tx, err := fixture.db.BeginTx(ctx, nil)
@@ -58,6 +59,7 @@ func TestManualOnlyLanguagePreservesOriginalDefaultAndSharedTags(t *testing.T) {
 }
 
 func TestScopedTitlePatchAndResetKeepOtherLanguagesAndFields(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	for _, payload := range []string{
 		`{"title":"Global","circle":{"name":"Example authored circle"}}`,
@@ -106,6 +108,7 @@ func TestScopedTitlePatchAndResetKeepOtherLanguagesAndFields(t *testing.T) {
 }
 
 func TestTitlePresentationSharesEditionDescriptionWithoutRewritingProvider(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	ctx := metadataLanguageViewer(fixture.userID)
 	translatedCode := testfixture.WorkCode("RJ", 1)
@@ -173,6 +176,7 @@ func TestTitlePresentationSharesEditionDescriptionWithoutRewritingProvider(t *te
 }
 
 func TestScopedDescriptionsFollowTheirLanguageOverTheUniversalDescription(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	ctx := metadataLanguageViewer(fixture.userID)
 	translatedCode := testfixture.WorkCode("RJ", 1)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestListFavoriteWorksFiltersByAnySelectedFileSourceAcrossLogicalFamily(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES
@@ -75,6 +76,7 @@ func TestListFavoriteWorksFiltersByAnySelectedFileSourceAcrossLogicalFamily(t *t
 }
 
 func TestListFavoriteWorksFiltersAvailabilityByTheCardBadges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES
@@ -171,6 +173,7 @@ func TestListFavoriteWorksFiltersAvailabilityByTheCardBadges(t *testing.T) {
 }
 
 func TestListFavoriteWorksSeparatesMarkedFromUserListsAndPlaybackHistory(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES
@@ -233,6 +236,7 @@ func TestListFavoriteWorksSeparatesMarkedFromUserListsAndPlaybackHistory(t *test
 }
 
 func TestFavoriteAddedSortUsesCurrentMembershipTimes(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -269,6 +273,7 @@ func TestFavoriteAddedSortUsesCurrentMembershipTimes(t *testing.T) {
 }
 
 func TestSetWorkFavoriteListsPreservesExistingMembershipTime(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-user', 'Synthetic User', 'user');
@@ -298,6 +303,7 @@ func TestSetWorkFavoriteListsPreservesExistingMembershipTime(t *testing.T) {
 }
 
 func TestFavoriteListEndpointsProtectMarkedAndPreserveListSummaries(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES
@@ -370,6 +376,7 @@ func TestFavoriteListEndpointsProtectMarkedAndPreserveListSummaries(t *testing.T
 }
 
 func TestWorkUserStateRatingIsKeptUntilClearedAndValidated(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES
@@ -418,6 +425,7 @@ func TestWorkUserStateRatingIsKeptUntilClearedAndValidated(t *testing.T) {
 }
 
 func TestListFavoriteWorksRejectsInvalidSourceID(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	request := favoriteWorksRequest("/api/favorite-works?sourceId=invalid")
 	response := httptest.NewRecorder()
@@ -491,6 +499,7 @@ func favoriteStateRequest(method string, target string, body string, user curren
 }
 
 func TestFavoriteListIconsAreValidatedStoredAndNeverShownOnMarked(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES

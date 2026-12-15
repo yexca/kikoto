@@ -8,13 +8,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/metadatatags"
 )
 
 func TestAITranslationTagAcceptanceUsesItsTransaction(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	if _, err := f.db.Exec("UPDATE work SET age_rating = 'general' WHERE id = ?", f.workID); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestAITranslationTagAcceptanceUsesItsTransaction(t *testing.T) {
 	if _, err := f.db.Exec("UPDATE translation_item SET state = 'ready', result_text = 'Example translated tag' WHERE id = ?", itemID); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	if code, err := f.server.acceptTranslationItem(ctx, actor, itemID); code != "" || err != nil {
 		t.Fatalf("accept tag on the single-connection database: %q %v", code, err)
@@ -113,6 +113,7 @@ func insertTranslationAccessRun(t *testing.T, f manualOverrideFixture, code, sta
 // A dialog that shows every view of a work reads them in one request, each
 // view in the order asked.
 func TestTranslationItemsListSeveralViewsInOrder(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	runID := insertTranslationAccessRun(t, f, aiTranslationWorkflowCode, "running", f.userID)
 	for _, item := range []struct{ category, state string }{
@@ -152,6 +153,7 @@ func TestTranslationItemsListSeveralViewsInOrder(t *testing.T) {
 }
 
 func TestAITranslationCancellationEnforcesFeatureAndOwnership(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, code, status string
 		own, administrator bool
@@ -211,6 +213,7 @@ func TestAITranslationCancellationEnforcesFeatureAndOwnership(t *testing.T) {
 }
 
 func TestAITranslationCancellationRejectsAnonymousAndDemo(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []config.Mode{"", config.ModeDemo} {
 		f := newManualOverrideFixture(t, config.Config{Mode: mode})
 		runID := insertTranslationAccessRun(t, f, aiTranslationWorkflowCode, "queued", f.userID)
@@ -234,6 +237,7 @@ func TestAITranslationCancellationRejectsAnonymousAndDemo(t *testing.T) {
 }
 
 func TestAITranslationPermissionDoesNotGrantGeneralWorkflowCancellation(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	runID := insertTranslationAccessRun(t, f, aiTranslationWorkflowCode, "queued", f.userID)
 	actor := currentUser{ID: f.userID, Permissions: []string{"library:write"}}
@@ -249,6 +253,7 @@ func TestAITranslationPermissionDoesNotGrantGeneralWorkflowCancellation(t *testi
 }
 
 func TestAITranslationRunListReportsCancellationPermission(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	actor := currentUser{ID: f.userID, Permissions: []string{"library:write"}}
 	if _, err := f.db.Exec("INSERT INTO user_account(username, display_name, role) VALUES('other-translator', 'Example Translator', 'user')"); err != nil {

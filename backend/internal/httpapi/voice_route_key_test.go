@@ -36,6 +36,7 @@ func seedVoiceRouteKeyFixture(t *testing.T, db *sqlutil.DB) {
 }
 
 func TestVoiceRouteKeyUsesCanonicalDLsiteIDOrLocalFallback(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
 	server := &Server{db: db}
@@ -77,6 +78,7 @@ func TestVoiceRouteKeyUsesCanonicalDLsiteIDOrLocalFallback(t *testing.T) {
 }
 
 func TestResolveVoiceRouteKey(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
 	server := &Server{db: db}
@@ -109,6 +111,7 @@ func TestResolveVoiceRouteKey(t *testing.T) {
 }
 
 func TestVoiceRouteKeyFollowsIdentityChanges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name, sort_name) VALUES (1, 'Example Voice 1', 'example voice 1'), (2, 'Example Voice 2', 'example voice 2')",
@@ -179,6 +182,7 @@ func TestVoiceRouteKeyFollowsIdentityChanges(t *testing.T) {
 }
 
 func TestGetVoiceRouteReportsUnknownKeyAsNotFound(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
 	server := &Server{db: db}

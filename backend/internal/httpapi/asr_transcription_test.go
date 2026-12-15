@@ -187,6 +187,7 @@ func (fixture asrFixture) accept(t *testing.T, id string) *httptest.ResponseReco
 }
 
 func TestASRTranscriptionIsReviewedThenPublishedAsAssignedLyrics(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 3)
 	ctx := context.Background()
 	response, id, runID := fixture.create(t, "ja-jp")
@@ -263,6 +264,7 @@ func TestASRTranscriptionIsReviewedThenPublishedAsAssignedLyrics(t *testing.T) {
 }
 
 func TestASRTranscriptionKeepsAnExistingLyricsFile(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 2)
 	_, id, _ := fixture.create(t, "")
 	if err := fixture.server.runNextQueuedWorkflowJob(context.Background()); err != nil {
@@ -287,6 +289,7 @@ func TestASRTranscriptionKeepsAnExistingLyricsFile(t *testing.T) {
 }
 
 func TestASRTranscriptionRefusesWhatThePolicyOrLibraryDoesNotAllow(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 2)
 	if _, err := fixture.db.Exec("UPDATE work SET age_rating = '' WHERE id = ?", fixture.workID); err != nil {
 		t.Fatal(err)
@@ -321,6 +324,7 @@ func TestASRTranscriptionRefusesWhatThePolicyOrLibraryDoesNotAllow(t *testing.T)
 }
 
 func TestASRPrecheckReportsTheContentClassWithoutStartingWork(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 2)
 	precheck := func(audioID int64) *httptest.ResponseRecorder {
 		t.Helper()
@@ -366,6 +370,7 @@ func TestASRPrecheckReportsTheContentClassWithoutStartingWork(t *testing.T) {
 }
 
 func TestASRTranscriptionInterruptionsNeverResendSilently(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"restart_during_request", "service_changed", "maximum_changed", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newASRFixture(t, 2)
@@ -431,6 +436,7 @@ func TestASRTranscriptionInterruptionsNeverResendSilently(t *testing.T) {
 }
 
 func TestASRTranscriptionYieldsBetweenChunksAndResumes(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, asrChunkSeconds+40)
 	ctx := context.Background()
 	_, id, runID := fixture.create(t, "ja-jp")
@@ -501,6 +507,7 @@ func TestASRTranscriptionYieldsBetweenChunksAndResumes(t *testing.T) {
 }
 
 func TestASRSameMachineServiceIgnoresAnAddressInTheRequest(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{HostProxyHost: "gateway.example.invalid"})
 	if _, err := fixture.db.Exec("UPDATE user_account SET role = 'admin' WHERE id = ?", fixture.userID); err != nil {
 		t.Fatal(err)
@@ -536,6 +543,7 @@ func asrEnvelopeOfSize(size int) string {
 }
 
 func TestASRClientRefusesRedirectsAndUnboundedResponses(t *testing.T) {
+	t.Parallel()
 	isTimeout := func(err error) bool {
 		var network net.Error
 		return errors.As(err, &network) && network.Timeout() && errors.Is(err, asr.ErrResultUnknown)
@@ -622,6 +630,7 @@ func TestASRClientRefusesRedirectsAndUnboundedResponses(t *testing.T) {
 }
 
 func TestASRTranslatingModelWritesItsLyricsLanguageFromTheSpokenOne(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 3)
 	ctx := context.Background()
 	provider := fixture.provider
@@ -700,6 +709,7 @@ func TestASRTranslatingModelWritesItsLyricsLanguageFromTheSpokenOne(t *testing.T
 }
 
 func TestASRUnknownModelWritesTheChosenLanguageOnlyWhenTheServiceDoes(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 2)
 	ctx := context.Background()
 	create := func(audioLanguage, language string) string {
@@ -743,6 +753,7 @@ func TestASRUnknownModelWritesTheChosenLanguageOnlyWhenTheServiceDoes(t *testing
 }
 
 func TestASRConfigHashFollowsWhatTheServiceDeclaresForTheModel(t *testing.T) {
+	t.Parallel()
 	server := &Server{}
 	provider := asr.Provider{ID: "example-service", PresetID: "local", Scope: asr.ScopeOtherMachine, BaseURL: "http://192.0.2.10:8000", EnabledModels: []string{"example-model", "other-model"},
 		Models: []asr.Model{{ID: "example-model", Declared: true, Languages: []string{"ja-jp"}, Translation: &asr.Translation{Source: "ja-jp", Target: "zh-cn"}}, {ID: "other-model"}}}
@@ -772,6 +783,7 @@ func TestASRConfigHashFollowsWhatTheServiceDeclaresForTheModel(t *testing.T) {
 }
 
 func TestASRTranscriptionRecordsTheChosenEnabledModel(t *testing.T) {
+	t.Parallel()
 	fixture := newASRFixture(t, 3)
 	provider := fixture.provider
 	provider.EnabledModels = []string{"example-model", "second-model"}

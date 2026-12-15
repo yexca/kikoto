@@ -56,6 +56,7 @@ func remoteTreeFile(title string, download string) kikoeru.Track {
 // filesystem. The plan must hand the pair to the user as a target conflict
 // instead of fetching both and keeping whichever was written last.
 func TestRemoteFetchPlanTreatsCaseOnlyNamesAsOneTarget(t *testing.T) {
+	t.Parallel()
 	server, _, code := newRemoteTreeFetchServer(t, []kikoeru.Track{
 		remoteTreeFile("Track.mp3", "/media/upper"),
 		remoteTreeFile("track.mp3", "/media/lower-case"),
@@ -94,6 +95,7 @@ func TestRemoteFetchPlanTreatsCaseOnlyNamesAsOneTarget(t *testing.T) {
 // Verification refuses to publish when two planned files are one file in the
 // staging directory, whatever made them so.
 func TestRemoteFetchVerificationRejectsPlannedFilesStoredAsOne(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := filepath.Join(t.TempDir(), "data")
 	server := NewServer(db, config.Config{DataRoot: dataRoot, CacheRoot: filepath.Join(t.TempDir(), "cache")})
@@ -166,6 +168,7 @@ func TestRemoteFetchVerificationRejectsPlannedFilesStoredAsOne(t *testing.T) {
 // normalized name is planned, cached, stored, and listed, so such a work
 // fetches completely, inside its own folder, with every cached file recorded.
 func TestRemoteFetchCompletesWhenTitlesCarryPathComponents(t *testing.T) {
+	t.Parallel()
 	tracks := []kikoeru.Track{
 		remoteTreeFile("../escape.mp3", "/media/escape"),
 		remoteTreeFile("/rooted.mp3", "/media/rooted"),
@@ -283,6 +286,7 @@ func TestRemoteFetchCompletesWhenTitlesCarryPathComponents(t *testing.T) {
 // A Fetch the server refuses outright is the caller's to fix: it is answered
 // as a 4xx with a stable code, never as an upstream failure that may be retried.
 func TestRemoteFetchEnqueueRejectionsAreClientErrors(t *testing.T) {
+	t.Parallel()
 	oversized := remoteTreeFile("huge.mp3", "/media/huge")
 	oversized.Size = int64Pointer(200 << 30)
 	server, _, code := newRemoteTreeFetchServer(t, []kikoeru.Track{oversized})
@@ -314,6 +318,7 @@ func TestRemoteFetchEnqueueRejectionsAreClientErrors(t *testing.T) {
 }
 
 func TestRemoteFetchPlanRejectsFilesAboveDownloadLimit(t *testing.T) {
+	t.Parallel()
 	oversized := remoteTreeFile("huge.mp3", "/media/huge")
 	oversized.Size = int64Pointer(200 << 30)
 	server, _, code := newRemoteTreeFetchServer(t, []kikoeru.Track{oversized})
@@ -343,6 +348,7 @@ func TestRemoteFetchPlanRejectsFilesAboveDownloadLimit(t *testing.T) {
 // disk reserve can still be checked. Only a size the source does not declare
 // leaves the reserve unmeasurable.
 func TestRemoteFetchPlanReserveTreatsDeclaredEmptyFileAsKnown(t *testing.T) {
+	t.Parallel()
 	planWith := func(empty kikoeru.Track) *httptest.ResponseRecorder {
 		server, _, code := newRemoteTreeFetchServer(t, []kikoeru.Track{remoteTreeFile("track.mp3", "/media/track"), empty})
 		request := httptest.NewRequest(http.MethodPost, "/api/remote-sources/7/works/"+code+"/fetch-plan", strings.NewReader(`{"minFreeBytes":1}`))

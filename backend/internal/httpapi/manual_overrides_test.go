@@ -105,6 +105,7 @@ func updateManualOverridesRequest(t *testing.T, fixture manualOverrideFixture, b
 }
 
 func TestUpdateWorkManualOverridesPersistsNormalizedValuesAndRelations(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	response := updateManualOverridesRequest(t, fixture, `{
 		"title": "  Example Override  ",
@@ -171,6 +172,7 @@ func TestUpdateWorkManualOverridesPersistsNormalizedValuesAndRelations(t *testin
 }
 
 func TestUpdateWorkManualOverridesPersistsScalarMetadata(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	response := updateManualOverridesRequest(t, fixture, `{
 		"description": "  Authored description  ",
@@ -197,6 +199,7 @@ func TestUpdateWorkManualOverridesPersistsScalarMetadata(t *testing.T) {
 }
 
 func TestDeleteWorkManualOverrideRemovesCanonicalRelations(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	if response := updateManualOverridesRequest(t, fixture, `{
 		"circle": {"name": "Example Circle", "externalId": "RG00000000"},
@@ -245,6 +248,7 @@ func TestDeleteWorkManualOverrideRemovesCanonicalRelations(t *testing.T) {
 }
 
 func TestManualOverrideHandlersEnforcePermissionsAndWorkExistence(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	workPath := "/api/works/" + strconv.FormatInt(fixture.workID, 10) + "/manual-overrides"
 
@@ -297,6 +301,7 @@ func TestManualOverrideHandlersEnforcePermissionsAndWorkExistence(t *testing.T) 
 }
 
 func TestSetWorkCoverOverrideCopiesOnlyAvailableLocalImage(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	cacheRoot := t.TempDir()
 	fixture := newManualOverrideFixture(t, config.Config{DataRoot: dataRoot, CacheRoot: cacheRoot})
@@ -374,6 +379,7 @@ func TestSetWorkCoverOverrideCopiesOnlyAvailableLocalImage(t *testing.T) {
 }
 
 func TestWorkCoverCandidatesKeepProviderCoverBesideManualCover(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	cacheRoot := t.TempDir()
 	fixture := newManualOverrideFixture(t, config.Config{DataRoot: dataRoot, CacheRoot: cacheRoot})
@@ -451,6 +457,7 @@ func mustLastInsertID(t *testing.T, result sql.Result) int64 {
 }
 
 func TestManualAgeRatingFillsInOrTightensTheProviderRating(t *testing.T) {
+	t.Parallel()
 	fixture := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()
 	setProvider := func(age string) {

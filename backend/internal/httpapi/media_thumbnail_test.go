@@ -33,6 +33,7 @@ func pngHeaderFixture(width, height uint32, animated bool) []byte {
 // revision, and only from a file whose bytes are a passive raster image; the
 // image itself answers where a smaller copy would not help or cannot be made.
 func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
+	t.Parallel()
 	fixture := newMediaTextFixture(t, "https://source.example.invalid")
 	image := filepath.Join(fixture.server.cfg.CacheRoot, "media", "example_remote_a", "RJ00000000", "cover.png")
 	setImage := func(content []byte) {
@@ -132,6 +133,7 @@ func TestServeMediaThumbnailScalesStoredImages(t *testing.T) {
 // is itself the answer when ffmpeg cannot decode it; an AVIF sequence opens
 // whole in the viewer, and a video's ftyp named as an image reaches nothing.
 func TestServeMediaThumbnailReadsAVIFByItsBrands(t *testing.T) {
+	t.Parallel()
 	fixture := newMediaTextFixture(t, "https://source.example.invalid")
 	// The location is named as a PNG; only its bytes decide what it is.
 	image := filepath.Join(fixture.server.cfg.CacheRoot, "media", "example_remote_a", "RJ00000000", "cover.png")
@@ -183,6 +185,7 @@ func TestServeMediaThumbnailReadsAVIFByItsBrands(t *testing.T) {
 
 // Orphan cleanup removes the image thumbnails of locations that are gone.
 func TestPruneMediaThumbnailsKeepsExistingLocations(t *testing.T) {
+	t.Parallel()
 	fixture := newMediaTextFixture(t, "https://source.example.invalid")
 	fixture.server.mediaThumbnails = fixture.server.newMediaThumbnailers(func(context.Context, []string) error { return nil })
 	dir := filepath.Join(fixture.server.cfg.CacheRoot, transcodeCacheRootRelative, mediaThumbnailCacheDir)

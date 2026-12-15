@@ -43,6 +43,7 @@ func resumeFolderEditFromStorage(t *testing.T, fixture folderEditFixture, job wo
 }
 
 func TestWorkFolderEditRecoversPublicationBeforeCheckpoint(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"local", "remote"} {
 		t.Run(source, func(t *testing.T) {
 			fixture := newFolderEditFixture(t, serveFolderEditMedia)
@@ -95,6 +96,7 @@ func TestWorkFolderEditRecoversPublicationBeforeCheckpoint(t *testing.T) {
 }
 
 func TestWorkFolderEditRecoveryKeepsChangedPublication(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	const name, content = "added.txt", "synthetic added file"
 	folderID := fixture.addSiblingFolder(t, map[string]string{name: content})
@@ -124,6 +126,7 @@ func TestWorkFolderEditRecoveryKeepsChangedPublication(t *testing.T) {
 }
 
 func TestWorkFolderEditRecoveryRejectsLinkedPublicationParent(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	const name, content = "Added/added.txt", "synthetic added file"
 	folderID := fixture.addSiblingFolder(t, map[string]string{name: content})
@@ -146,6 +149,7 @@ func TestWorkFolderEditRecoveryRejectsLinkedPublicationParent(t *testing.T) {
 }
 
 func TestWorkFolderEditResumesCollectedLegacyCheckpoint(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	const name = "added.txt"
 	folderID := fixture.addSiblingFolder(t, map[string]string{name: "synthetic added file"})
@@ -162,6 +166,7 @@ func TestWorkFolderEditResumesCollectedLegacyCheckpoint(t *testing.T) {
 }
 
 func TestWorkFolderEditRecoveryRefusesUnprovenLegacyPublication(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	const name, content = "added.txt", "synthetic added file"
 	folderID := fixture.addSiblingFolder(t, map[string]string{name: content})
@@ -182,6 +187,7 @@ func TestWorkFolderEditRecoveryRefusesUnprovenLegacyPublication(t *testing.T) {
 }
 
 func TestWorkFolderEditRecoversPartialPublicationWithoutItsSources(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	const name, content = "added.txt", "synthetic added file"
 	folderID := fixture.addSiblingFolder(t, map[string]string{name: content})
@@ -220,6 +226,7 @@ func TestWorkFolderEditRecoversPartialPublicationWithoutItsSources(t *testing.T)
 // Keep the publication gap regression on the same pool-scoped staging layout
 // as the production folder edit, including storage pool mode.
 func TestWorkFolderEditRecoversPublicationOnItsStoragePool(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	folderID := fixture.addSiblingFolder(t, map[string]string{"added.txt": "synthetic added file"})
 	job := fixture.apply(t, map[string]any{"additions": []any{localAddition(folderID, "added.txt")}})

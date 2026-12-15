@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnonymousAccessMiddlewareDefaultsToSignInRequired(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction})
 	if err := server.LoadAccessPolicy(context.Background()); err != nil {
@@ -40,6 +41,7 @@ func TestAnonymousAccessMiddlewareDefaultsToSignInRequired(t *testing.T) {
 }
 
 func TestAnonymousAccessMiddlewareAllowsReadsButNotMutationsWhenEnabled(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES ('anonymous_access_enabled', 'true')`); err != nil {
 		t.Fatal(err)
@@ -81,6 +83,7 @@ func TestAnonymousAccessMiddlewareAllowsReadsButNotMutationsWhenEnabled(t *testi
 }
 
 func TestAnonymousAccessMiddlewareKeepsBootstrapEndpointsAvailable(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{Mode: config.ModeProduction})
 	tests := []struct {
 		method string
@@ -111,6 +114,7 @@ func TestAnonymousAccessMiddlewareKeepsBootstrapEndpointsAvailable(t *testing.T)
 }
 
 func TestRuntimeSettingsHideOperationalConfigurationWhenSignInIsRequired(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction})
 	if err := server.LoadAccessPolicy(context.Background()); err != nil {
@@ -136,6 +140,7 @@ func TestRuntimeSettingsHideOperationalConfigurationWhenSignInIsRequired(t *test
 }
 
 func TestAccessPolicyEndpointPersistsAndAppliesProductionPolicy(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{
 		Mode: config.ModeProduction, RootUsername: "root",
@@ -213,6 +218,7 @@ func TestAccessPolicyEndpointPersistsAndAppliesProductionPolicy(t *testing.T) {
 }
 
 func TestAccessPolicyEndpointRequiresSuperAdminAndSupportsDevelopment(t *testing.T) {
+	t.Parallel()
 	t.Run("permission", func(t *testing.T) {
 		db := openMigratedTestDB(t)
 		server := NewServer(db, config.Config{Mode: config.ModeProduction})
@@ -260,6 +266,7 @@ func TestAccessPolicyEndpointRequiresSuperAdminAndSupportsDevelopment(t *testing
 }
 
 func TestDemoAccessPolicyMutationIsRejectedBeforeTheHandler(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if err := server.BootstrapDemo(context.Background()); err != nil {
@@ -287,6 +294,7 @@ func TestDemoAccessPolicyMutationIsRejectedBeforeTheHandler(t *testing.T) {
 // Visitors without an account may browse the Library while anonymous access is
 // on, but reach remote sources only when anonymous remote browsing is on too.
 func TestAnonymousRemoteBrowsingNeedsItsOwnSetting(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES ('anonymous_access_enabled', 'true'); INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'synthetic-root', 'Root', 'super_admin')`); err != nil {
 		t.Fatal(err)

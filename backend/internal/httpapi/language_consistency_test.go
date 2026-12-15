@@ -9,6 +9,7 @@ import (
 // A translated work must use the same personal default as its Library card,
 // including origin fallback and a manual language without a provider edition.
 func TestPersonalMetadataDefaultIsConsistentForEveryEdition(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "JPN", true)
 	ctx := metadataLanguageViewer(f.userID)
 	metadataReviewExec(t, f.db, "UPDATE work_edition SET metadata_language='CHI_HANT' WHERE primary_code=?", testfixture.WorkCode(testfixture.PrefixRJ, 2))

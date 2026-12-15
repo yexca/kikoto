@@ -17,6 +17,7 @@ import (
 )
 
 func TestFetchArchivesOldLocalRootAndReviewDeletesArchive(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	oldRoot := filepath.Join(dataRoot, "Library", "RJ00000001")
 	publishedRoot := filepath.Join(dataRoot, "remote", "RJ", "012", "RJ00000001")
@@ -95,6 +96,7 @@ func TestFetchArchivesOldLocalRootAndReviewDeletesArchive(t *testing.T) {
 }
 
 func TestStageAndPublishRemoteFetchKeepsCacheAndPublishesCompleteRoot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := filepath.Join(t.TempDir(), "data")
 	if err := os.MkdirAll(dataRoot, 0o755); err != nil {
@@ -172,6 +174,7 @@ func TestStageAndPublishRemoteFetchKeepsCacheAndPublishesCompleteRoot(t *testing
 }
 
 func TestFetchWaitingToPublishBehindLibraryFolderJobCanBeCancelled(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	server := NewServer(db, config.Config{DataRoot: dataRoot, CacheRoot: t.TempDir()})
@@ -231,7 +234,7 @@ func TestFetchWaitingToPublishBehindLibraryFolderJobCanBeCancelled(t *testing.T)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled publication = %v, want context.Canceled", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("a Fetch waiting to publish ignored cancellation")
 	}
 	server.mediaCleanupMu.Unlock()
@@ -255,6 +258,7 @@ func TestFetchWaitingToPublishBehindLibraryFolderJobCanBeCancelled(t *testing.T)
 }
 
 func TestCleanupPromotedFetchCacheRemovesOnlySelectedItems(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cacheRoot := t.TempDir()
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -310,6 +314,7 @@ func TestCleanupPromotedFetchCacheRemovesOnlySelectedItems(t *testing.T) {
 }
 
 func TestCleanupPromotedFetchCacheKeepsTrackedSourceCache(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cacheRoot := t.TempDir()
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -355,6 +360,7 @@ func TestCleanupPromotedFetchCacheKeepsTrackedSourceCache(t *testing.T) {
 }
 
 func TestReconcileRemoteFetchDoesNotRequeueFailedRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
 	ctx := context.Background()
@@ -395,6 +401,7 @@ func TestReconcileRemoteFetchDoesNotRequeueFailedRun(t *testing.T) {
 }
 
 func TestCleanupExpiredRemoteFetchStagingRemovesOnlyEligibleStateAndKeepsRetry(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	server := NewServer(db, config.Config{DataRoot: dataRoot, CacheRoot: t.TempDir()})
@@ -484,6 +491,7 @@ func TestCleanupExpiredRemoteFetchStagingRemovesOnlyEligibleStateAndKeepsRetry(t
 }
 
 func TestCleanupExpiredRemoteFetchStagingStopsAtSymlink(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	server := NewServer(db, config.Config{DataRoot: dataRoot})
@@ -537,6 +545,7 @@ func TestCleanupExpiredRemoteFetchStagingStopsAtSymlink(t *testing.T) {
 }
 
 func TestRemoveFetchStagingTreeRejectsSymlinkedNamespace(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	outsideRoot := t.TempDir()
 	outsideRun := filepath.Join(outsideRoot, "1")
@@ -564,6 +573,7 @@ func TestRemoveFetchStagingTreeRejectsSymlinkedNamespace(t *testing.T) {
 // archives: only those its copied local files come from. The archive step,
 // once the Fetch is published, archives exactly the folders the plan listed.
 func TestFetchPlanListsOnlyConsolidatedFoldersForArchive(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	server := NewServer(db, config.Config{DataRoot: dataRoot})

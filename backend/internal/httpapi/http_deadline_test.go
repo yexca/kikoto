@@ -26,6 +26,7 @@ func serveWithFirstResponseDeadline(t *testing.T, pattern string, handler http.H
 }
 
 func TestFirstResponseDeadlineReleasesRequestWaitingForConnection(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	// Hold the only reader connection so the handler waits in the pool, as it
 	// would behind requests that exhausted the production reader pool.
@@ -57,6 +58,7 @@ func TestFirstResponseDeadlineReleasesRequestWaitingForConnection(t *testing.T) 
 }
 
 func TestFirstResponseDeadlineDisarmsOnceResponseStarts(t *testing.T) {
+	t.Parallel()
 	response := serveWithFirstResponseDeadline(t, "GET /api/example", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
@@ -72,6 +74,7 @@ func TestFirstResponseDeadlineDisarmsOnceResponseStarts(t *testing.T) {
 }
 
 func TestFirstResponseDeadlineSkipsExemptPattern(t *testing.T) {
+	t.Parallel()
 	// Exemption matches the registered pattern, not the concrete request path.
 	response := serveWithFirstResponseDeadline(t, "GET /api/{name}", func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(3 * testFirstResponseBudget)

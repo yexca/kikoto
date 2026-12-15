@@ -14,6 +14,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The performance experiments stay serial, so other tests cannot skew their
+// measurements.
+
 // Opt-in, with no latency assertions. A synthetic library of families, shared
 // tags, local tracks, display names, lyrics and translation history measures
 // one Translation page per filter, as the Metadata view requests it.

@@ -16,6 +16,7 @@ import (
 )
 
 func TestLogoutRevokesAllPresentedCredentialsOrReportsFailure(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"bearer", "cookie", "mixed", "same", "failure", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			db := openMigratedTestDB(t)
@@ -77,6 +78,7 @@ func TestLogoutRevokesAllPresentedCredentialsOrReportsFailure(t *testing.T) {
 }
 
 func TestLogoutStillClearsCookieWhenAuthenticationLookupCannotRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	if err := db.Close(); err != nil {

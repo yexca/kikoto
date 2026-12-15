@@ -34,6 +34,7 @@ func (*availabilityWatchDLsiteClient) DownloadCover(context.Context, dlsite.Prod
 }
 
 func TestAvailabilityWatchRunRecordsActivityWithoutMaterializingUnknownWork(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/health":
@@ -98,6 +99,7 @@ func TestAvailabilityWatchRunRecordsActivityWithoutMaterializingUnknownWork(t *t
 }
 
 func TestAvailabilityWatchRunKeepsUnavailableTargetsMonitoring(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/health":
@@ -155,6 +157,7 @@ func TestAvailabilityWatchRunKeepsUnavailableTargetsMonitoring(t *testing.T) {
 }
 
 func TestAvailabilityWatchRunRecordsMissingHealthySourceAsPartial(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-admin', 'admin')`,
@@ -195,6 +198,7 @@ func TestAvailabilityWatchRunRecordsMissingHealthySourceAsPartial(t *testing.T) 
 }
 
 func TestAvailabilityWatchTargetUpdatePreservesUnchangedReadyState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-editor', 'admin')`,
@@ -242,6 +246,7 @@ func TestAvailabilityWatchTargetUpdatePreservesUnchangedReadyState(t *testing.T)
 // Availability Watch has no trigger of its own: the subscription refresh
 // queues it with the account that configured the watch.
 func TestSubscriptionRefreshQueuesAvailabilityWatchWithItsConfiguringAccount(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-scheduler', 'admin')`); err != nil {
 		t.Fatal(err)
@@ -302,6 +307,7 @@ func TestSubscriptionRefreshQueuesAvailabilityWatchWithItsConfiguringAccount(t *
 }
 
 func TestAvailabilityWatchFamilyEditionSatisfiesWatchedCode(t *testing.T) {
+	t.Parallel()
 	const origin, translation = "RJ00000010", "RJ00000011"
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -384,6 +390,7 @@ func TestAvailabilityWatchFamilyEditionSatisfiesWatchedCode(t *testing.T) {
 }
 
 func TestAvailabilityWatchAddKeepsExistingTargets(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-editor', 'admin')`,
@@ -412,6 +419,7 @@ func TestAvailabilityWatchAddKeepsExistingTargets(t *testing.T) {
 }
 
 func TestAvailabilityWatchQueuedRunRechecksMetadataPermission(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-requester', 'admin')`,

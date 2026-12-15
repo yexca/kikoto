@@ -11,6 +11,7 @@ import (
 )
 
 func TestLyricsOffsetIsPersonalBoundedAndIndependentOfTheChoice(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO user_account (id, username, role) VALUES (7, 'listener', 'user')",

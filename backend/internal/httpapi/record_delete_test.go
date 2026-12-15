@@ -29,6 +29,7 @@ func (s recordTestServer) deleteAssetConfirming(name, expectedPath string) *http
 }
 
 func TestRecordDeleteRefusesAPathOtherThanTheConfirmedOne(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	response := server.deleteAssetConfirming("Day 2.mp4", "trip/Day 1.mp4")
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "record_item_changed") {
@@ -45,6 +46,7 @@ func TestRecordDeleteRefusesAPathOtherThanTheConfirmedOne(t *testing.T) {
 }
 
 func TestRecordDeleteMovesTheFileToTheRecordTrashWithItsCaches(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	id := server.ids["Day 1.mp4"]
 	if _, err := server.server.recordStore.SaveProgress(context.Background(), 1, id, record.Progress{PositionSeconds: 30}); err != nil {
@@ -114,6 +116,7 @@ func TestRecordDeleteMovesTheFileToTheRecordTrashWithItsCaches(t *testing.T) {
 }
 
 func TestRecordDeleteRefusesAnOfflineRoot(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	if err := os.Remove(filepath.Join(server.root, ".kikoto-record")); err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestRecordDeleteRefusesAnOfflineRoot(t *testing.T) {
 }
 
 func TestRecordDeleteRequiresDownloadsManage(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	request := httptest.NewRequest(http.MethodDelete, "/api/records/assets/"+strconv.FormatInt(server.ids["Day 2.mp4"], 10), strings.NewReader(`{"expectedPath":"trip/Day 2.mp4"}`))
 	request.SetPathValue("id", strconv.FormatInt(server.ids["Day 2.mp4"], 10))
@@ -157,6 +161,7 @@ func (s recordTestServer) deleteFolder(t *testing.T, relativePath string) *httpt
 }
 
 func TestRecordFolderDeleteMovesTheFolderWithEverythingInItToTheTrash(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	video := server.ids["Day 1.mp4"]
 	if _, err := server.server.recordStore.SaveProgress(context.Background(), 1, video, record.Progress{PositionSeconds: 30}); err != nil {
@@ -210,6 +215,7 @@ func TestRecordFolderDeleteMovesTheFolderWithEverythingInItToTheTrash(t *testing
 }
 
 func TestRecordFolderDeleteRefusesTheRootFolder(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	if response := server.deleteFolder(t, "."); response.Code != http.StatusConflict {
 		t.Fatalf("delete root folder = %d %s", response.Code, response.Body.String())

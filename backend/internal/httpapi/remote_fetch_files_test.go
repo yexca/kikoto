@@ -26,6 +26,7 @@ func fetchFilesTestPlan() remoteWorkSavePlan {
 }
 
 func TestRemoteFetchFileStatesFollowPlanOrder(t *testing.T) {
+	t.Parallel()
 	position := func(current int, itemKey string, written int64) remoteFetchCacheOutput {
 		return remoteFetchCacheOutput{Current: &current, ItemKey: itemKey, ItemBytesCurrent: written}
 	}
@@ -61,6 +62,7 @@ func TestRemoteFetchFileStatesFollowPlanOrder(t *testing.T) {
 }
 
 func TestListWorkflowRunFetchFilesReturnsRelativePaths(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	planJSON, err := json.Marshal(fetchFilesTestPlan())
@@ -118,6 +120,7 @@ func TestListWorkflowRunFetchFilesReturnsRelativePaths(t *testing.T) {
 // A Fetch run that planned no files, as Demo's illustrative runs do, lists no
 // files. It is not a failure to load them.
 func TestListWorkflowRunFetchFilesIsEmptyForAFetchWithoutAPlan(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	for _, statement := range []string{

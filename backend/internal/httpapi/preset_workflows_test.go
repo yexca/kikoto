@@ -48,6 +48,7 @@ func presetTestGraph(t *testing.T, spec presetWorkflowSpec, inputs presetWorkflo
 }
 
 func TestPresetWorkflowBuildsValidGraphForEveryPreset(t *testing.T) {
+	t.Parallel()
 	for _, spec := range presetWorkflowSpecs {
 		inputs, err := normalizePresetWorkflowInputs(spec, presetTestRaw(spec, map[string]any{"maxWorks": 10}))
 		if err != nil {
@@ -68,6 +69,7 @@ func TestPresetWorkflowBuildsValidGraphForEveryPreset(t *testing.T) {
 }
 
 func TestPresetWorkflowFilterIsOffUnlessConfigured(t *testing.T) {
+	t.Parallel()
 	spec := mustPresetSpec(t, "circle_catalog_sync")
 	inputs, err := normalizePresetWorkflowInputs(spec, map[string]any{"circleId": "RG12345"})
 	if err != nil {
@@ -87,6 +89,7 @@ func TestPresetWorkflowFilterIsOffUnlessConfigured(t *testing.T) {
 }
 
 func TestPresetWorkflowOmitsTagNodeWithoutTemplate(t *testing.T) {
+	t.Parallel()
 	spec, _ := presetWorkflowSpecByCode("circle_catalog_sync")
 	inputs, err := normalizePresetWorkflowInputs(spec, map[string]any{"circleId": "RG12345", "tagNameTemplate": ""})
 	if err != nil {
@@ -102,6 +105,7 @@ func TestPresetWorkflowOmitsTagNodeWithoutTemplate(t *testing.T) {
 }
 
 func TestNormalizePresetWorkflowInputsRejectsInvalidValues(t *testing.T) {
+	t.Parallel()
 	circle, _ := presetWorkflowSpecByCode("circle_catalog_sync")
 	series, _ := presetWorkflowSpecByCode("series_catalog_sync")
 	voice, _ := presetWorkflowSpecByCode("voice_catalog_sync")
@@ -132,6 +136,7 @@ func TestNormalizePresetWorkflowInputsRejectsInvalidValues(t *testing.T) {
 }
 
 func TestNormalizePresetWorkflowInputsSplitsTargetLists(t *testing.T) {
+	t.Parallel()
 	circle, _ := presetWorkflowSpecByCode("circle_catalog_sync")
 	series, _ := presetWorkflowSpecByCode("series_catalog_sync")
 	cases := []struct {
@@ -172,6 +177,7 @@ func TestNormalizePresetWorkflowInputsSplitsTargetLists(t *testing.T) {
 }
 
 func TestPresetWorkflowComposesCatalogOnlyAndSourceSteps(t *testing.T) {
+	t.Parallel()
 	circle, _ := presetWorkflowSpecByCode("circle_catalog_sync")
 	voice, _ := presetWorkflowSpecByCode("voice_catalog_sync")
 	normalize := func(raw map[string]any) presetWorkflowInputs {
@@ -205,6 +211,7 @@ func TestPresetWorkflowComposesCatalogOnlyAndSourceSteps(t *testing.T) {
 }
 
 func TestPresetWorkflowPassesInclusiveReleaseRangeToFilter(t *testing.T) {
+	t.Parallel()
 	spec, _ := presetWorkflowSpecByCode("circle_catalog_sync")
 	for _, raw := range []map[string]any{
 		{"circleId": "RG12345", "releaseFrom": "2025-01-01", "releaseTo": "2025-01-01"},
@@ -234,6 +241,7 @@ func TestPresetWorkflowPassesInclusiveReleaseRangeToFilter(t *testing.T) {
 // A follow filters catalog works that have no work yet, so their release date
 // must come from the catalog rather than the work table.
 func TestFilterWorksKeepsCatalogWorksMissingMetadataByCatalogRelease(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO party (id, display_name) VALUES (20, 'Example circle')",
@@ -271,6 +279,7 @@ func TestFilterWorksKeepsCatalogWorksMissingMetadataByCatalogRelease(t *testing.
 }
 
 func TestSeriesCatalogNodeCombinesListedSeries(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO party (id, display_name) VALUES (20, 'Example circle')",
@@ -312,6 +321,7 @@ func insertPresetWorkflowSource(t *testing.T, db *sqlutil.DB) {
 }
 
 func TestRunWorkflowPresetQueuesSystemRunWithRenderedTag(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userID := insertWorkflowGraphAPIUser(t, db, "preset-runner")
 	insertPresetWorkflowSource(t, db)
@@ -371,6 +381,7 @@ func TestRunWorkflowPresetQueuesSystemRunWithRenderedTag(t *testing.T) {
 }
 
 func TestRunWorkflowPresetRequiresCapabilityPermissions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userID := insertWorkflowGraphAPIUser(t, db, "preset-limited")
 	insertPresetWorkflowSource(t, db)
@@ -404,6 +415,7 @@ func TestRunWorkflowPresetRequiresCapabilityPermissions(t *testing.T) {
 // Scheduled catalog sync is a subscription, so the presets accept manual runs
 // only.
 func TestPresetWorkflowsRejectAutomationTriggers(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ownerID := insertWorkflowGraphAPIUser(t, db, "preset-trigger-owner")
 	server := NewServer(db, config.Config{})

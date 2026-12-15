@@ -17,6 +17,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The performance experiments stay serial, so other tests cannot skew their
+// measurements.
+
 // Mirror the production client's dependency graph against real authenticated
 // handlers. The browser experiment separately measures rendering built assets.
 func TestWorkCodeHTTPPerformance(t *testing.T) {

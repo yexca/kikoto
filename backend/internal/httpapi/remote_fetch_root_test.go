@@ -13,6 +13,7 @@ import (
 )
 
 func TestRemoteFetchManagedRootFromTemplate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		template string
@@ -37,6 +38,7 @@ func TestRemoteFetchManagedRootFromTemplate(t *testing.T) {
 }
 
 func TestRemoteSaveRootRendersCompactDefaultAndLegacySourceToken(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	source := remoteSourceForUse{Code: "example_remote_a"}
 	saveRoot := func() string {
@@ -64,6 +66,7 @@ func TestRemoteSaveRootRendersCompactDefaultAndLegacySourceToken(t *testing.T) {
 }
 
 func TestRemoteFetchRootClaimWritesMarkerAndMultilingualReadme(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: dataRoot})
 	source := remoteSourceForUse{ID: 1, Code: "example_remote_a", SourceType: sourceTypeKikoeruCompatible}
@@ -94,6 +97,7 @@ func TestRemoteFetchRootClaimWritesMarkerAndMultilingualReadme(t *testing.T) {
 }
 
 func TestRemoteFetchRootReviewBlocksNonEmptyUnclaimedDirectory(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: dataRoot})
 	source := remoteSourceForUse{ID: 1, Code: "example_remote_a", SourceType: sourceTypeKikoeruCompatible}
@@ -120,6 +124,7 @@ func TestRemoteFetchRootReviewBlocksNonEmptyUnclaimedDirectory(t *testing.T) {
 }
 
 func TestRemoteFetchRootClaimDoesNotOverwriteExistingReadme(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: dataRoot})
 	rootRelative := "example_remote_a/RJ/000/RJ00000000"
@@ -148,6 +153,7 @@ func TestRemoteFetchRootClaimDoesNotOverwriteExistingReadme(t *testing.T) {
 }
 
 func TestConfiguredRemoteFetchWatchRootsLeaveUnclaimedSourceFolderWatched(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, config_json) VALUES ('example_remote_a', 'Example Remote A', 'kikoeru_compatible', '{}')`); err != nil {
@@ -164,6 +170,7 @@ func TestConfiguredRemoteFetchWatchRootsLeaveUnclaimedSourceFolderWatched(t *tes
 }
 
 func TestConfiguredRemoteFetchWatchRootsIncludeClaimedSourceFolder(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, config_json) VALUES ('example_remote_a', 'Example Remote A', 'kikoeru_compatible', '{}')`); err != nil {
@@ -187,6 +194,7 @@ func TestConfiguredRemoteFetchWatchRootsIncludeClaimedSourceFolder(t *testing.T)
 }
 
 func TestConfiguredRemoteFetchWatchRootsKeepUnclaimedCollisionVisible(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, config_json) VALUES ('example_remote_a', 'Example Remote A', 'kikoeru_compatible', '{}')`); err != nil {
@@ -210,6 +218,7 @@ func TestConfiguredRemoteFetchWatchRootsKeepUnclaimedCollisionVisible(t *testing
 }
 
 func TestLegacyRemoteFetchRootManagedLocationBackfillsClaim(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	seedLegacyRemoteFetchSources(t, db)
@@ -261,6 +270,7 @@ func TestLegacyRemoteFetchRootManagedLocationBackfillsClaim(t *testing.T) {
 }
 
 func TestLegacyRemoteFetchRootSucceededWorkflowPlanBackfillsClaim(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	seedLegacyRemoteFetchSources(t, db)
@@ -290,6 +300,7 @@ func TestLegacyRemoteFetchRootSucceededWorkflowPlanBackfillsClaim(t *testing.T) 
 }
 
 func TestLegacyRemoteFetchRootRejectsUnexplainedSibling(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	seedLegacyRemoteFetchSources(t, db)
@@ -325,6 +336,7 @@ func TestLegacyRemoteFetchRootRejectsUnexplainedSibling(t *testing.T) {
 }
 
 func TestLegacyRemoteFetchRootRejectsUntrustedWorkflowHistory(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		runStatus      string
@@ -363,6 +375,7 @@ func TestLegacyRemoteFetchRootRejectsUntrustedWorkflowHistory(t *testing.T) {
 }
 
 func TestLegacyRemoteFetchRootRequiresHistoricalTargetOnDisk(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	seedLegacyRemoteFetchSources(t, db)
@@ -397,6 +410,7 @@ func TestLegacyRemoteFetchRootRequiresHistoricalTargetOnDisk(t *testing.T) {
 }
 
 func TestConfiguredRemoteFetchWatchRootsIncludeVerifiedLegacySourceFolder(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	seedLegacyRemoteFetchSources(t, db)

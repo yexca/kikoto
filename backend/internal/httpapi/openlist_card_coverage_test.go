@@ -12,6 +12,7 @@ import (
 // every page and poll reads stay kept while it runs, and are exact once it
 // ends.
 func TestOpenListCardCountsAreKeptWhileAFillStoresCards(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	cache := &openListCoverageCache{now: func() time.Time { return now }}
 	scope := openlist.Scope{SourceID: 7, Key: "scope-a", Root: "/", Depth: 2}

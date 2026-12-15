@@ -17,6 +17,7 @@ import (
 )
 
 func TestOrderedPlaybackLocationsPreferLocalThenCacheThenRemote(t *testing.T) {
+	t.Parallel()
 	item := mediaItemDetail{Kind: "audio", Locations: []fileLocationDetail{
 		{ID: 1, LocationType: "remote_stream", StreamURL: "https://source.example.invalid/a.mp3", Availability: "remote"},
 		{ID: 2, LocationType: "cache", StreamURL: "/api/media/2/stream", Availability: "available"},
@@ -132,6 +133,7 @@ func resolveQueue(t *testing.T, server *Server, user account.User, body string) 
 }
 
 func TestResolvePlaybackQueueReportsEveryItemInOneResponse(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	user := seedPlaybackQueueWork(t, db)
 	server := NewServer(db, config.Config{DataRoot: libraryRootWith(t, "RJ00000000")})
@@ -169,6 +171,7 @@ func TestResolvePlaybackQueueReportsEveryItemInOneResponse(t *testing.T) {
 }
 
 func TestResolvePlaybackQueueNeverPlaysAnOfflineLibraryFile(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	user := seedPlaybackQueueWork(t, db)
 	server := NewServer(db, config.Config{DataRoot: filepath.Join(t.TempDir(), "unmounted")})
@@ -189,6 +192,7 @@ func TestResolvePlaybackQueueNeverPlaysAnOfflineLibraryFile(t *testing.T) {
 }
 
 func TestWorkResumeQueueFollowsTheDirectoryOrderAndTheCursorLocation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	user := seedPlaybackQueueWork(t, db)
 	if _, err := db.Exec(`
@@ -241,6 +245,7 @@ func TestWorkResumeQueueFollowsTheDirectoryOrderAndTheCursorLocation(t *testing.
 // request, which anonymous visitors may also send, never loads more works
 // than that one after another.
 func TestResolvePlaybackQueueRefusesTooManyWorks(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: t.TempDir()})
 	items := make([]string, 0, maxPlaybackQueueResolveWorks+1)
 	for work := 1; work <= maxPlaybackQueueResolveWorks+1; work++ {
@@ -258,6 +263,7 @@ func TestResolvePlaybackQueueRefusesTooManyWorks(t *testing.T) {
 // folder after the other, whether or not a folder's name carries the work
 // code the way the scanner's own pattern does.
 func TestWorkResumeQueueFollowsTheDirectoryAcrossWorkFolders(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	result, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('queue-user', 'Queue User', 'user')")
 	if err != nil {

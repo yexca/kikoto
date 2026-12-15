@@ -63,6 +63,7 @@ func (f sourcePresenceCheckFixture) presenceCheckRuns(t *testing.T, sourceID int
 }
 
 func TestFileSourceListShowsEachRemoteSourcesLatestCheckAndNextSchedule(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true, "RJ00000001")
 	fixture.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (1, 'example_local', 'Example Local', 'local', 1)`)
@@ -115,6 +116,7 @@ func TestFileSourceListShowsEachRemoteSourcesLatestCheckAndNextSchedule(t *testi
 }
 
 func TestRemoteSourceBecomingUsableQueuesOneRecordedCheck(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
 	body := func(enabled bool, apiURL, name string) string {
@@ -160,6 +162,7 @@ func TestRemoteSourceBecomingUsableQueuesOneRecordedCheck(t *testing.T) {
 }
 
 func TestDeletingRemoteSourceRemovesItsScheduledChecks(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)
 	fixture.addRemoteSource(t, 2, true, remote.URL)
@@ -227,6 +230,7 @@ func (f sourcePresenceCheckFixture) storedPresenceChecks(t *testing.T, sourceID 
 }
 
 func TestEachRemoteSourceSavesItsOwnStartupAndIntervalCheck(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)
 	fixture.addRemoteSource(t, 2, true, remote.URL)

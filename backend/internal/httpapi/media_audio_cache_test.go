@@ -114,6 +114,7 @@ func TestCompatibleAACHasDurationRangesAndReusableCompleteCache(t *testing.T) {
 }
 
 func TestConcurrentCompatibleAudioRequestsShareOneCompleteFile(t *testing.T) {
+	t.Parallel()
 	input := createSyntheticAAC(t, "2")
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
@@ -155,6 +156,7 @@ func TestConcurrentCompatibleAudioRequestsShareOneCompleteFile(t *testing.T) {
 }
 
 func TestTranscodeDiagnosticsRemainBoundedWhileDrainingOutput(t *testing.T) {
+	t.Parallel()
 	diagnostics := &transcodeDiagnosticOutput{}
 	value := bytes.Repeat([]byte("synthetic decoder failure\n"), transcodeDiagnosticLimit)
 	for range 3 {
@@ -168,6 +170,7 @@ func TestTranscodeDiagnosticsRemainBoundedWhileDrainingOutput(t *testing.T) {
 }
 
 func TestCompatibleAudioNeverPublishesTruncatedOrCancelledOutput(t *testing.T) {
+	t.Parallel()
 	input := createSyntheticAAC(t, "30")
 	info, err := os.Stat(input)
 	if err != nil {
@@ -191,6 +194,7 @@ func TestCompatibleAudioNeverPublishesTruncatedOrCancelledOutput(t *testing.T) {
 }
 
 func TestCompatibleAudioFailureIdentifiesAlreadyTranscodedDelivery(t *testing.T) {
+	t.Parallel()
 	input := filepath.Join(t.TempDir(), "track.aac")
 	if err := os.WriteFile(input, []byte("synthetic invalid audio"), 0o600); err != nil {
 		t.Fatal(err)

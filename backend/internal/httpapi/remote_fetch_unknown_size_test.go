@@ -13,6 +13,7 @@ import (
 // target file counts only at its recorded size and is otherwise a target
 // conflict for the user to resolve, never replaced silently.
 func TestFetchPlanTrustsAnUnsizedFileOnlyAtItsRecordedSize(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})

@@ -18,6 +18,7 @@ import (
 )
 
 func TestVideoHardwareEncodeArgsKeepTheSoftwarePictureAndGrid(t *testing.T) {
+	t.Parallel()
 	software := videoHLSEncodeArgs(nil, "input.avi", "cache", 2, 14)
 	argValue := func(args []string, key string) string {
 		if position := slices.Index(args, key); position >= 0 && position+1 < len(args) {
@@ -80,6 +81,7 @@ func TestVideoHardwareEncodeArgsKeepTheSoftwarePictureAndGrid(t *testing.T) {
 }
 
 func TestVideoHardwareSettingsAreValidatedAndChecked(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
 	var probes atomic.Int64
@@ -153,6 +155,7 @@ func TestVideoHardwareSettingsAreValidatedAndChecked(t *testing.T) {
 }
 
 func TestVideoHardwareCheckReportsAMissingDevice(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "renderD128")
 	if status := probeVideoHardware(context.Background(), videoHardwareVAAPI, missing); status != (videoHardwareStatus{State: "unavailable", Reason: "device_missing"}) {
 		t.Fatalf("status = %+v", status)
@@ -163,6 +166,7 @@ func TestVideoHardwareCheckReportsAMissingDevice(t *testing.T) {
 // segment, like a GPU the driver rejects. The software encode serves the same
 // request, and later playback of the revision uses it directly.
 func TestVideoHardwareFailureFallsBackToSoftware(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoHLSTestServer(t, 30)
 	server := fixture.server
 	encoder := videoHardwareEncoder{mode: videoHardwareVAAPI, device: filepath.Join(t.TempDir(), "renderD128")}
@@ -227,6 +231,7 @@ func TestVideoHardwareFailureFallsBackToSoftware(t *testing.T) {
 // that ignores them and places keyframes by a fixed GOP, which drifts off the
 // grid at 29.97 fps.
 func TestVideoHardwareCheckRequiresSegmentsOnTheGrid(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")

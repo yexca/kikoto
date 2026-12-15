@@ -7,6 +7,7 @@ import (
 )
 
 func TestWithDatabaseBusyRetryRetriesBusyErrors(t *testing.T) {
+	t.Parallel()
 	attempts := 0
 	err := withDatabaseBusyRetry(context.Background(), func() error {
 		attempts++
@@ -24,6 +25,7 @@ func TestWithDatabaseBusyRetryRetriesBusyErrors(t *testing.T) {
 }
 
 func TestWithDatabaseBusyRetryDoesNotRetryOtherErrors(t *testing.T) {
+	t.Parallel()
 	attempts := 0
 	want := errors.New("write failed")
 	err := withDatabaseBusyRetry(context.Background(), func() error {

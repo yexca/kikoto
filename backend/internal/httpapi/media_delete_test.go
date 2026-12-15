@@ -10,6 +10,7 @@ import (
 )
 
 func TestLocalMediaDeleteStaysQueuedWhileLibraryFoldersChange(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dataRoot, "track.mp3"), []byte("audio"), 0o644); err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestLocalMediaDeleteStaysQueuedWhileLibraryFoldersChange(t *testing.T) {
 }
 
 func TestLocalMediaDeleteReleasesLibraryFoldersOnceSettled(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dataRoot, "track.mp3"), []byte("audio"), 0o644); err != nil {
 		t.Fatal(err)
@@ -66,6 +68,7 @@ func TestLocalMediaDeleteReleasesLibraryFoldersOnceSettled(t *testing.T) {
 // A folder edit rewrites a location's path in place. A deletion queued before
 // the edit must not delete the file that has the queued path afterwards.
 func TestQueuedLocalMediaDeleteLeavesAMovedLocationAlone(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dataRoot, "track.mp3"), []byte("audio"), 0o644); err != nil {
 		t.Fatal(err)

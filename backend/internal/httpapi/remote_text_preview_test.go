@@ -13,6 +13,7 @@ import (
 )
 
 func TestGetRemoteSourceWorkTextServesAllowlistedTreeFile(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamRequests++
@@ -42,6 +43,7 @@ func TestGetRemoteSourceWorkTextServesAllowlistedTreeFile(t *testing.T) {
 }
 
 func TestGetRemoteSourceWorkTextDetectsShiftJIS(t *testing.T) {
+	t.Parallel()
 	expected := "[00:01.00]" + strings.Repeat("\u30c6\u30b9\u30c8", 12) + "\n"
 	content := []byte("[00:01.00]")
 	for range 12 {
@@ -67,6 +69,7 @@ func TestGetRemoteSourceWorkTextDetectsShiftJIS(t *testing.T) {
 }
 
 func TestGetRemoteSourceWorkTextRejectsFilesOutsideTree(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamRequests++
@@ -84,6 +87,7 @@ func TestGetRemoteSourceWorkTextRejectsFilesOutsideTree(t *testing.T) {
 }
 
 func TestGetRemoteSourceWorkTextRejectsUnconfiguredHost(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("not reachable"))
 	}))

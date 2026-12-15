@@ -32,6 +32,7 @@ func acceptCustomWorkNoticeForTest(t *testing.T, server *Server, permissions ...
 }
 
 func TestCustomWorkRenamesTheFolderSoEveryScanKeepsIt(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	catalogCode := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	takenCode := testfixture.WorkCode(testfixture.PrefixKT, 1)
@@ -107,6 +108,7 @@ func TestCustomWorkRenamesTheFolderSoEveryScanKeepsIt(t *testing.T) {
 }
 
 func TestCustomWorkRefusesAFolderThatHoldsAWork(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Shelf/"+testfixture.WorkCode(testfixture.PrefixRJ, 0))
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: root, LocalScanDepth: 2})
@@ -127,6 +129,7 @@ func TestCustomWorkRefusesAFolderThatHoldsAWork(t *testing.T) {
 }
 
 func TestCustomWorkRefusesProviderAndRemoteSourceActions(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: t.TempDir()})
 	code := testfixture.WorkCode(testfixture.PrefixKT, 0)
 	inserted, err := server.db.Exec("INSERT INTO work (primary_code, title) VALUES (?, 'Example Work')", code)
@@ -184,6 +187,7 @@ func TestCustomWorkRefusesProviderAndRemoteSourceActions(t *testing.T) {
 }
 
 func TestCustomWorkRefusesAFolderARunningEditWritesInto(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Incoming/Example Track")
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: root, LocalScanDepth: 2})
@@ -214,6 +218,7 @@ func TestCustomWorkRefusesAFolderARunningEditWritesInto(t *testing.T) {
 }
 
 func TestCustomWorkWaitsForJobsThatChangeLibraryFolders(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Example Work")
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: root, LocalScanDepth: 2})
@@ -233,6 +238,7 @@ func TestCustomWorkWaitsForJobsThatChangeLibraryFolders(t *testing.T) {
 	}
 }
 
+// Serial: it replaces the package's renameCustomWorkFolder.
 func TestCustomWorkRenameRunsWithoutTheDatabaseWriteLock(t *testing.T) {
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Example Work")
@@ -277,6 +283,7 @@ func TestCustomWorkRenameRunsWithoutTheDatabaseWriteLock(t *testing.T) {
 }
 
 func TestCustomWorkFailedInsertRenamesTheFolderBackAndSpendsTheNumber(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Example Work")
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: root, LocalScanDepth: 2})
@@ -319,6 +326,7 @@ func TestCustomWorkFailedInsertRenamesTheFolderBackAndSpendsTheNumber(t *testing
 }
 
 func TestCustomWorkRefusesAFolderThatGainedAWorkAfterListing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeCaseScanTrack(t, root, "Shelf/Example Track")
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: root, LocalScanDepth: 2})
@@ -342,6 +350,7 @@ func TestCustomWorkRefusesAFolderThatGainedAWorkAfterListing(t *testing.T) {
 }
 
 func TestRenameNoReplaceKeepsAnExistingTarget(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	from, to := filepath.Join(root, "Example Work"), filepath.Join(root, "Example Work [KT00000001]")
 	for _, folder := range []string{from, to} {

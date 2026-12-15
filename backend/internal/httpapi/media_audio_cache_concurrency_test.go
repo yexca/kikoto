@@ -63,7 +63,7 @@ func startBlockedAudioResponse(t *testing.T, server *Server, input string) (*blo
 		release()
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(testHangTimeout):
 			t.Error("active audio response did not stop after releasing its writer")
 		}
 	})
@@ -76,16 +76,17 @@ func startBlockedAudioResponse(t *testing.T, server *Server, input string) (*blo
 	case <-response.started:
 	case <-done:
 		t.Fatalf("cached audio response ended without writing: %d", response.Code)
-	case <-time.After(3 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("cached audio response did not begin writing")
 	}
 	return response, release, done
 }
 
 func TestCompatibleAudioRangeDoesNotWaitForAnotherDownload(t *testing.T) {
+	t.Parallel()
 	server, input, _, encoded := cachedAudioConcurrencyFixture(t)
 	_, _, _ = startBlockedAudioResponse(t, server, input)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	request := httptest.NewRequest(http.MethodGet, "/api/media/1/stream?profile=audio&forceDirect=1", nil).WithContext(ctx)
 	request.Header.Set("Range", "bytes=100-149")
@@ -97,6 +98,7 @@ func TestCompatibleAudioRangeDoesNotWaitForAnotherDownload(t *testing.T) {
 }
 
 func TestCompatibleAudioLRUTouchPreservesConditionalRange(t *testing.T) {
+	t.Parallel()
 	server, input, output, encoded := cachedAudioConcurrencyFixture(t)
 	head := httptest.NewRecorder()
 	server.serveAutomaticLocalPlayback(head, httptest.NewRequest(http.MethodHead, "/api/media/1/stream?profile=audio&forceDirect=1", nil), mediaStreamTarget{Kind: "audio"}, input)
@@ -126,6 +128,7 @@ func TestCompatibleAudioLRUTouchPreservesConditionalRange(t *testing.T) {
 }
 
 func TestTranscodeCacheEvictionDoesNotInterruptOpenAudio(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"clear", "quota"} {
 		t.Run(mode, func(t *testing.T) {
 			server, input, output, encoded := cachedAudioConcurrencyFixture(t)
@@ -145,11 +148,11 @@ func TestTranscodeCacheEvictionDoesNotInterruptOpenAudio(t *testing.T) {
 			}()
 			select {
 			case <-evictionDone:
-			case <-time.After(time.Second):
+			case <-time.After(testHangTimeout):
 				release()
 				select {
 				case <-evictionDone:
-				case <-time.After(3 * time.Second):
+				case <-time.After(testHangTimeout):
 					t.Fatal("cache eviction did not stop after releasing active playback")
 				}
 				t.Fatal("cache eviction waited for an active audio download")
@@ -163,7 +166,7 @@ func TestTranscodeCacheEvictionDoesNotInterruptOpenAudio(t *testing.T) {
 			release()
 			select {
 			case <-activeDone:
-			case <-time.After(3 * time.Second):
+			case <-time.After(testHangTimeout):
 				t.Fatal("open audio did not finish after cache eviction")
 			}
 			if active.Code != http.StatusOK || !bytes.Equal(active.Body.Bytes(), encoded) {

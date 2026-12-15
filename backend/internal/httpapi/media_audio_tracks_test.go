@@ -41,6 +41,7 @@ func decodePlaybackProbe(t *testing.T, value string) playbackProbe {
 }
 
 func TestVideoAudioTracksListEveryAudioStreamAndTheDefault(t *testing.T) {
+	t.Parallel()
 	probe := decodePlaybackProbe(t, multiAudioProbe)
 	tracks := videoAudioTracks(probe)
 	want := []videoAudioTrack{
@@ -64,6 +65,7 @@ func TestVideoAudioTracksListEveryAudioStreamAndTheDefault(t *testing.T) {
 }
 
 func TestRequestedVideoAudioTrackAcceptsOnlyAnAudioStreamOfTheFile(t *testing.T) {
+	t.Parallel()
 	tracks := videoAudioTracks(decodePlaybackProbe(t, multiAudioProbe))
 	for _, test := range []struct {
 		query string
@@ -91,6 +93,7 @@ func TestRequestedVideoAudioTrackAcceptsOnlyAnAudioStreamOfTheFile(t *testing.T)
 }
 
 func TestEveryVideoAudioTrackHasItsOwnRevisions(t *testing.T) {
+	t.Parallel()
 	base := hlsPlaybackSource{LocationID: 7, Profile: playbackProfileVideo, Revision: "0123456789abcdef01234567"}
 	seen := map[string]int{}
 	for track := range 3 {
@@ -124,6 +127,7 @@ func TestEveryVideoAudioTrackHasItsOwnRevisions(t *testing.T) {
 }
 
 func TestVideoEncodesMapTheChosenAudioTrack(t *testing.T) {
+	t.Parallel()
 	keyframes := &videoKeyframeIndex{cuts: []float64{0, 6}, packets: []int{0, 144}, end: 12}
 	source := hlsPlaybackSource{Path: "/media/video.mkv", Profile: playbackProfileVideo, Duration: 12, Keyframes: keyframes}
 	encoder := videoHardwareEncoder{mode: videoHardwareVAAPI, device: "/dev/dri/renderD128"}
@@ -253,6 +257,7 @@ func maximumVolume(t *testing.T, path string) float64 {
 }
 
 func TestVideoPlaybackOffersEveryAudioTrack(t *testing.T) {
+	t.Parallel()
 	fixture := newMultiAudioVideoTestServer(t)
 	capabilities := "capabilities=video-mp4-h264-aac,video-h264-main,video-h264-high"
 

@@ -13,6 +13,7 @@ import (
 )
 
 func TestMetadataLanguageVariantsLocalizeSharedTagsAndSelectProjectedSource(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var provider int64

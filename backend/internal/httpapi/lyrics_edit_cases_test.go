@@ -13,6 +13,7 @@ import (
 )
 
 func TestLyricsEditDownloadsIntoTheLanguageFolderAndAssigns(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	assignment := []map[string]any{{"audioMediaItemId": fixture.audioID, "itemKey": lyricsEditRemoteKey}}
 
@@ -73,6 +74,7 @@ func TestLyricsEditDownloadsIntoTheLanguageFolderAndAssigns(t *testing.T) {
 }
 
 func TestLyricsEditResolvesAConflictWithoutDeletingFirst(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const managed = "lyrics_kikoto/ja/" + sidecar
@@ -126,6 +128,7 @@ func TestLyricsEditResolvesAConflictWithoutDeletingFirst(t *testing.T) {
 }
 
 func TestLyricsEditMovesFolderFilesAndTheirAssignmentsFollow(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const other = "subtitles/Track1.vtt"
@@ -180,6 +183,7 @@ func TestLyricsEditMovesFolderFilesAndTheirAssignmentsFollow(t *testing.T) {
 // administrator's default, chooses to move them. Managed lyrics that change
 // language always move.
 func TestLyricsEditCopiesFolderFilesUnlessMoveIsChosen(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const other = "subtitles/Track1.vtt"
@@ -233,6 +237,7 @@ func TestLyricsEditCopiesFolderFilesUnlessMoveIsChosen(t *testing.T) {
 }
 
 func TestLyricsEditCopiesFromAnotherLocalFolderOfTheFamily(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	translated := filepath.Join(fixture.dataRoot, "RJ00000002", "lyrics_kikoto", "zh-hans")
 	if err := os.MkdirAll(translated, 0o755); err != nil {
@@ -290,6 +295,7 @@ func TestLyricsEditCopiesFromAnotherLocalFolderOfTheFamily(t *testing.T) {
 }
 
 func TestLyricsEditRemovesOnlyManagedLyrics(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	fixture.write(t, map[string]string{
 		"lyrics_kikoto/ja/Track1.vtt": "managed", "lyrics_kikoto/en/Track1.vtt": "other language", "Track1.vtt": lyricsFetchVTT, "mp3/notes.txt": "notes",
@@ -327,6 +333,7 @@ func TestLyricsEditRemovesOnlyManagedLyrics(t *testing.T) {
 }
 
 func TestLyricsLanguageFolderNamesCarryNoWorkCode(t *testing.T) {
+	t.Parallel()
 	if code, _ := localfs.ExtractWorkCode(localfs.LyricsRootName); code != "" {
 		t.Fatalf("the lyrics folder reads as work code %q", code)
 	}
@@ -369,6 +376,7 @@ func TestLyricsLanguageFolderNamesCarryNoWorkCode(t *testing.T) {
 }
 
 func TestLyricsEditRejectsUnsafeRequestsWithoutWriting(t *testing.T) {
+	t.Parallel()
 	okHandler := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(lyricsFetchVTT)) }
 	sameOrigin := func(upstream string) string { return upstream + "/media/1.vtt" }
 	remote := func(changes map[string]any) []any {
@@ -468,6 +476,7 @@ func TestLyricsEditRejectsUnsafeRequestsWithoutWriting(t *testing.T) {
 }
 
 func TestLyricsEditStopsWhenCancelled(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	plan, err := fixture.server.buildLyricsEditPlan(context.Background(), fixture.workID, lyricsEditRequest{
 		FolderID: fixture.folderID,
@@ -496,6 +505,7 @@ func TestLyricsEditStopsWhenCancelled(t *testing.T) {
 // track already has in a language, since assignments are shared by everyone
 // using the library.
 func TestLyricsEditAssignOptionNeverReplacesAnAssignment(t *testing.T) {
+	t.Parallel()
 	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	const sidecar = "mp3/Track1.Original name.mp3.vtt"
 	const translated = "subtitles/Track1.vtt"

@@ -31,6 +31,7 @@ func waitOpenListCardFillIdle(t *testing.T, server *Server, id int64) {
 }
 
 func TestOpenListCardFillAsksOnlyForWhatNothingDescribesInTheFolderAsked(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	upstream.dirs["/Media/ASMR"] = append(upstream.dirs["/Media/ASMR"],
 		map[string]any{"name": "RJ00000005 Unlisted", "is_dir": true}, map[string]any{"name": "RJ00000006 Carded", "is_dir": true})
@@ -122,6 +123,7 @@ func TestOpenListCardFillAsksOnlyForWhatNothingDescribesInTheFolderAsked(t *test
 }
 
 func TestOpenListCardRefreshKeepsEachCardUntilItsAnswerReplacesIt(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	upstream.dirs["/Media/ASMR"] = append(upstream.dirs["/Media/ASMR"],
 		map[string]any{"name": "RJ00000005 Delisted", "is_dir": true}, map[string]any{"name": "RJ00000006 Recent", "is_dir": true},

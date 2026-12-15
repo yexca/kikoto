@@ -17,6 +17,7 @@ import (
 )
 
 func TestPersonalRoutesRequireAuthenticationAndPermissions(t *testing.T) {
+	t.Parallel()
 	s := NewServer(nil, config.Config{})
 	for _, tc := range []struct {
 		method, path string
@@ -67,6 +68,7 @@ func TestPersonalRoutesRequireAuthenticationAndPermissions(t *testing.T) {
 }
 
 func TestDemoRejectsEveryPersonalMutation(t *testing.T) {
+	t.Parallel()
 	s := NewServer(openMigratedTestDB(t), config.Config{Mode: config.ModeDemo})
 	if err := s.BootstrapDemo(context.Background()); err != nil {
 		t.Fatal(err)
@@ -96,6 +98,7 @@ func TestDemoRejectsEveryPersonalMutation(t *testing.T) {
 }
 
 func TestPersonalImportBodyBudgetAndSanitizedErrors(t *testing.T) {
+	t.Parallel()
 	s := NewServer(nil, config.Config{})
 	user := account.User{ID: 1, Permissions: []string{"favorites:write", "tags:write", "playback:use"}}
 	for _, tc := range []struct {
@@ -125,6 +128,7 @@ func TestPersonalImportBodyBudgetAndSanitizedErrors(t *testing.T) {
 }
 
 func TestListeningStatisticsRangeAndCachedCovers(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	cacheRoot := t.TempDir()
 	s := NewServer(db, config.Config{CacheRoot: cacheRoot})

@@ -67,6 +67,7 @@ func assertCompletedFetch(t *testing.T, server *Server, db *sqlutil.DB) {
 // A published target is sufficient to finish, even after cache cleanup and
 // while its remote source is unavailable. Both entry points must use it.
 func TestPublishedFetchResumesWithoutDownloading(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"publishing", "published", "registered"} {
 		t.Run(state, func(t *testing.T) {
 			var requests atomic.Int32
@@ -92,6 +93,7 @@ func TestPublishedFetchResumesWithoutDownloading(t *testing.T) {
 }
 
 func TestFetchCompletionRollsBackWithWorkflowResult(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
@@ -134,6 +136,7 @@ func TestFetchCompletionRollsBackWithWorkflowResult(t *testing.T) {
 }
 
 func TestQueuedFetchDownloadsPublishesAndRegisters(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
@@ -170,6 +173,7 @@ func TestQueuedFetchDownloadsPublishesAndRegisters(t *testing.T) {
 }
 
 func TestFetchDownloadFailureReturnsToQueueBeforePublication(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
@@ -197,6 +201,7 @@ func TestFetchDownloadFailureReturnsToQueueBeforePublication(t *testing.T) {
 }
 
 func TestRecoveryRepairsLegacyCompletedFetchResult(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	seedExecutableFetch(t, server, db, "https://source.example.invalid")
 	execFetchTestStatements(t, db,
@@ -258,6 +263,7 @@ func assertFetchFolderKept(t *testing.T, server *Server, db *sqlutil.DB, root st
 }
 
 func TestFetchWithoutLocalFilesKeepsEveryExistingFolder(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedExecutableFetch(t, server, db, "https://source.example.invalid")
 	sibling := addUntouchedFetchSibling(t, server, db, plan.PrimaryCode)
@@ -273,6 +279,7 @@ func TestFetchWithoutLocalFilesKeepsEveryExistingFolder(t *testing.T) {
 }
 
 func TestFetchRecoveryRetainsArchiveReviewAfterCandidateWriteFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedExecutableFetch(t, server, db, "https://source.example.invalid")
@@ -318,6 +325,7 @@ func TestFetchRecoveryRetainsArchiveReviewAfterCandidateWriteFailure(t *testing.
 // follow-up adds files from the work's other folders once the Fetch has
 // finished, so finishing the Fetch must leave those folders in place.
 func TestFetchFinishLeavesTheFollowUpSourcesInPlace(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedPublishedFetch(t, server, db, 0, true)
 	sourceRoot := addUntouchedFetchSibling(t, server, db, plan.PrimaryCode)
@@ -352,6 +360,7 @@ func TestFetchFinishLeavesTheFollowUpSourcesInPlace(t *testing.T) {
 // A partial Fetch promotes only the selected files. The work's unselected
 // files keep their cache and their remote streams.
 func TestPartialFetchKeepsUnselectedCacheAndRemoteStreams(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedPublishedFetch(t, server, db, 0, true)
 	unselectedCache := "remote/" + plan.PrimaryCode + "/other.mp3"
@@ -386,6 +395,7 @@ func TestPartialFetchKeepsUnselectedCacheAndRemoteStreams(t *testing.T) {
 // keep the run cancelled: the published Fetch registers its files, succeeds,
 // and queues its follow-up.
 func TestPublishedFetchSucceedsAfterALateCancel(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedPublishedFetch(t, server, db, 0, true)
 	sourceRoot := addUntouchedFetchSibling(t, server, db, plan.PrimaryCode)
@@ -425,6 +435,7 @@ func TestPublishedFetchSucceedsAfterALateCancel(t *testing.T) {
 // has started, cancelling the job's context and the run, does not stop the
 // Fetch: it registers its files, succeeds, and queues its follow-up.
 func TestRunningFetchSucceedsAfterALateCancel(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	plan := seedPublishedFetch(t, server, db, 0, true)
 	sourceRoot := addUntouchedFetchSibling(t, server, db, plan.PrimaryCode)

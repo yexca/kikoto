@@ -48,6 +48,7 @@ func (s recordTestServer) runStatus(t *testing.T, runID int64) string {
 // the run keeps its job worker and the scan runs beside it, and the Records
 // page reads both runs from the root.
 func TestRecordScanLeavesMediaDetailsToARunOfTheirOwnBesideQueuedWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	srv := newRecordTestServer(t)
 	s := srv.server
@@ -123,6 +124,7 @@ func TestRecordScanLeavesMediaDetailsToARunOfTheirOwnBesideQueuedWork(t *testing
 // The Record scan is a system workflow from startup, so Workflows can filter
 // by it before the first scan, and a scan runs under that same definition.
 func TestRecordScanDefinitionExistsBeforeTheFirstScan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -154,6 +156,7 @@ func TestRecordScanDefinitionExistsBeforeTheFirstScan(t *testing.T) {
 // Workflows starts media details by hand; a second request while one is
 // queued answers with that run instead of queueing another.
 func TestRecordProbeStartedByHandReusesTheQueuedRun(t *testing.T) {
+	t.Parallel()
 	srv := newRecordTestServer(t)
 	queue := func() recordProbeQueuedResult {
 		t.Helper()

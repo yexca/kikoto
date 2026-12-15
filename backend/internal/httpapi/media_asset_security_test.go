@@ -11,6 +11,7 @@ import (
 )
 
 func TestMediaAssetsDownloadActiveContentRegardlessOfExtension(t *testing.T) {
+	t.Parallel()
 	for name, content := range map[string]string{
 		"notes.html": "<!doctype html><script>fetch('/api/auth/me')</script>",
 		"cover.svg":  `<svg xmlns="http://www.w3.org/2000/svg" onload="fetch('/api/auth/me')"/>`,
@@ -51,6 +52,7 @@ func ftypFixture(major string, compatible ...string) []byte {
 // AVIF, which the standard sniffer does not know, renders inline by its ftyp
 // brands; other ftyp files, video and HEIC alike, stay downloads.
 func TestMediaAssetsRecognizeAVIFByItsBrands(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		content []byte
@@ -86,6 +88,7 @@ func TestMediaAssetsRecognizeAVIFByItsBrands(t *testing.T) {
 }
 
 func TestMediaAssetsKeepRasterPreviewAndRangeRequests(t *testing.T) {
+	t.Parallel()
 	// Synthetic PNG signature; content recognition is independent of filename.
 	content := []byte("\x89PNG\r\n\x1a\nsynthetic-image")
 	file := filepath.Join(t.TempDir(), "cover.bin")

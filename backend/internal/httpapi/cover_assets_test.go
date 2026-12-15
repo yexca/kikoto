@@ -19,6 +19,7 @@ import (
 )
 
 func TestRemoteCoverAcceptsRasterContentAndRejectsActiveDocuments(t *testing.T) {
+	t.Parallel()
 	var picture bytes.Buffer
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)
@@ -71,6 +72,7 @@ func TestRemoteCoverAcceptsRasterContentAndRejectsActiveDocuments(t *testing.T) 
 }
 
 func TestVersionedCoverURLIsImmutableUntilTheCoverChanges(t *testing.T) {
+	t.Parallel()
 	var picture bytes.Buffer
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)

@@ -18,6 +18,7 @@ import (
 // The bell's version follows what the bell shows, not how far a running job
 // has come, so a long job does not wake every open page.
 func TestNotificationSummaryVersionIgnoresRunningProgress(t *testing.T) {
+	t.Parallel()
 	summary := func(progress, notifications int64) notificationSummary {
 		return notificationSummary{
 			UnreadCount:   notifications,
@@ -44,6 +45,7 @@ func TestNotificationSummaryVersionIgnoresRunningProgress(t *testing.T) {
 }
 
 func TestServerEventsStreamSendsTheBellVersionWhenItChanges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('events-user', 'Events User', 'user')`)
 	if err != nil {

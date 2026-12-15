@@ -18,6 +18,7 @@ import (
 )
 
 func TestRemoteBrowseCacheBoundsExpiryCancellationAndIsolation(t *testing.T) {
+	t.Parallel()
 	cache := &remoteBrowsePageCache{}
 	calls := 0
 	load := func() (kikoeru.WorksPage, error) {
@@ -106,6 +107,7 @@ func TestRemoteBrowseCacheBoundsExpiryCancellationAndIsolation(t *testing.T) {
 }
 
 func TestRemoteFilteredPaginationReusesPagesButReadsCurrentPersonalTags(t *testing.T) {
+	t.Parallel()
 	requests := 0
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++

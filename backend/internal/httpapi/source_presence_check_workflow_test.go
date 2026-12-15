@@ -119,6 +119,7 @@ func presenceRemote(t *testing.T, healthy bool, codes ...string) *httptest.Serve
 }
 
 func TestSourcePresenceCheckRecordsSelectedLibraryWorksOnTheSource(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true, "RJ00000001")
 	fixture.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (1, 'example_local', 'Example Local', 'local', 1)`)
@@ -168,6 +169,7 @@ func TestSourcePresenceCheckRecordsSelectedLibraryWorksOnTheSource(t *testing.T)
 }
 
 func TestSourcePresenceCheckUnavailableSourceLeavesWorksUnrecorded(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	fixture.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (1, 'example_local', 'Example Local', 'local', 1)`)
 	fixture.addRemoteSource(t, 2, true, presenceRemote(t, false).URL)
@@ -198,6 +200,7 @@ func TestSourcePresenceCheckUnavailableSourceLeavesWorksUnrecorded(t *testing.T)
 }
 
 func TestSourcePresenceCheckValidatesOptionsAndKeepsOneRunPerSource(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)
 	fixture.addRemoteSource(t, 1, true, remote.URL)
@@ -236,6 +239,7 @@ func TestSourcePresenceCheckValidatesOptionsAndKeepsOneRunPerSource(t *testing.T
 }
 
 func TestCreateSourcePresenceCheckRunRequiresSourcePermission(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	fixture.addRemoteSource(t, 1, true, presenceRemote(t, true).URL)
 	post := func(body string, permissions ...string) *httptest.ResponseRecorder {
@@ -259,6 +263,7 @@ func TestCreateSourcePresenceCheckRunRequiresSourcePermission(t *testing.T) {
 }
 
 func TestSourcePresenceCheckTriggerStoresOptionsAndRequiresSourcePermission(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	fixture.addRemoteSource(t, 1, true, presenceRemote(t, true).URL)
 	ownerID := insertWorkflowGraphAPIUser(t, fixture.db, "source-presence-owner")
@@ -325,6 +330,7 @@ func TestSourcePresenceCheckTriggerStoresOptionsAndRequiresSourcePermission(t *t
 }
 
 func TestRetireSourceHealthCheckMigrationKeepsRunHistory(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	fixture.exec(t, `INSERT INTO workflow_definition (id, code, display_name, description, definition_json, scope, editable)
 		VALUES (90, 'source_health_check', 'Check source health', '', '{}', 'system', 0)`)

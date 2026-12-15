@@ -37,6 +37,7 @@ func anonymousAuthState(t *testing.T, handler http.Handler) map[string]any {
 }
 
 func TestInitialSetupRequiresTokenAndClosesAfterFirstAdministrator(t *testing.T) {
+	t.Parallel()
 	configDir := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{
 		Mode: config.ModeProduction, DatabasePath: filepath.Join(configDir, "kikoto.db"),
@@ -102,6 +103,7 @@ func TestInitialSetupRequiresTokenAndClosesAfterFirstAdministrator(t *testing.T)
 }
 
 func TestInitialSetupClosesWhenAdministratorIsRecoveredFromHost(t *testing.T) {
+	t.Parallel()
 	configDir := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{
 		Mode: config.ModeProduction, DatabasePath: filepath.Join(configDir, "kikoto.db"),
@@ -127,6 +129,7 @@ func TestInitialSetupClosesWhenAdministratorIsRecoveredFromHost(t *testing.T) {
 }
 
 func TestPrepareAdministratorAppliesEnvironmentResetBeforeSetup(t *testing.T) {
+	t.Parallel()
 	configDir := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{
 		Mode: config.ModeProduction, DatabasePath: filepath.Join(configDir, "kikoto.db"),

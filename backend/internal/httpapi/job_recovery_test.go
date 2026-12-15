@@ -17,6 +17,7 @@ import (
 )
 
 func TestCancelActiveWorkflowJobCancelsEveryJobInRun(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	firstContext, cancelFirst := context.WithCancel(context.Background())
 	secondContext, cancelSecond := context.WithCancel(context.Background())
@@ -44,6 +45,7 @@ func TestCancelActiveWorkflowJobCancelsEveryJobInRun(t *testing.T) {
 }
 
 func TestClaimNextQueuedWorkflowJobUsesPersistentPriorityBeforeAge(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{
@@ -67,6 +69,7 @@ func TestClaimNextQueuedWorkflowJobUsesPersistentPriorityBeforeAge(t *testing.T)
 }
 
 func TestClaimNextQueuedWorkflowJobBlocksWhenAnyJobRunning(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{
@@ -89,6 +92,7 @@ func TestClaimNextQueuedWorkflowJobBlocksWhenAnyJobRunning(t *testing.T) {
 }
 
 func TestRecoverInterruptedWorkflowsRequeuesAndReclaimsCheckpoint(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -122,6 +126,7 @@ func TestRecoverInterruptedWorkflowsRequeuesAndReclaimsCheckpoint(t *testing.T) 
 }
 
 func TestDecodeWorkflowJobCheckpointDetailSupportsRawAndEnvelope(t *testing.T) {
+	t.Parallel()
 	type checkpoint struct {
 		Completed []string `json:"completed"`
 	}
@@ -143,6 +148,7 @@ func TestDecodeWorkflowJobCheckpointDetailSupportsRawAndEnvelope(t *testing.T) {
 }
 
 func TestRetryFailedWorkflowJobRequeuesSameCheckpoint(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{
@@ -175,6 +181,7 @@ func TestRetryFailedWorkflowJobRequeuesSameCheckpoint(t *testing.T) {
 }
 
 func TestRetryableWorkflowErrorOnlyAcceptsTransientDownloads(t *testing.T) {
+	t.Parallel()
 	if !isRetryableWorkflowError(remoteDownloadError{StatusCode: 503, Retryable: true}) {
 		t.Fatal("503 download should be retryable")
 	}
@@ -198,6 +205,7 @@ func TestRetryableWorkflowErrorOnlyAcceptsTransientDownloads(t *testing.T) {
 }
 
 func TestRemoteOriginBlockPausesFetchForReviewAndManualRetryResolvesCandidate(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{
@@ -287,6 +295,7 @@ func TestRemoteOriginBlockPausesFetchForReviewAndManualRetryResolvesCandidate(t 
 }
 
 func TestLocalLocationCleanupResumeSkipsCompletedLocations(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir()})
 	statements := []string{
@@ -335,6 +344,7 @@ func TestLocalLocationCleanupResumeSkipsCompletedLocations(t *testing.T) {
 }
 
 func TestWorkflowJobWaitsForSourceBackoffWithoutSpendingRetries(t *testing.T) {
+	t.Parallel()
 	retryAt := time.Now().Add(4 * time.Minute)
 	tests := []struct {
 		name          string

@@ -23,6 +23,7 @@ func availabilityWatchAPIRequest(method, target, body string, actor *account.Use
 }
 
 func TestAvailabilityWatchHandlersPersistConfigurationTargetsAndRunState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec("INSERT INTO user_account (id, username, role) VALUES (1, 'watch-api-user', 'admin')"); err != nil {
 		t.Fatal(err)
@@ -207,6 +208,7 @@ func TestAvailabilityWatchHandlersPersistConfigurationTargetsAndRunState(t *test
 }
 
 func TestAvailabilityWatchCleanUpRemovesOnlyListedTargetsInLibraryOrDone(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-clean-user', 'admin')`,
@@ -299,6 +301,7 @@ func TestAvailabilityWatchCleanUpRemovesOnlyListedTargetsInLibraryOrDone(t *test
 }
 
 func TestAvailabilityWatchRequiresMetadataSyncAndActionsTheirRemotePermission(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-permission-user', 'contributor')`); err != nil {
 		t.Fatal(err)
@@ -342,6 +345,7 @@ func TestAvailabilityWatchRequiresMetadataSyncAndActionsTheirRemotePermission(t 
 }
 
 func TestAvailabilityWatchFetchQueuesAvailableTargetsThroughRemoteBulkFetch(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-fetch-user', 'admin')`,

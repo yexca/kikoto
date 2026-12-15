@@ -16,6 +16,7 @@ import (
 // A trigger can always be switched off, also after the source its options name
 // was disabled. Changing or re-enabling it still needs options that can run.
 func TestWorkflowTriggerCanBePausedAfterItsSourceIsDisabled(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	fixture.addRemoteSource(t, 1, true, presenceRemote(t, true).URL)
 	ownerID := insertWorkflowGraphAPIUser(t, fixture.db, "synthetic-user")
@@ -76,6 +77,7 @@ func TestWorkflowTriggerCanBePausedAfterItsSourceIsDisabled(t *testing.T) {
 }
 
 func TestDisablingSourceAutomaticallyPausesDependentTrigger(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)
 	defer remote.Close()
@@ -128,6 +130,7 @@ func TestDisablingSourceAutomaticallyPausesDependentTrigger(t *testing.T) {
 }
 
 func TestStartupDispatchPausesTriggerWhenSourceWasDisabledOutOfBand(t *testing.T) {
+	t.Parallel()
 	fixture := newSourcePresenceCheckFixture(t)
 	remote := presenceRemote(t, true)
 	defer remote.Close()

@@ -18,6 +18,7 @@ import (
 )
 
 func TestVideoSubtitleProbeListsOnlyTextStreams(t *testing.T) {
+	t.Parallel()
 	output := []byte(`{"streams":[
 		{"index":0,"codec_type":"video","codec_name":"h264"},
 		{"index":2,"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"jpn","title":"Dialogue"},"disposition":{"default":1,"forced":0}},
@@ -159,6 +160,7 @@ func subtitleQuery(t *testing.T, track videoSubtitleTrack) (string, string) {
 }
 
 func TestVideoPlaybackInfoListsEmbeddedTextSubtitles(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoSubtitleTestServer(t)
 	info := fixture.playbackInfo(t, 861)
 	if len(info.Subtitles) != 2 {
@@ -216,6 +218,7 @@ func TestVideoSubtitleRouteServesCachedWebVTT(t *testing.T) {
 }
 
 func TestVideoSubtitleRouteRejectsOtherStreams(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoSubtitleTestServer(t)
 	for _, test := range []struct {
 		location int64
@@ -240,6 +243,7 @@ func TestVideoSubtitleRouteRejectsOtherStreams(t *testing.T) {
 }
 
 func TestVideoSubtitleCacheFollowsTheSourceRevision(t *testing.T) {
+	t.Parallel()
 	fixture := newVideoSubtitleTestServer(t)
 	before := fixture.playbackInfo(t, 861).Subtitles[0]
 	file, query := subtitleQuery(t, before)
@@ -267,6 +271,7 @@ func TestVideoSubtitleCacheFollowsTheSourceRevision(t *testing.T) {
 	}
 }
 
+// Serial: it lowers the package's videoSubtitleMaximumBytes.
 func TestVideoSubtitleExtractionIsBounded(t *testing.T) {
 	fixture := newVideoSubtitleTestServer(t)
 	file, query := subtitleQuery(t, fixture.playbackInfo(t, 861).Subtitles[0])

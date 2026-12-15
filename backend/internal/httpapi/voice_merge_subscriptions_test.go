@@ -8,6 +8,7 @@ import (
 // A voice actor merge keeps each account's subscription on the target with
 // both seen sets, and Undo returns the source's subscriptions and seen set.
 func TestVoiceMergeMovesSubscriptionsAndUndoRestoresThem(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO user_account (id, username, role) VALUES (1, 'subscriber-one', 'user'), (2, 'subscriber-two', 'user')",

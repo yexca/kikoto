@@ -9,6 +9,7 @@ import (
 )
 
 func TestRemoveDestructiveFileRejectsParentSymlink(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	outside := t.TempDir()
 	outsideFile := filepath.Join(outside, "outside.txt")
@@ -28,6 +29,7 @@ func TestRemoveDestructiveFileRejectsParentSymlink(t *testing.T) {
 }
 
 func TestRemoveDestructiveTreePreflightsNestedSymlink(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	tree := filepath.Join(root, "tree")
 	if err := os.MkdirAll(tree, 0o755); err != nil {
@@ -50,6 +52,7 @@ func TestRemoveDestructiveTreePreflightsNestedSymlink(t *testing.T) {
 }
 
 func TestValidateDestructivePathRejectsTraversal(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if _, err := validateDestructivePath(root, filepath.Join("..", "outside"), true, false); err == nil {
 		t.Fatal("path traversal was accepted")
@@ -77,6 +80,7 @@ func linkTestDirectory(t *testing.T, target, link string) {
 // A data root reached through a link is the configured root, so deletion works
 // below it; a link below the root is still refused.
 func TestDestructivePathsFollowALinkedDataRootOnly(t *testing.T) {
+	t.Parallel()
 	target := t.TempDir()
 	outside := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(target, "Library", "RJ00000000"), 0o755); err != nil {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestLyricsCandidateMatchesTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		track  string
@@ -45,6 +46,7 @@ func TestLyricsCandidateMatchesTrack(t *testing.T) {
 }
 
 func TestLyricsMatchPathAcceptsOnlyLyricsFormats(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]bool{
 		"work/track.LRC": true, "work/track.vtt": true, "work/track.srt": true,
 		"work/track.ass": true, "work/track.ssa": true, "work/track.txt": true,
@@ -59,6 +61,7 @@ func TestLyricsMatchPathAcceptsOnlyLyricsFormats(t *testing.T) {
 }
 
 func TestRankLyricsMatchesOrdersTheChoices(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		track  string

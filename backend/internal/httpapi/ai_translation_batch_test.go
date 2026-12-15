@@ -16,6 +16,7 @@ import (
 // A batch reports each work's outcome, and a refused work does not stop the
 // works after it.
 func TestAITranslationBatchQueuesEachWorkAndReportsRefusals(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := prefixingLLM(t, &requests)
 	f := newManualOverrideFixture(t, config.Config{})

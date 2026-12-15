@@ -9,6 +9,7 @@ import (
 )
 
 func TestWorkMetadataSyncQueuesOneRecoverableRunPerFamily(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	originResult, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000000', 'Origin')`)
@@ -55,6 +56,7 @@ func TestWorkMetadataSyncQueuesOneRecoverableRunPerFamily(t *testing.T) {
 }
 
 func TestUnavailableRequestedProductCompletesWithoutReviewCandidate(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000002', 'Unavailable')`)
@@ -99,6 +101,7 @@ func TestUnavailableRequestedProductCompletesWithoutReviewCandidate(t *testing.T
 }
 
 func TestUnavailableProviderStateSkipsDetailRefresh(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000003', 'Unavailable')`)
@@ -124,6 +127,7 @@ func TestUnavailableProviderStateSkipsDetailRefresh(t *testing.T) {
 }
 
 func TestWorkDetailProjectsMetadataSyncStatus(t *testing.T) {
+	t.Parallel()
 	t.Run("not synced", func(t *testing.T) {
 		db := openMigratedTestDB(t)
 		server := NewServer(db, config.Config{})

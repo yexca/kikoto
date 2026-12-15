@@ -16,6 +16,7 @@ import (
 )
 
 func TestDatabaseBackupWorkflowWritesListedBackup(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	backupDir := t.TempDir()
@@ -57,6 +58,7 @@ func TestDatabaseBackupWorkflowWritesListedBackup(t *testing.T) {
 }
 
 func TestDatabaseBackupUnavailableWithoutBackupDirectory(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	server := NewServer(db, config.Config{})
@@ -68,6 +70,7 @@ func TestDatabaseBackupUnavailableWithoutBackupDirectory(t *testing.T) {
 }
 
 func TestQueueDueDatabaseBackupHonorsRecentRoutineBackup(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	backupDir := t.TempDir()
 	server := NewServer(db, config.Config{DatabaseBackupDir: backupDir})

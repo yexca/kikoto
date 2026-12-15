@@ -8,6 +8,7 @@ import (
 )
 
 func TestDemoSnapshotVisibilityUsesCardIdentityRules(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 1)
 	workID := metadataReviewExec(t, db, "INSERT INTO work(primary_code,title) VALUES (?,'Example Edition')", code)
@@ -67,6 +68,7 @@ func TestDemoSnapshotVisibilityUsesCardIdentityRules(t *testing.T) {
 }
 
 func TestDemoSnapshotVisibilityUsesLatestDLsiteSnapshot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	root := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 1)

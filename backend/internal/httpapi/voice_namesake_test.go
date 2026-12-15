@@ -32,6 +32,7 @@ func resolveTestVoice(t *testing.T, db *sqlutil.DB, providerID int64, externalID
 // of the same name who already carries another id of that provider: it is a
 // different voice actor, and gets a person of its own under the same name.
 func TestVoiceIdentityKeepsNamesakesWithDifferentProviderIDsApart(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO metadata_provider (id, code, display_name) VALUES (11, 'kikoeru_source_example_remote', 'Example Remote')",
@@ -73,6 +74,7 @@ func TestVoiceIdentityKeepsNamesakesWithDifferentProviderIDsApart(t *testing.T) 
 // identifies: it goes to the one without an id, or to a new person with the
 // plain name that later credits of the name reuse.
 func TestVoiceCreditWithoutAnIDNeverPicksAnIdentifiedNamesake(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO metadata_provider (id, code, display_name) VALUES (11, 'kikoeru_source_example_remote', 'Example Remote')",
@@ -117,6 +119,7 @@ func TestVoiceCreditWithoutAnIDNeverPicksAnIdentifiedNamesake(t *testing.T) {
 // A known id never absorbs a namesake while another namesake carries an id of
 // the same provider, since the name may stand for either of them.
 func TestVoiceIdentityMergesNoNamesakeBesideAnotherIdentifiedOne(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	execFetchTestStatements(t, db,
 		"INSERT INTO metadata_provider (id, code, display_name) VALUES (11, 'kikoeru_source_example_remote', 'Example Remote')",
@@ -135,6 +138,7 @@ func TestVoiceIdentityMergesNoNamesakeBesideAnotherIdentifiedOne(t *testing.T) {
 // A work whose credited voice actors share a name links that name to none of
 // them rather than to a guess.
 func TestVoiceLinkByNameRefusesAnAmbiguousName(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000017', 'Example Work')",

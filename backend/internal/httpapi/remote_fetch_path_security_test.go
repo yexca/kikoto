@@ -35,6 +35,7 @@ func assertFetchTestFile(t *testing.T, name, want string) {
 }
 
 func TestFetchInitializationRejectsLinkedStagingParents(t *testing.T) {
+	t.Parallel()
 	for _, parent := range []string{".kikoto-staging", ".kikoto-staging/1"} {
 		t.Run(parent, func(t *testing.T) {
 			server, _, _ := newFetchPublishFixture(t)
@@ -64,6 +65,7 @@ func TestFetchInitializationRejectsLinkedStagingParents(t *testing.T) {
 }
 
 func TestFetchResumedStagingRejectsLinkedSubdirectories(t *testing.T) {
+	t.Parallel()
 	server, _, plan := newFetchPublishFixture(t)
 	ctx := context.Background()
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -90,6 +92,7 @@ func TestFetchResumedStagingRejectsLinkedSubdirectories(t *testing.T) {
 }
 
 func TestFetchInitializationRejectsLinkedTargetParent(t *testing.T) {
+	t.Parallel()
 	server, _, _ := newFetchPublishFixture(t)
 	ctx := context.Background()
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -114,6 +117,7 @@ func TestFetchInitializationRejectsLinkedTargetParent(t *testing.T) {
 }
 
 func TestFetchRootContainsOperationsAfterParentReplacement(t *testing.T) {
+	t.Parallel()
 	server, _, _ := newFetchPublishFixture(t)
 	manifest, err := server.loadRemoteFetchManifest(context.Background(), 1)
 	if err != nil {
@@ -141,6 +145,7 @@ func TestFetchRootContainsOperationsAfterParentReplacement(t *testing.T) {
 }
 
 func TestFetchPublicationRejectsLinkedBackupNamespace(t *testing.T) {
+	t.Parallel()
 	server, _, plan := newFetchPublishFixture(t)
 	ctx := context.Background()
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -170,6 +175,7 @@ func TestFetchPublicationRejectsLinkedBackupNamespace(t *testing.T) {
 }
 
 func TestFetchRecoveryRejectsLinkedStagingNamespace(t *testing.T) {
+	t.Parallel()
 	server, _, _ := newFetchPublishFixture(t)
 	ctx := context.Background()
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -195,6 +201,7 @@ func TestFetchRecoveryRejectsLinkedStagingNamespace(t *testing.T) {
 }
 
 func TestFetchCompletionKeepsBackupBehindLinkedNamespace(t *testing.T) {
+	t.Parallel()
 	server, _, plan := newFetchPublishFixture(t)
 	ctx := context.Background()
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)

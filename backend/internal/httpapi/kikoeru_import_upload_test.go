@@ -14,6 +14,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 )
 
+// The upload tests stay serial: both import routes share a process-wide pair
+// of slots and answer 429 while both are taken.
+
 func kikoeruDatabaseUploadBody(t *testing.T, file []byte) (*bytes.Buffer, string) {
 	t.Helper()
 	var body bytes.Buffer

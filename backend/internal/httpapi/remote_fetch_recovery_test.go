@@ -95,6 +95,7 @@ func newFetchPublishFixture(t *testing.T) (*Server, *sqlutil.DB, remoteWorkSaveP
 }
 
 func TestStageAndPublishRetryAfterLostPublishedStateKeepsExistingFiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db, plan := newFetchPublishFixture(t)
 	// Both publication renames succeed, then the state write fails.
@@ -135,6 +136,7 @@ func TestStageAndPublishRetryAfterLostPublishedStateKeepsExistingFiles(t *testin
 }
 
 func TestPublishRemoteFetchRefusesToReplaceExistingBackup(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, _, plan := newFetchPublishFixture(t)
 	manifest, err := server.loadRemoteFetchManifest(ctx, 1)
@@ -216,6 +218,7 @@ func newFetchRecoveryServer(t *testing.T) (*Server, *sqlutil.DB) {
 }
 
 func TestRecoverInterruptedWorkflowsCompletesPublishedFetch(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name             string
 		withRemoteStream bool
@@ -251,6 +254,7 @@ func TestRecoverInterruptedWorkflowsCompletesPublishedFetch(t *testing.T) {
 }
 
 func TestRecoverInterruptedWorkflowsContinuesPastUnrecoverableFetch(t *testing.T) {
+	t.Parallel()
 	server, db := newFetchRecoveryServer(t)
 	seedPublishedFetch(t, server, db, 0, true)
 	seedPublishedFetch(t, server, db, 1, true)
@@ -314,6 +318,7 @@ func interruptFetchPublication(t *testing.T, server *Server, db *sqlutil.DB) rem
 // Startup recovery waits for the pool instead of reading that as a fact, and
 // finishes the publication once the pool is back.
 func TestFetchRecoveryWaitsForAnOfflinePool(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db, _ := newFetchPublishFixture(t)
 	if err := server.saveSettingValue(ctx, settingLibraryMode, storagepool.ModePools); err != nil {
@@ -360,6 +365,7 @@ func TestFetchRecoveryWaitsForAnOfflinePool(t *testing.T) {
 // library folder, so it waits while a scan, folder edit, or cleanup holds the
 // library folders, as a first publication does.
 func TestFetchRecoveryWaitsForTheLibraryFolders(t *testing.T) {
+	t.Parallel()
 	server, db, _ := newFetchPublishFixture(t)
 	paths := interruptFetchPublication(t, server, db)
 	manifest, err := server.loadRemoteFetchManifest(context.Background(), 1)
@@ -384,7 +390,7 @@ func TestFetchRecoveryWaitsForTheLibraryFolders(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled recovery = %v, want context.Canceled", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("recovery waiting for the library folders ignored cancellation")
 	}
 	server.mediaCleanupMu.Unlock()
@@ -406,6 +412,7 @@ func TestFetchRecoveryWaitsForTheLibraryFolders(t *testing.T) {
 // Recovery decides from which roots exist. A link the user keeps in the
 // published folder does not change that decision.
 func TestFetchRecoverySettlesAPublishedTargetHoldingALink(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, db, _ := newFetchPublishFixture(t)
 	paths := interruptFetchPublication(t, server, db)
@@ -430,6 +437,7 @@ func TestFetchRecoverySettlesAPublishedTargetHoldingALink(t *testing.T) {
 // A user's file named like a temporary copy of one of the Fetch's files is
 // kept.
 func TestFetchKeepsAUserFileNamedLikeATemporaryCopy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	server, _, plan := newFetchPublishFixture(t)
 	target := filepath.Join(server.cfg.DataRoot, filepath.FromSlash(plan.SaveRoot))

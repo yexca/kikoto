@@ -10,6 +10,7 @@ import (
 )
 
 func TestRemoteFetchByteProgressPersistsKnownAndUnknownTransfers(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{

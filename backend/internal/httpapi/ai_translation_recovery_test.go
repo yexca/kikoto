@@ -30,6 +30,7 @@ func queuedLyricsTranslation(t *testing.T) (asrFixture, aiTranslationRunResponse
 }
 
 func TestAITranslationCannotFinishWithUnsettledItems(t *testing.T) {
+	t.Parallel()
 	f, response, _ := queuedLyricsTranslation(t)
 	ctx := context.Background()
 	job, claimed, err := f.server.claimNextQueuedWorkflowJob(ctx, "translation-recovery-test")
@@ -49,6 +50,7 @@ func TestAITranslationCannotFinishWithUnsettledItems(t *testing.T) {
 }
 
 func TestAITranslationRecoveryKeepsCommittedLyricsChunks(t *testing.T) {
+	t.Parallel()
 	f, response, requests := queuedLyricsTranslation(t)
 	ctx := context.Background()
 	items, err := loadTranslationItems(ctx, f.db, "item.workflow_run_id = ?", response.RunID)
@@ -102,6 +104,7 @@ func resendTranslation(t *testing.T, f asrFixture, id int64, acknowledge bool) t
 // A request in flight when the process stopped is resent only after explicit
 // confirmation, and Activity's retry leaves it alone.
 func TestAITranslationUnknownResultRequiresAcknowledgement(t *testing.T) {
+	t.Parallel()
 	f, response, requests := queuedLyricsTranslation(t)
 	if _, err := f.db.Exec("UPDATE translation_item SET state='requesting' WHERE workflow_run_id=?", response.RunID); err != nil {
 		t.Fatal(err)
@@ -129,6 +132,7 @@ func TestAITranslationUnknownResultRequiresAcknowledgement(t *testing.T) {
 }
 
 func TestAITranslationProjectsPersistedUnknownFailuresForConfirmation(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{"upstream_result_unknown", "cancelled_result_unknown"} {
 		t.Run(code, func(t *testing.T) {
 			f, response, _ := queuedLyricsTranslation(t)
@@ -148,6 +152,7 @@ func TestAITranslationProjectsPersistedUnknownFailuresForConfirmation(t *testing
 }
 
 func TestAITranslationActivityRetryRequiresNewRequestForInvalidatedSource(t *testing.T) {
+	t.Parallel()
 	f, response, _ := queuedLyricsTranslation(t)
 	if _, err := f.db.Exec("UPDATE translation_item SET state='failed', failure_code='source_changed' WHERE workflow_run_id=?", response.RunID); err != nil {
 		t.Fatal(err)
@@ -159,6 +164,7 @@ func TestAITranslationActivityRetryRequiresNewRequestForInvalidatedSource(t *tes
 }
 
 func TestAITranslationActivityRetryKeepsFinishedResult(t *testing.T) {
+	t.Parallel()
 	f, response, requests := queuedLyricsTranslation(t)
 	ctx := context.Background()
 	if err := f.server.runNextQueuedWorkflowJob(ctx); err != nil {

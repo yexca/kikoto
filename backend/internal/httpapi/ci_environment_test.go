@@ -13,6 +13,7 @@ import (
 // media pipeline and path-safety boundaries go untested. Under CI the
 // environment must provide them, and this test fails when it does not.
 func TestCIEnvironmentProvidesSkippedDependencies(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("CI") == "" {
 		t.Skip("only CI must provide every optional test dependency")
 	}

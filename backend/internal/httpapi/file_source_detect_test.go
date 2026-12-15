@@ -30,6 +30,7 @@ func detectFileSourceForTest(t *testing.T, server *Server, body string) (int, fi
 }
 
 func TestDetectFileSourceFindsCompatibleAPIFromPastedEndpoint(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/works" {
 			_ = json.NewEncoder(w).Encode(kikoeru.WorksPage{Works: []kikoeru.Work{}, Pagination: kikoeru.Pagination{PageSize: 1}})
@@ -50,6 +51,7 @@ func TestDetectFileSourceFindsCompatibleAPIFromPastedEndpoint(t *testing.T) {
 }
 
 func TestDetectFileSourceRejectsSinglePageApplicationFallbacks(t *testing.T) {
+	t.Parallel()
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
@@ -68,6 +70,7 @@ func TestDetectFileSourceRejectsSinglePageApplicationFallbacks(t *testing.T) {
 }
 
 func TestDetectFileSourceRejectsCredentialsAndNonHTTPAddresses(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	withCredentials := url.URL{Scheme: "https", Host: "example.invalid", User: url.UserPassword("synthetic-user", "synthetic-password")}
 	for _, body := range []string{`{"url":"` + withCredentials.String() + `"}`, `{"url":"ftp://example.invalid"}`, `{"url":""}`} {
@@ -78,6 +81,7 @@ func TestDetectFileSourceRejectsCredentialsAndNonHTTPAddresses(t *testing.T) {
 }
 
 func TestFileSourceDetectCandidatesAreBoundedAndIncludeAPISibling(t *testing.T) {
+	t.Parallel()
 	input, err := url.Parse("https://www.example.invalid/api/works?page=1")
 	if err != nil {
 		t.Fatal(err)

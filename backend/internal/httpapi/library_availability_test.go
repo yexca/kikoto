@@ -106,6 +106,7 @@ func (fixture lyricsFetchFixture) localStates(t *testing.T, locationID int64) (t
 }
 
 func TestOfflineLibraryReportsLocalItemsOfflineAndRefusesThem(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		fixture func(*testing.T) lyricsFetchFixture
 		code    string

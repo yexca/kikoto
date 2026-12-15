@@ -19,6 +19,7 @@ import (
 )
 
 func TestPasswordHashUsesArgon2idAndVerifies(t *testing.T) {
+	t.Parallel()
 	hash, err := hashPassword("correct horse battery staple")
 	if err != nil {
 		t.Fatalf("hashPassword() error = %v", err)
@@ -35,6 +36,7 @@ func TestPasswordHashUsesArgon2idAndVerifies(t *testing.T) {
 }
 
 func TestSessionCookieSecureFromConfig(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{SessionCookieSecure: true})
 	request := httptest.NewRequest(http.MethodGet, "http://example.test/", nil)
 	recorder := httptest.NewRecorder()
@@ -51,6 +53,7 @@ func TestSessionCookieSecureFromConfig(t *testing.T) {
 }
 
 func TestSessionCookieSecureForHTTPSRequest(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	request := httptest.NewRequest(http.MethodGet, "https://example.test/", nil)
 	recorder := httptest.NewRecorder()
@@ -67,6 +70,7 @@ func TestSessionCookieSecureForHTTPSRequest(t *testing.T) {
 }
 
 func TestAuthMiddlewareDoesNotTreatDatabaseFailureAsAnonymous(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	if err := db.Close(); err != nil {
@@ -92,6 +96,7 @@ func TestAuthMiddlewareDoesNotTreatDatabaseFailureAsAnonymous(t *testing.T) {
 }
 
 func TestDemoRequestsUseRestrictedDemoIdentityAndIgnoreSessions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "root-password")
@@ -126,6 +131,7 @@ func TestDemoRequestsUseRestrictedDemoIdentityAndIgnoreSessions(t *testing.T) {
 }
 
 func TestDemoReadRoutesExposeAdminSurfacesButBlockWrites(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if err := server.BootstrapDemo(context.Background()); err != nil {
@@ -166,6 +172,7 @@ func TestDemoReadRoutesExposeAdminSurfacesButBlockWrites(t *testing.T) {
 }
 
 func TestUpdateCurrentUserChangesAccountManagedProfileAndPasswordAndKeepsCurrentSession(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "old-password")
@@ -227,6 +234,7 @@ func TestUpdateCurrentUserChangesAccountManagedProfileAndPasswordAndKeepsCurrent
 }
 
 func TestUpdateCurrentUserPersistsUILocaleAndRejectsUnsupportedLocale(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "root-password")
@@ -269,6 +277,7 @@ func TestUpdateCurrentUserPersistsUILocaleAndRejectsUnsupportedLocale(t *testing
 }
 
 func TestUpdateCurrentUserRejectsWrongPasswordWithoutPartialUpdate(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "old-password")
@@ -300,6 +309,7 @@ func TestUpdateCurrentUserRejectsWrongPasswordWithoutPartialUpdate(t *testing.T)
 // renewal skipped because another write holds the writer neither delays the
 // request nor sends the cookie.
 func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "root-password")
@@ -320,7 +330,7 @@ func TestSessionRenewalSendsTheCookieAgainOnlyForCookieSessions(t *testing.T) {
 		}()
 		select {
 		case <-served:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testHangTimeout):
 			t.Fatal("auth request waited for the writer")
 		}
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"authenticated":true`) {
@@ -413,6 +423,7 @@ func loginTestSession(t *testing.T, handler http.Handler, username string, passw
 }
 
 func TestLocalMediaDeleteBlocksSymlinkAndCreatesReview(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	targetPath := filepath.Join(t.TempDir(), "target.mp3")
 	if err := os.WriteFile(targetPath, []byte("audio"), 0o644); err != nil {

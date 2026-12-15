@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/config"
@@ -23,6 +22,7 @@ import (
 )
 
 func TestDetectedMediaUpsertsReuseExistingRowsWithoutReturningClauses(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
@@ -81,6 +81,7 @@ func TestDetectedMediaUpsertsReuseExistingRowsWithoutReturningClauses(t *testing
 // folder must keep each file on that item instead of adding a second local
 // item and a second location for the same path.
 func TestLocalScanKeepsFetchedFileOnItsMediaItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	tx, err := db.BeginTx(ctx, nil)
@@ -145,6 +146,7 @@ func TestLocalScanKeepsFetchedFileOnItsMediaItem(t *testing.T) {
 // of the remote source refreshes that item's remote location instead of adding
 // a second item and location for the same source path.
 func TestRemoteSyncAfterScanKeepsFetchedFileOnItsMediaItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	tx, err := db.BeginTx(ctx, nil)
@@ -214,6 +216,7 @@ func TestRemoteSyncAfterScanKeepsFetchedFileOnItsMediaItem(t *testing.T) {
 }
 
 func TestLocalLibraryScanDefaultsToLocalPresenceOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	code := "RJ00000011"
@@ -252,7 +255,7 @@ func TestLocalLibraryScanDefaultsToLocalPresenceOnly(t *testing.T) {
 	// deterministic regression instead of a production-only lock cycle.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	executionCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	executionCtx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	if err := server.executeLocalScanJob(executionCtx, job); err != nil {
 		t.Fatal(err)
@@ -308,6 +311,7 @@ func TestLocalLibraryScanDefaultsToLocalPresenceOnly(t *testing.T) {
 // scan that adds nothing and leaves every folder indexed starts neither, and
 // the scan itself never calls a metadata provider.
 func TestLocalScanAfterTriggersFollowAddedWorksAndUnindexedFolders(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
@@ -381,6 +385,7 @@ func TestLocalScanAfterTriggersFollowAddedWorksAndUnindexedFolders(t *testing.T)
 // A manual scan takes no options: it always walks the whole library, and what
 // follows it is up to the After triggers.
 func TestCreateLocalScanRunTakesNoOptions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), LocalScanDepth: 2})
 	actor := account.User{ID: 1, Role: "admin", Permissions: account.PermissionsForRole("admin")}
@@ -412,6 +417,7 @@ func TestCreateLocalScanRunTakesNoOptions(t *testing.T) {
 // A Scan trigger saved by a client from before the After triggers carries the
 // follow-up choice; it is dropped from the stored options, not refused.
 func TestLocalScanTriggerConfigDropsTheOldFollowUpChoice(t *testing.T) {
+	t.Parallel()
 	config, err := normalizeLocalScanTriggerConfig(`{"scanMode":"full","followUpRun":true}`)
 	if err != nil {
 		t.Fatal(err)
@@ -425,6 +431,7 @@ func TestLocalScanTriggerConfigDropsTheOldFollowUpChoice(t *testing.T) {
 }
 
 func TestDLsiteMetadataSyncCoalescesQueuedRuns(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 
@@ -452,6 +459,7 @@ func TestDLsiteMetadataSyncCoalescesQueuedRuns(t *testing.T) {
 }
 
 func TestLocalLibraryScanPreservesCompletedIndexForUnchangedFolder(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	root := "RJ00000015 Empty indexed work"
 	if err := os.MkdirAll(filepath.Join(dataRoot, root), 0o755); err != nil {
@@ -489,6 +497,7 @@ func TestLocalLibraryScanPreservesCompletedIndexForUnchangedFolder(t *testing.T)
 }
 
 func TestFullLocalScanAcrossCommitBatchesSkipsUnchangedRows(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	folders := localScanFolderCommitBatch + 1
 	folderName := func(index int) string { return testfixture.WorkCodeAt(index) + " Example Work" }
@@ -552,6 +561,7 @@ func TestFullLocalScanAcrossCommitBatchesSkipsUnchangedRows(t *testing.T) {
 }
 
 func TestLocalLibraryScanInvalidatesMovedFolderLocationsAndReindexesLazily(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		presenceAlreadyMoved bool
@@ -633,6 +643,7 @@ func TestLocalLibraryScanInvalidatesMovedFolderLocationsAndReindexesLazily(t *te
 }
 
 func TestLocalLibraryScanInvalidatesLocationsWhenFolderDisappears(t *testing.T) {
+	t.Parallel()
 	for _, presenceAlreadyMissing := range []bool{false, true} {
 		name := "available presence"
 		if presenceAlreadyMissing {
@@ -712,6 +723,7 @@ func localWorkFolders(t *testing.T, db *sqlutil.DB, code string) []string {
 }
 
 func TestLocalLibraryScanKeepsEveryFolderOfAWork(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	code := "RJ00000015"
 	firstRoot := "A " + code
@@ -796,6 +808,7 @@ func TestLocalLibraryScanKeepsEveryFolderOfAWork(t *testing.T) {
 }
 
 func TestLocalLibraryScanDoesNotRewriteManagedFetchOwnershipDuringMove(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	code := "RJ00000016"
 	newRoot := code + " New home"
@@ -834,6 +847,7 @@ func TestLocalLibraryScanDoesNotRewriteManagedFetchOwnershipDuringMove(t *testin
 }
 
 func TestLocalLibraryScanKeepsLocationsUnderCurrentFolder(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	code := "RJ00000017"
 	root := code + " Current"
@@ -858,6 +872,7 @@ func TestLocalLibraryScanKeepsLocationsUnderCurrentFolder(t *testing.T) {
 }
 
 func TestIncrementalLocalScanIndexesAddedFilesAndMarksRemovedFilesMissing(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	workRoot := "RJ00000026 Incremental"
 	firstPath := filepath.Join(dataRoot, workRoot, "01.flac")
@@ -908,6 +923,7 @@ func TestIncrementalLocalScanIndexesAddedFilesAndMarksRemovedFilesMissing(t *tes
 }
 
 func TestIncrementalLocalScanMarksRemovedWorkMissingWithoutDeletingRecords(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	workRoot := "Library/RJ00000027 Removed"
 	trackRelPath := filepath.ToSlash(filepath.Join(workRoot, "track.flac"))
@@ -952,6 +968,7 @@ func TestIncrementalLocalScanMarksRemovedWorkMissingWithoutDeletingRecords(t *te
 }
 
 func TestIncrementalLocalScanReconcilesRenamedWorkRoot(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	oldRoot := "RJ00000028 Old"
 	newRoot := "RJ00000028 New"
@@ -987,6 +1004,7 @@ func TestIncrementalLocalScanReconcilesRenamedWorkRoot(t *testing.T) {
 }
 
 func TestIncrementalLocalScanFallsBackToFullForDuplicateWorkRoots(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	firstRoot := "A/RJ00000030"
 	secondRoot := "B/RJ00000030"
@@ -1028,6 +1046,7 @@ func TestIncrementalLocalScanFallsBackToFullForDuplicateWorkRoots(t *testing.T) 
 }
 
 func TestIncrementalLocalScanKeepsRemainingKnownDuplicateRootAvailable(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	firstRoot := "A/RJ00000031"
 	secondRoot := "B/RJ00000031"
@@ -1187,6 +1206,7 @@ func localScanMissingLocationCount(t *testing.T, db *sqlutil.DB, runID int64) in
 // trigger, and queues its own run while one is running: the running scan may
 // already have passed the folders that changed.
 func TestLocalScanRequestJoinsActiveCompleteScan(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), LocalScanDepth: 2})
 	ctx := context.Background()

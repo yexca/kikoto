@@ -14,6 +14,7 @@ import (
 )
 
 func TestRemoteBrowseCardsCarryLibraryPresenceAndPersonalTags(t *testing.T) {
+	t.Parallel()
 	localCode := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	remoteCode := testfixture.WorkCode(testfixture.PrefixRJ, 1)
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +83,7 @@ func TestRemoteBrowseCardsCarryLibraryPresenceAndPersonalTags(t *testing.T) {
 // An upstream page with no matches still encodes "works" as a list: the
 // Library reads its length and fails the whole page on null.
 func TestRemoteBrowseEmptyResultEncodesWorksAsList(t *testing.T) {
+	t.Parallel()
 	missingCode := testfixture.WorkCode(testfixture.PrefixRJ, 2)
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(kikoeru.WorksPage{Works: []kikoeru.Work{}, SortApplied: true})

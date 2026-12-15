@@ -23,6 +23,7 @@ import (
 )
 
 func TestRemoteEditionFallbackRequiresProviderOriginAndParent(t *testing.T) {
+	t.Parallel()
 	originCode := testfixture.WorkCode("RJ", 0)
 	parentCode := testfixture.WorkCode("RJ", 1)
 	candidateCode := testfixture.WorkCode("RJ", 2)
@@ -201,6 +202,7 @@ func TestRemoteEditionFallbackRequiresProviderOriginAndParent(t *testing.T) {
 }
 
 func TestRemoteEditionFallbackStopsBeforeRequestsInDemoOrAfterCancellation(t *testing.T) {
+	t.Parallel()
 	source := remoteSourceForUse{Enabled: true, SourceType: "kikoeru_compatible"}
 	server := &Server{cfg: config.Config{Mode: config.ModeDemo}}
 	if _, err := server.resolveRemoteEditionFallback(context.Background(), source, nil, testfixture.WorkCode("RJ", 0)); !errors.Is(err, errRemoteWorkNotFound) {
@@ -218,6 +220,7 @@ func TestRemoteEditionFallbackStopsBeforeRequestsInDemoOrAfterCancellation(t *te
 }
 
 func TestRemotePersistenceVerifiesSelectedUnknownCodeBeforeInsert(t *testing.T) {
+	t.Parallel()
 	original, local, candidate := testfixture.WorkCode("RJ", 0), testfixture.WorkCode("RJ", 1), testfixture.WorkCode("RJ", 2)
 	for _, related := range []bool{true, false} {
 		t.Run(map[bool]string{true: "verified parent", false: "same language only"}[related], func(t *testing.T) {
@@ -266,6 +269,7 @@ func TestRemotePersistenceVerifiesSelectedUnknownCodeBeforeInsert(t *testing.T) 
 }
 
 func TestReplacementAliasWaitsForAnotherWriter(t *testing.T) {
+	t.Parallel()
 	original, parent, candidate := testfixture.WorkCode("RJ", 0), testfixture.WorkCode("RJ", 1), testfixture.WorkCode("RJ", 2)
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
@@ -326,6 +330,7 @@ func (*unreachableDLsiteClient) DownloadCover(context.Context, dlsite.Product, s
 // unverified identity leaves the remote work its own code, DLsite failures do
 // not mark the source unavailable, and one failure pauses further lookups.
 func TestRemoteRequestsProceedWhenDLsiteCannotVerifyIdentity(t *testing.T) {
+	t.Parallel()
 	originCode, localCode := testfixture.WorkCode("RJ", 0), testfixture.WorkCode("RJ", 1)
 	remoteCode, candidateCode := testfixture.WorkCode("RJ", 2), testfixture.WorkCode("RJ", 3)
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

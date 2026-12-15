@@ -47,6 +47,7 @@ func patchMetadataLanguages(t *testing.T, server *Server, userID int64, body str
 }
 
 func TestUserMetadataLanguageUsesOriginUntilChosen(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	chooser, chooserCtx := metadataLanguageUser(t, db, "synthetic-language-a")
@@ -110,6 +111,7 @@ func TestUserMetadataLanguageUsesOriginUntilChosen(t *testing.T) {
 // Choosing only the original language is no preference: it is stored as
 // NULL, and the response carries no separate instance default.
 func TestUserMetadataLanguageOriginOnlyIsStoredAsNoPreference(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	user, userCtx := metadataLanguageUser(t, db, "synthetic-language-origin-only")
@@ -150,6 +152,7 @@ func TestUserMetadataLanguageOriginOnlyIsStoredAsNoPreference(t *testing.T) {
 // Two users see the same work in their own languages while the stored
 // projection keeps the original language.
 func TestViewerLanguageSelectsTitlesTagsAndEditionWithoutChangingStoredValues(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var provider int64
@@ -282,6 +285,7 @@ func demoPreferenceLanguages(t *testing.T, server *Server, header string) ([]str
 // Demo visitors share one account, so each visitor's language arrives with
 // the request and the shared account never stores or supplies one.
 func TestDemoMetadataLanguageComesFromTheRequest(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	if err := server.BootstrapDemo(context.Background()); err != nil {
@@ -321,6 +325,7 @@ func TestDemoMetadataLanguageComesFromTheRequest(t *testing.T) {
 
 // Outside Demo the header is ignored and the stored choice applies.
 func TestMetadataLanguageHeaderIsIgnoredOutsideDemo(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDevelopment, RootUsername: "root"})
 	createTestAdministrator(t, server, "root", "synthetic-password")

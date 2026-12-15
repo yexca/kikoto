@@ -17,6 +17,7 @@ import (
 )
 
 func TestAudioHLSFFmpegArgsContinueOneTimeline(t *testing.T) {
+	t.Parallel()
 	args := audioHLSFFmpegArgs("input.wav", filepath.Join("cache", "100%"), 2)
 	hasPair := func(key string, value string) bool {
 		for index := 0; index+1 < len(args); index++ {
@@ -48,6 +49,7 @@ func TestAudioHLSFFmpegArgsContinueOneTimeline(t *testing.T) {
 }
 
 func TestAudioHLSSessionStopsAheadOfTheListenerOrAtEarlierOutput(t *testing.T) {
+	t.Parallel()
 	newSession := func(dir string, start int) *hlsSession {
 		return &hlsSession{
 			profile: &audioHLSProfile, dir: dir, start: start, startedAt: time.Now(), next: start, requested: start,
@@ -94,6 +96,7 @@ func TestAudioHLSSessionStopsAheadOfTheListenerOrAtEarlierOutput(t *testing.T) {
 }
 
 func TestTranscodeCacheCountsStaleAudioHLSPartials(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{CacheRoot: cacheRoot})
 	writeCacheTestFile(t, cacheRoot, "transcodes/hls-audio/1/revision/segment-000003.ts.tmp", "stale", time.Hour)
@@ -110,6 +113,7 @@ func TestTranscodeCacheCountsStaleAudioHLSPartials(t *testing.T) {
 }
 
 func TestAudioHLSStartsAtALaterSegmentAndContinuesOneEncode(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")
@@ -214,6 +218,7 @@ func TestAudioHLSStartsAtALaterSegmentAndContinuesOneEncode(t *testing.T) {
 }
 
 func TestHLSPlaybackProfileSelectsTheAudioOfAVideoOnRequest(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		kind      string
 		requested string
@@ -241,6 +246,7 @@ func TestHLSPlaybackProfileSelectsTheAudioOfAVideoOnRequest(t *testing.T) {
 }
 
 func TestVideoAudioHLSFFmpegArgsPadTheAudioToTheVideo(t *testing.T) {
+	t.Parallel()
 	args := paddedAudioHLSFFmpegArgs("input.mkv", "cache", 2, 40)
 	joined := strings.Join(args, " ")
 	for _, expected := range []string{"-ss 12.000", "-map 0:a:0", "-vn", "-af apad", "-t 28.000", "-output_ts_offset 12.000", "-c:a aac"} {
@@ -254,6 +260,7 @@ func TestVideoAudioHLSFFmpegArgsPadTheAudioToTheVideo(t *testing.T) {
 }
 
 func TestHLSPlaysTheAudioOfAVideoSeparatelyFromItsVideo(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")
@@ -369,6 +376,7 @@ func TestHLSPlaysTheAudioOfAVideoSeparatelyFromItsVideo(t *testing.T) {
 // cue, still serves every segment its playlist lists: the encode pads the
 // audio to the published duration.
 func TestAudioHLSServesTheLastListedSegmentOfAShortAudioStream(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")

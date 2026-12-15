@@ -31,6 +31,7 @@ func followUpFetchPlan() remoteWorkSavePlan {
 }
 
 func TestRemoteFetchFollowUpPreviewTakesTheFetchedFilesIntoAccount(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	originalName := strings.TrimPrefix(fixture.originalPath, fixture.root+"/")
 	followUp := &remoteFetchFollowUp{Additions: []workFolderEditAdditionRequest{
@@ -74,6 +75,7 @@ func TestRemoteFetchFollowUpPreviewTakesTheFetchedFilesIntoAccount(t *testing.T)
 }
 
 func TestRemoteFetchFollowUpEditsThePublishedFolderOnce(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	// The Fetch published the sibling's audio into a folder of its own.
 	fixture.addSiblingFolder(t, map[string]string{folderEditAudioPath: folderEditRemoteAudio})
@@ -138,6 +140,7 @@ func TestRemoteFetchFollowUpEditsThePublishedFolderOnce(t *testing.T) {
 // A Fetch queued while follow-ups still took lyrics languages and track
 // bindings says in Activity, once, what its follow-up no longer does.
 func TestRemoteFetchFollowUpReportsLyricsChosenBeforeTheUpdate(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	fixture.addSiblingFolder(t, map[string]string{folderEditAudioPath: folderEditRemoteAudio})
 	var localSourceID int64
@@ -203,6 +206,7 @@ func TestRemoteFetchFollowUpReportsLyricsChosenBeforeTheUpdate(t *testing.T) {
 // recorded follow-up. Startup recovery queues it exactly once, waits while its
 // storage pool is offline, or records in Activity why it cannot be queued.
 func TestRemoteFetchFollowUpStartsOnceAfterARestart(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	fixture.addSiblingFolder(t, map[string]string{folderEditAudioPath: folderEditRemoteAudio})
 	var localSourceID int64
@@ -306,6 +310,7 @@ func TestRemoteFetchFollowUpStartsOnceAfterARestart(t *testing.T) {
 }
 
 func TestRemoteFetchWithFollowUpNeedsFilePermissionAndAFetchedFile(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	followUp := map[string]any{"additions": []any{remoteAddition("RJ00000002", folderEditVTTPath)}}
 	for name, test := range map[string]struct {

@@ -92,6 +92,7 @@ func listFolderCards(t *testing.T, server *Server, actor account.User, id int64)
 }
 
 func TestOpenListCardsShowWhatIsKnownAndFillTheRestFromDLsite(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeOpenListServer(t)
 	upstream.dirs["/Media/ASMR"] = append(upstream.dirs["/Media/ASMR"], map[string]any{"name": "RJ00000004 Unlisted", "is_dir": true})
 	server, db := newOpenListTestServer(t)
@@ -174,6 +175,7 @@ func TestOpenListCardsShowWhatIsKnownAndFillTheRestFromDLsite(t *testing.T) {
 // network, or no response at all. A failure of one code's request, and a code
 // DLsite does not list, are that code's alone.
 func TestCodeCardFillPausesOnlyForFailuresOfDLsiteItself(t *testing.T) {
+	t.Parallel()
 	server, db := newOpenListTestServer(t)
 	server.dlsiteClient = &codeCardDLsiteClient{failures: map[string]error{
 		"RJ00000002": dlsite.HTTPStatusError{Status: "403 Forbidden", StatusCode: http.StatusForbidden},

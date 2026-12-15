@@ -13,6 +13,7 @@ import (
 // The badge is decided by the server: undismissed notifications plus the runs
 // that need attention, each counted only for an account that may see it.
 func TestNotificationSummaryCountsNotificationsAndAttentionPerPermission(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('summary-user', 'Summary User', 'user')`)
 	if err != nil {

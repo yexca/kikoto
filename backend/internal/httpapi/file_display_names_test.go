@@ -63,6 +63,7 @@ func displayPaths(t *testing.T, server *Server, ctx context.Context) map[int64]s
 }
 
 func TestFileDisplayNamesShowOnlyInTheViewersLanguages(t *testing.T) {
+	t.Parallel()
 	db := seedDisplayNameWork(t)
 	server := NewServer(db, config.Config{})
 	response := putFileDisplayNames(server, "11", `{"language":"zh-cn",
@@ -116,6 +117,7 @@ func TestFileDisplayNamesShowOnlyInTheViewersLanguages(t *testing.T) {
 }
 
 func TestFileDisplayNamesRefuseInvalidSaves(t *testing.T) {
+	t.Parallel()
 	db := seedDisplayNameWork(t)
 	server := NewServer(db, config.Config{})
 	for _, check := range []struct {
@@ -150,6 +152,7 @@ func TestFileDisplayNamesRefuseInvalidSaves(t *testing.T) {
 }
 
 func TestFolderEditMovesFolderDisplayNames(t *testing.T) {
+	t.Parallel()
 	db := seedDisplayNameWork(t)
 	if _, err := db.Exec(`
 		INSERT INTO media_item (id, work_id, kind, title, fingerprint) VALUES (24, 11, 'audio', 'kept', 'local:RJ00000001:wav/kept.wav');
@@ -218,6 +221,7 @@ func workFolderDisplayNamePaths(t *testing.T, db *sqlutil.DB) []string {
 // recorded missing, and loses them once disk-verified cleanup removes that
 // file's last record. A name never matches a folder that only shares a prefix.
 func TestFolderDisplayNamesLastWhileAFileBelowIsTracked(t *testing.T) {
+	t.Parallel()
 	db := seedDisplayNameWork(t)
 	if _, err := db.Exec(`
 		INSERT INTO media_item (id, work_id, kind, title, fingerprint) VALUES
@@ -260,6 +264,7 @@ func TestFolderDisplayNamesLastWhileAFileBelowIsTracked(t *testing.T) {
 // A folder edit that spreads a folder's files over several folders keeps no
 // name for the emptied folder.
 func TestFolderEditDropsNamesOfAFolderItEmpties(t *testing.T) {
+	t.Parallel()
 	db := seedDisplayNameWork(t)
 	if _, err := db.Exec(`INSERT INTO work_folder_display_name (work_id, path, language, name) VALUES (11, 'mp3', 'zh-cn', '音频')`); err != nil {
 		t.Fatal(err)

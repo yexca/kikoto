@@ -15,6 +15,7 @@ import (
 // An LLM translation run queued before Translate with AI replaced it ends
 // without a request, and Activity cannot retry it.
 func TestLLMTranslationRunQueuedBeforeTranslateWithAIStopsWithoutARequest(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

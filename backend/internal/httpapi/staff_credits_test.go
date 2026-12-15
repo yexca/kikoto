@@ -11,6 +11,7 @@ import (
 // existing person, and follows a later snapshot that drops a credit or renames
 // the voice actor.
 func TestSnapshotProjectionStoresStaffCreditsAndVoiceActorIDs(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	for _, statement := range []string{

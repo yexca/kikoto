@@ -128,6 +128,7 @@ func groupPaths(response duplicateFilesResponse) []string {
 }
 
 func TestDuplicateFilesAreFoundAcrossTheFamilyByContent(t *testing.T) {
+	t.Parallel()
 	fixture := newDuplicateFilesFixture(t)
 
 	response, err := fixture.server.duplicateFilesForWork(context.Background(), fixture.originID, time.Minute)
@@ -159,6 +160,7 @@ func TestDuplicateFilesAreFoundAcrossTheFamilyByContent(t *testing.T) {
 
 // Two records of one path name one file on disk, which is no copy of itself.
 func TestDuplicateFilesCountAFileRecordedTwiceOnce(t *testing.T) {
+	t.Parallel()
 	fixture := newDuplicateFilesFixture(t)
 	if _, err := fixture.db.Exec(`
 		INSERT INTO media_item (work_id, kind, title, fingerprint) VALUES (?, 'image', 'cover.jpg', 'remote:9:RJ00000001:cover.jpg')
@@ -185,6 +187,7 @@ func TestDuplicateFilesCountAFileRecordedTwiceOnce(t *testing.T) {
 }
 
 func TestDuplicateFilesContinueAcrossRequestsAndFollowFileChanges(t *testing.T) {
+	t.Parallel()
 	fixture := newDuplicateFilesFixture(t)
 	ctx := context.Background()
 
@@ -226,6 +229,7 @@ func TestDuplicateFilesContinueAcrossRequestsAndFollowFileChanges(t *testing.T) 
 }
 
 func TestDuplicateFilesRequireDownloadsManage(t *testing.T) {
+	t.Parallel()
 	fixture := newDuplicateFilesFixture(t)
 	request := func(workID string, permissions ...string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPost, "/api/works/"+workID+"/local-files/duplicates", nil)

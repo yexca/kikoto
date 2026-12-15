@@ -68,6 +68,7 @@ func waitForTrackedDispatches(t *testing.T, server *Server) {
 // next run moves waits the retry delay with its reason, and the next due
 // trigger still dispatches.
 func TestScheduledDispatchBacksOffAFailingTriggerAndDispatchesOthers(t *testing.T) {
+	t.Parallel()
 	server, db := newScheduledDispatchServer(t)
 	ctx := context.Background()
 	failing := insertScheduledDispatchTrigger(t, db, sourcePresenceCheckWorkflowCode, "not json", "2000-01-01 00:00:00")
@@ -97,6 +98,7 @@ func TestScheduledDispatchBacksOffAFailingTriggerAndDispatchesOthers(t *testing.
 // due for the next start, and a failed enqueue retries it after the retry
 // delay rather than a whole interval later.
 func TestScheduledOccurrenceSurvivesAnUnqueuedRun(t *testing.T) {
+	t.Parallel()
 	t.Run("stop before the run is queued", func(t *testing.T) {
 		server, db := newScheduledDispatchServer(t)
 		trigger := insertScheduledDispatchTrigger(t, db, "local_library_scan", `{"scanMode":"full"}`, "2000-01-01 00:00:00")
@@ -130,6 +132,7 @@ func TestScheduledOccurrenceSurvivesAnUnqueuedRun(t *testing.T) {
 // options does, keeps the run it planned. A new interval, and switching the
 // trigger on, plan from now.
 func TestEditingARunningIntervalKeepsItsPlannedRun(t *testing.T) {
+	t.Parallel()
 	server, db := newScheduledDispatchServer(t)
 	ownerID := insertWorkflowGraphAPIUser(t, db, "interval-edit-owner")
 	actor := account.User{ID: ownerID, Role: "admin", Permissions: account.PermissionsForRole("admin")}

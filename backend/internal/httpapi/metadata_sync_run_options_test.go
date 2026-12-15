@@ -46,6 +46,7 @@ func (c *selectedWorksDLsiteClient) requestsFor(code string) int {
 }
 
 func TestMetadataSyncSelectedWorksAddsCodesTheLibraryDoesNotHave(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 70, nil)
 	const added, unlisted = "RJ00000079", "RJ00000080"
 	client := &selectedWorksDLsiteClient{unlisted: unlisted, requests: map[string]int{}}
@@ -114,6 +115,7 @@ func TestMetadataSyncSelectedWorksAddsCodesTheLibraryDoesNotHave(t *testing.T) {
 }
 
 func TestMetadataSyncSelectedWorksFromRemoteSourceRefreshOnlyExistingWorks(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 81, nil)
 	const deleted = "RJ00000082"
 	if _, err := f.db.Exec("INSERT INTO work(primary_code,title) VALUES (?,'Example Work 82')", deleted); err != nil {
@@ -151,6 +153,7 @@ func TestMetadataSyncSelectedWorksFromRemoteSourceRefreshOnlyExistingWorks(t *te
 }
 
 func TestMetadataSyncTriggersRefuseSelectedWorks(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 84, nil)
 	ctx := context.Background()
 	if err := f.server.ensureSystemWorkflowDefinitions(ctx); err != nil {
@@ -201,6 +204,7 @@ func (metadataRunBonusClient) FetchProduct(_ context.Context, code string) (dlsi
 }
 
 func TestMetadataRunBonusDetectionUsesRunOption(t *testing.T) {
+	t.Parallel()
 	for _, enabled := range []bool{true, false} {
 		f := newRemoteFallbackFixture(t, 76, nil)
 		f.server.dlsiteClient = &metadataRunBonusClient{}
@@ -224,6 +228,7 @@ func TestMetadataRunBonusDetectionUsesRunOption(t *testing.T) {
 }
 
 func TestBulkRemoteMetadataCancellationRecordsNoProviderOutcome(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 77, nil)
 	started := make(chan struct{})
 	remote := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -260,6 +265,7 @@ func TestBulkRemoteMetadataCancellationRecordsNoProviderOutcome(t *testing.T) {
 }
 
 func TestBulkRemoteMetadataRetryKeepsOptionsAndSanitizesErrors(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 78, nil)
 	if _, err := f.db.Exec("INSERT INTO app_setting(key,value_json) VALUES ('remote_rate_limit_backoff_seconds','0')"); err != nil {
 		t.Fatal(err)
@@ -309,6 +315,7 @@ func TestBulkRemoteMetadataRetryKeepsOptionsAndSanitizesErrors(t *testing.T) {
 }
 
 func TestMetadataRunOptionsDeduplicationTriggerAndRetry(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 71, nil)
 	sourceID := f.addSource(t, "A", 10, "https://source.example.invalid")
 	autoLink := false
@@ -367,6 +374,7 @@ func TestMetadataRunOptionsDeduplicationTriggerAndRetry(t *testing.T) {
 }
 
 func TestBulkMetadataFallbackUsesRecordedChoicesAndOnlyExplicitNotFound(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []error{dlsite.ErrNoProduct, errors.New("synthetic temporary provider failure"), context.DeadlineExceeded} {
 		t.Run(failure.Error(), func(t *testing.T) {
 			f := newRemoteFallbackFixture(t, 72, failure)
@@ -417,6 +425,7 @@ func TestBulkMetadataFallbackUsesRecordedChoicesAndOnlyExplicitNotFound(t *testi
 }
 
 func TestBulkRemoteMetadataRefreshUsesSelectedProviderAndPreservesLibraryScope(t *testing.T) {
+	t.Parallel()
 	f := newRemoteFallbackFixture(t, 73, nil)
 	if _, err := f.db.Exec("INSERT INTO work(primary_code,title) VALUES ('RJ00000074','Example Work 74'),('RJ00000075','Example Work 75')"); err != nil {
 		t.Fatal(err)

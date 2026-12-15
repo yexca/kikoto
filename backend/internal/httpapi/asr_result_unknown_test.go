@@ -38,6 +38,7 @@ func speechProviderWithLostResponse(t *testing.T, f asrFixture) (asr.Provider, *
 }
 
 func TestASRTranscriptionLostResponseNeedsExplicitRetry(t *testing.T) {
+	t.Parallel()
 	f := newASRFixture(t, 2)
 	provider, requests := speechProviderWithLostResponse(t, f)
 	f.provider = provider

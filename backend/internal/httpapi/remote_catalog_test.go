@@ -9,6 +9,7 @@ import (
 )
 
 func TestRemoteDefaultMetadataKeepsCardTagLanguageFallback(t *testing.T) {
+	t.Parallel()
 	work := kikoeru.Work{SourceID: testfixture.WorkCode(testfixture.PrefixRJ, 0), Title: "Example Work", Tags: []kikoeru.Tag{
 		{Name: "Example base A", I18n: map[string]kikoeru.LocalizedTag{"zh-cn": {Name: "Example simplified A"}}},
 		{Name: "Example base B", I18n: map[string]kikoeru.LocalizedTag{"ENG": {Name: "Example English B"}}},
@@ -27,6 +28,7 @@ func TestRemoteDefaultMetadataKeepsCardTagLanguageFallback(t *testing.T) {
 }
 
 func TestRemoteWorkMetadataPresentationUsesRequestDefaultAndActualI18nVariants(t *testing.T) {
+	t.Parallel()
 	work := kikoeru.Work{
 		SourceID: "RJ00000040",
 		Title:    "Source title",
@@ -61,6 +63,7 @@ func TestRemoteWorkMetadataPresentationUsesRequestDefaultAndActualI18nVariants(t
 }
 
 func TestRemoteCatalogProjectorPreservesCustomRequestLanguage(t *testing.T) {
+	t.Parallel()
 	work := kikoeru.Work{
 		SourceID: "RJ00000041",
 		Tags: []kikoeru.Tag{{

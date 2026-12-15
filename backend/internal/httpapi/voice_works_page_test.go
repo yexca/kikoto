@@ -13,6 +13,7 @@ import (
 )
 
 func TestKnownVoiceWorkViewKeepsIdentityWithItsRemoteObservations(t *testing.T) {
+	t.Parallel()
 	known := voiceKnownWork{WorkID: 11, PrimaryCode: "RJ00000001", Title: "Example Work 1"}
 	matches := []voiceRemoteWork{
 		voiceCatalogRemoteWorkForTest("rj00000001", "RJ00000001", "available"),
@@ -42,6 +43,7 @@ func TestKnownVoiceWorkViewKeepsIdentityWithItsRemoteObservations(t *testing.T) 
 }
 
 func TestKnownVoiceWorkViewKeepsPersistedObservationWithoutCatalogRows(t *testing.T) {
+	t.Parallel()
 	known := voiceKnownWork{
 		WorkID: 11, PrimaryCode: "RJ00000001",
 		RemoteObservations: []voiceRemoteObservation{
@@ -55,6 +57,7 @@ func TestKnownVoiceWorkViewKeepsPersistedObservationWithoutCatalogRows(t *testin
 }
 
 func TestRemoteVoiceWorkViewDescribesOneWorkAcrossSources(t *testing.T) {
+	t.Parallel()
 	missing := voiceCatalogRemoteWorkForTest("RJ00000004", "RJ00000004", "not_found")
 	other := missing
 	other.SourceID, other.SourceCode, other.SourceName = 8, "example_remote_b", "Example Remote B"
@@ -69,6 +72,7 @@ func TestRemoteVoiceWorkViewDescribesOneWorkAcrossSources(t *testing.T) {
 }
 
 func TestVoiceWorksPageFiltersAndOrdersInSQL(t *testing.T) {
+	t.Parallel()
 	server := voiceWorksPageFixture(t)
 	codes := func(query voiceWorksQuery) []string {
 		t.Helper()
@@ -126,6 +130,7 @@ func TestVoiceWorksPageFiltersAndOrdersInSQL(t *testing.T) {
 }
 
 func TestVoiceWorksPagePagesOneLogicalWorkPerEditionFamily(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	execVoiceWorksFixture(t, db,
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
@@ -166,6 +171,7 @@ func TestVoiceWorksPagePagesOneLogicalWorkPerEditionFamily(t *testing.T) {
 }
 
 func TestVoiceWorksEndpointPagesKnownAndRemoteCatalogWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",

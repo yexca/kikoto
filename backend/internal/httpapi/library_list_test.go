@@ -8,13 +8,13 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
 func TestListWorksPageClosesOuterRowsBeforeEnrichment(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	workResult, err := db.Exec("INSERT INTO work (primary_code, title, age_rating) VALUES ('RJ00000007', 'Single connection work', 'R18')")
 	if err != nil {
@@ -61,7 +61,7 @@ func TestListWorksPageClosesOuterRowsBeforeEnrichment(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	server := NewServer(db, config.Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	request := httptest.NewRequest(http.MethodGet, "/api/works?page=1&pageSize=10&scope=local&status=all&sort=recent&direction=desc", nil).WithContext(ctx)
 	recorder := httptest.NewRecorder()
@@ -89,6 +89,7 @@ func TestListWorksPageClosesOuterRowsBeforeEnrichment(t *testing.T) {
 }
 
 func TestOrdinaryLibraryPageSurvivesRecommendationBackfill(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userID := metadataReviewExec(t, db, "INSERT INTO user_account (username, display_name, role) VALUES ('badges-user', 'Example User', 'user')")
 	metadataReviewExec(t, db, "INSERT INTO work (primary_code, title) VALUES ('RJ00000000', 'Example Work')")
@@ -130,6 +131,7 @@ func TestOrdinaryLibraryPageSurvivesRecommendationBackfill(t *testing.T) {
 // The Library list never returns the complete catalog: a request without page
 // parameters is bounded to the first default page.
 func TestListWorksWithoutPageParametersReturnsFirstPage(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for ordinal := 0; ordinal < 30; ordinal++ {
 		if _, err := db.Exec("INSERT INTO work (primary_code, title) VALUES (?, 'Example work')", testfixture.WorkCode(testfixture.PrefixRJ, ordinal)); err != nil {
@@ -143,6 +145,7 @@ func TestListWorksWithoutPageParametersReturnsFirstPage(t *testing.T) {
 }
 
 func TestListWorksPageBindsValidatedRecommendationSession(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('synthetic-library-user', 'Example Library User', 'user')")
 	if err != nil {
@@ -206,6 +209,7 @@ func TestListWorksPageBindsValidatedRecommendationSession(t *testing.T) {
 }
 
 func TestDemoModeReturnsOnlyAllAgesPermanentlyFreeWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO work (id, primary_code, title, age_rating, regular_price, current_price, price_currency, is_permanently_free) VALUES
@@ -246,6 +250,7 @@ func TestDemoModeReturnsOnlyAllAgesPermanentlyFreeWorks(t *testing.T) {
 }
 
 func TestListWorksSearchesLanguageFamilyAliasesAndReturnsOrigin(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	if _, err := db.Exec(`

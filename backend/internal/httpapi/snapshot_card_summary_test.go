@@ -58,6 +58,7 @@ func cardFieldsOf(metadata dlsiteSnapshotMetadata) snapshotCardFields {
 }
 
 func TestDLsiteCardSummaryPreservesSnapshotCardFields(t *testing.T) {
+	t.Parallel()
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 10)
 	originCode := testfixture.WorkCode(testfixture.PrefixRJ, 11)
 	for name, raw := range map[string]string{
@@ -156,6 +157,7 @@ func (fixture snapshotCardTestWorks) rawRows(t *testing.T) []library.RawWork {
 }
 
 func TestLibraryAndVoiceCardsMatchWithAndWithoutSnapshotCardSummary(t *testing.T) {
+	t.Parallel()
 	fixture := newSnapshotCardTestWorks(t)
 	for _, row := range fixture.rawRows(t) {
 		if row.CardSummary != "" || row.Snapshot == "" {
@@ -193,6 +195,7 @@ func TestLibraryAndVoiceCardsMatchWithAndWithoutSnapshotCardSummary(t *testing.T
 }
 
 func TestSnapshotCardSummaryIsInvalidatedWhenSnapshotContentChanges(t *testing.T) {
+	t.Parallel()
 	fixture := newSnapshotCardTestWorks(t)
 	if _, err := fixture.server.backfillSnapshotCardSummaries(context.Background(), 200); err != nil {
 		t.Fatal(err)
@@ -246,6 +249,7 @@ func TestSnapshotCardSummaryIsInvalidatedWhenSnapshotContentChanges(t *testing.T
 }
 
 func TestBackfillSnapshotCardSummariesIsBoundedAndRewritesOutdatedVersions(t *testing.T) {
+	t.Parallel()
 	fixture := newSnapshotCardTestWorks(t)
 	ctx := context.Background()
 	queued := func() int {

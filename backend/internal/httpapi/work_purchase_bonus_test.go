@@ -19,6 +19,7 @@ func purchaseBonusRequest(method string, workID int64, body string, permissions 
 }
 
 func TestWorkPurchaseBonusAttachesBonusToParentFamily(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	insertWork := func(code string, title string) int64 {

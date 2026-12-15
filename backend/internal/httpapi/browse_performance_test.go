@@ -25,6 +25,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The performance experiments stay serial, so other tests cannot skew their
+// measurements.
+
 // Opt-in measurement, not a timing assertion. Uses the packaged migrations,
 // production pool, authentication middleware and a real loopback HTTP server.
 func TestBrowsePerformance(t *testing.T) {

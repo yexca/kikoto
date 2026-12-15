@@ -37,6 +37,7 @@ func userHandlerRequest(method, target, body string, actor account.User) *http.R
 }
 
 func TestCreateUserEnforcesPermissionRoleAndPasswordRules(t *testing.T) {
+	t.Parallel()
 	fixture := newUserHandlerFixture(t)
 	tests := []struct {
 		name       string
@@ -95,6 +96,7 @@ func TestCreateUserEnforcesPermissionRoleAndPasswordRules(t *testing.T) {
 }
 
 func TestUserHandlersManageLifecycleAndProtectSuperAdministrators(t *testing.T) {
+	t.Parallel()
 	fixture := newUserHandlerFixture(t)
 	createResponse := httptest.NewRecorder()
 	fixture.server.createUser(createResponse, userHandlerRequest(
@@ -196,6 +198,7 @@ func TestUserHandlersManageLifecycleAndProtectSuperAdministrators(t *testing.T) 
 }
 
 func TestInitialAdministratorIsManagedLikeOtherSuperAdministrators(t *testing.T) {
+	t.Parallel()
 	fixture := newUserHandlerFixture(t)
 	rootID := strconv.FormatInt(fixture.root.ID, 10)
 	createResponse := httptest.NewRecorder()

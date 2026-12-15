@@ -9,6 +9,7 @@ import (
 // the merged-away person's id becomes the kept person's, and Undo puts the
 // list back.
 func TestVoiceMergeRewritesManualVoiceActorListsAndUndoRestoresThem(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	const before = `[{"name":"Example Voice 2","personId":2},{"name":"Example Voice 3","personId":3}]`
 	for _, statement := range []string{
@@ -54,6 +55,7 @@ func TestVoiceMergeRewritesManualVoiceActorListsAndUndoRestoresThem(t *testing.T
 // left it, and the restored person keeps no manual credit that list no longer
 // gives them.
 func TestVoiceMergeUndoKeepsAnEditedListAndItsCredits(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000001', 'Example Work 1')",

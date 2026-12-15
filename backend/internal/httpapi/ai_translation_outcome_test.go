@@ -74,6 +74,7 @@ func resendTranslationItemsAs(t *testing.T, server *Server, actor currentUser, i
 // A display name or lyrics someone set while a run waited is kept, and the
 // item says why its result was not applied.
 func TestAITranslationKeepsValuesSetWhileARunWaits(t *testing.T) {
+	t.Parallel()
 	fixture, provider, _ := newTranslationFixture(t)
 	ctx := context.Background()
 	actor := translationActor(t, fixture.server, fixture.userID)
@@ -131,6 +132,7 @@ func TestAITranslationKeepsValuesSetWhileARunWaits(t *testing.T) {
 // Resending lyrics whose translated chunks could not be used translates them
 // from the first chunk instead of reusing those chunks.
 func TestAITranslationResendTranslatesUnusableLyricsAgain(t *testing.T) {
+	t.Parallel()
 	fixture, provider, requests := newTranslationFixture(t)
 	disableAutoAccept(t, fixture.db)
 	ctx := context.Background()
@@ -170,6 +172,7 @@ func TestAITranslationResendTranslatesUnusableLyricsAgain(t *testing.T) {
 // the cancellation recorded, so Activity cannot retry it without the resend
 // acknowledgement.
 func TestAITranslationCancellationKeepsTheUnknownResultOfAFailedAnswer(t *testing.T) {
+	t.Parallel()
 	fixture, _, _ := newTranslationFixture(t)
 	ctx := context.Background()
 	actor := translationActor(t, fixture.server, fixture.userID)
@@ -220,6 +223,7 @@ func TestAITranslationCancellationKeepsTheUnknownResultOfAFailedAnswer(t *testin
 // translationRequestFailure records an unknown result only for a request that
 // left; a request that never did, or whose answer is unusable, fails.
 func TestAITranslationRequestFailuresNameWhetherTheRequestLeft(t *testing.T) {
+	t.Parallel()
 	for _, check := range []struct {
 		err         error
 		state, code string
@@ -241,6 +245,7 @@ func TestAITranslationRequestFailuresNameWhetherTheRequestLeft(t *testing.T) {
 // A fallback title or description replaces every language's, so Translate
 // with AI does not offer to translate it.
 func TestAITranslationLeavesOutTextAFallbackReplaces(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()
 	if _, err := f.db.Exec("UPDATE work SET age_rating = 'general', description = 'Example description' WHERE id = ?", f.workID); err != nil {

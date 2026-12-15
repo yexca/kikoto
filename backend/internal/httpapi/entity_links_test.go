@@ -13,6 +13,7 @@ import (
 )
 
 func TestDemoLookupWorkEntityLinkReadsPersistedRoutesOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title, age_rating, is_permanently_free) VALUES (10, 'RJ00000000', 'Eligible work', 'general', 1)",
@@ -65,6 +66,7 @@ func TestDemoLookupWorkEntityLinkReadsPersistedRoutesOnly(t *testing.T) {
 }
 
 func TestSyncVoiceCreditPersistsProviderScopedExternalIdentity(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec("INSERT INTO work (id, primary_code, title) VALUES (50, 'RJ00000001', 'Remote identity work')"); err != nil {
 		t.Fatal(err)
@@ -101,6 +103,7 @@ func TestSyncVoiceCreditPersistsProviderScopedExternalIdentity(t *testing.T) {
 }
 
 func TestResolveWorkEntityLinkUsesPersistedRelationshipsWithoutFetching(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (10, 'RJ00000000', 'Linked work')",
@@ -153,6 +156,7 @@ func TestResolveWorkEntityLinkUsesPersistedRelationshipsWithoutFetching(t *testi
 // Without metadata:sync the resolver answers from stored relationships only,
 // so a member cannot make the server fetch a work and add its circle.
 func TestResolveWorkEntityLinkDoesNotFetchWithoutMetadataSync(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec("INSERT INTO work (id, primary_code, title) VALUES (10, 'RJ00000000', 'Example Work')"); err != nil {
 		t.Fatal(err)

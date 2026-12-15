@@ -41,6 +41,7 @@ func serverPort(t *testing.T, server *httptest.Server) int {
 }
 
 func TestLLMAndASRFollowTheirOwnProxyRouteAndSameMachineServicesConnectDirectly(t *testing.T) {
+	t.Parallel()
 	var proxied, direct atomic.Int32
 	proxy := countingServer(t, &proxied)
 	local := countingServer(t, &direct)

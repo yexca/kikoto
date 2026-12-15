@@ -27,6 +27,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The performance experiments stay serial, so other tests cannot skew their
+// measurements.
+
 // This isolates playback handlers and the global browser player, and separately
 // measures the full authenticated local Range route. Browser app APIs are mocked.
 func TestPlaybackStartupPerformance(t *testing.T) {

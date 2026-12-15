@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 func TestDLsitePartyProjectionPrefersProductMakerIdentity(t *testing.T) {
+	t.Parallel()
 	raw := `{"product":{"maker_id":"RG900001","circle_id":"RG900002","maker_name":"Synthetic Maker"}}`
 	party := parsePartyFromDLsiteSnapshot(raw)
 	metadata := parseDLsiteSnapshot(raw)
@@ -21,6 +21,7 @@ func TestDLsitePartyProjectionPrefersProductMakerIdentity(t *testing.T) {
 }
 
 func TestDLsitePartyProjectionSkipsUnchangedSnapshots(t *testing.T) {
+	t.Parallel()
 	// The final check holds the write lock on a second connection.
 	db := openMigratedTestDBWithProductionPool(t)
 	ctx := context.Background()
@@ -94,7 +95,7 @@ func TestDLsitePartyProjectionSkipsUnchangedSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readCtx, cancelRead := context.WithTimeout(ctx, 5*time.Second)
+	readCtx, cancelRead := context.WithTimeout(ctx, testHangTimeout)
 	defer cancelRead()
 	if err := server.projectChangedDLsiteParties(readCtx); err != nil {
 		_ = blocker.Rollback()
@@ -124,6 +125,7 @@ func TestDLsitePartyProjectionSkipsUnchangedSnapshots(t *testing.T) {
 }
 
 func TestUpsertRemoteWorkDoesNotOverrideAuthoritativeMetadataOrCircle(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64
@@ -223,6 +225,7 @@ func TestUpsertRemoteWorkDoesNotOverrideAuthoritativeMetadataOrCircle(t *testing
 }
 
 func TestUpsertRemoteWorkRefreshesFallbackMetadataAndIgnoresUnrelatedManualOverrideForCircle(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	statements := []string{
@@ -296,6 +299,7 @@ func TestUpsertRemoteWorkRefreshesFallbackMetadataAndIgnoresUnrelatedManualOverr
 }
 
 func TestRemoteCatalogKeepsUnknownWorkAsCatalogProvenanceOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	if _, err := db.Exec(`INSERT INTO party (id, display_name) VALUES (9401, 'Catalog Studio')`); err != nil {
@@ -348,6 +352,7 @@ func TestRemoteCatalogKeepsUnknownWorkAsCatalogProvenanceOnly(t *testing.T) {
 }
 
 func TestRemoteCatalogAddsPresenceForAlreadyMaterializedWork(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	statements := []string{
@@ -400,6 +405,7 @@ func TestRemoteCatalogAddsPresenceForAlreadyMaterializedWork(t *testing.T) {
 }
 
 func TestAuthoritativeTranslationPartyUsesEditionRole(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64

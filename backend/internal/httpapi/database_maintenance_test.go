@@ -79,6 +79,7 @@ func databaseTaskCounts(t *testing.T, server *Server) (map[string]databaseCleanu
 }
 
 func TestDatabaseCleanupRemovesOnlyRecordsConfirmedMissingOnDisk(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	seedDatabaseCleanupFixture(t, db, dataRoot)
@@ -119,6 +120,7 @@ func TestDatabaseCleanupRemovesOnlyRecordsConfirmedMissingOnDisk(t *testing.T) {
 }
 
 func TestDatabaseCleanupSkipsDiskTasksWhenDataRootLooksUnmounted(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedDatabaseCleanupFixture(t, db, t.TempDir())
 	server := NewServer(db, config.Config{DataRoot: t.TempDir()})
@@ -143,6 +145,7 @@ func TestDatabaseCleanupSkipsDiskTasksWhenDataRootLooksUnmounted(t *testing.T) {
 }
 
 func TestDatabaseCleanupKeepsWorkflowRunsWithDurableDependents(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	if _, err := db.Exec(`
@@ -166,6 +169,7 @@ func TestDatabaseCleanupKeepsWorkflowRunsWithDurableDependents(t *testing.T) {
 }
 
 func TestDatabaseCleanupRejectsUnknownTasksAndRequiresPermission(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	response := httptest.NewRecorder()
@@ -183,6 +187,7 @@ func TestDatabaseCleanupRejectsUnknownTasksAndRequiresPermission(t *testing.T) {
 }
 
 func TestDatabaseOptimizeQueuesOneWorkflowJobAndAuditsCompletion(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	insertUnlinkedMaintenanceUser(t, db, 1)
 	server := NewServer(db, config.Config{})

@@ -13,6 +13,7 @@ import (
 // succeeds. An edit that fails after the removal puts the file back, with its
 // location available again, and a later successful edit deletes it.
 func TestWorkFolderEditPutsARemovedFileBackWhenItFails(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{"selected.txt": "copied into the edited folder"})
 	before := fixture.withSecondTrack(t)
@@ -61,6 +62,7 @@ func TestWorkFolderEditPutsARemovedFileBackWhenItFails(t *testing.T) {
 // the rename and the checkpoint leaves it, still returns to its place when
 // the edit is discarded.
 func TestWorkFolderEditPutsBackARemovalItsCheckpointMissed(t *testing.T) {
+	t.Parallel()
 	fixture := newFolderEditFixture(t, serveFolderEditMedia)
 	before := fixture.withSecondTrack(t)
 	job := fixture.apply(t, map[string]any{"removeLocationIds": []int64{before[folderEditSecondTrack]}})
@@ -83,6 +85,7 @@ func TestWorkFolderEditPutsBackARemovalItsCheckpointMissed(t *testing.T) {
 // the replacement stays, as the edit decided, and the set-aside file goes
 // instead of waiting in staging for good.
 func TestWorkFolderEditDropsARemovalItsReplacementTookThePlaceOf(t *testing.T) {
+	t.Parallel()
 	dataRoot := t.TempDir()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: dataRoot})
 	execution := &workFolderEditExecution{server: server}

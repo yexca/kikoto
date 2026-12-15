@@ -138,7 +138,7 @@ full suite. CI runs `ci-backend-static`, `ci-backend-coverage`, and the race
 suite as independent matrix jobs that `ci-backend` composes locally.
 `make backend-test` remains available for fast local feedback.
 
-Tests inside a package run one after another, and the race detector slows the
+Most packages run their tests one after another, and the race detector slows the
 SQLite-heavy packages many times over, so CI runs the race suite as six
 slices on separate runners. `make RACE_SHARD=1/6 backend-race-shard` runs one
 slice; `make backend-race` still runs the whole suite in one process.
@@ -149,15 +149,19 @@ several cores it finishes in about the time of its slowest slice. Each slice
 tests `RACE_SLICE_PARALLELISM` packages at a time (two by default), because
 every package links its own race test binary and `go test` would otherwise
 start one per CPU in every slice, which exhausts a workstation's memory.
+A package runs `RACE_TEST_PARALLELISM` parallel tests at once (four by
+default, as on a CI runner); more of them across every slice starve the
+`ffprobe` processes of the media tests past their probe timeout.
 `scripts/go-test-shard.mjs` lists every test, example, and fuzz target, places
 them on slices by their recorded race-detector durations, and runs its slice
 with a single `go test -run` pattern. When that pattern would not fit one
 command line, which on Windows holds 32 KiB, the slice runs as several
 `go test` runs in turn, each with the whole of its packages' names, and
 reports every failure of them together. `go test` starts a slice's packages in
-import path order on as many slots as the runner has CPUs and runs each
-package's tests one after another, so placement estimates a slice by that
+import path order on as many slots as the runner has CPUs and runs most
+packages' tests one after another, so placement estimates a slice by that
 schedule and balances each package's serial time as well as the slice total.
+The estimate overstates `internal/httpapi`, whose tests run in parallel.
 Every slice computes the same placement from the same list and
 `scripts/go-test-durations.json`, so each test runs in exactly one of them. A
 new test needs no registration: until it is recorded, it costs the median of
@@ -242,6 +246,26 @@ instead of passing until concurrent production requests exhaust the pool. A
 test that hangs in `database/sql.(*DB).conn` has this defect: read the rows and
 close the cursor before enrichment queries. Tests that deliberately exercise
 concurrent connections use `openMigratedTestDBWithProductionPool`.
+
+Most top-level tests of `internal/httpapi` call `t.Parallel()` first, so the
+package runs as many of them at once as `go test -parallel` allows, by default
+one per CPU. Go starts the parallel tests of a package only after every serial
+one has finished, so a serial test never overlaps a parallel one. A new
+`httpapi` test is parallel when everything it changes is its own: its
+database, server, temporary folders, and loopback test servers. It stays
+serial, with a comment that says why, when it reassigns a package variable or
+hook, calls `t.Setenv`, captures the default `slog` logger, takes a limit the
+whole process shares, such as the two Kikoeru import slots, or asserts how
+soon something happens, such as a rejection within 250 ms. A serial test
+restores what it changed before it returns. The playback decisions that media
+tests check depend on FFprobe finishing within `realtimeProbeTimeout`, and a
+handler whose probe misses it falls back to another branch, so the package's
+tests set that bound to `testHangTimeout` before any test starts; a test that
+needs the production bound to fire stays serial and sets it back. A deadline
+or `time.After` that only turns a hang into a failure uses `testHangTimeout`,
+because a parallel test under the race detector on a shared runner takes many
+times its serial duration. Subtests stay serial inside their parallel parent
+unless they share nothing with each other.
 
 ### Coverage
 

@@ -21,6 +21,7 @@ import (
 )
 
 func TestDirectPlaybackContentTypeRequiresMatchingContainerCodecAndCapability(t *testing.T) {
+	t.Parallel()
 	probe := playbackProbe{
 		Format: playbackProbeFormat{FormatName: "mov,mp4,m4a"},
 		Streams: []playbackProbeStream{
@@ -46,6 +47,7 @@ func TestDirectPlaybackContentTypeRequiresMatchingContainerCodecAndCapability(t 
 }
 
 func TestDirectAudioPlaybackSkipsMovingPicturesButNotCoverArt(t *testing.T) {
+	t.Parallel()
 	capabilities := map[string]bool{capAudioMP4AAC: true}
 	video := playbackProbe{
 		Format: playbackProbeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2"},
@@ -70,6 +72,7 @@ func TestDirectAudioPlaybackSkipsMovingPicturesButNotCoverArt(t *testing.T) {
 }
 
 func TestDirectPlaybackContentTypeSupportsNativeFLACOggWAVAudio(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		format     string
@@ -99,6 +102,7 @@ func TestDirectPlaybackContentTypeSupportsNativeFLACOggWAVAudio(t *testing.T) {
 }
 
 func TestRealtimeFFmpegArgsBoundThreadsMemoryAndOddDimensions(t *testing.T) {
+	t.Parallel()
 	args := realtimeFFmpegArgs(playbackProfileVideo, "input.avi")
 	hasPair := func(key string, value string) bool {
 		for index := 0; index+1 < len(args); index++ {
@@ -123,6 +127,7 @@ func TestRealtimeFFmpegArgsBoundThreadsMemoryAndOddDimensions(t *testing.T) {
 }
 
 func TestRemotePlaybackContentTypeFallsBackToKnownMediaExtensions(t *testing.T) {
+	t.Parallel()
 	response := &http.Response{Header: http.Header{"Content-Type": []string{"application/octet-stream"}}}
 	for path, want := range map[string]string{
 		"track.wav": "audio/wav",
@@ -137,6 +142,7 @@ func TestRemotePlaybackContentTypeFallsBackToKnownMediaExtensions(t *testing.T) 
 }
 
 func TestServeAutomaticLocalPlaybackCachesCompleteCompatibleAudio(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
 	}
@@ -170,6 +176,7 @@ func TestServeAutomaticLocalPlaybackCachesCompleteCompatibleAudio(t *testing.T) 
 }
 
 func TestServeAutomaticLocalPlaybackForceDirectSkipsProbe(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "track.wav")
 	if err := os.WriteFile(path, testWAVBytes(), 0o600); err != nil {
 		t.Fatal(err)
@@ -187,6 +194,7 @@ func TestServeAutomaticLocalPlaybackForceDirectSkipsProbe(t *testing.T) {
 // video container whose sound must never be served as the video file, both
 // convert.
 func TestServeAutomaticLocalPlaybackForceDirectTranscodesUnknownAndVideoExtensions(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
 	}
@@ -207,6 +215,7 @@ func TestServeAutomaticLocalPlaybackForceDirectTranscodesUnknownAndVideoExtensio
 }
 
 func TestServeAutomaticLocalPlaybackTranscodesAVI(t *testing.T) {
+	t.Parallel()
 	ffmpegPath, ffmpegErr := exec.LookPath("ffmpeg")
 	if ffmpegErr != nil {
 		t.Skip("ffmpeg is not installed")
@@ -251,6 +260,7 @@ func TestServeAutomaticLocalPlaybackTranscodesAVI(t *testing.T) {
 }
 
 func TestStreamRemoteSourceMediaDoesNotTranscodeWhenForced(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/media/track.wav" {
 			http.NotFound(w, r)
@@ -279,6 +289,7 @@ func TestStreamRemoteSourceMediaDoesNotTranscodeWhenForced(t *testing.T) {
 }
 
 func TestStreamRemoteSourceMediaProxiesNativeResponseAndRange(t *testing.T) {
+	t.Parallel()
 	sourceBytes := testWAVBytes()
 	upstreamRange := ""
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -317,6 +328,7 @@ func TestStreamRemoteSourceMediaProxiesNativeResponseAndRange(t *testing.T) {
 }
 
 func TestStreamRemoteSourceMediaPreservesConditionalAndRangeStatuses(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		requestHeader  string
@@ -366,6 +378,7 @@ func TestStreamRemoteSourceMediaPreservesConditionalAndRangeStatuses(t *testing.
 }
 
 func TestStreamRemoteSourceMediaRejectsUnconfiguredOrigin(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamRequests++
@@ -388,6 +401,7 @@ func TestStreamRemoteSourceMediaRejectsUnconfiguredOrigin(t *testing.T) {
 }
 
 func TestStreamRemoteSourceMediaRejectsOversizedResponse(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt((int64(defaultRemoteDownloadLimitGB)<<30)+1, 10))
 		w.WriteHeader(http.StatusOK)
@@ -409,6 +423,7 @@ func TestStreamRemoteSourceMediaRejectsOversizedResponse(t *testing.T) {
 }
 
 func TestServeRemotePlaybackResponseDoesNotWritePastStreamLimit(t *testing.T) {
+	t.Parallel()
 	for _, testCase := range []struct {
 		name    string
 		body    string
@@ -438,6 +453,7 @@ func TestServeRemotePlaybackResponseDoesNotWritePastStreamLimit(t *testing.T) {
 }
 
 func TestStreamMediaUsesTrackedDownloadURLWhenStreamURLIsEmpty(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "audio/wav")
 		_, _ = w.Write(testWAVBytes())
@@ -456,6 +472,7 @@ func TestStreamMediaUsesTrackedDownloadURLWhenStreamURLIsEmpty(t *testing.T) {
 }
 
 func TestStreamMediaRejectsDisabledTrackedRemoteSource(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamRequests++
@@ -475,6 +492,7 @@ func TestStreamMediaRejectsDisabledTrackedRemoteSource(t *testing.T) {
 }
 
 func TestStreamMediaRejectsTrackedNonRemoteSource(t *testing.T) {
+	t.Parallel()
 	upstreamRequests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamRequests++
@@ -516,6 +534,7 @@ func insertTrackedRemotePlaybackFixture(t *testing.T, db *sqlutil.DB, mediaURL s
 }
 
 func TestRealtimeTranscodeQueueRejectsPromptlyWhenSlotsAreFull(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	leases := make([]func(), 0, realtimeTranscodeSlotsSize)
 	for range realtimeTranscodeSlotsSize {
@@ -542,6 +561,7 @@ func TestRealtimeTranscodeQueueRejectsPromptlyWhenSlotsAreFull(t *testing.T) {
 }
 
 func TestRealtimeProbeQueueRejectsPromptlyWhenSlotsAreFull(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	leases := make([]func(), 0, realtimeProbeSlotsSize)
 	for range realtimeProbeSlotsSize {
@@ -567,6 +587,7 @@ func TestRealtimeProbeQueueRejectsPromptlyWhenSlotsAreFull(t *testing.T) {
 	}
 }
 
+// Serial: a 250 ms wall-clock bound is not reliable beside parallel tests.
 func TestStreamFFmpegFileRejectsImmediatelyWhenQueueIsFull(t *testing.T) {
 	server := NewServer(nil, config.Config{})
 	occupyRealtimeResource(server, realtimeResourceTranscode, true)
@@ -585,6 +606,7 @@ func TestStreamFFmpegFileRejectsImmediatelyWhenQueueIsFull(t *testing.T) {
 	}
 }
 
+// Serial: a 250 ms wall-clock bound is not reliable beside parallel tests.
 func TestAutomaticLocalPlaybackRejectsImmediatelyWhenProbeQueueIsFull(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "track.wav")
 	if err := os.WriteFile(path, testWAVBytes(), 0o600); err != nil {
@@ -608,6 +630,7 @@ func TestAutomaticLocalPlaybackRejectsImmediatelyWhenProbeQueueIsFull(t *testing
 }
 
 func TestServeAutomaticLocalPlaybackDirectSupportsRanges(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		t.Skip("ffprobe is not installed")
 	}

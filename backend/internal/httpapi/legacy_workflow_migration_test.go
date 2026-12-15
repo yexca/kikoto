@@ -12,6 +12,7 @@ import (
 )
 
 func TestLegacyWorkflowConversionRequiresExactPresetBehavior(t *testing.T) {
+	t.Parallel()
 	spec, ok := presetWorkflowSpecByCode("circle_catalog_sync")
 	if !ok {
 		t.Fatal("circle preset missing")
@@ -46,6 +47,7 @@ func TestLegacyWorkflowConversionRequiresExactPresetBehavior(t *testing.T) {
 // public reason instead of waiting in the queue, and cannot be retried. A
 // runnable graph run stays queued.
 func TestStartupFailsGraphRunsWithUnrunnableSteps(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ownerID := insertWorkflowGraphAPIUser(t, db, "workflow-unrunnable-owner")
 	definitionID := insertWorkflowGraphAPIDefinition(t, db, ownerID)

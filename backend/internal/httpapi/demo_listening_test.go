@@ -14,6 +14,7 @@ import (
 )
 
 func TestDemoListeningSimulatesHistoryOnAdmittedLocalWorksOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{Mode: config.ModeDemo})
 	ctx := context.Background()

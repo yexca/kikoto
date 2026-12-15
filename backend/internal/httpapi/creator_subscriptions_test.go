@@ -104,6 +104,7 @@ func recentPull() string {
 }
 
 func TestSubscribingToACircleCoversItsSeries(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	env.addCircle(t, 10, "RG00001", []string{"RJ00000001"}, recentPull())
 	env.exec(t, `INSERT INTO party_series (party_id, provider_id, title_id, name)
@@ -142,6 +143,7 @@ func TestSubscribingToACircleCoversItsSeries(t *testing.T) {
 }
 
 func TestSubscriptionTakesItsBaselineFromTheFirstPullAfterSubscribing(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	env.addCircle(t, 10, "RG00001", []string{"RJ00000001"}, "")
 	response := env.request(t, env.adminID, http.MethodPost, "/api/subscriptions", map[string]any{"kind": "circle", "circleId": "RG00001"}, env.server.createCreatorSubscription)
@@ -229,6 +231,7 @@ func insertFakeFamilyWork(ctx context.Context, db *sqlutil.DB, code string, work
 }
 
 func TestNewCatalogWorksReachSubscribersFeedsOnce(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	otherID := insertWorkflowGraphAPIUser(t, env.db, "subscriber-two")
 	env.addCircle(t, 10, "RG00001", []string{"RJ00000001"}, recentPull())
@@ -313,6 +316,7 @@ func TestNewCatalogWorksReachSubscribersFeedsOnce(t *testing.T) {
 }
 
 func TestReleaseFeedGroupsFamiliesAndTracksUnread(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	for _, work := range []struct {
@@ -359,6 +363,7 @@ func TestReleaseFeedGroupsFamiliesAndTracksUnread(t *testing.T) {
 }
 
 func TestReleaseFeedPagesCountOnlyDaysWithEntriesInTheAccountZone(t *testing.T) {
+	t.Parallel()
 	tokyo, err := time.LoadLocation("Asia/Tokyo")
 	if err != nil {
 		t.Fatal(err)
@@ -396,6 +401,7 @@ func TestReleaseFeedPagesCountOnlyDaysWithEntriesInTheAccountZone(t *testing.T) 
 }
 
 func TestNewlyAvailableWatchTargetsReachEveryWorkflowAccountsFeed(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	listener := env.adminID
 	env.exec(t, `INSERT INTO user_account (username, display_name, role) VALUES ('listener-only', 'listener-only', 'user')`)
@@ -433,6 +439,7 @@ func TestNewlyAvailableWatchTargetsReachEveryWorkflowAccountsFeed(t *testing.T) 
 }
 
 func TestSubscriptionScheduleIsOnlyConfiguredOnTheSubscriptionsPage(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	if err := env.server.ensureCreatorSubscriptionSchedule(context.Background()); err != nil {
 		t.Fatal(err)

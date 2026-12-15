@@ -19,6 +19,7 @@ import (
 // both the viewer's metadata and directory caches were populated first. Shared
 // writes ask in the source's fallback language alone.
 func TestRemoteFetchUsesSourceFallbackLanguageAfterPersonalBrowse(t *testing.T) {
+	t.Parallel()
 	code := testfixture.WorkCode("RJ", 0)
 	var mu sync.Mutex
 	requests := []string{}

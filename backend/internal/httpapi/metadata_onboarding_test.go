@@ -32,6 +32,7 @@ func seedOnboardingLibrary(t *testing.T, s *Server) {
 }
 
 func TestMetadataOnboardingEligibility(t *testing.T) {
+	t.Parallel()
 	s := NewServer(openMigratedTestDB(t), config.Config{})
 	assertStatus := func(want string, count int) {
 		t.Helper()
@@ -65,6 +66,7 @@ func TestMetadataOnboardingEligibility(t *testing.T) {
 }
 
 func TestMetadataOnboardingDismissalAndPermissions(t *testing.T) {
+	t.Parallel()
 	s := NewServer(openMigratedTestDB(t), config.Config{})
 	seedOnboardingLibrary(t, s)
 	for _, handler := range []http.HandlerFunc{s.getMetadataOnboarding, s.startMetadataOnboarding, s.dismissMetadataOnboarding} {
@@ -99,6 +101,7 @@ func TestMetadataOnboardingDismissalAndPermissions(t *testing.T) {
 }
 
 func TestMetadataOnboardingStartsOneRunAndNotifies(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []bool{false, true} {
 		t.Run(map[bool]string{false: "success", true: "failure"}[failure], func(t *testing.T) {
 			s := NewServer(openMigratedTestDB(t), config.Config{})

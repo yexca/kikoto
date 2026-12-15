@@ -10,6 +10,7 @@ import (
 )
 
 func TestGraphStringValuesAcceptsDocumentedWorkCodeSeparators(t *testing.T) {
+	t.Parallel()
 	rj := testfixture.WorkCode(testfixture.PrefixRJ, 0)
 	bj := testfixture.WorkCode(testfixture.PrefixBJ, 0)
 	vj := testfixture.WorkCode(testfixture.PrefixVJ, 0)
@@ -29,12 +30,14 @@ func TestGraphStringValuesAcceptsDocumentedWorkCodeSeparators(t *testing.T) {
 }
 
 func TestNormalizeGraphWorkCodesRejectsFourDigitCode(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeGraphWorkCodes([]string{"RJ0000"}, 1000); err == nil {
 		t.Fatal("normalizeCustomWorkCodes accepted a four-digit work code")
 	}
 }
 
 func TestValidateWorkflowGraphDefinitionBuildsTypedDAG(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"nodes":[
@@ -64,6 +67,7 @@ func TestValidateWorkflowGraphDefinitionBuildsTypedDAG(t *testing.T) {
 }
 
 func TestValidateWorkflowGraphDefinitionRequiresConnectedInputs(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"nodes":[
@@ -78,6 +82,7 @@ func TestValidateWorkflowGraphDefinitionRequiresConnectedInputs(t *testing.T) {
 }
 
 func TestValidateWorkflowGraphDefinitionRejectsPortMismatch(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"nodes":[
@@ -92,6 +97,7 @@ func TestValidateWorkflowGraphDefinitionRejectsPortMismatch(t *testing.T) {
 }
 
 func TestValidateWorkflowGraphDefinitionRejectsCycle(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"nodes":[
@@ -109,6 +115,7 @@ func TestValidateWorkflowGraphDefinitionRejectsCycle(t *testing.T) {
 }
 
 func TestValidateWorkflowGraphDefinitionRejectsAutomaticCircleRefresh(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"incremental", "full"} {
 		t.Run(mode, func(t *testing.T) {
 			raw := `{
@@ -125,6 +132,7 @@ func TestValidateWorkflowGraphDefinitionRejectsAutomaticCircleRefresh(t *testing
 }
 
 func TestValidateWorkflowGraphDefinitionAllowsPreviewedCircleRefresh(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"policy":{"requirePreview":true},
@@ -137,6 +145,7 @@ func TestValidateWorkflowGraphDefinitionAllowsPreviewedCircleRefresh(t *testing.
 }
 
 func TestValidateWorkflowGraphDefinitionRejectsRemovedNodeKinds(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"workflow_input", "input_work", "template_text", "subworkflow", "check_source_availability", "provider_popular_works", "track_works", "fetch_works"} {
 		raw := `{"schemaVersion":2,"nodes":[{"id":"node","type":"` + kind + `","config":{}}],"edges":[]}`
 		if _, err := validateWorkflowGraphDefinition(raw); err == nil || !strings.Contains(err.Error(), "unsupported executable node type: "+kind) {
@@ -146,6 +155,7 @@ func TestValidateWorkflowGraphDefinitionRejectsRemovedNodeKinds(t *testing.T) {
 }
 
 func TestValidateWorkflowGraphDefinitionRejectsInvalidConfigType(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"schemaVersion":2,
 		"nodes":[

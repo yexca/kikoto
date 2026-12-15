@@ -10,6 +10,7 @@ import (
 // A Fetch or Track that fails, has its failure dismissed, and then succeeds
 // on retry notifies again; repeating the same outcome keeps a dismissal.
 func TestRetriedSuccessNotifiesAfterADismissedFailure(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO user_account (id, username, display_name, role) VALUES (1, 'notify-user', 'Notify User', 'user');

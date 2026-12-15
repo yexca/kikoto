@@ -30,6 +30,8 @@ func requestAsAdmin(method string, target string, body string, pathValues map[st
 
 // assertClientError checks that the caller's own mistake is answered as one:
 // the expected 4xx, a stable code, not retryable, and nothing logged at ERROR.
+// It captures the process-wide default logger, so a test that calls it stays
+// serial.
 func assertClientError(t *testing.T, name string, handler http.HandlerFunc, request *http.Request, status int, code string) {
 	t.Helper()
 	var logs bytes.Buffer

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSafeResolvedPathRejectsSymlinkOutsideRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "secret.mp3")
 	if err := os.WriteFile(outside, []byte("synthetic secret"), 0o600); err != nil {
@@ -43,6 +44,7 @@ func linkedDataRoot(t *testing.T) (string, string) {
 }
 
 func TestSafeResolvedPathReadsFilesBelowLinkedDataRoot(t *testing.T) {
+	t.Parallel()
 	root, _ := linkedDataRoot(t)
 	relPath := "Library/track.mp3"
 	if err := os.MkdirAll(filepath.Join(root, "Library"), 0o755); err != nil {
@@ -69,6 +71,7 @@ func TestSafeResolvedPathReadsFilesBelowLinkedDataRoot(t *testing.T) {
 }
 
 func TestResolvePathWithinRootRejectsLinkLeavingLinkedRoot(t *testing.T) {
+	t.Parallel()
 	root, realDir := linkedDataRoot(t)
 	outside := filepath.Join(t.TempDir(), "secret.mp3")
 	if err := os.WriteFile(outside, []byte("synthetic secret"), 0o600); err != nil {
@@ -99,6 +102,7 @@ func TestResolvePathWithinRootRejectsLinkLeavingLinkedRoot(t *testing.T) {
 }
 
 func TestRemoteFetchSourceRejectsSymlinkOutsideRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "secret.mp3")
 	if err := os.WriteFile(outside, []byte("synthetic secret"), 0o600); err != nil {
@@ -126,6 +130,7 @@ func TestRemoteFetchSourceRejectsSymlinkOutsideRoot(t *testing.T) {
 // but never to one a link can redirect out of the root once its target
 // appears.
 func TestSafeResolvedPathKeepsMissingFilesInsideTheRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "Library"), 0o755); err != nil {
 		t.Fatal(err)

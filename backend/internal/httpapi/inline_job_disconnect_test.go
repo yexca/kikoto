@@ -11,6 +11,7 @@ import (
 // request ends before it records a result, as when its client disconnects, so
 // the background worker runs it; the job keeps its resume budget.
 func TestInlineJobReturnsToTheQueueWhenItsRequestEnds(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	execFetchTestStatements(t, db,

@@ -14,6 +14,7 @@ import (
 )
 
 func TestResolveIsReadOnlyForCanonicalAliasEditionAndLegacySnapshot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	metadataReviewExec(t, db, `INSERT INTO work(id,primary_code,title) VALUES
 	 (1,'RJ00000000','Example Work'),(2,'RJ00000001','Example English edition'),
@@ -122,6 +123,7 @@ func TestResolveIsReadOnlyForCanonicalAliasEditionAndLegacySnapshot(t *testing.T
 }
 
 func TestColdRecommendationWaitersLeaveConnectionsForLibraryReads(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDBWithProductionPool(t)
 	metadataReviewExec(t, db, `INSERT INTO user_account(id,username,role) VALUES(1,'synthetic-user','user');
 	 INSERT INTO work(id,primary_code,title) VALUES(1,'RJ00000000','Example Work')`)
@@ -132,7 +134,7 @@ func TestColdRecommendationWaitersLeaveConnectionsForLibraryReads(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer func() { _ = held.Rollback() }()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	errors := make(chan error, 3)
 	for _, session := range []string{"example-a", "example-b", "example-c"} {
@@ -165,6 +167,7 @@ func TestColdRecommendationWaitersLeaveConnectionsForLibraryReads(t *testing.T) 
 // every code-addressed read answers for it, and resolving its entity links
 // never turns into a provider request.
 func TestCodeAddressedReadsAcceptEveryScannedWorkPrefix(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	code := testfixture.WorkCode(testfixture.PrefixCC, 0)
 	if _, err := db.Exec("INSERT INTO work (id, primary_code, title) VALUES (10, ?, 'Example Work')", code); err != nil {

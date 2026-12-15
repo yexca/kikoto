@@ -15,6 +15,7 @@ import (
 )
 
 func TestRefreshWorkLocalFolderIndexesOnlyThatFolder(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{DataRoot: root, LocalScanDepth: 2})

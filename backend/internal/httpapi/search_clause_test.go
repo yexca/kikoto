@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseListSearchClauses(t *testing.T) {
+	t.Parallel()
 	got := parseListSearchClauses(`quiet $tag:耳かき$ circle:"Example Circle" RJ00000001`)
 	want := []listSearchClause{
 		{Kind: "tag", Value: "耳かき"},
@@ -24,6 +25,7 @@ func TestParseListSearchClauses(t *testing.T) {
 }
 
 func TestRemoteAgeSearchUsesProtocolValuesAndSharedAliases(t *testing.T) {
+	t.Parallel()
 	for _, sourceType := range []string{sourceTypeKikoeruCompatible, sourceTypeKikoeruCompatible178} {
 		plan := planRemoteSourceQuery("age:R18", sourceType)
 		if plan.PushdownQuery != "$age:adult$" || len(plan.PostFilterClauses) != 0 {
@@ -52,6 +54,7 @@ func TestRemoteAgeSearchUsesProtocolValuesAndSharedAliases(t *testing.T) {
 }
 
 func TestPlanRemoteSourceQueryKeepsStructuredClauses(t *testing.T) {
+	t.Parallel()
 	plan := planRemoteSourceQuery(`ambient $tag:耳かき$`, sourceTypeKikoeruCompatible178)
 	if plan.PushdownQuery != "$tag:耳かき$" {
 		t.Fatalf("PushdownQuery = %q, want %q", plan.PushdownQuery, "$tag:耳かき$")
@@ -65,6 +68,7 @@ func TestPlanRemoteSourceQueryKeepsStructuredClauses(t *testing.T) {
 }
 
 func TestPlanRemoteSourceQueryPushesCompoundQueryToCompatibleSource(t *testing.T) {
+	t.Parallel()
 	plan := planRemoteSourceQuery(`ambient $tag:耳かき$ $-tag:男性向け$ $va:Example Voice$`, sourceTypeKikoeruCompatible)
 	want := `$tag:耳かき$ $-tag:男性向け$ $va:Example Voice$ ambient`
 	if plan.PushdownQuery != want {
@@ -76,6 +80,7 @@ func TestPlanRemoteSourceQueryPushesCompoundQueryToCompatibleSource(t *testing.T
 }
 
 func TestPlanRemoteSourceCodeQueryTrustsCompatibleSourceAliasMatches(t *testing.T) {
+	t.Parallel()
 	plan := planRemoteSourceQuery(`RJ00000000`, sourceTypeKikoeruCompatible)
 	if plan.PushdownQuery != "RJ00000000" {
 		t.Fatalf("PushdownQuery = %q, want code query", plan.PushdownQuery)
@@ -86,6 +91,7 @@ func TestPlanRemoteSourceCodeQueryTrustsCompatibleSourceAliasMatches(t *testing.
 }
 
 func TestPlanFolderSourceQueryMatchesCardClausesInTheIndexAndDecidesTheRest(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		query       string
 		terms       []codecard.Term
@@ -115,6 +121,7 @@ func TestPlanFolderSourceQueryMatchesCardClausesInTheIndexAndDecidesTheRest(t *t
 }
 
 func TestPlanLimitedRemoteSourceQueryPrioritizesLanguagePushdown(t *testing.T) {
+	t.Parallel()
 	plan := planRemoteSourceQuery(`RJ00000001 $lang:CHI_HANS$`, sourceTypeKikoeruCompatible178)
 	if plan.PushdownQuery != "$lang:CHI_HANS$" {
 		t.Fatalf("PushdownQuery = %q, want language clause", plan.PushdownQuery)
@@ -125,6 +132,7 @@ func TestPlanLimitedRemoteSourceQueryPrioritizesLanguagePushdown(t *testing.T) {
 }
 
 func TestLibrarySearchWhereMatchesNormalizedUnicodeTag(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	result, err := db.Exec("INSERT INTO work (primary_code, title) VALUES ('RJ00000002', 'Unicode tag work')")
 	if err != nil {
@@ -174,6 +182,7 @@ func TestLibrarySearchWhereMatchesNormalizedUnicodeTag(t *testing.T) {
 // that is filtered locally drops the excluded circle or voice rather than
 // requiring it.
 func TestRemoteSourceQueryExcludesCirclesAndVoices(t *testing.T) {
+	t.Parallel()
 	plan := planRemoteSourceQuery(`-circle:"Example Circle" -va:"Example Voice"`, sourceTypeKikoeruCompatible)
 	if want := `$-circle:Example Circle$ $-va:Example Voice$`; plan.PushdownQuery != want {
 		t.Fatalf("PushdownQuery = %q, want %q", plan.PushdownQuery, want)

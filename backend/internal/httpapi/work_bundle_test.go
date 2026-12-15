@@ -82,6 +82,7 @@ func bundleMemberCodes(members []workBundleMember) []string {
 }
 
 func TestWorkBundleMembersLinkBothDetailsWithoutJoiningFamilies(t *testing.T) {
+	t.Parallel()
 	server, db := newBundleFixture(t)
 	ctx := context.Background()
 
@@ -133,6 +134,7 @@ func TestWorkBundleMembersLinkBothDetailsWithoutJoiningFamilies(t *testing.T) {
 }
 
 func TestWorkBundleRemovedDetectedMemberStaysRemoved(t *testing.T) {
+	t.Parallel()
 	server, db := newBundleFixture(t)
 	ctx := context.Background()
 	if _, err := db.Exec(`INSERT INTO work_bundle_member (bundle_code, member_code, position, status, origin)
@@ -182,6 +184,7 @@ func TestWorkBundleRemovedDetectedMemberStaysRemoved(t *testing.T) {
 }
 
 func TestWorkBundleCandidatesComeFromTheBundleSeries(t *testing.T) {
+	t.Parallel()
 	server, db := newBundleFixture(t)
 	if _, err := db.Exec(`INSERT INTO work_bundle_member (bundle_code, member_code, position, status, origin)
 		VALUES ('RJ00000010', 'RJ00000012', 0, 'dismissed', 'user')`); err != nil {
@@ -214,6 +217,7 @@ func TestWorkBundleCandidatesComeFromTheBundleSeries(t *testing.T) {
 }
 
 func TestTitleNamesBundle(t *testing.T) {
+	t.Parallel()
 	for title, want := range map[string]bool{
 		"⭐30時間⭐ Example コンプリートパック":    true,
 		"Example Series 総集編":          true,
@@ -229,6 +233,7 @@ func TestTitleNamesBundle(t *testing.T) {
 }
 
 func TestWorkBundleRelationsInDemoNameOnlyDemoWorks(t *testing.T) {
+	t.Parallel()
 	server, db := newBundleFixture(t)
 	server.cfg.Mode = config.ModeDemo
 	for _, statement := range []string{

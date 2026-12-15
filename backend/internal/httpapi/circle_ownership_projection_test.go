@@ -13,6 +13,7 @@ import (
 // ownership rules compute from scratch after every kind of write that feeds
 // them.
 func TestCircleOwnershipProjectionFollowsEveryWrite(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	var providerID int64
 	if err := db.QueryRow("SELECT id FROM metadata_provider WHERE code = 'dlsite'").Scan(&providerID); err != nil {
@@ -82,6 +83,7 @@ func TestCircleOwnershipProjectionFollowsEveryWrite(t *testing.T) {
 // Each step changes one input that no other maintained row reflects, so every
 // trigger has to recompute on its own.
 func TestCircleOwnershipProjectionFollowsIsolatedInputs(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	var providerID int64
 	if err := db.QueryRow("SELECT id FROM metadata_provider WHERE code = 'dlsite'").Scan(&providerID); err != nil {
@@ -218,6 +220,7 @@ func assertCircleOwnershipParity(t *testing.T, db *sqlutil.DB, step string) {
 // Reading one circle's catalog, and recomputing one work's primary circle,
 // must use indexes instead of scanning the library.
 func TestCircleOwnershipReadsUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, testCase := range []struct {
 		name  string

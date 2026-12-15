@@ -18,6 +18,7 @@ import (
 )
 
 func TestVoiceCatalogDiscoversEveryPageAndConfirmedAliasWithoutCreatingWorks(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	requests := []string{}
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -119,6 +120,7 @@ func TestVoiceCatalogDiscoversEveryPageAndConfirmedAliasWithoutCreatingWorks(t *
 }
 
 func TestVoiceCatalogFailedSourcePreservesRowsAndCompleteSourceMarksMissing(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
@@ -175,6 +177,7 @@ func TestVoiceCatalogFailedSourcePreservesRowsAndCompleteSourceMarksMissing(t *t
 }
 
 func TestVoiceCatalogRemoteSourceSetIncludesRefreshError(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO person (id, display_name) VALUES (1, 'Example Voice');
@@ -201,6 +204,7 @@ func TestVoiceCatalogRemoteSourceSetIncludesRefreshError(t *testing.T) {
 }
 
 func TestVoiceCatalogCanonicalizesMetadataOnlyWorkAlias(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO person (id, display_name) VALUES (1, 'Example Voice');
@@ -271,6 +275,7 @@ func postVoiceCatalogRefresh(server *Server, body string) *httptest.ResponseReco
 }
 
 func TestVoiceCatalogReadIsSideEffectFreeAndRefreshQueuesOneFollowRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
@@ -347,6 +352,7 @@ func TestVoiceCatalogReadIsSideEffectFreeAndRefreshQueuesOneFollowRun(t *testing
 }
 
 func TestVoiceFollowContinuesOnTheStoredCatalogWhenEverySourceFails(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "temporary failure", http.StatusServiceUnavailable)
 	}))
@@ -394,6 +400,7 @@ func TestVoiceFollowContinuesOnTheStoredCatalogWhenEverySourceFails(t *testing.T
 }
 
 func TestVoiceFollowWorkerDoesNotRestartACancelledRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
@@ -434,6 +441,7 @@ func TestVoiceFollowWorkerDoesNotRestartACancelledRun(t *testing.T) {
 }
 
 func TestVoiceCatalogRefreshUsesOnlyRequestedSources(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	selectedCalls := 0
 	unselectedCalls := 0
@@ -495,6 +503,7 @@ func TestVoiceCatalogRefreshUsesOnlyRequestedSources(t *testing.T) {
 }
 
 func TestVoiceCatalogIncrementalRefreshStopsAtRecentAddedFrontier(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	phase := 0
 	orders := []string{}
@@ -574,6 +583,7 @@ func TestVoiceCatalogIncrementalRefreshStopsAtRecentAddedFrontier(t *testing.T) 
 }
 
 func TestVoiceCatalogIncrementalRefreshFallsBackToFullWhenSortIsUnavailable(t *testing.T) {
+	t.Parallel()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == "/api/works" && request.URL.Query().Get("order") == "" {
 			_ = json.NewEncoder(w).Encode(kikoeru.WorksPage{
@@ -616,6 +626,7 @@ func TestVoiceCatalogIncrementalRefreshFallsBackToFullWhenSortIsUnavailable(t *t
 }
 
 func TestVoiceCatalogMetadataRefreshStaysInOneWorkflowRun(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO person (id, display_name) VALUES (1, 'Example Voice');
@@ -697,6 +708,7 @@ func TestVoiceCatalogMetadataRefreshStaysInOneWorkflowRun(t *testing.T) {
 }
 
 func TestVoiceCatalogMetadataModesRespectSnapshotsAndCatalogBoundary(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	if _, err := db.Exec(`
 		INSERT INTO person (id, display_name) VALUES (1, 'Example Voice');
@@ -731,6 +743,7 @@ func TestVoiceCatalogMetadataModesRespectSnapshotsAndCatalogBoundary(t *testing.
 }
 
 func TestVoiceCatalogContributesToSummaryAndLatestWorkWithoutCredit(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
@@ -767,6 +780,7 @@ func TestVoiceCatalogContributesToSummaryAndLatestWorkWithoutCredit(t *testing.T
 }
 
 func TestVoiceMergeAndUndoPreserveCatalogOwnership(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Target Voice'), (2, 'Source Voice')",
@@ -841,12 +855,14 @@ func TestVoiceMergeAndUndoPreserveCatalogOwnership(t *testing.T) {
 }
 
 func TestVoiceCatalogSearchKeywordRemovesQuerySyntax(t *testing.T) {
+	t.Parallel()
 	if keyword := voiceCatalogSearchKeyword(" Example$ Voice\n$tag:private$ "); keyword != "$va:Example Voice tag:private$" {
 		t.Fatalf("keyword = %q, want sanitized voice-only query", keyword)
 	}
 }
 
 func TestVoiceCatalogDiscoveryHonorsCancellation(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		close(started)
@@ -879,7 +895,7 @@ func TestVoiceCatalogDiscoveryHonorsCancellation(t *testing.T) {
 	select {
 	case <-started:
 		cancel()
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("remote catalog request did not start")
 	}
 	select {
@@ -887,7 +903,7 @@ func TestVoiceCatalogDiscoveryHonorsCancellation(t *testing.T) {
 		if discovery.Complete || discovery.Status.Status != "error" {
 			t.Fatalf("cancelled discovery = %+v, want incomplete error status", discovery)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		t.Fatal("remote catalog discovery did not stop after cancellation")
 	}
 }

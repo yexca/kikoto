@@ -16,6 +16,7 @@ import (
 )
 
 func TestRemoteAddressRedactorRemovesURLsAddressesAndConfiguredHosts(t *testing.T) {
+	t.Parallel()
 	redactor := &remoteAddressRedactor{hosts: []string{"nas-a:8080", "nas-a"}}
 	got := redactor.text(`Get "https://source.example.invalid/api/media?token=synthetic-token": dial tcp 192.0.2.10:8443: refused; lookup nas-a: no such host; [2001:db8::1]:443; dynasty stays`)
 	for _, leaked := range []string{"source.example.invalid", "synthetic-token", "192.0.2.10", "nas-a", "2001:db8"} {
@@ -37,6 +38,7 @@ func TestRemoteAddressRedactorRemovesURLsAddressesAndConfiguredHosts(t *testing.
 }
 
 func TestRemoteImageTokensAreBoundToTheirSource(t *testing.T) {
+	t.Parallel()
 	var sealer remoteImageTokenSealer
 	token, err := sealer.seal(7, "https://source.example.invalid/cover.jpg")
 	if err != nil {
@@ -61,6 +63,7 @@ func TestRemoteImageTokensAreBoundToTheirSource(t *testing.T) {
 }
 
 func TestRemoteAddressesAreHiddenFromAccountsWithoutSourceManagement(t *testing.T) {
+	t.Parallel()
 	fixture := newRoleBoundaryFixture(t)
 	db := fixture.server.db
 	for _, statement := range []struct {
@@ -129,6 +132,7 @@ func TestRemoteAddressesAreHiddenFromAccountsWithoutSourceManagement(t *testing.
 }
 
 func TestRemoteImageProxyServesOnlyAllowedRasterImages(t *testing.T) {
+	t.Parallel()
 	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
 	// A live loopback origin that is not the configured one: it would answer
 	// with a valid image, so any request it sees means the proxy left the

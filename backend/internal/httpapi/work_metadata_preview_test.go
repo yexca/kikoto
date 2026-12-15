@@ -28,6 +28,7 @@ func (previewDLsiteClient) DownloadCover(context.Context, dlsite.Product, string
 }
 
 func TestWorkMetadataPreviewDoesNotWriteProviderState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title, description) VALUES ('RJ00000000', 'Current title', 'Current description')`)
@@ -66,6 +67,7 @@ func TestWorkMetadataPreviewDoesNotWriteProviderState(t *testing.T) {
 }
 
 func TestWorkMetadataPreviewApplyAcceptsProviderValueWithoutManualOverride(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	result, err := db.Exec(`INSERT INTO work (primary_code, title) VALUES ('RJ00000001', 'Current title')`)

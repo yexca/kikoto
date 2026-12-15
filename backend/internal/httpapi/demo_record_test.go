@@ -42,6 +42,7 @@ func newDemoRecordServer(t *testing.T) (*Server, *int) {
 }
 
 func TestDemoStartupServesTheGeneratedRecordLibrary(t *testing.T) {
+	t.Parallel()
 	s, runs := newDemoRecordServer(t)
 	ctx := context.Background()
 	if err := s.prepareDemoRecordLibrary(ctx); err != nil {
@@ -132,6 +133,7 @@ func TestDemoStartupServesTheGeneratedRecordLibrary(t *testing.T) {
 }
 
 func TestDemoStartsWithoutRecordWhenItsSamplesCannotBeMade(t *testing.T) {
+	t.Parallel()
 	s, _ := newDemoRecordServer(t)
 	ctx := context.Background()
 	if err := s.saveSettingValue(ctx, recordLibraryEnabledSetting, true); err != nil {

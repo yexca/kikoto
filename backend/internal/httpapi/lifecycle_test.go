@@ -9,6 +9,7 @@ import (
 )
 
 func TestServerShutdownWaitsForBackgroundWorkAndRefusesNewWork(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	cause := make(chan error, 1)
 	release := make(chan struct{})
@@ -36,6 +37,7 @@ func TestServerShutdownWaitsForBackgroundWorkAndRefusesNewWork(t *testing.T) {
 }
 
 func TestShutdownInterruptedJobSettlesWithoutSpendingResumeBudget(t *testing.T) {
+	t.Parallel()
 	stopped, stop := context.WithCancelCause(context.Background())
 	stop(ErrShuttingDown)
 	cancelled, cancel := context.WithCancel(context.Background())

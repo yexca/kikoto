@@ -56,6 +56,7 @@ func echoLLM(t *testing.T, requests *atomic.Int32, during func()) *httptest.Serv
 // the provider's receive maximum, and a refusal sends nothing. ASR follows the
 // same assessment.
 func TestAITranslationPolicyAndReceiveMaximumGateEveryRequest(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := echoLLM(t, &requests, nil)
 	keyword := func(field, action string) llm.Policy {
@@ -122,6 +123,7 @@ func TestAITranslationPolicyAndReceiveMaximumGateEveryRequest(t *testing.T) {
 // provider settings it was planned with are unchanged. Offering another model
 // and restarting the server leave it valid.
 func TestAITranslationRechecksTheSendBoundaryBeforeItsRequest(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := echoLLM(t, &requests, nil)
 	for _, tc := range []struct{ change, want string }{
@@ -210,6 +212,7 @@ func TestAITranslationRechecksTheSendBoundaryBeforeItsRequest(t *testing.T) {
 // blocked phrase split across two chunks is found, and the send boundary is
 // checked again before each later chunk.
 func TestAITranslationLyricsChunksShareOneAssessmentAndRecheckEachSend(t *testing.T) {
+	t.Parallel()
 	cues := make([]string, llm.LyricsChunkLines+1)
 	for i := range cues {
 		cues[i] = fmt.Sprintf("00:%02d:%02d.000 --> 00:%02d:%02d.500\nExample line", i/60, i%60, i/60, i%60)
@@ -282,6 +285,7 @@ func TestAITranslationLyricsChunksShareOneAssessmentAndRecheckEachSend(t *testin
 // the age rating, an unchosen field or a tag's identity. ASR keeps assessing
 // the work.
 func TestAITranslationTextOnlyPolicyScopesTheSentTextWithoutChangingASR(t *testing.T) {
+	t.Parallel()
 	for _, age := range []string{"r15", "adult", ""} {
 		t.Run(age, func(t *testing.T) {
 			f := newManualOverrideFixture(t, config.Config{})
@@ -385,6 +389,7 @@ func llmModelRecorder(t *testing.T) (*httptest.Server, func() []string) {
 // A translation sends the chosen enabled model, or the default without one,
 // and the accepted value records it.
 func TestAITranslationSendsTheChosenEnabledModel(t *testing.T) {
+	t.Parallel()
 	upstream, sent := llmModelRecorder(t)
 	f := newManualOverrideFixture(t, config.Config{})
 	ctx := context.Background()

@@ -16,6 +16,7 @@ import (
 )
 
 func TestPlaybackReportPreservesLegacySaveAgainstOfflineReplay(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	for _, statement := range []string{
@@ -68,6 +69,7 @@ func TestPlaybackReportPreservesLegacySaveAgainstOfflineReplay(t *testing.T) {
 }
 
 func TestPlaybackReportStrictEnvelopeAndBodyBudget(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	for _, tc := range []struct {
 		body string

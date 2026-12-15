@@ -14,6 +14,7 @@ import (
 )
 
 func TestRemoteRecommendationsScoreTransientWorksWithoutFetchingOrMaterializing(t *testing.T) {
+	t.Parallel()
 	requests := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
@@ -99,6 +100,7 @@ func TestRemoteRecommendationsScoreTransientWorksWithoutFetchingOrMaterializing(
 }
 
 func TestRemoteRecommendationBadgesSurvivePostFiltering(t *testing.T) {
+	t.Parallel()
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -122,6 +124,7 @@ func TestRemoteRecommendationBadgesSurvivePostFiltering(t *testing.T) {
 }
 
 func TestRemoteBrowseOptionalRecommendationFailurePreservesCardsAndHealth(t *testing.T) {
+	t.Parallel()
 	code := testfixture.WorkCode(testfixture.PrefixRJ, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

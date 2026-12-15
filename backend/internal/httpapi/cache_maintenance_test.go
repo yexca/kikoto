@@ -15,6 +15,7 @@ import (
 )
 
 func TestCacheMaintenanceScansAndExecutesRecoverableCleanup(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -97,6 +98,7 @@ func TestCacheMaintenanceScansAndExecutesRecoverableCleanup(t *testing.T) {
 }
 
 func TestCacheCleanupRechecksDatabaseReferenceBeforeDelete(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -129,6 +131,7 @@ func TestCacheCleanupRechecksDatabaseReferenceBeforeDelete(t *testing.T) {
 }
 
 func TestCacheMaintenanceQueuesOnlySelectedOrphanGroup(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -155,6 +158,7 @@ func TestCacheMaintenanceQueuesOnlySelectedOrphanGroup(t *testing.T) {
 }
 
 func TestCacheMaintenanceQueuesOnlySelectedWorkCache(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -189,6 +193,7 @@ func TestCacheMaintenanceQueuesOnlySelectedWorkCache(t *testing.T) {
 }
 
 func TestCacheLimitProtectsActiveRemoteFetchInputs(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})
@@ -247,6 +252,7 @@ func TestCacheLimitProtectsActiveRemoteFetchInputs(t *testing.T) {
 }
 
 func TestCacheMaintenanceRejectsInvalidCleanupRequest(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	for _, body := range []string{`{"mode":"unknown"}`, `{invalid`} {
@@ -261,6 +267,7 @@ func TestCacheMaintenanceRejectsInvalidCleanupRequest(t *testing.T) {
 }
 
 func TestCacheMaintenanceRequiresDownloadsManage(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	for _, request := range []*http.Request{
 		httptest.NewRequest(http.MethodGet, "/api/cache/overview", nil),
@@ -284,6 +291,7 @@ func TestCacheMaintenanceRequiresDownloadsManage(t *testing.T) {
 }
 
 func TestCacheMaintenanceReportsAndClearsTranscodes(t *testing.T) {
+	t.Parallel()
 	cacheRoot := t.TempDir()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{CacheRoot: cacheRoot})

@@ -15,6 +15,7 @@ import (
 // A reported position is as large as the list it comes from, so an impression
 // deep in a large library is recorded like one on the first page.
 func TestRecommendationEventsAcceptDeepListPositions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('synthetic-user', 'Example User', 'admin')")

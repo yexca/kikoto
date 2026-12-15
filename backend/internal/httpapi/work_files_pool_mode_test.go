@@ -58,6 +58,7 @@ func assertAPIErrorCode(t *testing.T, name string, response *httptest.ResponseRe
 }
 
 func TestWorkFolderEditInPoolModeWorksAcrossPools(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	if !strings.HasPrefix(fixture.root, fixture.pool+"/") {
 		t.Fatalf("edited folder %q is not on pool %s", fixture.root, fixture.pool)
@@ -128,6 +129,7 @@ func TestWorkFolderEditInPoolModeWorksAcrossPools(t *testing.T) {
 }
 
 func TestWorkFolderEditInPoolModeRefusesAnOfflinePool(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{folderEditVTTPath: lyricsFetchVTT})
 	body := map[string]any{
@@ -173,6 +175,7 @@ func TestWorkFolderEditInPoolModeRefusesAnOfflinePool(t *testing.T) {
 }
 
 func TestWorkFolderEditInPoolModeKeepsAFolderOnAnOfflinePool(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{"kept.txt": "a file of the other pool"})
 	body := map[string]any{"mergeFolderIds": []int64{siblingFolderID}}
@@ -197,6 +200,7 @@ func TestWorkFolderEditInPoolModeKeepsAFolderOnAnOfflinePool(t *testing.T) {
 }
 
 func TestLyricsEditInPoolModeStagesOnTheFolderPool(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	translated := filepath.Join(fixture.dataRoot, fixture.siblingPool, "RJ00000002", "lyrics_kikoto", "zh-hans")
 	if err := os.MkdirAll(translated, 0o755); err != nil {
@@ -249,6 +253,7 @@ func TestLyricsEditInPoolModeStagesOnTheFolderPool(t *testing.T) {
 }
 
 func TestTrackLyricsPublishInPoolModeStagesOnTheFolderPool(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	ctx := context.Background()
 	audioPath := fixture.root + "/mp3/Track1.Original name.mp3"
@@ -281,6 +286,7 @@ func TestTrackLyricsPublishInPoolModeStagesOnTheFolderPool(t *testing.T) {
 }
 
 func TestTrackLyricsPublishRemovesUncommittedPublication(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
 	ctx := context.Background()
 	audioPath := fixture.root + "/mp3/Track1.Original name.mp3"
@@ -304,6 +310,7 @@ func TestTrackLyricsPublishRemovesUncommittedPublication(t *testing.T) {
 }
 
 func TestWorkFolderEditDoesNotIndexAFolderWhosePoolWentOffline(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	var fileSourceID int64
 	if err := fixture.db.QueryRow("SELECT file_source_id FROM work_folder_location WHERE id = ?", fixture.folderID).Scan(&fileSourceID); err != nil {
@@ -332,6 +339,7 @@ func TestWorkFolderEditDoesNotIndexAFolderWhosePoolWentOffline(t *testing.T) {
 }
 
 func TestWorkFolderEditRefusesALinkedStagingFolder(t *testing.T) {
+	t.Parallel()
 	fixture := newPoolFolderEditFixture(t, serveFolderEditMedia)
 	siblingFolderID := fixture.addSiblingFolder(t, map[string]string{folderEditVTTPath: lyricsFetchVTT})
 	outside := t.TempDir()

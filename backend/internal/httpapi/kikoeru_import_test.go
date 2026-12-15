@@ -21,6 +21,9 @@ import (
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
+// The import tests stay serial: both import routes share a process-wide pair
+// of slots and answer 429 while both are taken.
+
 var kikoeruImportUser = account.User{ID: 1, Permissions: []string{"favorites:write", "tags:write", "playback:use"}}
 
 // syntheticKikoeruServer answers the account endpoints a closed-source fork

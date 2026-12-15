@@ -48,6 +48,7 @@ func newTitleReviewFamily(t *testing.T, originalLanguage string, translations bo
 }
 
 func TestTranslationTitlesUseFamilyPositionAndTheirOwnEdition(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "JPN", true)
 	ctx := metadataLanguageViewer(f.userID)
 	setUserMetadataLanguages(t, f.db, f.userID, `["zh-cn","origin"]`)
@@ -83,6 +84,7 @@ func TestTranslationTitlesUseFamilyPositionAndTheirOwnEdition(t *testing.T) {
 }
 
 func TestUndeclaredOriginalLanguageIsConsistentAcrossTitleSurfaces(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "", false)
 	ctx := context.Background()
 	response := updateManualOverridesRequest(t, f, `{"titles":{"ja-jp":"Example authored Japanese"}}`)
@@ -121,6 +123,7 @@ func TestUndeclaredOriginalLanguageIsConsistentAcrossTitleSurfaces(t *testing.T)
 }
 
 func TestUniversalManualTitleDoesNotInventLanguageOptions(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "JPN", false)
 	if response := updateManualOverridesRequest(t, f, `{"title":"Example universal manual"}`); response.Code != http.StatusOK {
 		t.Fatal(response.Body.String())
@@ -139,6 +142,7 @@ func TestUniversalManualTitleDoesNotInventLanguageOptions(t *testing.T) {
 // text without moving the default edition, introduction, or tags to
 // the original when an earlier preferred language has no edition.
 func TestUniversalManualTitleKeepsTheDefaultEdition(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "JPN", true)
 	ctx := metadataLanguageViewer(f.userID)
 	setUserMetadataLanguages(t, f.db, f.userID, `["zh-tw","zh-cn","origin"]`)
@@ -180,6 +184,7 @@ func (q *titleQueryCounter) QueryContext(ctx context.Context, query string, args
 }
 
 func TestTitleListReadsAreBatchedAndExcludeIntroductions(t *testing.T) {
+	t.Parallel()
 	f := newTitleReviewFamily(t, "JPN", true)
 	ids := []int64{f.workID}
 	for ordinal := 3; ordinal < 25; ordinal++ {

@@ -9,6 +9,7 @@ import (
 )
 
 func TestCircleWorksPageFollowsTheRequestedOrder(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64

@@ -15,6 +15,7 @@ import (
 // remote one, without a second person, and a remote snapshot naming no voice
 // actor does not credit the work to the unknown voice actor.
 func TestVoiceCreditProjectionTakesDLsiteIDsBehindNewerRemoteSnapshot(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	if _, err := db.Exec(`INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000000', 'Example Work'), (2, 'RJ00000001', 'Example Work 2')`); err != nil {
@@ -140,6 +141,7 @@ func TestVoiceCreditProjectionTakesDLsiteIDsBehindNewerRemoteSnapshot(t *testing
 // credited once on each work, whichever edition is projected first, and a
 // later projection of the translation does not rename them.
 func TestVoiceCreditProjectionMergesOneCreatorAcrossEditionSpellings(t *testing.T) {
+	t.Parallel()
 	for _, order := range []struct {
 		name                      string
 		originalID, translationID int64

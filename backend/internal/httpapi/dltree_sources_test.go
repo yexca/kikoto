@@ -47,6 +47,7 @@ func newFakeDLTreeServer(t *testing.T) *httptest.Server {
 }
 
 func TestDLTreeSourceSyncsAMirrorThatListsCodesWithoutCreatingWorks(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeDLTreeServer(t)
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -150,6 +151,7 @@ func TestDLTreeSourceSyncsAMirrorThatListsCodesWithoutCreatingWorks(t *testing.T
 }
 
 func TestDLTreeSourceSyncsOnItsOwnOnlyWithAutomaticSync(t *testing.T) {
+	t.Parallel()
 	upstream := newFakeDLTreeServer(t)
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
@@ -210,6 +212,7 @@ func TestDLTreeSourceSyncsOnItsOwnOnlyWithAutomaticSync(t *testing.T) {
 }
 
 func TestDLTreeSyncIsDueAfterItsIntervalSinceTheLastAttempt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	attempt := now.Add(-11 * time.Hour).Format(time.RFC3339)
 	if dltreeSyncDue(dltree.SyncState{LastAttemptAt: &attempt}, 12, now) {
@@ -221,6 +224,7 @@ func TestDLTreeSyncIsDueAfterItsIntervalSinceTheLastAttempt(t *testing.T) {
 }
 
 func TestServerShutdownEndsADLTreeSyncAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	entered := make(chan struct{})
 	var once sync.Once
 	mux := http.NewServeMux()
@@ -245,7 +249,7 @@ func TestServerShutdownEndsADLTreeSyncAndRecordsNothing(t *testing.T) {
 
 	server.syncDLTreeSourceSoon(context.Background(), created.ID, false, true)
 	<-entered
-	stopped, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopped, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	if err := server.Shutdown(stopped); err != nil {
 		t.Fatalf("Shutdown() did not wait for the sync to end: %v", err)

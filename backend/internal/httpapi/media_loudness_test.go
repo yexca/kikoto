@@ -32,6 +32,7 @@ const syntheticLoudnessSummary = `[Parsed_ebur128_0 @ 0000000000000000] t: 2.9 T
 `
 
 func TestLoudnessSummaryParsing(t *testing.T) {
+	t.Parallel()
 	got, ok := parseLoudnessSummary(syntheticLoudnessSummary, "true")
 	if !ok || got != (mediaLoudnessDetail{IntegratedLUFS: -19.4, PeakDBFS: -0.6, PeakKind: "true"}) {
 		t.Fatalf("summary = %+v, %v", got, ok)
@@ -49,6 +50,7 @@ func TestLoudnessSummaryParsing(t *testing.T) {
 }
 
 func TestLoudnessStderrBufferKeepsOnlyTheTail(t *testing.T) {
+	t.Parallel()
 	buffer := &tailBuffer{limit: 16}
 	for range 100 {
 		if _, err := buffer.Write([]byte("frame line......\n")); err != nil {
@@ -65,6 +67,7 @@ func TestLoudnessStderrBufferKeepsOnlyTheTail(t *testing.T) {
 }
 
 func TestMediaPreparationFailuresExpireAndFollowTheFileRevision(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "RJ00000041.wav")
 	if err := os.WriteFile(path, []byte("not audio"), 0o600); err != nil {
 		t.Fatal(err)
@@ -103,6 +106,7 @@ func TestMediaPreparationFailuresExpireAndFollowTheFileRevision(t *testing.T) {
 }
 
 func TestCompatibleAudioRemembersAFailedTranscode(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
 	}

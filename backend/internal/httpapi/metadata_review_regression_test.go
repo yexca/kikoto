@@ -68,6 +68,7 @@ func metadataReviewRequest(t *testing.T, s *Server, method, path, body string, u
 }
 
 func TestTagChangesQueueOnlyConnectedReferencesAndRetryFailedBatches(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	actor := metadataReviewExec(t, db, "INSERT INTO user_account(username,role) VALUES ('synthetic-tag-review','admin')")
@@ -207,6 +208,7 @@ func TestTagChangesQueueOnlyConnectedReferencesAndRetryFailedBatches(t *testing.
 }
 
 func TestWorkTagDraftCreationIsAtomicAndDeduplicatedByAnyKnownName(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	actor := metadataReviewExec(t, db, "INSERT INTO user_account(username,role) VALUES ('synthetic-draft-review','admin')")
@@ -267,6 +269,7 @@ func TestWorkTagDraftCreationIsAtomicAndDeduplicatedByAnyKnownName(t *testing.T)
 }
 
 func TestTagChangeDeadlineCancelsDatabaseWaitWithoutPartialState(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDBWithProductionPool(t)
 	s := NewServer(db, config.Config{})
 	actor := metadataReviewExec(t, db, "INSERT INTO user_account(username,role) VALUES ('synthetic-timeout-review','admin')")
@@ -296,7 +299,7 @@ func TestTagChangeDeadlineCancelsDatabaseWaitWithoutPartialState(t *testing.T) {
 	go func() { defer close(finished); s.changeMetadataTag(response, request) }()
 	select {
 	case <-finished:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testHangTimeout):
 		_ = blocker.Rollback()
 		<-finished
 		t.Fatal("tag change exceeded its context deadline while waiting for a writer")
@@ -314,6 +317,7 @@ func TestTagChangeDeadlineCancelsDatabaseWaitWithoutPartialState(t *testing.T) {
 }
 
 func TestMetadataEntryReadsRespectPagePermissionsDemoScopeAndCircleVisibility(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var works []int64
@@ -439,6 +443,7 @@ func TestMetadataEntryReadsRespectPagePermissionsDemoScopeAndCircleVisibility(t 
 }
 
 func TestWorkTagDraftsNameOnlyTheTagsTheyCreate(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	actor := metadataReviewExec(t, db, "INSERT INTO user_account(username,role) VALUES ('synthetic-localized-draft','admin')")
@@ -503,6 +508,7 @@ func TestWorkTagDraftsNameOnlyTheTagsTheyCreate(t *testing.T) {
 // The management list can order by id, independent of any display language,
 // and a query finds tags by tag id, DLsite genre id or remote provider name.
 func TestMetadataTagListSortsByIDAndSearchesIDsAndProviderNames(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	actor := metadataReviewExec(t, db, "INSERT INTO user_account(username,role) VALUES ('synthetic-tag-list','admin')")

@@ -19,6 +19,7 @@ func fileSourceCRUDRequest(method, target, body string, actor account.User) *htt
 }
 
 func TestFileSourceHandlersListUpdateAndDeleteConfiguredRemoteSources(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
@@ -127,6 +128,7 @@ func TestFileSourceHandlersListUpdateAndDeleteConfiguredRemoteSources(t *testing
 // A remote source keeps a configured User-Agent trimmed and refuses one that
 // cannot be sent as a single header line.
 func TestFileSourceUserAgentIsTrimmedAndOneHeaderLine(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	actor := account.User{ID: 1, Role: "admin", Permissions: []string{"sources:write"}}
 	create := func(userAgent string) (int, fileSourceSummary) {

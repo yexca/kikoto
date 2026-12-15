@@ -12,6 +12,7 @@ import (
 )
 
 func TestLocalAndRemoteMediaKindsRecognizeAIFFAndMatroskaAudio(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"track.aiff", "track.AIF", "track.mka"} {
 		if got := localFileKind(path); got != "audio" {
 			t.Fatalf("localFileKind(%q) = %q, want audio", path, got)
@@ -40,6 +41,7 @@ func TestLocalAndRemoteMediaKindsRecognizeAIFFAndMatroskaAudio(t *testing.T) {
 // Browsers do not play AIFF or Matroska audio by extension, so these files
 // get their duration from FFprobe and play through compatibility conversion.
 func TestAIFFAndMatroskaAudioProbeAndPlayThroughConversion(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not installed", tool)

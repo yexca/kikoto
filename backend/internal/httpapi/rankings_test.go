@@ -162,6 +162,7 @@ func rankingChangeKinds(page rankingPage) string {
 }
 
 func TestRankingPullsRecordSnapshotsOnlyWhenTheOrderChanges(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
 	variant := env.rankingVariant(t, list, "", "")
@@ -210,6 +211,7 @@ func TestRankingPullsRecordSnapshotsOnlyWhenTheOrderChanges(t *testing.T) {
 }
 
 func TestRankingPageComparesWithSeenPreviousOrPickedSnapshot(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
 	variant := env.rankingVariant(t, list, "", "")
@@ -279,6 +281,7 @@ func TestRankingPageComparesWithSeenPreviousOrPickedSnapshot(t *testing.T) {
 }
 
 func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
 	annual := env.addAnnualRankingList(t, 2025, false)
@@ -352,6 +355,7 @@ func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
 }
 
 func TestRankingHistoryReadsTheOrderInEffectAtATime(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
 	variant := env.rankingVariant(t, list, "", "")
@@ -454,6 +458,7 @@ func (env subscriptionTestEnv) runRankingPull(t *testing.T, puller rankingPuller
 }
 
 func TestRankingPullRunTakesTheListsDueWhenItStarts(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	if err := env.server.ensureRankingDispatchers(ctx); err != nil {
@@ -561,6 +566,7 @@ func (rankings *fakeDLsiteRankings) FetchVoiceRanking(_ context.Context, options
 }
 
 func TestDLsiteRankingPullAsksForEachOrder(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
 	env.exec(t, `UPDATE ranking_list SET depth = 10 WHERE id = `+strconv.FormatInt(day.ID, 10))
@@ -594,6 +600,7 @@ func TestDLsiteRankingPullAsksForEachOrder(t *testing.T) {
 }
 
 func TestRankingListsFollowTheFixedChipOrder(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	env.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled, priority) VALUES
 		(8, 'remote_a', 'Example Remote A', 'kikoeru_compatible', 1, 20),
@@ -628,6 +635,7 @@ func TestRankingListsFollowTheFixedChipOrder(t *testing.T) {
 }
 
 func TestRankingRetriesBackOffWithinTheListInterval(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC)
 	week := rankingList{Period: "week", AutoRefresh: true, RefreshIntervalMinutes: 6 * 60}
 	for failures, want := range map[int]time.Duration{1: time.Hour, 2: 2 * time.Hour, 9: 6 * time.Hour} {
@@ -655,6 +663,7 @@ func TestRankingRetriesBackOffWithinTheListInterval(t *testing.T) {
 }
 
 func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	env.exec(t,
@@ -753,6 +762,7 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 }
 
 func TestAnnualRankingFinalizesWhenEveryOrderHasTheFinalPull(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.addAnnualRankingList(t, 2026, true)
 	env.exec(t, `UPDATE ranking_list SET follow_current_year = 1, pull_requested_at = '2027-01-01 00:00:00' WHERE id = `+strconv.FormatInt(list.ID, 10))
@@ -819,6 +829,7 @@ func TestAnnualRankingFinalizesWhenEveryOrderHasTheFinalPull(t *testing.T) {
 }
 
 func TestAnnualRankingYearsFollowJapanTime(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	newYearInJapan := time.Date(2026, time.December, 31, 15, 30, 0, 0, time.UTC)
 	current, err := env.server.normalizeRankingListRequest(context.Background(), rankingListRequest{Provider: rankingProviderDLsite, Period: "year", Year: 2027}, newYearInJapan)
@@ -838,6 +849,7 @@ func TestAnnualRankingYearsFollowJapanTime(t *testing.T) {
 }
 
 func TestPastAnnualRankingFinalizesWithoutAddingTheYearInProgress(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -863,6 +875,7 @@ func TestPastAnnualRankingFinalizesWithoutAddingTheYearInProgress(t *testing.T) 
 }
 
 func TestRemoteRankingPullSkipsCodelessWorksAndProxiesCovers(t *testing.T) {
+	t.Parallel()
 	remoteServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/recommender/popular" {
 			http.NotFound(w, r)
@@ -908,6 +921,7 @@ func TestRemoteRankingPullSkipsCodelessWorksAndProxiesCovers(t *testing.T) {
 }
 
 func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	if err := env.server.ensureRankingDispatchers(context.Background()); err != nil {
 		t.Fatal(err)
@@ -1011,6 +1025,7 @@ func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 }
 
 func TestRankingRetentionKeepsDaysAndProtectedSnapshots(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	now := time.Date(2026, time.October, 25, 3, 0, 0, 0, time.UTC)
 	trackedList := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
@@ -1095,6 +1110,7 @@ func TestRankingRetentionKeepsDaysAndProtectedSnapshots(t *testing.T) {
 }
 
 func TestDemoRankingsShowHistoryAndRefuseChanges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeDemo})
 	env := subscriptionTestEnv{db: db, server: server, adminID: insertWorkflowGraphAPIUser(t, db, "demo-ranking-admin")}

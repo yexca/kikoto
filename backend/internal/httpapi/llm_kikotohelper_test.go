@@ -17,6 +17,7 @@ import (
 // A helper rejection that retrying unchanged cannot fix names its cause on the
 // translation item.
 func TestKikotoHelperRejectionsNameTheirCause(t *testing.T) {
+	t.Parallel()
 	var answer atomic.Value
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != kikotohelper.TranslatePath || r.Header.Get("Authorization") != "Bearer synthetic-token" {
@@ -83,6 +84,7 @@ func TestKikotoHelperRejectionsNameTheirCause(t *testing.T) {
 // queued or the helper receives a request, and the translation choices name
 // the model's targets.
 func TestKikotoHelperDeclaredPairsLimitTranslationTargets(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

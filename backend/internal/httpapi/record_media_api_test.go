@@ -95,6 +95,7 @@ func (s recordTestServer) get(path string, authenticated bool) *httptest.Respons
 }
 
 func TestRecordMediaRoutesRequireSignIn(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	video := strconv.FormatInt(server.ids["Day 1.mp4"], 10)
 	subtitle := strconv.FormatInt(server.ids["Day 1.srt"], 10)
@@ -112,6 +113,7 @@ func TestRecordMediaRoutesRequireSignIn(t *testing.T) {
 // A file whose bytes read as a page is still served as the media its
 // extension names, in a response that cannot run as a page.
 func TestRecordStreamNeverServesAFileAsAPage(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	if err := os.WriteFile(filepath.Join(server.root, "trip", "Page.ts"), []byte("<html><script>alert(1)</script>"), 0o600); err != nil {
 		t.Fatal(err)
@@ -131,6 +133,7 @@ func TestRecordStreamNeverServesAFileAsAPage(t *testing.T) {
 }
 
 func TestRecordRoutesAreNotFoundWhileTheRecordLibraryIsOff(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	video := strconv.FormatInt(server.ids["Day 1.mp4"], 10)
 	if response := server.get("/api/records/assets/"+video+"/stream", true); response.Code != http.StatusOK {
@@ -163,6 +166,7 @@ func TestRecordRoutesAreNotFoundWhileTheRecordLibraryIsOff(t *testing.T) {
 }
 
 func TestRecordLibrarySettingIsReportedAndSaved(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	server.setRecordLibraryEnabled(t, false)
 	runtime := func() bool {
@@ -202,6 +206,7 @@ func (s recordTestServer) setRecordLibraryEnabled(t *testing.T, enabled bool) {
 }
 
 func TestRecordProgressIsSavedByAViewerWhoCannotManageTheLibrary(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	id := server.ids["Day 1.mp4"]
 	save := func(permissions ...string) int {
@@ -224,6 +229,7 @@ func TestRecordProgressIsSavedByAViewerWhoCannotManageTheLibrary(t *testing.T) {
 }
 
 func TestRecordContinueBoundsItsLimit(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	for value, want := range map[string]int{"0": http.StatusBadRequest, "51": http.StatusBadRequest, "x": http.StatusBadRequest, "50": http.StatusOK, "": http.StatusOK} {
 		if response := server.get("/api/records/continue?limit="+value, true); response.Code != want {
@@ -233,6 +239,7 @@ func TestRecordContinueBoundsItsLimit(t *testing.T) {
 }
 
 func TestRecordSubtitleRouteServesSubRipAsWebVTT(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	response := server.get("/api/records/assets/"+strconv.FormatInt(server.ids["Day 1.srt"], 10)+"/subtitle", true)
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "text/vtt; charset=utf-8" ||
@@ -277,6 +284,7 @@ func sectionItems[T any](t *testing.T, tree recordTreeResponse, section string) 
 }
 
 func TestRecordTreeLinksThumbnailsAndSubtitles(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	rootFolders := sectionItems[record.Folder](t, server.tree(t, "/api/records/tree"), "folders")
 	if len(rootFolders) != 1 {
@@ -364,6 +372,7 @@ func (s recordTestServer) getThumbnail(t *testing.T, name string) {
 }
 
 func TestRecordThumbnailsAreEvictedLeastRecentlyUsedUnderTheTranscodeQuota(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	ctx := context.Background()
 	server.getThumbnail(t, "Day 1.mp4")
@@ -411,6 +420,7 @@ func TestRecordThumbnailsAreEvictedLeastRecentlyUsedUnderTheTranscodeQuota(t *te
 // revision, and the refusal is not kept, so the thumbnail loads once the disk
 // is back.
 func TestRecordThumbnailsAreMadeOnlyFromAnOnlineRoot(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	server.getThumbnail(t, "Day 1.mp4")
 	calls := server.ffmpegCalls.Load()
@@ -444,6 +454,7 @@ func TestRecordThumbnailsAreMadeOnlyFromAnOnlineRoot(t *testing.T) {
 }
 
 func TestRecordCompleteScanRemovesThumbnailsOfMissingAssets(t *testing.T) {
+	t.Parallel()
 	server := newRecordTestServer(t)
 	server.getThumbnail(t, "Day 1.mp4")
 	server.getThumbnail(t, "Day 2.mp4")
@@ -463,6 +474,7 @@ func TestRecordCompleteScanRemovesThumbnailsOfMissingAssets(t *testing.T) {
 // still to be read, as the thumbnail request reads them first; one read
 // without cover art links none.
 func TestRecordAudioLinksAThumbnailForCoverArtOrUnreadDetails(t *testing.T) {
+	t.Parallel()
 	size, mtime := int64(10), int64(20)
 	withCover := record.Asset{ID: 7, Kind: "audio", Availability: "available", SizeBytes: &size, MtimeNs: &mtime, HasCover: true}
 	decorateRecordAsset(&withCover)

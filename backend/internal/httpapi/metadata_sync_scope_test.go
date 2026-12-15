@@ -14,6 +14,7 @@ import (
 // A scoped metadata sync covers the existing works of its target only. A
 // catalog code without a work is left to the follow presets.
 func TestMetadataSyncScopeSelectsExistingCreatorWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO party (id, display_name) VALUES (20, 'Example circle'), (21, 'Other circle')",
@@ -63,6 +64,7 @@ func TestMetadataSyncScopeSelectsExistingCreatorWorks(t *testing.T) {
 }
 
 func TestMetadataSyncDeduplicatesPerScope(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -124,6 +126,7 @@ func TestMetadataSyncDeduplicatesPerScope(t *testing.T) {
 }
 
 func TestCreateMetadataSyncRunValidatesScope(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	post := func(body string) *httptest.ResponseRecorder {

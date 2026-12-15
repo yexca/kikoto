@@ -17,6 +17,7 @@ import (
 )
 
 func TestRunDemoStartupWorkflowsInitializesVisibleDefinitions(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{
 		Mode:           config.ModeDemo,
@@ -65,6 +66,7 @@ func TestRunDemoStartupWorkflowsInitializesVisibleDefinitions(t *testing.T) {
 }
 
 func TestRunDemoStartupWorkflowsRejectsNonDemoMode(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{Mode: config.ModeProduction})
 
@@ -81,6 +83,7 @@ func TestRunDemoStartupWorkflowsRejectsNonDemoMode(t *testing.T) {
 }
 
 func TestDemoLibraryScanOnlyStoresEligibleWorks(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	products := map[string]dlsite.Product{
@@ -216,6 +219,7 @@ func TestDemoLibraryScanOnlyStoresEligibleWorks(t *testing.T) {
 }
 
 func TestDemoLibraryScanStoresEligibleLanguageEditionMetadata(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	writeDemoScanFile(t, dataRoot, "RJ00000010", "track.mp3", "localized audio")
@@ -333,6 +337,7 @@ func TestDemoLibraryScanStoresEligibleLanguageEditionMetadata(t *testing.T) {
 }
 
 func TestDemoLibraryScanKeepsEligibleLocalWorkWhenLanguageEditionFetchFails(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	writeDemoScanFile(t, dataRoot, "RJ00000014", "track.mp3", "fallback audio")
@@ -392,6 +397,7 @@ func TestDemoLibraryScanKeepsEligibleLocalWorkWhenLanguageEditionFetchFails(t *t
 }
 
 func TestDemoLibraryScanSkipsUnavailableLanguageEdition(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	dataRoot := t.TempDir()
 	writeDemoScanFile(t, dataRoot, "RJ00000016", "track.mp3", "available audio")
@@ -430,6 +436,7 @@ func TestDemoLibraryScanSkipsUnavailableLanguageEdition(t *testing.T) {
 }
 
 func TestDemoLibraryScanCannotRunOutsideDemoMode(t *testing.T) {
+	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{Mode: config.ModeProduction, DataRoot: t.TempDir()})
 	if _, err := server.RunDemoLibraryScan(context.Background()); err == nil {
 		t.Fatal("RunDemoLibraryScan() succeeded outside Demo mode")

@@ -16,6 +16,7 @@ import (
 // catalogs, remote and cache files, source listings, remote-only works, and
 // the remote presence of local works need an account.
 func TestAnonymousVisitorReachesLocalContentOnly(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	execFetchTestStatements(t, db,
 		`INSERT INTO app_setting (key, value_json) VALUES ('anonymous_access_enabled', 'true')`,

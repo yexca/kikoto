@@ -14,6 +14,7 @@ import (
 )
 
 func TestReplaceWorkUserTagsDeduplicatesAndLoadsBatch(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('tag-user', 'Tag User', 'user')")
 	if err != nil {
@@ -44,6 +45,7 @@ func TestReplaceWorkUserTagsDeduplicatesAndLoadsBatch(t *testing.T) {
 }
 
 func TestSetWorkUserTagsReturnsUserTags(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('tag-handler', 'Tag Handler', 'user')")
 	if err != nil {
@@ -80,6 +82,7 @@ func TestSetWorkUserTagsReturnsUserTags(t *testing.T) {
 }
 
 func TestAddWorkUserTagPreservesExistingTagsAndIsIdempotent(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, _ := db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('tag-add', 'Tag Add', 'user')")
 	userID, _ := userResult.LastInsertId()
@@ -107,6 +110,7 @@ func TestAddWorkUserTagPreservesExistingTagsAndIsIdempotent(t *testing.T) {
 }
 
 func TestListUserTagVocabularyReturnsAssignedTagsPerScope(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()
@@ -172,6 +176,7 @@ func TestListUserTagVocabularyReturnsAssignedTagsPerScope(t *testing.T) {
 }
 
 func TestCreatorUserTagsTruncateByCharacter(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	ctx := context.Background()

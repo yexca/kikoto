@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLoadVoiceSummariesSerializesMissingUserTagsAsArray(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000001', 'Voice work')",
@@ -41,6 +41,7 @@ func TestLoadVoiceSummariesSerializesMissingUserTagsAsArray(t *testing.T) {
 }
 
 func TestLoadVoiceSummariesCountsPlayableWorksAsAvailabilityUnion(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000001', 'Example Work 1'), (2, 'RJ00000002', 'Example Work 2')",
@@ -70,6 +71,7 @@ func TestLoadVoiceSummariesCountsPlayableWorksAsAvailabilityUnion(t *testing.T) 
 }
 
 func TestLoadVoiceKnownWorksProjectsAvailableSourcePresenceWithoutMediaLocation(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'SYNTH-VOICE-01', 'Presence-only voice work')",
@@ -116,6 +118,7 @@ func TestLoadVoiceKnownWorksProjectsAvailableSourcePresenceWithoutMediaLocation(
 }
 
 func TestLoadVoiceKnownWorksProjectsExactRemoteCodeForEveryPersistedSource(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'SYNTH-VOICE-04', 'Multi-source voice work')",
@@ -149,6 +152,7 @@ func TestLoadVoiceKnownWorksProjectsExactRemoteCodeForEveryPersistedSource(t *te
 }
 
 func TestLoadVoiceKnownWorksKeepsNoObservationDistinctFromNotFound(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'SYNTH-VOICE-02', 'Observed missing voice work')",
@@ -185,6 +189,7 @@ func TestLoadVoiceKnownWorksKeepsNoObservationDistinctFromNotFound(t *testing.T)
 }
 
 func TestLoadVoiceKnownWorksPrefersConcreteAvailableLocationOverStaleNegativePresence(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	statements := []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'SYNTH-VOICE-03', 'Concrete remote voice work')",
@@ -234,6 +239,7 @@ func voiceRemoteObservationForSource(observations []voiceRemoteObservation, sour
 }
 
 func TestLoadVoiceAliasCandidatesAttachesAliasesAfterReleasingCursor(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice A'), (2, 'Example Voice B'), (3, 'Example Voice C')",
@@ -249,7 +255,7 @@ func TestLoadVoiceAliasCandidatesAttachesAliasesAfterReleasingCursor(t *testing.
 	}
 	// The single test connection turns a nested query under the open candidate
 	// cursor into a deadline failure instead of a hang.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
 	candidates, err := (&Server{db: db}).loadVoiceAliasCandidates(ctx, 1, "")
 	if err != nil {
@@ -279,6 +285,7 @@ func TestLoadVoiceAliasCandidatesAttachesAliasesAfterReleasingCursor(t *testing.
 // snapshot projection must resolve it instead of recreating the source person
 // and splitting its credits.
 func TestVoiceSnapshotSyncKeepsMergedPersonMerged(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000001', 'Voice work')",
@@ -335,6 +342,7 @@ func TestVoiceSnapshotSyncKeepsMergedPersonMerged(t *testing.T) {
 // it neither recreates the source nor renames the target back to the merged
 // name. Undo returns the id to the restored person.
 func TestVoiceMergeMovesProviderIdentityAndUndoRestoresIt(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		"INSERT INTO metadata_provider (id, code, display_name) VALUES (11, 'kikoeru_source_example_remote', 'Example Remote')",

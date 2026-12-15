@@ -55,6 +55,7 @@ func metadataRequest(handler http.HandlerFunc, method, url, body string, permiss
 }
 
 func TestMetadataIssuesPermissionsAndPrivateRunFiltering(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	seedMetadataIssue(t, db, 0)
@@ -84,6 +85,7 @@ func TestMetadataIssuesPermissionsAndPrivateRunFiltering(t *testing.T) {
 }
 
 func TestMetadataRecoveryRechecksUnavailableAndKeepsReviews(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	workID := seedMetadataIssue(t, db, 0)
@@ -146,6 +148,7 @@ func TestMetadataRecoveryRechecksUnavailableAndKeepsReviews(t *testing.T) {
 }
 
 func TestMetadataJobFailuresExposeRunRecoverySummary(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	workID := seedMetadataIssue(t, db, 0)
@@ -183,6 +186,7 @@ func TestMetadataJobFailuresExposeRunRecoverySummary(t *testing.T) {
 // repeated not-found result; a retryable failure is never dismissed and lists
 // the work again.
 func TestMetadataIssueDismissalSettlesNotFoundUntilOutcomeChanges(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{CacheRoot: t.TempDir()})
 	notFoundID := seedMetadataIssue(t, db, 0)
@@ -243,6 +247,7 @@ func TestMetadataIssueDismissalSettlesNotFoundUntilOutcomeChanges(t *testing.T) 
 }
 
 func TestMetadataIssueRetryRejectsInvalidSelectionsBeforeQueuing(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	s := NewServer(db, config.Config{})
 	id := seedMetadataIssue(t, db, 0)

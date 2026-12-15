@@ -30,6 +30,7 @@ func llmTestProvider(t *testing.T, f manualOverrideFixture, url, boundary, maxim
 	return p
 }
 func TestLLMEndpointChangeDropsCredentialsAndModels(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	acceptServiceNoticeForTest(t, f)
 	p := llmTestProvider(t, f, "https://first.example.invalid", "external", "safe")
@@ -60,6 +61,7 @@ func TestLLMEndpointChangeDropsCredentialsAndModels(t *testing.T) {
 	}
 }
 func TestLLMOllamaLocalURLCannotBeOverridden(t *testing.T) {
+	t.Parallel()
 	f := newManualOverrideFixture(t, config.Config{})
 	acceptServiceNoticeForTest(t, f)
 	r := llmTestRequest(f, "POST", `{"presetId":"ollama","ollamaScope":"local_machine","baseUrl":"https://attacker.example.invalid","enabled":true}`)

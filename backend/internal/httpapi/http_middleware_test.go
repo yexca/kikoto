@@ -14,6 +14,7 @@ import (
 )
 
 func TestCORSRequiresExplicitAllowedOrigin(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{AllowedOrigins: []string{"http://127.0.0.1:7655"}})
 	handler := server.withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 
@@ -38,6 +39,7 @@ func TestCORSRequiresExplicitAllowedOrigin(t *testing.T) {
 }
 
 func TestCORSAllowsConfirmedSameOrigin(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	handler := server.withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	request := httptest.NewRequest(http.MethodPost, "http://backend/api/works", nil)
@@ -51,6 +53,7 @@ func TestCORSAllowsConfirmedSameOrigin(t *testing.T) {
 }
 
 func TestCORSAllowsLoopbackOnlyInDevMode(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{Mode: config.ModeDevelopment})
 	handler := server.withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	request := httptest.NewRequest(http.MethodPost, "http://backend/api/works", nil)
@@ -63,6 +66,7 @@ func TestCORSAllowsLoopbackOnlyInDevMode(t *testing.T) {
 }
 
 func TestCORSRestrictsMobileAppOriginsInProduction(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{})
 	handler := server.withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 
@@ -99,6 +103,7 @@ func TestCORSRestrictsMobileAppOriginsInProduction(t *testing.T) {
 }
 
 func TestDemoReadOnlyMiddlewareRejectsMutations(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{Mode: config.ModeDemo})
 	called := false
 	handler := server.demoReadOnlyMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -120,6 +125,7 @@ func TestDemoReadOnlyMiddlewareRejectsMutations(t *testing.T) {
 }
 
 func TestDemoModeDoesNotDispatchOrRunQueuedJobs(t *testing.T) {
+	t.Parallel()
 	server := NewServer(nil, config.Config{Mode: config.ModeDemo})
 	ctx := context.Background()
 	if err := server.dispatchDueScheduledWorkflowTrigger(ctx); err != nil {
@@ -131,6 +137,7 @@ func TestDemoModeDoesNotDispatchOrRunQueuedJobs(t *testing.T) {
 }
 
 func TestRequestBodyLimitRejectsKnownOversizeBody(t *testing.T) {
+	t.Parallel()
 	called := false
 	handler := limitRequestBody(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
@@ -145,6 +152,7 @@ func TestRequestBodyLimitRejectsKnownOversizeBody(t *testing.T) {
 }
 
 func TestWriteJSONAddsStableErrorClassification(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		status    int
 		code      string
@@ -169,6 +177,7 @@ func TestWriteJSONAddsStableErrorClassification(t *testing.T) {
 }
 
 func TestWriteErrorHidesInternalMessage(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeError(response, errors.New("private database path"))
 	if strings.Contains(response.Body.String(), "private database path") ||
@@ -180,6 +189,7 @@ func TestWriteErrorHidesInternalMessage(t *testing.T) {
 }
 
 func TestWriteErrorClassifiesFullRecommendationQueue(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeError(response, library.ErrRecommendationBusy)
 	if response.Code != http.StatusServiceUnavailable ||
@@ -190,6 +200,7 @@ func TestWriteErrorClassifiesFullRecommendationQueue(t *testing.T) {
 }
 
 func TestWriteUpstreamErrorHidesInternalMessage(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeUpstreamError(response, errors.New("Get https://private.invalid/api: connection refused"))
 	body := response.Body.String()
@@ -204,6 +215,7 @@ func TestWriteUpstreamErrorHidesInternalMessage(t *testing.T) {
 }
 
 func TestWriteErrorClassifiesDatabaseBusy(t *testing.T) {
+	t.Parallel()
 	response := httptest.NewRecorder()
 	writeError(response, errors.New("database is locked (5)"))
 	body := response.Body.String()

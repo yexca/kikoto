@@ -13,6 +13,7 @@ import (
 )
 
 func TestSameSizeMediaReplacementInvalidatesDurationAndRejectsOldProbe(t *testing.T) {
+	t.Parallel()
 	s := newLocalProbeTestServer(t, 1)
 	ctx := context.Background()
 	if _, err := s.db.Exec("UPDATE media_item SET fingerprint = 'local:RJ00000000:track-1.mp3' WHERE id = 1"); err != nil {
@@ -105,6 +106,7 @@ func assertLocalVersionDuration(t *testing.T, s *Server, want int64) {
 }
 
 func TestLocalMediaProbeSkipsOfflinePoolsAndRootsBeyondDepth(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"offline", "deep"} {
 		t.Run(scenario, func(t *testing.T) {
 			s := newLocalProbeTestServer(t, 1)

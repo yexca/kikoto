@@ -8,6 +8,7 @@ import (
 // A save ordered by a clock running far ahead never pins a file's progress:
 // it is ordered by when the server receives it.
 func TestRecordProgressOrderIsBoundedByTheServerClock(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		order, want int64

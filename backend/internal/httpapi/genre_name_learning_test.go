@@ -67,6 +67,7 @@ func newGenreNameFixture(t *testing.T, userLanguages string) (*Server, *sqlutil.
 // Learning is queued only for a user's preferred non-Japanese language with
 // unnamed genres, and a second request joins the queued run.
 func TestGenreNameLearningQueuesOneRunOnlyWhenNamesAreMissing(t *testing.T) {
+	t.Parallel()
 	server, db, _ := newGenreNameFixture(t, "")
 	ctx := context.Background()
 	if runID, err := server.enqueueGenreNameLearning(ctx, "test"); err != nil || runID != 0 {
@@ -90,6 +91,7 @@ func TestGenreNameLearningQueuesOneRunOnlyWhenNamesAreMissing(t *testing.T) {
 // A user choosing a personal language queues learning; the run learns the
 // names, reports progress and results in Activity, and leaves nothing pending.
 func TestGenreNameLearningRunsAfterLanguagePriorityChange(t *testing.T) {
+	t.Parallel()
 	server, db, client := newGenreNameFixture(t, "")
 	userID, _ := metadataLanguageUser(t, db, "synthetic-genre-language-en")
 	if response := patchMetadataLanguages(t, server, userID, `{"metadataLanguages":["en-us"]}`); response.Code != http.StatusOK {
@@ -131,6 +133,7 @@ func TestGenreNameLearningRunsAfterLanguagePriorityChange(t *testing.T) {
 // A finished metadata sync may have learned new genre ids, so its completion
 // queues learning for them; other jobs do not.
 func TestMetadataSyncCompletionQueuesGenreNameLearning(t *testing.T) {
+	t.Parallel()
 	server, db, _ := newGenreNameFixture(t, `["ko-kr","origin"]`)
 	ctx := context.Background()
 	server.notifyWorkflowJobCompletion(ctx, workflowJobRecord{WorkerType: "local_library_scan"}, nil)

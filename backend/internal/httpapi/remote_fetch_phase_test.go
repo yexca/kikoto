@@ -8,6 +8,7 @@ import (
 )
 
 func TestRemoteFetchPublicationFailureNodeFollowsTheStepInProgress(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	server := NewServer(db, config.Config{})
 	statements := []string{

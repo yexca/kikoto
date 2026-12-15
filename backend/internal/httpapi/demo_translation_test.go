@@ -12,6 +12,7 @@ import (
 // Demo's Translation page shows a sample of every stage, counted the way the
 // stored views are.
 func TestDemoTranslationSamplesCoverEveryView(t *testing.T) {
+	t.Parallel()
 	works := []demoTranslationWork{
 		{id: 1, code: "RJ00000001", title: "Example One", tag: "Example tag"},
 		{id: 2, code: "RJ00000002", title: "Example Two"},
@@ -54,6 +55,7 @@ func TestDemoTranslationSamplesCoverEveryView(t *testing.T) {
 }
 
 func TestDemoTranslationPageListsSamplesOverAdmittedWorks(t *testing.T) {
+	t.Parallel()
 	s := newDemoAdmissionServer(t)
 	get := func(path string, into any) {
 		t.Helper()

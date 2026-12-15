@@ -30,6 +30,7 @@ func recommendationInputRevision(t *testing.T, db *sqlutil.DB) int {
 // projecting the whole library would rewrite each credit and advance the
 // recommendation revision per row.
 func TestSnapshotProjectionOnlyWritesChangedProjectionInputs(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	if _, err := db.Exec(`INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000000', 'Example Work')`); err != nil {
@@ -90,6 +91,7 @@ func TestSnapshotProjectionOnlyWritesChangedProjectionInputs(t *testing.T) {
 // A circle refresh keeps a bounded number of party snapshots instead of
 // appending one per refresh that nothing reads.
 func TestMakerProfileRefreshRetainsBoundedCircleSnapshots(t *testing.T) {
+	t.Parallel()
 	db := openMigratedTestDB(t)
 	ctx := context.Background()
 	var providerID int64

@@ -38,6 +38,7 @@ func openMigratedTestDBWithProductionPool(t *testing.T) *sqlutil.DB {
 }
 
 func TestMigratedTestDatabasePools(t *testing.T) {
+	t.Parallel()
 	if db := openMigratedTestDB(t); db.Readers().Stats().MaxOpenConnections != 1 || db.Writer().Stats().MaxOpenConnections != 1 {
 		t.Fatal("test database must use one connection per pool to expose nested pool acquisition")
 	}

@@ -19,6 +19,7 @@ func (callback rankingPullCallback) pull(ctx context.Context, list rankingList, 
 }
 
 func TestRankingRefreshDuringPullSurvivesItsResult(t *testing.T) {
+	t.Parallel()
 	for _, failed := range []bool{false, true} {
 		t.Run(strconv.FormatBool(failed), func(t *testing.T) {
 			env := newSubscriptionTestEnv(t)
@@ -55,6 +56,7 @@ func TestRankingRefreshDuringPullSurvivesItsResult(t *testing.T) {
 }
 
 func TestRankingPullCompletionReadsCurrentSchedule(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,pull_requested_at)
 		VALUES('dlsite','day',1,'2000-01-01 00:00:00')`)
@@ -75,6 +77,7 @@ func TestRankingPullCompletionReadsCurrentSchedule(t *testing.T) {
 }
 
 func TestRankingFirstPullCancellationRetainsOnlyAutomaticSchedule(t *testing.T) {
+	t.Parallel()
 	for _, automatic := range []bool{false, true} {
 		t.Run(strconv.FormatBool(automatic), func(t *testing.T) {
 			env := newSubscriptionTestEnv(t)
@@ -116,6 +119,7 @@ func TestRankingFirstPullCancellationRetainsOnlyAutomaticSchedule(t *testing.T) 
 // keeps its request, and the dispatcher retries the target after the retry
 // delay.
 func TestRankingStartupSettlesAnInterruptedFirstPullSchedule(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,pull_requested_at)
@@ -151,6 +155,7 @@ func TestRankingStartupSettlesAnInterruptedFirstPullSchedule(t *testing.T) {
 }
 
 func TestRankingRunThatCannotTakeItsListsKeepsTheirRequests(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	if err := env.server.ensureRankingDispatchers(ctx); err != nil {
@@ -196,6 +201,7 @@ func TestRankingRunThatCannotTakeItsListsKeepsTheirRequests(t *testing.T) {
 }
 
 func TestRankingClaimRecoveryKeepsTheNextRefresh(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,pull_requested_at)
@@ -240,6 +246,7 @@ func TestRankingClaimRecoveryKeepsTheNextRefresh(t *testing.T) {
 }
 
 func TestRankingLateProgressPreservesCancellationSettlement(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,pull_requested_at)
@@ -293,6 +300,7 @@ func TestRankingLateProgressPreservesCancellationSettlement(t *testing.T) {
 }
 
 func TestRankingPartialScheduleWriteFailureIsReconciled(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	day := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,last_pulled_at,pull_requested_at)
@@ -359,6 +367,7 @@ func TestRankingPartialScheduleWriteFailureIsReconciled(t *testing.T) {
 }
 
 func TestRankingRunWithARecordedOrderIsNotFailed(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,pull_requested_at)
 		VALUES('dlsite','day',1,60,'2000-01-01 00:00:00')`)
@@ -375,6 +384,7 @@ func TestRankingRunWithARecordedOrderIsNotFailed(t *testing.T) {
 }
 
 func TestRankingSettlementReadsOnlyUnsettledPulls(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	rows, err := env.db.Query("EXPLAIN QUERY PLAN " + unsettledRankingPullsSQL)
 	if err != nil {
@@ -396,6 +406,7 @@ func TestRankingSettlementReadsOnlyUnsettledPulls(t *testing.T) {
 }
 
 func TestRankingSnapshotFailureKeepsItsRecordedRetry(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	list := env.insertRankingList(t, `INSERT INTO ranking_list(provider,period,auto_refresh,refresh_interval_minutes,pull_requested_at)
 		VALUES('dlsite','day',1,120,'2000-01-01 00:00:00')`)
@@ -415,6 +426,7 @@ func TestRankingSnapshotFailureKeepsItsRecordedRetry(t *testing.T) {
 // keeps the "Pull now" request and the due pull, and its target is dispatched
 // again after the retry delay instead of a full interval later.
 func TestRankingRunFailingBeforeItsClaimKeepsTheirRequests(t *testing.T) {
+	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	ctx := context.Background()
 	if err := env.server.ensureRankingDispatchers(ctx); err != nil {

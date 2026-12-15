@@ -11,6 +11,7 @@ import (
 )
 
 func TestFetchReplacePreservesChosenContent(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"local", "remote", "remote_unknown_size", "resume_verified", "resume_corrupt"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
