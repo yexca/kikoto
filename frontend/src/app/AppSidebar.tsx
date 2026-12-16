@@ -95,7 +95,9 @@ export function AppSidebar({
   };
 
   return (
-    <aside className="theme-shell-surface sticky top-0 hidden h-screen border-r bg-card lg:flex lg:flex-col">
+    // Fixed to the viewport rather than sticky in the shell: content that overflows the shell, such as a
+    // simple card's details on the last row, lengthens the page past the shell and would lift a sticky sidebar.
+    <aside className="theme-shell-surface fixed inset-y-0 left-0 hidden w-[var(--app-sidebar-width)] border-r bg-card lg:flex lg:flex-col">
       <div
         className={cx(
           "flex h-[var(--header-height)] items-center border-b",

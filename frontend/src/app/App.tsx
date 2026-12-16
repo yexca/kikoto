@@ -524,8 +524,8 @@ function AuthenticatedApp() {
       <LibraryOnboarding />
       <div
         className={cx(
-          "app-shell min-h-dvh bg-background lg:grid",
-          sidebarCollapsed ? "lg:grid-cols-[4.75rem_minmax(0,1fr)]" : "lg:grid-cols-[13rem_minmax(0,1fr)]",
+          "app-shell min-h-dvh bg-background lg:pl-[var(--app-sidebar-width)]",
+          sidebarCollapsed ? "[--app-sidebar-width:4.75rem]" : "[--app-sidebar-width:13rem]",
         )}
       >
         <AppSidebar
