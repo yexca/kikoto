@@ -172,7 +172,12 @@ or another source route starts over without its `.part`. Requests are limited to
 `/api/media/<id>/download`, `/api/media/<id>/text?format=lyrics`, and
 `/api/assets/covers/...` on the configured server, checked by
 `KikotoAssetRequestPolicy` for every URL and redirect hop. A `.part` resumes
-with `Range`; a `200` answer restarts it and a changed total discards it. A
+with `Range` and an `If-Range` naming the strong `ETag` it was downloaded
+under, which the server derives from the file's path, size, modification time,
+and the platform's file identity and change time, so a file rewritten in place
+is another version even with its size and modification time kept. A `200`
+answer empties the `.part` before its new version is recorded, and a changed
+total discards it. A
 download that no longer fits stops as `insufficient-space`. While
 `manualOffline` is on the downloader makes no request: turning it on cuts the
 running transfer, nothing is scheduled, and a waiting work reports the state

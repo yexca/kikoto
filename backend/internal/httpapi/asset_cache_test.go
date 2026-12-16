@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestServeRevalidatedFileUsesIdentityETag(t *testing.T) {
@@ -52,46 +51,55 @@ func TestServeRevalidatedFileUsesIdentityETag(t *testing.T) {
 	}
 }
 
-func TestServeDownloadFileResumesOnlyTheSameVersion(t *testing.T) {
+// The download route resumes only the version a client names in If-Range: a
+// file rewritten in place to the same length, with its modification time put
+// back, as a timestamp-preserving copy leaves it, is another version.
+func TestDownloadRouteResumesOnlyTheSameVersion(t *testing.T) {
 	t.Parallel()
-	const identity = "RJ00000001/mp3/01.mp3"
-	path := filepath.Join(t.TempDir(), "01.mp3")
-	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	fixture := newLyricsFetchFixture(t, serveLyricsFetchVTT, lyricsFetchVTTURL)
+	createTestAdministrator(t, fixture.server, "root", "synthetic-password")
+	handler := fixture.server.Routes()
+	cookie := loginTestSession(t, handler, "root", "synthetic-password")
+	const file = "mp3/Track1.Original name.mp3"
+	locationID, _ := fixture.location(t, file)
 	get := func(ifRange string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodGet, "/api/media/7/download", nil)
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/media/"+jsonNumber(locationID)+"/download", nil)
+		request.AddCookie(cookie)
 		request.Header.Set("Range", "bytes=4-")
 		if ifRange != "" {
 			request.Header.Set("If-Range", ifRange)
 		}
 		response := httptest.NewRecorder()
-		serveDownloadFile(response, request, path, identity)
+		handler.ServeHTTP(response, request)
 		return response
 	}
 
 	first := get("")
 	etag := first.Header().Get("ETag")
 	if first.Code != http.StatusPartialContent || etag == "" || strings.HasPrefix(etag, "W/") {
-		t.Fatalf("first = %d, ETag %q", first.Code, etag)
+		t.Fatalf("first = %d, ETag %q, body %q", first.Code, etag, first.Body.String())
 	}
-	if resumed := get(etag); resumed.Code != http.StatusPartialContent || resumed.Body.String() != "456789" {
+	if disposition := first.Header().Get("Content-Disposition"); !strings.HasPrefix(disposition, "attachment") {
+		t.Fatalf("Content-Disposition = %q", disposition)
+	}
+	if resumed := get(etag); resumed.Code != http.StatusPartialContent || resumed.Body.String() != "hetic audio" {
 		t.Fatalf("resume of the same version = %d %q", resumed.Code, resumed.Body.String())
 	}
 
-	// The file is replaced by another of the same length.
-	if err := os.WriteFile(path, []byte("abcdefghij"), 0o600); err != nil {
+	path := fixture.absolute(file)
+	before, err := os.Stat(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	later := time.Now().Add(time.Second)
-	if err := os.Chtimes(path, later, later); err != nil {
+	if err := os.WriteFile(path, []byte("replaced audio!"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
 		t.Fatal(err)
 	}
 	restarted := get(etag)
-	if restarted.Code != http.StatusOK || restarted.Body.String() != "abcdefghij" || restarted.Header().Get("ETag") == etag {
-		t.Fatalf("resume after a replacement = %d %q, ETag %q", restarted.Code, restarted.Body.String(), restarted.Header().Get("ETag"))
-	}
-	if disposition := restarted.Header().Get("Content-Disposition"); !strings.HasPrefix(disposition, "attachment") {
-		t.Fatalf("Content-Disposition = %q", disposition)
+	if restarted.Code != http.StatusOK || restarted.Body.String() != "replaced audio!" || restarted.Header().Get("ETag") == etag {
+		t.Fatalf("resume after a rewrite = %d %q, ETag %q", restarted.Code, restarted.Body.String(), restarted.Header().Get("ETag"))
 	}
 }

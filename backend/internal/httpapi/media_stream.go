@@ -138,7 +138,17 @@ func setAttachmentHeaders(w http.ResponseWriter, identity string) {
 }
 
 func setAssetRevisionHeaders(w http.ResponseWriter, info os.FileInfo, identity string) {
-	revision := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d", filepath.ToSlash(identity), info.Size(), info.ModTime().UnixNano())))
+	setRevisionHeaders(w, info, identity, "")
+}
+
+// setRevisionHeaders sets a strong ETag of a file's identity, size, and
+// modification time, and of stamp when it is not empty.
+func setRevisionHeaders(w http.ResponseWriter, info os.FileInfo, identity string, stamp string) {
+	key := fmt.Sprintf("%s\x00%d\x00%d", filepath.ToSlash(identity), info.Size(), info.ModTime().UnixNano())
+	if stamp != "" {
+		key += "\x00" + stamp
+	}
+	revision := sha256.Sum256([]byte(key))
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", fmt.Sprintf("\"%x\"", revision[:16]))
 }
@@ -258,9 +268,9 @@ func (s *Server) downloadMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveDownloadFile sends a stored file as an attachment with a strong ETag
-// of its identity, size, and modification time, so a client resuming with
-// If-Range gets the whole file again once the file changed, even to one of
-// the same length.
+// of its identity, size, modification time, and fileRevisionStamp, so a
+// client resuming with If-Range gets the whole file again once the file
+// changed, even to one of the same length and modification time.
 func serveDownloadFile(w http.ResponseWriter, r *http.Request, filePath string, identity string) {
 	file, err := os.Open(filePath)
 	if err != nil {
@@ -275,7 +285,7 @@ func serveDownloadFile(w http.ResponseWriter, r *http.Request, filePath string, 
 	}
 	setUntrustedFileHeaders(w)
 	setAttachmentHeaders(w, identity)
-	setAssetRevisionHeaders(w, info, identity)
+	setRevisionHeaders(w, info, identity, fileRevisionStamp(file, info))
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 
