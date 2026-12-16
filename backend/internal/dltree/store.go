@@ -3,8 +3,10 @@ package dltree
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +60,9 @@ type SyncState struct {
 	EntryCount    int64   `json:"entryCount"`
 	SkippedCount  int64   `json:"skippedCount"`
 	Syncing       bool    `json:"syncing"`
+	// Fields are the optional entry fields the server declared at the last
+	// complete sync; empty for a server that declares none.
+	Fields []string `json:"fields"`
 }
 
 // Listing is a code an enabled DLTree source's mirror lists.
@@ -88,6 +93,12 @@ type Store struct {
 	syncing map[int64]int
 	// epochs counts each source's invalidations, which mu guards.
 	epochs map[int64]uint64
+
+	// OnNewCodes is called after a sync wrote its listing, with the codes it
+	// added to a mirror that was complete before it (see added_at in the
+	// schema), in code order. A sync that added none, the snapshot that
+	// builds a mirror, and a sync that did not finish writing call nothing.
+	OnNewCodes func(ctx context.Context, sourceID int64, codes []string)
 }
 
 // NewStore returns a store over db.
@@ -148,18 +159,21 @@ func (s *Store) lockIn(locks map[int64]*sync.Mutex, sourceID int64) func() {
 // State reads a source's last sync; a source never synced has StatusNever.
 func (s *Store) State(ctx context.Context, sourceID int64) (SyncState, error) {
 	state := SyncState{LastStatus: StatusNever, Syncing: s.isSyncing(sourceID)}
+	state.Fields = []string{}
 	var revision sql.NullInt64
 	var success, attempt sql.NullString
+	var fields string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count
+		SELECT revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count, fields_json
 		FROM dltree_sync_state WHERE file_source_id = ?`, sourceID).
-		Scan(&revision, &success, &attempt, &state.LastStatus, &state.EntryCount, &state.SkippedCount)
+		Scan(&revision, &success, &attempt, &state.LastStatus, &state.EntryCount, &state.SkippedCount, &fields)
 	if errors.Is(err, sql.ErrNoRows) {
 		return state, nil
 	}
 	if err != nil {
 		return SyncState{}, err
 	}
+	state.Fields = decodeFields(fields)
 	if revision.Valid {
 		state.Revision = &revision.Int64
 	}
@@ -180,6 +194,9 @@ type Result struct {
 	Snapshot bool
 	Revision int64
 	State    SyncState
+	// NewCodes are the codes the sync added to a mirror that was complete
+	// before it, in code order.
+	NewCodes []string
 }
 
 // Sync brings a source's mirror to the server's current revision. It reads
@@ -200,6 +217,11 @@ func (s *Store) SyncAt(ctx context.Context, sourceID int64, reader Reader, now t
 	done()
 	if err != nil {
 		return Result{}, err
+	}
+	if len(result.NewCodes) > 0 && s.OnNewCodes != nil {
+		// The listing is written, so the codes are new even if the caller
+		// stops now.
+		s.OnNewCodes(context.WithoutCancel(ctx), sourceID, result.NewCodes)
 	}
 	result.State, err = s.State(ctx, sourceID)
 	return result, err
@@ -233,7 +255,13 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 	if err != nil {
 		return Result{}, err
 	}
-	if state.Revision != nil && *state.Revision == health.Revision {
+	fields := declaredFields(health.Fields)
+	// A server that declares other optional fields than at the last sync,
+	// such as one upgraded to send more, changed what every entry carries,
+	// while its changes since the stored revision name only the entries that
+	// changed: the sync reads a snapshot so each entry carries them.
+	sameFields := slices.Equal(fields, state.Fields)
+	if state.Revision != nil && *state.Revision == health.Revision && sameFields {
 		unlock := s.writeLock(sourceID)
 		defer unlock()
 		if s.Epoch(sourceID) != epoch {
@@ -248,17 +276,23 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 	// A revision below the stored one is a server that started its history
 	// again, such as after a rebuild: the changes since the stored revision
 	// say nothing about it, so the sync reads a snapshot.
-	if since != nil && health.Revision < *since {
+	if since != nil && (health.Revision < *since || !sameFields) {
 		since = nil
 	}
+	// A mirror with a stored revision was complete before this sync, so a
+	// code the sync adds to it is new; the snapshot that builds a mirror adds
+	// nothing new.
+	complete := state.Revision != nil
 	for restarts := 0; ; {
 		listing, err := readListing(ctx, reader, since)
 		switch {
 		case err == nil:
-			if err := s.apply(ctx, sourceID, listing, stamp, epoch); err != nil {
+			listing.fields = fields
+			added, err := s.apply(ctx, sourceID, listing, stamp, epoch, complete)
+			if err != nil {
 				return Result{}, err
 			}
-			return Result{Snapshot: listing.snapshot, Revision: listing.revision}, nil
+			return Result{Snapshot: listing.snapshot, Revision: listing.revision, NewCodes: added}, nil
 		case since != nil && IsSinceExpired(err):
 			since = nil
 		case IsRevisionChanged(err) || errors.Is(err, ErrListingUnstable):
@@ -277,6 +311,8 @@ type listing struct {
 	revision int64
 	entries  map[string]Entry
 	skipped  int64
+	// fields are the optional fields the server declared for the listing.
+	fields []string
 }
 
 // readListing reads every page of one listing at one revision.
@@ -330,70 +366,112 @@ const applyBatchSize = 500
 // readable while it is written. A sync stopped partway leaves rows of the new
 // revision beside the old revision's state; the next sync reads the changes
 // since that revision again, or a snapshot, and settles them.
-func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string, epoch uint64) error {
+//
+// complete says the mirror was complete before the sync: a code it stores
+// that the mirror did not hold is then stamped added and returned, in code
+// order. A code the mirror holds keeps its stamp, so a new title does not make
+// it new again.
+func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string, epoch uint64, complete bool) ([]string, error) {
 	unlock := s.writeLock(sourceID)
 	defer unlock()
 	if s.Epoch(sourceID) != epoch {
-		return ErrSourceChanged
+		return nil, ErrSourceChanged
+	}
+	var held map[string]bool
+	if listed.snapshot || complete {
+		var err error
+		if held, err = s.mirroredCodes(ctx, sourceID); err != nil {
+			return nil, err
+		}
 	}
 	writes := make([]Entry, 0, len(listed.entries))
+	added := []string{}
 	for _, entry := range listed.entries {
 		writes = append(writes, entry)
+		if complete && !entry.Deleted && !held[entry.Code] {
+			added = append(added, entry.Code)
+		}
 	}
+	slices.Sort(added)
 	if listed.snapshot {
-		stale, err := s.unlistedCodes(ctx, sourceID, listed.entries)
-		if err != nil {
-			return err
+		for code := range held {
+			if _, ok := listed.entries[code]; !ok {
+				writes = append(writes, Entry{Code: code, Deleted: true})
+			}
 		}
-		for _, code := range stale {
-			writes = append(writes, Entry{Code: code, Deleted: true})
-		}
+	}
+	// Written in code order, a batch changes neighbouring index pages rather
+	// than pages all over the mirror, which keeps each commit and the
+	// checkpoints it runs small.
+	slices.SortFunc(writes, func(a, b Entry) int { return strings.Compare(a.Code, b.Code) })
+	addedAt := ""
+	if complete {
+		addedAt = stamp
 	}
 	for start := 0; start < len(writes); start += applyBatchSize {
-		if err := s.applyBatch(ctx, sourceID, writes[start:min(start+applyBatchSize, len(writes))], stamp); err != nil {
-			return err
+		if err := s.applyBatch(ctx, sourceID, writes[start:min(start+applyBatchSize, len(writes))], stamp, addedAt); err != nil {
+			return nil, err
 		}
 	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO dltree_sync_state (
-			file_source_id, revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count
+			file_source_id, revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count, fields_json
 		)
-		VALUES (?, ?, ?, ?, ?, (SELECT COUNT(*) FROM dltree_entry WHERE file_source_id = ?), ?)
+		VALUES (?, ?, ?, ?, ?, (SELECT COUNT(*) FROM dltree_entry WHERE file_source_id = ?), ?, ?)
 		ON CONFLICT(file_source_id) DO UPDATE SET
 			revision = excluded.revision,
 			last_success_at = excluded.last_success_at,
 			last_attempt_at = excluded.last_attempt_at,
 			last_status = excluded.last_status,
 			entry_count = excluded.entry_count,
-			skipped_count = excluded.skipped_count`,
-		sourceID, listed.revision, stamp, stamp, StatusOK, sourceID, listed.skipped)
-	return err
+			skipped_count = excluded.skipped_count,
+			fields_json = excluded.fields_json`,
+		sourceID, listed.revision, stamp, stamp, StatusOK, sourceID, listed.skipped, encodeFields(listed.fields))
+	if err != nil {
+		return nil, err
+	}
+	return added, nil
 }
 
-// unlistedCodes returns the mirrored codes a snapshot no longer lists. It
-// reads, so it holds no write.
-func (s *Store) unlistedCodes(ctx context.Context, sourceID int64, listed map[string]Entry) ([]string, error) {
+// mirroredCodes reads every code a source's mirror holds. It reads, so it
+// holds no write.
+func (s *Store) mirroredCodes(ctx context.Context, sourceID int64) (map[string]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT code FROM dltree_entry WHERE file_source_id = ?`, sourceID)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var stale []string
+	held := map[string]bool{}
 	for rows.Next() {
 		var code string
 		if err := rows.Scan(&code); err != nil {
 			return nil, err
 		}
-		if _, ok := listed[code]; !ok {
-			stale = append(stale, code)
-		}
+		held[code] = true
 	}
-	return stale, rows.Err()
+	return held, rows.Err()
+}
+
+func encodeFields(fields []string) string {
+	data, err := json.Marshal(declaredFields(fields))
+	if err != nil {
+		return "[]"
+	}
+	return string(data)
+}
+
+func decodeFields(raw string) []string {
+	var fields []string
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return []string{}
+	}
+	return declaredFields(fields)
 }
 
 // applyBatch writes one batch of a listing in one transaction: a deleted
-// entry drops its code, any other entry is stored.
-func (s *Store) applyBatch(ctx context.Context, sourceID int64, entries []Entry, stamp string) error {
+// entry drops its code, any other entry is stored. A code the mirror did not
+// hold is stamped addedAt, or left unstamped when addedAt is "".
+func (s *Store) applyBatch(ctx context.Context, sourceID int64, entries []Entry, stamp, addedAt string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -404,36 +482,73 @@ func (s *Store) applyBatch(ctx context.Context, sourceID int64, entries []Entry,
 		return err
 	}
 	defer func() { _ = upsert.Close() }()
+	codes := make([]string, 0, len(entries))
 	for _, entry := range entries {
+		codes = append(codes, entry.Code)
 		if entry.Deleted {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, entry.Code); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := upsert.ExecContext(ctx, entryArgs(sourceID, entry, stamp)...); err != nil {
+		if _, err := upsert.ExecContext(ctx, entryArgs(sourceID, entry, stamp, addedAt)...); err != nil {
 			return err
 		}
+	}
+	if err := mergeCodes(ctx, tx, codes); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
 
+// upsertEntrySQL stores an entry. added_at is written only when the code is
+// inserted; an update keeps it.
 const upsertEntrySQL = `
-	INSERT INTO dltree_entry (file_source_id, code, title, circle, size_bytes, changed_revision, synced_at)
-	VALUES (?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO dltree_entry (file_source_id, code, title, circle, size_bytes, changed_revision, synced_at,
+		added_at, voice_actors_json, sale_date, work_type, listed_revision, search_title, search_circle, search_voices)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(file_source_id, code) DO UPDATE SET
 		title = excluded.title,
 		circle = excluded.circle,
 		size_bytes = excluded.size_bytes,
 		changed_revision = excluded.changed_revision,
-		synced_at = excluded.synced_at`
+		synced_at = excluded.synced_at,
+		voice_actors_json = excluded.voice_actors_json,
+		sale_date = excluded.sale_date,
+		work_type = excluded.work_type,
+		listed_revision = excluded.listed_revision,
+		search_title = excluded.search_title,
+		search_circle = excluded.search_circle,
+		search_voices = excluded.search_voices`
 
-func entryArgs(sourceID int64, entry Entry, stamp string) []any {
+func entryArgs(sourceID int64, entry Entry, stamp, addedAt string) []any {
 	var size any
 	if entry.SizeBytes != nil && *entry.SizeBytes >= 0 {
 		size = *entry.SizeBytes
 	}
-	return []any{sourceID, entry.Code, clipped(entry.Title), clipped(entry.Circle), size, entry.ChangedRevision, stamp}
+	var added, voices, listedRevision any
+	if addedAt != "" {
+		added = addedAt
+	}
+	if entry.VoiceActors != nil {
+		data, err := json.Marshal(entry.VoiceActors)
+		if err == nil {
+			voices = string(data)
+		}
+	}
+	if entry.ListedRevision != nil {
+		listedRevision = *entry.ListedRevision
+	}
+	title, circle := clipped(entry.Title), clipped(entry.Circle)
+	folded := foldEntry(textOf(title), textOf(circle), entry.VoiceActors)
+	return []any{sourceID, entry.Code, title, circle, size, entry.ChangedRevision, stamp,
+		added, voices, clipped(entry.SaleDate), clipped(entry.WorkType), listedRevision,
+		folded.title, folded.circle, folded.voices}
+}
+
+func textOf(value any) string {
+	text, _ := value.(string)
+	return text
 }
 
 func clipped(value *string) any {
@@ -456,6 +571,9 @@ type Execer interface {
 // the next sync starts from a snapshot. Run it in the transaction that saves
 // the address.
 func Clear(ctx context.Context, db Execer, sourceID int64) error {
+	if err := dropSourceFromListing(ctx, db, sourceID); err != nil {
+		return err
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ?`, sourceID); err != nil {
 		return err
 	}
@@ -530,11 +648,14 @@ func (s *Store) ApplyLookup(ctx context.Context, sourceID int64, result LookupRe
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	codes := []string{}
 	for _, entry := range result.Found {
 		if entry.Code = workcode.NormalizeCatalog(entry.Code); entry.Code == "" || entry.Deleted {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, upsertEntrySQL, entryArgs(sourceID, entry, stamp)...); err != nil {
+		codes = append(codes, entry.Code)
+		// A live answer is not a sync: a code it adds is not new.
+		if _, err := tx.ExecContext(ctx, upsertEntrySQL, entryArgs(sourceID, entry, stamp, "")...); err != nil {
 			return err
 		}
 	}
@@ -542,9 +663,13 @@ func (s *Store) ApplyLookup(ctx context.Context, sourceID int64, result LookupRe
 		if code = workcode.NormalizeCatalog(code); code == "" {
 			continue
 		}
+		codes = append(codes, code)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM dltree_entry WHERE file_source_id = ? AND code = ?`, sourceID, code); err != nil {
 			return err
 		}
+	}
+	if err := mergeCodes(ctx, tx, codes); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE dltree_sync_state SET entry_count = (SELECT COUNT(*) FROM dltree_entry WHERE file_source_id = ?)

@@ -239,7 +239,16 @@ export function RemoteSourceDialog({
               />
             </SettingsRow>
             {dltree && <DLTreeSyncRows source={source} readOnly={readOnly} onChange={onChange} />}
-            {openList && <OpenListAutoFillRows source={source} readOnly={readOnly} onChange={onChange} />}
+            {(openList || dltree) && (
+              <OpenListAutoFillRows
+                source={source}
+                readOnly={readOnly}
+                description={t(
+                  dltree ? "sourceSetup.dltreeAutoFillCardsDescription" : "sourceSetup.autoFillCardsDescription",
+                )}
+                onChange={onChange}
+              />
+            )}
             {!manualType && (
               <SettingsRow
                 title={t("sourceSetup.metadataCapability")}

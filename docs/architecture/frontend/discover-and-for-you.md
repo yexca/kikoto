@@ -1,15 +1,16 @@
 # Discover and For You
 
-How Discover's release feed, Rankings, and Watch views and the For you page
+How Discover's release feed, Rankings, Listed, and Watch views and the For you page
 present works, follow their workflows, and keep their state in the address.
 
 ## Discover
 
 The Discover page (`/discover`) is where to find what to listen to next. A
 `/subscriptions` address redirects to it with its query, and `?view=for-you`
-redirects to the For you page. It switches between three views, the release
-feed, Rankings (`?view=rankings`), and Watch (`?view=watch`, for accounts that
-can run workflows; any other account sees the release feed), as tabs along the
+redirects to the For you page. It switches between four views, the release
+feed, Rankings (`?view=rankings`), Listed (`?view=listed`, while the DLTree
+summary reports an enabled source), and Watch (`?view=watch`, for accounts
+that can run workflows; any other account sees the release feed), as tabs along the
 top of the page with the page toolbar at the end of the same row (below the
 tabs on a phone), and composes its settings as a dialog of one fixed height on
 every tab, and as a sheet on phones; closing the dialog returns focus to the
@@ -19,13 +20,14 @@ options, and the settings icon, in that order.
 The feed, the subscription list, the schedule panel, and the subscribe button
 that circle, series, and voice actor pages render live in
 `features/subscriptions`; the Rankings view, its settings, and the shared
-ranking state live in `features/rankings`; and the Watch view, the watch
+ranking state live in `features/rankings`; the Listed view lives in
+`features/listed`; and the Watch view, the watch
 configuration, and their shared state live in
 `features/workflows/availability-watch`.
 
 ### Shared Cards
 
-The three views and For you compose the same card parts from shared code.
+The views and For you compose the same card parts from shared code.
 Their cards follow one display choice, kept apart from the Library's, offering
 every card mode and starting with simple cards, in the shared work collection
 grid. Each card is a fixed-height context strip above the layout card, with
@@ -72,6 +74,37 @@ times, and a schedule summary that expands the row in place to edit the
 interval and depth, pull it alone, or delete it after a confirmation; earlier
 annual years and the history retention each collapse into one line.
 Below the shared line, one line per pulling workflow states its latest pull.
+
+### Listed
+
+Listed (`features/listed`) browses the works enabled DLTree sources list,
+through `lib/dltreeApi.ts`. The page reads the DLTree summary once: it decides
+whether the tab shows, puts an unseen dot on it, offers a source picker in the
+page toolbar when there are several sources, and gives the card coverage and
+the optional list fields (a type filter needs `workType`). Opening the view
+records the visit. The view stacks three sections, New listings, Maybe like,
+and All, whose state lives in the address beside `view=listed`: `section`
+(scrolled to once), `source`, `batch`, `newOwned`, and `newPage` for New
+listings, and `browse=circles`, `q`, `ownership`, repeated `type`, `tag`,
+`circle`, and `voice` terms (a leading `-` excludes), `order`, `desc`, and
+`page` for All; `listedModel.ts` reads and writes them, leaving defaults out,
+and leaving the view removes them. Filter changes replace the history entry,
+and paging or browsing pushes one.
+
+Items follow the rankings' work-or-fallback shape: a work renders as in the
+Library, and any other code renders its fallback, with a listing-only badge
+while the server fills its card. A page holding listing-only items reads
+itself again every 10 seconds, at most six times. Maybe like keeps each
+source's draw in memory for the tab, renders the For you reason label (the
+`features/for-you` entry), and, for an account with `sources:write`, offers
+the directed card fill the response proposes behind the OpenList fill
+confirmation, then follows its progress, read again while it runs, with Stop. Circle tiles reuse the availability meter with a striped
+listed segment and open the circle page with `?availability=listed` when the
+circle is known. The page size (24, 48, or 96) is a per-device preference in
+the display options.
+
+The release feed and Rankings take a Listed only switch (`?listedOnly=1`)
+while the view is available, and pass `listedOnly=true` to their endpoints.
 
 ### Watch
 
@@ -121,7 +154,8 @@ alone, and the subscriptions on `favorites:write`; Demo disables both. A
 manual run's notice carries the run it queued.
 
 `?panel=subscriptions`, `?panel=rankings`, or `?panel=watch` opens the
-settings, and the settings button opens the tab of the current view. `?page=`
+settings, and the settings button opens the tab of the current view; Listed
+opens the subscriptions tab. `?page=`
 names the feed page.
 
 ## For You

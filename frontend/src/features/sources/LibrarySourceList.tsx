@@ -23,6 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import type { FileSource, LibraryLayout, LibraryPool } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { DLTreeCardsStatus } from "./DLTreeCards";
 import { DLTreeSyncStatus } from "./DLTreeSyncStatus";
 import { OpenListIndexPanel } from "./OpenListIndexPanel";
 import { OpenListIndexStatus } from "./OpenListIndexStatus";
@@ -169,6 +170,14 @@ export function LibrarySourceList({
                     {sourceCheck && <div className="min-w-0 pl-5 text-xs">{sourceCheck}</div>}
                     {!sourceServesFiles(source) && (
                       <DLTreeSyncStatus source={source} readOnly={readOnly} onSynced={onSourceChanged} />
+                    )}
+                    {!sourceServesFiles(source) && source.sync?.cards && source.sync.cards.codes > 0 && (
+                      <DLTreeCardsStatus
+                        source={source}
+                        cards={source.sync.cards}
+                        readOnly={readOnly}
+                        onSourceChanged={onSourceChanged}
+                      />
                     )}
                     {source.sourceType === OPENLIST_SOURCE_TYPE && source.openListIndex && (
                       <OpenListIndexStatus

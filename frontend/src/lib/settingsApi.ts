@@ -213,9 +213,13 @@ export type FileSource = {
     autoSync?: boolean;
     /** Hours between a DLTree source's automatic mirror syncs. */
     syncIntervalHours?: number;
-    /** Whether an OpenList source fills, after each index run, the cards of the codes it found new. */
+    /**
+     * Whether an OpenList source fills, after each index run, the cards of the
+     * codes it found new, and a DLTree source, after each sync, the cards of
+     * the codes the sync newly listed.
+     */
     autoFillCards?: boolean;
-    /** Whether an OpenList source's automatic card fill also caches covers. */
+    /** Whether an OpenList or DLTree source's automatic card fill also caches covers. */
     autoFillCovers?: boolean;
   };
   endpoint: {

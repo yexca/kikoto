@@ -1,6 +1,5 @@
 import { ArrowUpRight, CircleAlert, Image, RefreshCw, Rss } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,7 +72,12 @@ import {
   replaceVoiceRouteKey,
   voiceReturnLabelForLocation,
 } from "@/lib/voiceNavigationState";
-import { voiceWorkRemoteTarget, type VoiceWorkFilter, type VoiceWorkView } from "@/pages/voiceWorkModel";
+import {
+  voiceWorkFilterOptions,
+  voiceWorkRemoteTarget,
+  type VoiceWorkFilter,
+  type VoiceWorkView,
+} from "@/pages/voiceWorkModel";
 import {
   isVoiceBulkSelectable,
   isVoiceWorkFetchable,
@@ -86,16 +90,6 @@ import { VoiceWorkCard } from "@/pages/voice/VoiceWorkCard";
 // A stable empty page keeps the selection sync effect from re-running while a
 // voice actor's works are absent.
 const emptyVoiceWorks: VoiceWorkView[] = [];
-
-function voiceWorkFilterOptions(t: TFunction): readonly { value: VoiceWorkFilter; label: string }[] {
-  return [
-    { value: "all", label: t("detailActions.allWorks") },
-    { value: "available", label: t("content.available") },
-    { value: "local", label: t("detailActions.local") },
-    { value: "remote", label: t("detailActions.remote") },
-    { value: "missing", label: t("detailActions.missing") },
-  ];
-}
 
 type VoiceRouteState =
   | { status: "loading" }
@@ -744,6 +738,7 @@ function VoiceDetailView({ personId, routeKey, active }: { personId: number; rou
                 { key: "works", label: t("detailActions.works"), count: detail.knownWorks },
                 { key: "local", label: t("detailActions.local"), count: detail.localWorks },
                 { key: "remote", label: t("detailActions.remote"), count: detail.remoteWorks },
+                { key: "listed", label: t("detailActions.listed"), count: detail.listedWorks ?? 0 },
                 {
                   key: "missing",
                   label: t("detailActions.missing"),
@@ -803,7 +798,7 @@ function VoiceDetailView({ personId, routeKey, active }: { personId: number; rou
           filterLabel={t("sheets.voiceWorkAvailability")}
           filter={filter}
           defaultFilter="all"
-          filterOptions={voiceWorkFilterOptions(t)}
+          filterOptions={voiceWorkFilterOptions(t, detail.listedWorks !== undefined)}
           onFilterChange={changeWorkFilter}
           // The summary's Works count states the size, so the caption keeps only the page.
           caption={<CreatorWorkCaption page={currentPage} totalPages={totalPages} />}

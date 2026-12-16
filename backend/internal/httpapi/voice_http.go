@@ -102,12 +102,21 @@ func (s *Server) getVoice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	detail := voiceDetail{voiceSummary: summary, Works: works, RemoteMatches: []voiceRemoteSourceSet{}, MetadataMissingWorks: len(missing)}
+	if !localOnlyRequest(r.Context()) {
+		detail.ListedWorks, err = s.dltreeListedCount(r.Context(), func() (int, error) {
+			_, _, total, err := s.voiceWorksLogicalPage(r.Context(), userID, personID, voiceWorksQuery{Page: 1, PageSize: 1, Availability: circleWorksListed})
+			return total, err
+		})
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		voiceDetail
 		AliasRecords []voiceAlias `json:"aliasRecords"`
-	}{voiceDetail: voiceDetail{
-		voiceSummary: summary, Works: works, RemoteMatches: []voiceRemoteSourceSet{}, MetadataMissingWorks: len(missing),
-	}, AliasRecords: aliases})
+	}{voiceDetail: detail, AliasRecords: aliases})
 }
 
 func (s *Server) getVoiceWorks(w http.ResponseWriter, r *http.Request) {

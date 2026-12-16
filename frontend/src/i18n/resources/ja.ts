@@ -385,6 +385,9 @@ const adminToolsJapanese = {
     autoFillCardsDescription:
       "インデックスの実行ごとに、新しく見つかった作品のカードを DLsite に問い合わせます。すでにインデックスにある作品は「残りを取得」でのみ取得します。",
     autoFillCovers: "カバーもキャッシュする",
+    dltreeCardsAddressChanged: "DLTree のアドレスが変わったため、前回のカード取得は停止しました",
+    dltreeAutoFillCardsDescription:
+      "同期のたびに、新しく収録された作品のカードを DLsite に問い合わせます。ほかの収録作品のカードは、閲覧されたときに取得します。",
     dltreeSyncNow: "今すぐ同期",
     dltreeSynced: "一覧を同期しました",
     dltreeSyncFailed: "一覧を同期できませんでした",

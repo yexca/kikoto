@@ -2538,6 +2538,7 @@ export const surfaceHant = {
     origin: "原版",
   },
   detailActions: {
+    listed: "收錄",
     resume: "繼續",
     resumeSavedPlayback: "繼續已儲存的播放進度",
     play: "播放",

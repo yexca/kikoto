@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
@@ -18,7 +19,7 @@ type voiceWorksQuery struct {
 	Page     int
 	PageSize int
 	Query    string
-	// Availability is all, available, local, remote, or missing.
+	// Availability is all, available, local, remote, missing, or listed.
 	Availability string
 	// Sort is release, code, title, rating, or sales; empty sorts by release.
 	Sort string
@@ -63,7 +64,7 @@ func parseVoiceWorksQuery(r *http.Request) voiceWorksQuery {
 	}
 	availability := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("availability")))
 	switch availability {
-	case "available", "local", "remote", "missing":
+	case "available", "local", "remote", "missing", circleWorksListed:
 	default:
 		availability = "all"
 	}
@@ -318,6 +319,8 @@ func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int
 		case "missing":
 			// A source that failed, or was never checked, is not a missing work.
 			where = append(where, "NOT "+available+" AND COALESCE(observation_flags.has_missing, 0) = 1")
+		case circleWorksListed:
+			where = append(where, "NOT "+available+" AND "+dltree.ListedCondition("candidates.logical_code"))
 		}
 	}
 	if needle := searchtext.Fold(worksQuery.Query); needle != "" {

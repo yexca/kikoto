@@ -25,9 +25,9 @@
   "frontend/src/features/work-detail/PersistedWorkDetail.tsx": 857,
   "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1501,
   "frontend/src/features/work-detail/workflows/RemoteFetchWorkspaceDialog.tsx": 1071,
-  "frontend/src/pages/circle/CircleDetailPage.tsx": 1001,
+  "frontend/src/pages/circle/CircleDetailPage.tsx": 992,
   "frontend/src/pages/FavoritesPage.tsx": 808,
   "frontend/src/pages/LibraryPage.tsx": 926,
   "frontend/src/pages/MaintenancePage.tsx": 951,
-  "frontend/src/pages/voice/VoiceDetailPage.tsx": 983
+  "frontend/src/pages/voice/VoiceDetailPage.tsx": 978
 }

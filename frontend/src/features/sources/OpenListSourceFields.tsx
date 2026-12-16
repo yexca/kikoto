@@ -87,17 +87,21 @@ export function OpenListSourceFields({
 }
 
 /**
- * Whether an OpenList source fills, after each index run, the cards of the
- * works that run found new, and whether that fill also caches their covers.
- * The cover option shows only while the fill is on.
+ * Whether a source fills the cards of the works it finds new, an OpenList
+ * source after each index run and a DLTree source after each sync, and
+ * whether that fill also caches their covers. The cover option shows only
+ * while the fill is on.
  */
 export function OpenListAutoFillRows({
   source,
   readOnly,
+  description,
   onChange,
 }: {
   source: FileSource;
   readOnly: boolean;
+  /** What the fill asks for, in the source type's terms. */
+  description: string;
   onChange: (source: FileSource) => void;
 }) {
   const { t } = useTranslation();
@@ -106,7 +110,7 @@ export function OpenListAutoFillRows({
     onChange({ ...source, config: { ...source.config, ...next } });
   return (
     <>
-      <SettingsRow title={t("sourceSetup.autoFillCards")} description={t("sourceSetup.autoFillCardsDescription")}>
+      <SettingsRow title={t("sourceSetup.autoFillCards")} description={description}>
         <Switch
           checked={autoFill}
           disabled={readOnly}

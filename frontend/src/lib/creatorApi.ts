@@ -150,6 +150,11 @@ export type CircleDetail = CircleSummary & {
   series: CircleSeries[];
   /** The whole circle's catalog works without metadata, whatever page or filter; Retry metadata targets exactly these. */
   metadataMissingWorks?: number;
+  /**
+   * Unavailable catalog works an enabled DLTree source lists, whatever page or
+   * filter; absent while no DLTree source is enabled.
+   */
+  listedWorks?: number;
   /** Newest follow run for this circle, so the page can follow a queued refresh across reloads. */
   refresh?: CreatorRefreshRun | null;
 };
@@ -303,7 +308,7 @@ export type VoiceWorksOptions = {
   page?: number;
   pageSize?: number;
   query?: string;
-  /** all, available, local, remote, or missing; omitted keeps every work. */
+  /** all, available, local, remote, missing, or listed; omitted keeps every work. */
   availability?: string;
   /** Omitted orders by newest release first. */
   sort?: string;
@@ -377,6 +382,8 @@ export type VoiceDetail = VoiceSummary & {
   remoteMatches: VoiceRemoteSourceSet[];
   /** Known works without a provider snapshot; Retry metadata targets exactly these. */
   metadataMissingWorks?: number;
+  /** Unavailable works an enabled DLTree source lists; absent while no DLTree source is enabled. */
+  listedWorks?: number;
 };
 
 function creatorListSearch(options: CreatorListOptions) {

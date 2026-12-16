@@ -29,12 +29,17 @@ function circleNavigationStorageKey(storageScope: string) {
   return accountScopeKey(lastCircleListLocationName, storageScope);
 }
 
-export function openCircleRoute(externalId: string) {
+/**
+ * Opens a circle's page. `availability` opens its catalog works filtered,
+ * such as `listed` for the works a list source lists.
+ */
+export function openCircleRoute(externalId: string, options: { availability?: string } = {}) {
   const returnTo = currentCircleReturnPath();
+  const query = options.availability ? `?${new URLSearchParams({ availability: options.availability })}` : "";
   window.history.pushState(
     historyStateWithReturn(returnTo, circleReturnLabelForLocation(returnTo)),
     "",
-    `/circles/${encodeURIComponent(externalId)}`,
+    `/circles/${encodeURIComponent(externalId)}${query}`,
   );
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
 }

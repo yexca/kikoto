@@ -2534,6 +2534,7 @@ export const surfaceHans = {
     origin: "原版",
   },
   detailActions: {
+    listed: "收录",
     resume: "继续",
     resumeSavedPlayback: "继续已保存的播放进度",
     play: "播放",

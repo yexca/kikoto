@@ -226,7 +226,7 @@ func (s *Server) getRanking(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_request", err.Error(), false)
 			return
 		}
-		writeJSON(w, http.StatusOK, page)
+		s.writeRankingPage(w, r, page)
 		return
 	}
 	list, err := s.loadVisibleRankingList(r.Context(), user, id)
@@ -253,7 +253,7 @@ func (s *Server) getRanking(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, page)
+	s.writeRankingPage(w, r, page)
 }
 
 // loadVisibleRankingList hides a switched-off list from accounts that cannot

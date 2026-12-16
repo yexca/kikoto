@@ -142,7 +142,33 @@ func (s *Server) fillCircleStats(ctx context.Context, userID int64, item *circle
 	if item.MissingWorks < 0 {
 		item.MissingWorks = 0
 	}
-	return nil
+	item.ListedWorks, err = s.dltreeListedCount(ctx, func() (int, error) {
+		_, total, err := s.circleCatalogLogicalPage(ctx, item.ID, circleWorksQuery{Page: 1, PageSize: 1, Availability: circleWorksListed})
+		return total, err
+	})
+	return err
+}
+
+// circleWorksListed is the availability filter that keeps the works no
+// source plays that an enabled DLTree source lists.
+const circleWorksListed = "listed"
+
+// dltreeListedCount counts with count while a DLTree source is enabled, and
+// is nil otherwise: a circle's or voice actor's listedWorks, the works no
+// source plays that an enabled DLTree source lists, on its detail only.
+func (s *Server) dltreeListedCount(ctx context.Context, count func() (int, error)) (*int, error) {
+	if s.dltree == nil {
+		return nil, nil
+	}
+	enabled, err := s.dltree.HasEnabledSource(ctx)
+	if err != nil || !enabled {
+		return nil, err
+	}
+	total, err := count()
+	if err != nil {
+		return nil, err
+	}
+	return &total, nil
 }
 
 func setCircleSyncState(item *circleSummary, freshnessDays int, now time.Time) {

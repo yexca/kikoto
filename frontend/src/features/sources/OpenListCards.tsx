@@ -34,33 +34,61 @@ import {
 } from "./openListCardsModel";
 
 /**
+ * How a cards section reaches its source: start a fill, stop the running
+ * one, and read the source again to show a fill another control started.
+ * Each call hands what the source answered to the caller itself.
+ */
+export type CardFillControls = {
+  start: (request: OpenListCardFillRequest) => Promise<void>;
+  stop: () => Promise<void>;
+  reload: () => Promise<void>;
+};
+
+/** The card fill controls of an OpenList source's index. */
+export function openListCardFillControls(
+  sourceId: number,
+  onState: (state: OpenListIndexState) => void,
+): CardFillControls {
+  return {
+    start: async (request) => onState(await api.startOpenListCardFill(sourceId, request)),
+    stop: async () => onState(await api.stopOpenListCardFill(sourceId)),
+    reload: async () => onState(await api.getOpenListIndex(sourceId)),
+  };
+}
+
+/**
  * A source's work cards under its index: how many codes a card covers, how
  * many DLsite does not list, how many failed, why the last fill stopped early,
  * and the controls the state calls for: Fill and Retry, or Stop, and a refresh of
  * old cards or a recheck of the codes not found. A running fill shows its
  * progress, its estimate, and when a DLsite pause ends. `compact` fits a
- * source card in Settings.
+ * source card in Settings. Without `fillRemaining`, the section offers no
+ * fill of every code left, only the bounded refresh, recheck, and retry.
+ * `setChangedText` names what changed when the set of codes did, for a source
+ * whose codes do not come from a folder.
  */
 export function OpenListCardsSection({
-  sourceId,
+  controls,
   cards,
   readOnly,
   compact = false,
-  onState,
+  fillRemaining = true,
+  setChangedText,
 }: {
-  sourceId: number;
+  controls: CardFillControls;
   cards: OpenListCards;
   /** Demo and viewers who cannot manage sources see the cards without controls. */
   readOnly: boolean;
   compact?: boolean;
-  onState: (state: OpenListIndexState) => void;
+  fillRemaining?: boolean;
+  setChangedText?: string;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { resolvedLocale } = useLocale();
   const [stopping, setStopping] = useState(false);
   const number = (value: number) => formatNumber(value, resolvedLocale);
-  const actions = openListCardsActions(cards);
+  const actions = openListCardsActions(cards).filter((action) => fillRemaining || action !== "fill");
   const parts = [
     t("openListIndex.cards.coverage", { covered: number(openListCardsCovered(cards)), total: number(cards.codes) }),
   ];
@@ -68,7 +96,7 @@ export function OpenListCardsSection({
   const stop = async () => {
     setStopping(true);
     try {
-      onState(await api.stopOpenListCardFill(sourceId));
+      await controls.stop();
     } catch (error) {
       toast.notify(toastFromError(error, t("openListIndex.cards.stopFailed")));
     } finally {
@@ -97,7 +125,9 @@ export function OpenListCardsSection({
           {stopReason && (
             <span className={cn(stopReason !== "canceled" && "text-warning-foreground")}>
               {" · "}
-              {t(`openListIndex.cards.stopped.${stopReason}`)}
+              {stopReason === "set_changed" && setChangedText
+                ? setChangedText
+                : t(`openListIndex.cards.stopped.${stopReason}`)}
             </span>
           )}
         </p>
@@ -119,14 +149,13 @@ export function OpenListCardsSection({
               ) : (
                 <OpenListCardFillButton
                   key={action}
-                  sourceId={sourceId}
+                  controls={controls}
                   count={action === "retry" ? cards.failed : cards.remaining}
                   secondsPerRequest={cards.secondsPerRequest}
                   mode={action}
                   variant={variant}
                   className={buttonClass}
                   iconClassName={iconClass}
-                  onState={onState}
                 />
               ),
             )}
@@ -137,7 +166,7 @@ export function OpenListCardsSection({
         <div className="flex min-w-0 flex-wrap gap-1">
           {canRefresh && (
             <OpenListCardFillButton
-              sourceId={sourceId}
+              controls={controls}
               count={cards.found}
               coverage={cards}
               secondsPerRequest={cards.secondsPerRequest}
@@ -145,19 +174,17 @@ export function OpenListCardsSection({
               variant="ghost"
               className={cn(buttonClass, "text-muted-foreground")}
               iconClassName={iconClass}
-              onState={onState}
             />
           )}
           {canRecheck && (
             <OpenListCardFillButton
-              sourceId={sourceId}
+              controls={controls}
               count={cards.notFound}
               secondsPerRequest={cards.secondsPerRequest}
               mode="recheck"
               variant="ghost"
               className={cn(buttonClass, "text-muted-foreground")}
               iconClassName={iconClass}
-              onState={onState}
             />
           )}
         </div>
@@ -167,7 +194,8 @@ export function OpenListCardsSection({
   );
 }
 
-function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
+/** A running fill's progress bar with what it is doing and the time left, or when a DLsite pause ends. */
+export function OpenListCardFillProgress({ cards }: { cards: OpenListCards }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
   const progress = openListCardsProgress(cards);
@@ -223,7 +251,7 @@ type OpenListCardFillMode = "fill" | "retry" | "refresh" | "recheck";
 
 /** Starts a card fill after the administrator confirmed it. */
 export function OpenListCardFillButton({
-  sourceId,
+  controls,
   count,
   coverage,
   secondsPerRequest,
@@ -233,9 +261,8 @@ export function OpenListCardFillButton({
   variant = "outline",
   className,
   iconClassName = "h-4 w-4",
-  onState,
 }: {
-  sourceId: number;
+  controls: CardFillControls;
   /** The codes the fill would ask DLsite about; for a refresh, every found card. */
   count: number;
   /** The coverage a refresh counts its old cards from. */
@@ -247,7 +274,6 @@ export function OpenListCardFillButton({
   variant?: "outline" | "ghost";
   className?: string;
   iconClassName?: string;
-  onState: (state: OpenListIndexState) => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -258,13 +284,13 @@ export function OpenListCardFillButton({
     setConfirming(false);
     setStarting(true);
     try {
-      onState(await api.startOpenListCardFill(sourceId, request));
+      await controls.start(request);
     } catch (error) {
       toast.notify(toastFromError(error, t("openListIndex.cards.startFailed")));
       // A fill started meanwhile: show it.
       if (error instanceof ApiError && error.code === OPENLIST_CARD_FILL_ACTIVE) {
         try {
-          onState(await api.getOpenListIndex(sourceId));
+          await controls.reload();
         } catch {
           // What is shown stays.
         }

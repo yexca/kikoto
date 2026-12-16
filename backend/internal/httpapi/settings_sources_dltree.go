@@ -63,11 +63,11 @@ func (s *Server) fileSourceSummaryWithSync(ctx context.Context, record filesourc
 	if record.SourceType != sourceTypeDLTree {
 		return summary, nil
 	}
-	state, err := s.dltree.State(ctx, record.ID)
+	sync, err := s.dltreeSourceSyncOf(ctx, record.ID)
 	if err != nil {
 		return fileSourceSummary{}, err
 	}
-	summary.Sync = &state
+	summary.Sync = sync
 	return summary, nil
 }
 
@@ -86,8 +86,8 @@ func (s *Server) withSyncStarted(ctx context.Context, source fileSourceSummary) 
 	if source.Sync == nil {
 		return source
 	}
-	if state, err := s.dltree.State(ctx, source.ID); err == nil {
-		source.Sync = &state
+	if sync, err := s.dltreeSourceSyncOf(ctx, source.ID); err == nil {
+		source.Sync = sync
 	}
 	return source
 }

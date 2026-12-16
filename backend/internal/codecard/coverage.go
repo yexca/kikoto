@@ -2,6 +2,7 @@ package codecard
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,34 +51,70 @@ func describedCode(column string) string {
 // CoverageOf counts the codes of a set by what describes them, and the found
 // cards older than each of RefreshAges at now.
 func CoverageOf(ctx context.Context, db *sqlutil.DB, set CodeSet, now time.Time) (Coverage, error) {
-	coverage := Coverage{FoundOlderThan: make(map[int]int64, len(RefreshAges))}
-	ages := make([]string, 0, len(RefreshAges))
-	args := []any{}
-	for _, days := range RefreshAges {
-		ages = append(ages, `COALESCE(SUM(CASE WHEN described = 0 AND status = 'found' AND fetched_at < ? THEN 1 ELSE 0 END), 0)`)
-		args = append(args, formatStamp(now.AddDate(0, 0, -days)))
+	coverages, err := CoveragesOf(ctx, db, set, nil, now)
+	return coverages[0], err
+}
+
+// Part is an SQL condition on a code of a set, as codes.code, and its
+// arguments, such as that one source lists it.
+type Part struct {
+	Condition string
+	Args      []any
+}
+
+// CoveragesOf is CoverageOf of a set, then of each part of it, read in one
+// pass over the set.
+func CoveragesOf(ctx context.Context, db *sqlutil.DB, set CodeSet, parts []Part, now time.Time) ([]Coverage, error) {
+	groups := append([]Part{{Condition: "1"}}, parts...)
+	stamps := make([]any, len(RefreshAges))
+	for index, days := range RefreshAges {
+		stamps[index] = formatStamp(now.AddDate(0, 0, -days))
 	}
-	older := make([]int64, len(RefreshAges))
-	dest := []any{&coverage.Codes, &coverage.Described, &coverage.Found, &coverage.NotFound}
-	for index := range older {
-		dest = append(dest, &older[index])
+	columns, members, args, memberArgs := []string{}, []string{}, []any{}, []any{}
+	for index, group := range groups {
+		member := "member" + strconv.Itoa(index)
+		columns = append(columns,
+			`COALESCE(SUM(`+member+`), 0)`,
+			`COALESCE(SUM(`+member+` * described), 0)`,
+			`COALESCE(SUM(CASE WHEN `+member+` AND described = 0 AND status = 'found' THEN 1 ELSE 0 END), 0)`,
+			`COALESCE(SUM(CASE WHEN `+member+` AND described = 0 AND status = 'not_found' THEN 1 ELSE 0 END), 0)`)
+		for range RefreshAges {
+			columns = append(columns, `COALESCE(SUM(CASE WHEN `+member+` AND described = 0 AND status = 'found' AND fetched_at < ? THEN 1 ELSE 0 END), 0)`)
+		}
+		args = append(args, stamps...)
+		members = append(members, `CASE WHEN `+group.Condition+` THEN 1 ELSE 0 END AS `+member)
+		memberArgs = append(memberArgs, group.Args...)
 	}
+	coverages := make([]Coverage, len(groups))
+	older := make([][]int64, len(groups))
+	dest := []any{}
+	for index := range groups {
+		coverages[index].FoundOlderThan = make(map[int]int64, len(RefreshAges))
+		older[index] = make([]int64, len(RefreshAges))
+		dest = append(dest, &coverages[index].Codes, &coverages[index].Described, &coverages[index].Found, &coverages[index].NotFound)
+		for age := range RefreshAges {
+			dest = append(dest, &older[index][age])
+		}
+	}
+	args = append(append(args, memberArgs...), set.Args...)
+	// The LIMIT keeps SQLite from copying the described and member lookups
+	// into every sum that reads them, so each runs once per code.
 	err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*),
-			COALESCE(SUM(described), 0),
-			COALESCE(SUM(CASE WHEN described = 0 AND status = 'found' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN described = 0 AND status = 'not_found' THEN 1 ELSE 0 END), 0),
-			`+strings.Join(ages, ", ")+`
+		SELECT `+strings.Join(columns, ", ")+`
 		FROM (
-			SELECT `+describedCode("codes.code")+` AS described, card.status AS status, card.fetched_at AS fetched_at
+			SELECT `+describedCode("codes.code")+` AS described, card.status AS status, card.fetched_at AS fetched_at, `+strings.Join(members, ", ")+`
 			FROM (SELECT DISTINCT code FROM (`+set.Query+`)) AS codes
 			LEFT JOIN code_card AS card ON card.primary_code = codes.code
-		)`, append(args, set.Args...)...).Scan(dest...)
-	coverage.Remaining = coverage.Codes - coverage.Described - coverage.Found - coverage.NotFound
-	for index, days := range RefreshAges {
-		coverage.FoundOlderThan[days] = older[index]
+			LIMIT -1
+		)`, args...).Scan(dest...)
+	for index := range coverages {
+		coverage := &coverages[index]
+		coverage.Remaining = coverage.Codes - coverage.Described - coverage.Found - coverage.NotFound
+		for age, days := range RefreshAges {
+			coverage.FoundOlderThan[days] = older[index][age]
+		}
 	}
-	return coverage, err
+	return coverages, err
 }
 
 // Selection is which codes of a set a job asks for: those nothing describes

@@ -84,7 +84,12 @@ export const emptyOpenListSource = {
 export const emptyDLTreeSource = {
   ...emptyRemoteSource,
   sourceType: DLTREE_SOURCE_TYPE,
-  config: { autoSync: false, syncIntervalHours: DEFAULT_DLTREE_SYNC_INTERVAL_HOURS },
+  config: {
+    autoSync: false,
+    syncIntervalHours: DEFAULT_DLTREE_SYNC_INTERVAL_HOURS,
+    autoFillCards: false,
+    autoFillCovers: false,
+  },
   catalog: false,
   credential: { username: "", hasPassword: false },
 } satisfies FileSource;

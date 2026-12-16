@@ -44,10 +44,13 @@ Voice pages present persisted person and credit data.
 - Groups works with no provider voice credits under an `unknown` bucket.
 - Shows the voice detail summary on the cover's tint without a frame: the
   portrait; one line with the number of known **Works** and their **Local**,
-  **Remote**, and **Missing** counts, a count of zero left out; the name and
+  **Remote**, **Listed**, and **Missing** counts, a count of zero left out; the name and
   aliases; and the personal tags with the button that edits them. Cache
   remains available to playback and filtering data, but is not presented as
   Local.
+- While a [DLTree source](sources.md#dltree-sources) is enabled, the
+  availability filter adds **Listed**: missing works an enabled DLTree
+  source lists, which the summary counts as **Listed**.
 - Presents known and remote works with the same responsive grid and shared work
   cards as the Library. Selecting a DLsite tag or personal tag on a work card
   opens a local Library search for it.

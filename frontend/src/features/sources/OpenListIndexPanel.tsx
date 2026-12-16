@@ -19,7 +19,7 @@ import {
 } from "@/lib/api";
 import { createEffectScope, type EffectScope, startLoad } from "@/lib/effectScope";
 
-import { OpenListCardsSection } from "./OpenListCards";
+import { OpenListCardsSection, openListCardFillControls } from "./OpenListCards";
 import { OpenListIndexDirDetails } from "./OpenListIndexDirDetails";
 import {
   mergeOpenListIndexListing,
@@ -424,10 +424,9 @@ function IndexOverview({
       {!enabled && <p className="text-xs text-muted-foreground">{t("openListIndex.sourceDisabled")}</p>}
       {state.cards && state.cards.codes > 0 && (
         <OpenListCardsSection
-          sourceId={state.sourceId}
+          controls={openListCardFillControls(state.sourceId, onCardsState)}
           cards={state.cards}
           readOnly={readOnly}
-          onState={onCardsState}
         />
       )}
     </section>

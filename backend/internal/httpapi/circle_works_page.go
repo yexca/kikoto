@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -136,6 +137,9 @@ func (s *Server) circleCatalogLogicalPage(ctx context.Context, partyID int64, wo
 		where = append(where, "COALESCE(availability.local_available, 0) = 1")
 	case "remote":
 		where = append(where, "COALESCE(availability.remote_available, 0) = 1")
+	case circleWorksListed:
+		where = append(where, "COALESCE(availability.local_available, 0) = 0 AND COALESCE(availability.remote_available, 0) = 0",
+			dltree.ListedCondition("candidates.logical_code"))
 	}
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")

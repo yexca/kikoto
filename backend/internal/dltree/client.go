@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -78,22 +79,103 @@ func IsRevisionChanged(err error) bool { return errorCode(err) == "revision_chan
 // IsSinceExpired reports a change listing the server can no longer answer.
 func IsSinceExpired(err error) bool { return errorCode(err) == "since_expired" }
 
-// Health is the server's current state.
+// The optional entry fields a server may declare in its health's fields. A
+// server that declares none, such as one older than these fields, sends only
+// the fields every server sends.
+const (
+	FieldVoiceActors    = "voiceActors"
+	FieldSaleDate       = "saleDate"
+	FieldWorkType       = "workType"
+	FieldListedRevision = "listedRevision"
+)
+
+// knownFields are the optional fields this client reads, in the order Fields
+// lists them.
+var knownFields = []string{FieldVoiceActors, FieldSaleDate, FieldWorkType, FieldListedRevision}
+
+// Health is the server's current state. Fields lists the optional entry
+// fields the server provides, of those this client reads; an older server
+// declares none.
 type Health struct {
 	Revision   int64      `json:"revision"`
 	EntryCount int64      `json:"entryCount"`
 	UpdatedAt  *time.Time `json:"updatedAt"`
 	ServerName string     `json:"serverName"`
+	Fields     []string   `json:"fields"`
 }
 
 // Entry is one code a server lists, or a tombstone in a change listing.
+// VoiceActors, SaleDate, WorkType, and ListedRevision are the optional fields:
+// nil when the server does not send them.
 type Entry struct {
-	Code            string  `json:"code"`
-	Title           *string `json:"title"`
-	Circle          *string `json:"circle"`
-	SizeBytes       *int64  `json:"sizeBytes"`
-	ChangedRevision int64   `json:"changedRevision"`
-	Deleted         bool    `json:"deleted"`
+	Code            string   `json:"code"`
+	Title           *string  `json:"title"`
+	Circle          *string  `json:"circle"`
+	SizeBytes       *int64   `json:"sizeBytes"`
+	ChangedRevision int64    `json:"changedRevision"`
+	Deleted         bool     `json:"deleted"`
+	VoiceActors     []string `json:"voiceActors"`
+	SaleDate        *string  `json:"saleDate"`
+	WorkType        *string  `json:"workType"`
+	ListedRevision  *int64   `json:"listedRevision"`
+}
+
+// maxVoiceActors bounds the voice actors kept for one entry.
+const maxVoiceActors = 32
+
+// saleDatePattern is the only sale date form the contract allows.
+var saleDatePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+
+// normalizeOptional keeps an entry's optional fields within the contract:
+// voice actors are clipped, blank or repeated ones dropped, and bounded; a
+// sale date that is not a valid YYYY-MM-DD and a negative listed revision are
+// dropped. An entry that sent no voice actors keeps nil.
+func (entry *Entry) normalizeOptional() {
+	if entry.VoiceActors != nil {
+		names := make([]string, 0, min(len(entry.VoiceActors), maxVoiceActors))
+		seen := map[string]bool{}
+		for _, name := range entry.VoiceActors {
+			if name = clip(name); name != "" && !seen[name] && len(names) < maxVoiceActors {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+		entry.VoiceActors = names
+	}
+	if entry.SaleDate != nil {
+		date := strings.TrimSpace(*entry.SaleDate)
+		if _, err := time.Parse(time.DateOnly, date); err != nil || !saleDatePattern.MatchString(date) {
+			entry.SaleDate = nil
+		} else {
+			entry.SaleDate = &date
+		}
+	}
+	if entry.WorkType != nil {
+		if kind := clip(*entry.WorkType); kind != "" {
+			entry.WorkType = &kind
+		} else {
+			entry.WorkType = nil
+		}
+	}
+	if entry.ListedRevision != nil && *entry.ListedRevision < 0 {
+		entry.ListedRevision = nil
+	}
+}
+
+// declaredFields keeps, in a stable order, the fields of a health answer this
+// client reads.
+func declaredFields(fields []string) []string {
+	declared := map[string]bool{}
+	for _, field := range fields {
+		declared[strings.TrimSpace(field)] = true
+	}
+	result := []string{}
+	for _, field := range knownFields {
+		if declared[field] {
+			result = append(result, field)
+		}
+	}
+	return result
 }
 
 // Page is one page of a snapshot or change listing.
@@ -187,6 +269,7 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		return Health{}, ErrUnsupportedAPI
 	}
 	body.ServerName = clip(body.ServerName)
+	body.Fields = declaredFields(body.Fields)
 	return body.Health, nil
 }
 
@@ -204,6 +287,9 @@ func (c *Client) Entries(ctx context.Context, since *int64, cursor string) (Page
 	if err := c.do(ctx, http.MethodGet, "/entries", query, nil, &page); err != nil {
 		return Page{}, err
 	}
+	for index := range page.Entries {
+		page.Entries[index].normalizeOptional()
+	}
 	return page, nil
 }
 
@@ -215,6 +301,9 @@ func (c *Client) Lookup(ctx context.Context, codes []string) (LookupResult, erro
 	var result LookupResult
 	if err := c.do(ctx, http.MethodPost, "/lookup", nil, map[string][]string{"codes": codes}, &result); err != nil {
 		return LookupResult{}, err
+	}
+	for index := range result.Found {
+		result.Found[index].normalizeOptional()
 	}
 	return result, nil
 }

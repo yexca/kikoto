@@ -4,17 +4,20 @@
 Discover is where you find what to listen to next beyond your own library.
 **New releases** collects new works from the circles, series, and voice
 actors you subscribe to, and works that Availability Watch finds on a remote
-source; **Rankings** follows popular rankings and shows how they change; and
-**Watch** holds the works Availability Watch waits for. The switch at the top
-chooses the view, and `/discover` opens **New releases**; a dot on
-**Rankings** means a ranking changed since you last looked at it. **Watch** is
-shown to accounts that can open Workflows. Links to `/subscriptions` open
+source; **Rankings** follows popular rankings and shows how they change;
+**Listed** browses the works your DLTree sources list; and **Watch** holds the
+works Availability Watch waits for. The switch at the top chooses the view,
+and `/discover` opens **New releases**; a dot on **Rankings** means a ranking
+changed since you last looked at it, and a dot on **Listed** that works you
+do not own were newly listed since you last opened it. On a phone the switch
+scrolls sideways. **Listed** is shown while at least one DLTree source is
+enabled, and **Watch** to accounts that can open Workflows. Links to `/subscriptions` open
 Discover. Draws from your own library are [For you](for-you.md), a page of
 its own.
 
 ## Cards and Display Options
 
-The three views show works the same way, as [For you](for-you.md) does.
+The views show works the same way, as [For you](for-you.md) does.
 
 - A line above each card says why the work is there: what happened in New
   releases and through which subscription, how long a
@@ -23,7 +26,7 @@ The three views show works the same way, as [For you](for-you.md) does.
   is available, amber a check that failed, and a dot a new release you have
   not seen yet.
 - **Display options**, at the top right, hold the **Cards** choice and the
-  cards per row for all three views. Discover and For you keep one choice,
+  cards per row for every view. Discover and For you keep one choice,
   apart from the Library's, and start with **Simple**: the cover, the title, and the
   circle and voice actors, with the other facts and the actions on demand, as
   described in [Library](library.md). **Compact** puts a small cover beside
@@ -37,7 +40,7 @@ The three views show works the same way, as [For you](for-you.md) does.
   cached files, and not tracked from a remote source), and the personal
   buttons for a work Kikoto knows.
 - A work Kikoto has no metadata for shows its code on the cover, the title
-  and circle the ranking or catalog gives, and no rating line.
+  and circle the ranking, catalog, or list gives, and no rating line.
 - The top right always shows **Actions**, **Display options**, and
   **Subscription settings** in the same places.
 - Each group of cards, such as a day of New releases or the available works
@@ -96,6 +99,8 @@ The three views show works the same way, as [For you](for-you.md) does.
 - **Actions** syncs the metadata of the works on the page or checks their
   sources; see
   [Syncing and checking shown works](#syncing-and-checking-shown-works).
+- **Listed only**, above the feed while a DLTree source is enabled, keeps the
+  works an enabled DLTree source lists. The address keeps the choice.
 - Cards added since you last opened the feed are marked with a dot. The
   navigation shows how many there are, and opening the feed clears the count.
   A refresh that adds entries to your feed also sends one notification.
@@ -126,8 +131,10 @@ The three views show works the same way, as [For you](for-you.md) does.
   the order, narrow the list and show how many works each keeps. **Not in
   library** keeps works your library has no files for: no local or cached
   files, and not tracked from a remote source. **On a source** keeps works a
-  remote source is known to have. On a phone, the order and the filters share
-  one row that scrolls sideways.
+  remote source is known to have. While a DLTree source is enabled, **Listed
+  only** beside them keeps the works an enabled DLTree source lists, and the
+  address keeps it. On a phone, the order and the filters share one row that
+  scrolls sideways.
 - The status at the end of the toolbar, such as **Updated 12:31 PM · vs your
   last visit**, says when the ranking was last updated and what it is compared
   with. Select it for the full times and **Compare with**: your last visit,
@@ -178,6 +185,81 @@ The three views show works the same way, as [For you](for-you.md) does.
   between that confirmation and the chosen time, it says so.
 - For dates before the full history, only the order at the end of each day is
   kept, and History says so.
+
+## Listed
+
+**Listed** browses the works your enabled
+[DLTree sources](sources.md#dltree-sources) list, owned or not, in three
+sections from top to bottom: **New listings**, **Maybe like**, and **All**.
+Every account that can open the Library sees it while a DLTree source is
+enabled. With more than one DLTree source, **List source** at the top right
+chooses one source or **All sources**; a work several sources list shows
+once. The address keeps the section, the source, and every filter, so a link
+or Back opens the same view.
+
+- A work Kikoto knows shows as in the Library. Any other work shows what its
+  card holds: the facts DLsite gave when the card was filled, or, until then,
+  the title and circle the list gives, with a dashed badge that names the
+  source and **Filling card**. Kikoto fills those cards as you
+  browse, and the cards update on their own. A work DLsite does not list
+  shows **Not on DLsite**.
+- Opening **Listed** records your visit, which clears the dot on the switch.
+- Works count as owned when the library has local or cached files for them.
+  The **Ownership** choice keeps **Not owned** works (the default),
+  **Not owned or remote**, which adds works only a remote source holds, or
+  **All works**.
+- **Display options** also choose how many works a page of **New listings**
+  and **All** holds: 24, 48, or 96.
+
+### New listings
+
+**New listings** shows the works a sync added to a list since the source's
+first complete sync, one batch at a time: works the source listed together
+form a batch. The chips above the cards choose one of the latest 12
+batches, the first labelled **Latest** with its day; the heading counts the
+batch's works. Batches the list already held when the source first synced
+have no date: they come last and read **Before first sync**, numbered when
+there are several. Until a sync brings a dated batch, New listings is hidden
+and **Listed** opens on **Maybe like** and **All**. It shows works you do not own; **Include owned** adds the
+others. **View all** opens **All** ordered by the date works were listed,
+newest first. A source's first sync, and the sync that follows a change of
+its address, add no new listings.
+
+### Maybe like
+
+**Maybe like** draws a few listed works you do not own, with the reason
+above each card, as in [For you](for-you.md): a circle or voice actor you
+like, or a high rating. Until your listening says what you like, it picks by
+DLsite rating and sales, and the heading says so. **Draw again** draws other
+works; the draw stays the same while the tab stays open.
+
+Tags and ratings come from cards, so works without a card can only match by
+circle or voice actor. When many works by circles and voice actors you like
+have no card yet, an account that manages sources sees how many and **Fill
+cards**. It confirms first with the number of works, the most DLsite requests
+that takes, and about how long, and offers **Also cache covers**; the fill
+then runs like a source's [work card fill](sources.md#work-cards). While it
+runs, also after a reload, the section shows its progress and **Stop**.
+
+### All
+
+**All** lists every listed work, by code with the newest first. The toolbar
+searches titles, circles, voice actors, and codes, and chooses **Browse by**
+**Works** or **Circles**, the order, and **Ownership**. Works can be ordered
+by **Code**, **Listed date**, **Release date**, **Rating**, or **Sales**.
+**Type** filters by work type when a DLTree source provides it.
+
+Above the works, a bar shows how much of the list a card describes: through
+a library work, a DLsite card, or DLsite not listing the work. Tag and rating
+filters and orders match only works with a card.
+
+**Circles** shows the circles of the listed works as tiles, ordered by
+**Most not owned**, **Most listed**, **Name**, or **Latest work**. Each tile
+counts the circle's listed works and those you do not own, and its bar shows
+local works, remote works, and, striped, listed works you do not own. A tile
+for a circle Kikoto knows opens its circle page with the **Listed** filter;
+any other tile lists that circle's works in **All**, with a chip that removes
+the filter.
 
 ## Watch
 
@@ -270,7 +352,7 @@ run**, and the page reloads when it ends.
 The settings icon at the top right, **Subscription settings**, opens the
 settings with three tabs: **Subscriptions**, **Rankings**, and **Availability
 Watch**. They open in a dialog, or a sheet on a phone, on the tab of the
-view: **Subscriptions** from New releases, **Rankings** from Rankings, and
+view: **Subscriptions** from New releases and Listed, **Rankings** from Rankings, and
 **Availability Watch** from Watch. Close them with the `×`, Escape, or by
 selecting outside.
 

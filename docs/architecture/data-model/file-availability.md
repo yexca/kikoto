@@ -32,11 +32,29 @@ and whether a password is set, never the password. A source without a row
 reads as a guest.
 
 `dltree_entry` mirrors the codes one DLTree source lists, keyed by the source
-and the normalized catalog code, with the display fields the server sent.
+and the normalized catalog code, with the display fields the server sent and
+the optional ones it declared (`voice_actors_json`, `sale_date`,
+`work_type`, `listed_revision`; see
+[Work Index API](../backend/work-index-api.md#optional-fields)). Its title,
+circle, and voice actors are also kept folded (`search_title`,
+`search_circle`, and `search_voices`, whose names are joined and wrapped in
+newlines so one name matches whole); the search index worker folds a row whose
+folded columns are still empty. `added_at` is when a sync added the code to a
+mirror that was complete before it, and stays empty for the codes a mirror was
+built with (see [DLTree Discovery](../backend/dltree-discovery.md#new-listings)).
 `dltree_sync_state` keeps each source's last complete revision, its last
-success and attempt, the attempt's status, and the mirror's entry count. A
-mirror row is not presence: it never creates a `work`, never writes
-`work_source_presence`, and is deleted with its source.
+success and attempt, the attempt's status, the mirror's entry count, and the
+optional fields the server declared (`fields_json`). A mirror row is not
+presence: it never creates a `work`, never writes `work_source_presence`,
+and is deleted with its source.
+
+`dltree_listed` holds each code an enabled DLTree source lists once, merged
+from the mirror rows of the enabled sources that list it: the greatest of each
+display and folded column, and `added_at` the earliest addition, or empty when
+any of the rows has none. A write to a mirror merges the codes it changed
+again in its own transaction, one statement per batch; triggers on
+`file_source` merge a DLTree source's codes when it is turned on or off, or
+before it is deleted.
 
 An OpenList source's folder index lives in three tables, each keyed by the
 source and deleted with it. `openlist_index_dir` holds one row per folder
@@ -74,8 +92,10 @@ list is asked of every candidate site in every language, and each of those
 requests waits the delay too. The page lane holds the codes of the pages viewers open, at most 200,
 the newest page first; its cards always cache their cover. The source lane
 holds the card fills an administrator starts from an OpenList source's index
-panel, for the whole index or one folder's subtree, and the automatic fills
-described below, one source at a time in the order they started. A fill reads the indexed codes that have neither a
+panel, for the whole index or one folder's subtree, a DLTree source's refresh,
+recheck, and retry fills and the directed fill of
+[DLTree Discovery](../backend/dltree-discovery.md#picks), and the automatic
+fills described below, one source at a time in the order they started. A fill reads the indexed codes that have neither a
 card nor a work with a metadata snapshot in batches, by code after a cursor,
 so it is bounded by the index rather than by the page lane, and caches covers
 only when the administrator chose so. A refresh reads instead the `found`
@@ -132,7 +152,10 @@ restart forgets the running fill, and the marks bring back what it left.
 Stopping it leaves the setting on, so the next run's codes start
 another. Turning `autoFillCards` off stops it with `auto_off` and drops one
 waiting for another fill, and a save that drops the index stops the source's
-fill at once with `set_changed`.
+fill at once with `set_changed`. A DLTree source with `config.autoFillCards`
+fills the codes each sync marked new the same way, without marks of its own
+to resume from (see
+[DLTree Discovery](../backend/dltree-discovery.md#source-cards)).
 
 A source's card progress is counted from the tables: its distinct indexed
 codes, those a described work covers, those with a `found` or `not_found`

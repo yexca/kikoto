@@ -96,8 +96,9 @@ type Config struct {
 	// SyncIntervalHours is how often a DLTree source's mirror syncs on its own.
 	SyncIntervalHours int `json:"syncIntervalHours,omitempty"`
 	// AutoFillCards lets an OpenList source fill, after each index run, the
-	// cards of the codes that run found new to its index. Without it only an
-	// administrator starts a card fill.
+	// cards of the codes that run found new to its index, and a DLTree source,
+	// after each sync, the cards of the codes that sync found newly listed.
+	// Without it only an administrator starts a card fill.
 	AutoFillCards bool `json:"autoFillCards,omitempty"`
 	// AutoFillCovers caches each product cover with an automatic card fill.
 	AutoFillCovers bool `json:"autoFillCovers,omitempty"`
@@ -305,16 +306,20 @@ func decodeStored(raw string, target any) error {
 
 // NormalizeConfig applies the stored-config rules for a source type: only a
 // source with a catalog declares capabilities, and only the metadata
-// capability; only an OpenList source has a root path, always absolute, and
-// fills cards on its own, caching covers only then; only a DLTree source syncs
+// capability; only an OpenList source has a root path, always absolute; only
+// an OpenList or DLTree source fills cards on its own, caching covers only
+// then; only a DLTree source syncs
 // on its own and has a sync interval, within bounds; a remote source always
 // has a request language.
 func NormalizeConfig(config *Config, sourceType string) {
 	if sourceType == TypeOpenList {
 		config.RootPath = NormalizeRootPath(config.RootPath)
-		config.AutoFillCovers = config.AutoFillCovers && config.AutoFillCards
 	} else {
 		config.RootPath = ""
+	}
+	if sourceType == TypeOpenList || sourceType == TypeDLTree {
+		config.AutoFillCovers = config.AutoFillCovers && config.AutoFillCards
+	} else {
 		config.AutoFillCards, config.AutoFillCovers = false, false
 	}
 	if sourceType == TypeDLTree {

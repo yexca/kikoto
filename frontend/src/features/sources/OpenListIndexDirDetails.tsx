@@ -17,7 +17,7 @@ import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { openListCardsCovered } from "./openListCardsModel";
-import { OpenListCardFillButton } from "./OpenListCards";
+import { OpenListCardFillButton, openListCardFillControls } from "./OpenListCards";
 import {
   OPENLIST_INDEX_WORKS_PAGE_SIZE,
   openListIndexDirHasProblems,
@@ -207,11 +207,10 @@ function FolderCards({
       {canFill && coverage.remaining > 0 && (
         <div>
           <OpenListCardFillButton
-            sourceId={sourceId}
+            controls={openListCardFillControls(sourceId, onState)}
             count={coverage.remaining}
             secondsPerRequest={secondsPerRequest}
             path={path}
-            onState={onState}
           />
         </div>
       )}

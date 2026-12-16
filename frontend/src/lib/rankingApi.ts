@@ -204,12 +204,14 @@ export const rankingApi = {
   },
   getRanking: (
     id: number,
-    request: Partial<RankingOrder> & { at?: string; compare?: string },
+    request: Partial<RankingOrder> & { at?: string; compare?: string; listedOnly?: boolean },
     signal?: AbortSignal,
   ) => {
     const params = rankingOrderParams(request);
     if (request.at) params.set("at", request.at);
     if (request.compare) params.set("compare", request.compare);
+    // Keeps the entries an enabled DLTree source lists, and those the library holds locally.
+    if (request.listedOnly) params.set("listedOnly", "true");
     const query = params.size ? `?${params}` : "";
     return getJSON<RankingPage>(`/api/rankings/${id}${query}`, signal);
   },

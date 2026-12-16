@@ -2667,6 +2667,7 @@ export const surfaceJapanese = {
     origin: "原版",
   },
   detailActions: {
+    listed: "収録",
     resume: "再開",
     resumeSavedPlayback: "保存した再生位置から再開",
     play: "再生",

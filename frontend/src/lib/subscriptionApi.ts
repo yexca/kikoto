@@ -163,8 +163,10 @@ export const subscriptionApi = {
     patch: Partial<Pick<CreatorSubscriptionSchedule, "enabled" | "intervalHours" | "availabilityWatch">>,
   ) => putJSONBody<CreatorSubscriptionSchedule>("/api/subscriptions/schedule", patch),
   runCreatorSubscriptionRefresh: () => postJSON<{ runId: number; status: string }>("/api/subscriptions/refresh"),
-  getReleaseFeed: (page: number, days: number, signal?: AbortSignal) => {
+  /** `listedOnly` keeps the works an enabled DLTree source lists, and those the library holds locally. */
+  getReleaseFeed: (page: number, days: number, signal?: AbortSignal, listedOnly = false) => {
     const query = new URLSearchParams({ page: String(page), days: String(days) });
+    if (listedOnly) query.set("listedOnly", "true");
     const zone = deviceTimeZone();
     if (zone) query.set("timeZone", zone);
     return getJSON<ReleaseFeedPage>(`/api/subscriptions/feed?${query}`, signal);

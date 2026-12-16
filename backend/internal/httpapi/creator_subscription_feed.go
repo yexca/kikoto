@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/dltree"
 )
 
 // The release feed lists one entry per work family, newest event first. A
@@ -123,6 +125,7 @@ func (s *Server) listReleaseFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, days := max(1, queryInt(r, "page", 1)), releaseFeedDaysPerPage(queryInt(r, "days", releaseFeedDefaultDays))
+	listedOnly := r.URL.Query().Get("listedOnly") == "true"
 	zone, _ := s.accountTimeZone(r, user.ID)
 	location, err := time.LoadLocation(zone)
 	if err != nil {
@@ -130,8 +133,15 @@ func (s *Server) listReleaseFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	var feed releaseFeedPage
 	if s.cfg.IsDemo() {
-		feed = demoReleaseFeedPage(page, days, location)
-	} else if feed, err = s.loadReleaseFeed(r.Context(), user.ID, page, days, location); err != nil {
+		var listed map[string]bool
+		if listedOnly {
+			if listed, err = s.dltree.ListedAmong(r.Context(), demoReleaseFeedCodes()); err != nil {
+				writeError(w, err)
+				return
+			}
+		}
+		feed = demoReleaseFeedPage(page, days, location, listed)
+	} else if feed, err = s.loadReleaseFeedListed(r.Context(), user.ID, page, days, location, listedOnly); err != nil {
 		writeError(w, err)
 		return
 	} else if userHasPermission(user, "workflows:run") {
@@ -317,13 +327,24 @@ func (s *Server) releaseFeedUnreadCount(ctx context.Context, userID int64) (int,
 // location. Paging by days reads every family's newest time first; the
 // details are loaded for the page's families only.
 func (s *Server) loadReleaseFeed(ctx context.Context, userID int64, page, days int, location *time.Location) (releaseFeedPage, error) {
+	return s.loadReleaseFeedListed(ctx, userID, page, days, location, false)
+}
+
+// loadReleaseFeedListed reads one page of the feed. listedOnly keeps the
+// families with a code an enabled DLTree source lists or a work with it
+// plays; the unread count still counts every family.
+func (s *Server) loadReleaseFeedListed(ctx context.Context, userID int64, page, days int, location *time.Location, listedOnly bool) (releaseFeedPage, error) {
 	result := releaseFeedPage{Families: []releaseFeedFamily{}, Page: page, Days: days}
 	seenAt, err := s.releaseFeedSeenAt(ctx, userID)
 	if err != nil {
 		return result, err
 	}
+	kept := "1"
+	if listedOnly {
+		kept = "MAX(CASE WHEN " + dltree.ListedOrPlayableCondition("item.primary_code") + " THEN 1 ELSE 0 END)"
+	}
 	rows, err := s.db.QueryContext(ctx, releaseFeedFamilySQL+`
-		SELECT family_key, MAX(created_at), MAX(id) FROM item
+		SELECT family_key, MAX(created_at), MAX(id), `+kept+` FROM item
 		GROUP BY family_key
 		ORDER BY MAX(created_at) DESC, MAX(id) DESC
 	`, userID)
@@ -334,7 +355,8 @@ func (s *Server) loadReleaseFeed(ctx context.Context, userID int64, page, days i
 	for rows.Next() {
 		var family releaseFeedFamily
 		var latestID int64
-		if err := rows.Scan(&family.Key, &family.LatestAt, &latestID); err != nil {
+		var keep bool
+		if err := rows.Scan(&family.Key, &family.LatestAt, &latestID, &keep); err != nil {
 			_ = rows.Close()
 			return result, err
 		}
@@ -343,7 +365,9 @@ func (s *Server) loadReleaseFeed(ctx context.Context, userID int64, page, days i
 		if family.Unread {
 			result.UnreadCount++
 		}
-		all = append(all, family)
+		if keep {
+			all = append(all, family)
+		}
 	}
 	if err := rows.Close(); err != nil {
 		return result, err

@@ -2649,6 +2649,7 @@ export const surfaceKorean = {
     origin: "원본",
   },
   detailActions: {
+    listed: "수록",
     resume: "재개",
     resumeSavedPlayback: "저장된 재생 위치에서 재개",
     play: "재생",

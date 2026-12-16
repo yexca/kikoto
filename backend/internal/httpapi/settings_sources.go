@@ -60,7 +60,7 @@ type fileSourceSummary struct {
 	// is never returned.
 	Credential *fileSourceCredentialSummary `json:"credential,omitempty"`
 	// Sync is a DLTree source's last mirror sync.
-	Sync *dltree.SyncState `json:"sync,omitempty"`
+	Sync *dltreeSourceSync `json:"sync,omitempty"`
 	// OpenListIndex is an OpenList source's index at a glance.
 	OpenListIndex *openListSourceIndex `json:"openListIndex,omitempty"`
 }
@@ -278,6 +278,9 @@ func (s *Server) updateFileSource(w http.ResponseWriter, r *http.Request) {
 	s.invalidateRemoteWorkCache(id)
 	indexChange := s.applyOpenListSettings(context.WithoutCancel(r.Context()), previous, saved)
 	s.stopOpenListAutoFill(id, previous.Config.AutoFillCards, saved.Config.AutoFillCards, indexChange)
+	if saved.SourceType == sourceTypeDLTree {
+		s.stopDLTreeAutoFill(id, addressChanged, previous.Config.AutoFillCards, saved.Config.AutoFillCards)
+	}
 	source, err := s.loadFileSource(r, id)
 	if err != nil {
 		writeError(w, err)

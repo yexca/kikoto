@@ -1,6 +1,9 @@
 package httpapi
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Demo shows Subscriptions with a fixed synthetic feed. Every name is an
 // obvious sample, every code comes from the repository-reserved RJ00000000
@@ -21,10 +24,24 @@ var demoReleaseFeedEntries = []demoReleaseFeedEntry{
 	{"RJ00000093", "Example Work 3", "released", "2026-10-08 09:00:00", "ja-jp", "circle", "Example Circle 2", "2026-10-08", "Example Circle 2", []string{"Example Voice 3"}, []string{"Example tag"}},
 }
 
-func demoReleaseFeedPage(page, days int, location *time.Location) releaseFeedPage {
-	result := releaseFeedPage{Page: page, Days: days, Total: len(demoReleaseFeedEntries), Demo: true}
+// demoReleaseFeedCodes are the codes of the demo feed.
+func demoReleaseFeedCodes() []string {
+	codes := make([]string, 0, len(demoReleaseFeedEntries))
+	for _, entry := range demoReleaseFeedEntries {
+		codes = append(codes, entry.code)
+	}
+	return codes
+}
+
+// demoReleaseFeedPage is the demo feed, of only the codes listed holds when
+// it is not nil. The demo feed has no works, so none plays.
+func demoReleaseFeedPage(page, days int, location *time.Location, listed map[string]bool) releaseFeedPage {
+	result := releaseFeedPage{Page: page, Days: days, Demo: true}
 	families := []releaseFeedFamily{}
 	for index, entry := range demoReleaseFeedEntries {
+		if listed != nil && !listed[strings.ToUpper(entry.code)] {
+			continue
+		}
 		subject := releaseFeedSubject{Kind: entry.subjectKind}
 		switch entry.subjectKind {
 		case "circle":
@@ -43,6 +60,7 @@ func demoReleaseFeedPage(page, days int, location *time.Location) releaseFeedPag
 			},
 		})
 	}
+	result.Total = len(families)
 	result.Families, result.TotalDays = pageReleaseFeedDays(families, page, days, location)
 	return result
 }

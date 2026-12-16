@@ -299,6 +299,8 @@ func (s *Server) runDatabaseCleanupTask(ctx context.Context, key string) (int, e
 		removed, err := s.clearCodeCards(ctx)
 		// The card counts a running fill keeps would outlast the cards.
 		s.openListCoverages.drop()
+		s.dltreeDiscovery.coverages.drop()
+		s.dltreeDiscovery.circles.drop()
 		return removed, err
 	}
 	query, ok := databaseCleanupDeleteQueries[key]

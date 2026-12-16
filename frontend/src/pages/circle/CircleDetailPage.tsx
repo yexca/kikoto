@@ -1,6 +1,5 @@
 import { CircleAlert, ExternalLink, Image, RefreshCw, Rss } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
@@ -87,16 +86,7 @@ import {
 } from "@/pages/circle/circleWorkModel";
 import { CircleSeriesSidebar, MobileCircleSeriesHeader, CircleSeriesSummaryCard } from "@/pages/circle/CircleSeries";
 import { CatalogWorkCard, CatalogDeleteConfirmModal } from "@/pages/circle/CircleCatalogWorkCard";
-
-function circleAvailabilityOptions(t: TFunction): readonly { value: CircleAvailabilityFilter; label: string }[] {
-  return [
-    { value: "all", label: t("detailActions.allWorks") },
-    { value: "available", label: t("content.available") },
-    { value: "unavailable", label: t("detailActions.unavailable") },
-    { value: "local", label: t("detailActions.local") },
-    { value: "remote", label: t("detailActions.remote") },
-  ];
-}
+import { circleAvailabilityOptions, useCircleAvailabilityFilter } from "@/pages/circle/useCircleAvailabilityFilter";
 
 export function CircleDetailPage({
   externalId,
@@ -145,7 +135,7 @@ export function CircleDetailPage({
   );
   const remoteWorkActions = useRemoteWorkActions();
   const [workQuery, setWorkQuery] = useState("");
-  const [availabilityFilter, setAvailabilityFilter] = useState<CircleAvailabilityFilter>("all");
+  const [availabilityFilter, setAvailabilityFilter] = useCircleAvailabilityFilter(externalId);
   const [workPage, setWorkPage] = useState(1);
   const resultsScroll = useCollectionResultsScroll<HTMLElement>();
   const completeResultsScroll = resultsScroll.complete;
@@ -651,6 +641,7 @@ export function CircleDetailPage({
               stats={[
                 { key: "local", label: t("detailActions.local"), count: circle.localWorks },
                 { key: "remote", label: t("detailActions.remote"), count: circle.remoteWorks },
+                { key: "listed", label: t("detailActions.listed"), count: circle.listedWorks ?? 0 },
                 { key: "unavailable", label: t("detailActions.unavailable"), count: circle.missingWorks },
               ]}
             />
@@ -714,7 +705,7 @@ export function CircleDetailPage({
           filterLabel={t("detailActions.catalogAvailabilityFilter")}
           filter={availabilityFilter}
           defaultFilter="all"
-          filterOptions={circleAvailabilityOptions(t)}
+          filterOptions={circleAvailabilityOptions(t, circle.listedWorks !== undefined)}
           onFilterChange={changeAvailabilityFilter}
           // The Works tab states the count, so the caption keeps only the page.
           caption={showsWorks ? <CreatorWorkCaption page={currentWorkPage} totalPages={totalWorkPages} /> : undefined}

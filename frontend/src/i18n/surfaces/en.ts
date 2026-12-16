@@ -2658,6 +2658,7 @@ export const surfaceEnglish = {
     origin: "Origin",
   },
   detailActions: {
+    listed: "Listed",
     resume: "Resume",
     resumeSavedPlayback: "Resume saved playback",
     play: "Play",

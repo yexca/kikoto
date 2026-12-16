@@ -179,11 +179,13 @@ path.
 A DLTree source answers only whether its server lists a code, so it takes no
 part in source availability, presence checks, or Availability Watch. Each
 source keeps a mirror (`dltree_entry`) that a sync brings to the server's
-revision: it reads the health probe, stops when the revision is unchanged,
-reads the changes since the stored revision or, without one, when the server
-answers `since_expired`, or when the server's revision is below the stored one
-because its history started again, the snapshot, and writes the listing after
-its last page. The database has one writer, so the listing is written in
+revision: it reads the health probe, stops when the revision and the declared
+optional fields are unchanged, reads the changes since the stored revision or,
+without one, when the server answers `since_expired`, when the server's
+revision is below the stored one because its history started again, or when
+it declares other optional fields than at the last sync, the snapshot, and
+writes the listing after its last page. What a sync adds to a complete mirror
+is marked new (see [DLTree Discovery](../backend/dltree-discovery.md)). The database has one writer, so the listing is written in
 transactions of 500 rows with other writes between them; a snapshot deletes
 the codes the server no longer lists instead of emptying the mirror first, and
 the revision is recorded last. A sync stopped partway leaves rows of the new

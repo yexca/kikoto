@@ -382,6 +382,8 @@ const adminToolsHans = {
     autoFillCards: "自动补全新作品的卡片",
     autoFillCardsDescription: "每次索引运行后，向 DLsite 请求新发现作品的卡片。索引中已有的作品只由“补全剩余”补全。",
     autoFillCovers: "同时缓存封面",
+    dltreeCardsAddressChanged: "上次卡片补全已停止：DLTree 地址发生了变化",
+    dltreeAutoFillCardsDescription: "每次同步后，向 DLsite 请求新收录作品的卡片。其他收录作品的卡片在浏览时补全。",
     dltreeSyncNow: "立即同步",
     dltreeSynced: "列表已同步",
     dltreeSyncFailed: "无法同步列表",

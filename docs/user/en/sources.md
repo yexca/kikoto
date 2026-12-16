@@ -208,6 +208,8 @@ type with these settings:
   empty keeps it, and changing the address clears it.
 - **Sync automatically**, off by default, and **Sync every**, 24 hours by
   default and at most 168, shown while it is on.
+- **Fill cards of new works automatically**, off by default, with **Also
+  cache their covers**; see [DLTree work cards](#dltree-work-cards).
 
 Kikoto keeps a copy of each source's list and reads only that copy for cards
 and work pages, so browsing never waits on the index server. A new source
@@ -231,7 +233,30 @@ DLTree source lists. A work's page shows each enabled DLTree source as
 the list was synced; **Check now** asks each source about that one work and
 keeps the answer. Reading listings needs Library access; **Check now** needs
 the remote Track permission; adding, editing, and syncing a source need
-source management.
+source management. [Listed](discover.md#listed) in Discover browses the
+listed works.
+
+### DLTree Work Cards
+
+A listed work that is not in the library shows what its work card holds: what
+DLsite said about it, as for an [OpenList source](#work-cards). Kikoto fills
+the cards of listed works as they are browsed, of new listings when
+**Fill cards of new works automatically** is on, and of works you may like
+when an account that manages sources starts that fill from
+[Maybe like](discover.md#maybe-like). There is no fill for the whole list,
+which can hold tens of thousands of works.
+
+With the automatic fill on, each sync that adds works to a list the source
+has synced completely before fills the cards of the works it added, caching
+their covers too with **Also cache their covers**. Turning it off, or
+changing the address, stops that fill.
+
+Once the source lists works, its card in Settings shows **Work
+cards** under the sync line: how many of the listed works a card covers, how
+many DLsite does not list, and how many failed, with a progress bar while a
+fill runs and **Stop**. **Retry N failed**, **Refresh older cards**, and
+**Recheck N not found** work as for an OpenList source, with the same
+confirmation of requests and time.
 
 ## Current Behavior
 

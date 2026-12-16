@@ -147,6 +147,9 @@ type voiceDetail struct {
 	// MetadataMissingWorks counts known catalog works without a provider
 	// snapshot; an incremental metadata refresh targets exactly these.
 	MetadataMissingWorks int `json:"metadataMissingWorks"`
+	// ListedWorks counts, while a DLTree source is enabled, the works no
+	// source plays that one lists.
+	ListedWorks *int `json:"listedWorks,omitempty"`
 }
 
 type voiceKnownWork struct {

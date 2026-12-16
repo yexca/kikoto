@@ -333,14 +333,7 @@ func stringInQuery(format string, values []string) (string, []any) {
 	for index, value := range values {
 		args[index] = value
 	}
-	return fmt.Sprintf(format, placeholders(len(values))), args
-}
-
-func placeholders(count int) string {
-	if count <= 0 {
-		return "NULL"
-	}
-	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
+	return fmt.Sprintf(format, sqlutil.Placeholders(len(values))), args
 }
 
 func uniqueUpperStrings(values []string) []string {

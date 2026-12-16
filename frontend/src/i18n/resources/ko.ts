@@ -385,6 +385,9 @@ const adminToolsKorean = {
     autoFillCardsDescription:
       "인덱싱할 때마다 새로 찾은 작품의 카드를 DLsite에 요청합니다. 이미 인덱스에 있는 작품은 '남은 항목 가져오기'로만 가져옵니다.",
     autoFillCovers: "표지도 캐시하기",
+    dltreeCardsAddressChanged: "DLTree 주소가 바뀌어 마지막 카드 작업이 중지됨",
+    dltreeAutoFillCardsDescription:
+      "동기화할 때마다 새로 수록된 작품의 카드를 DLsite에 요청합니다. 다른 수록 작품의 카드는 둘러볼 때 가져옵니다.",
     dltreeSyncNow: "지금 동기화",
     dltreeSynced: "목록을 동기화했습니다",
     dltreeSyncFailed: "목록을 동기화할 수 없습니다",

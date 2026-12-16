@@ -112,6 +112,7 @@ export function ReleaseFeed({
   availableActions,
   sourceCheck,
   reloadKey,
+  listedOnly = false,
   onOpenWork,
   onPageChange,
   onLoaded,
@@ -134,6 +135,8 @@ export function ReleaseFeed({
   sourceCheck: ShownWorksSourceCheck;
   /** Changes when the feed should be read again, such as after a run on its works. */
   reloadKey: number;
+  /** Keeps only works a list source lists, and those the library holds locally. */
+  listedOnly?: boolean;
   onOpenWork: (code: string) => void;
   onPageChange: (page: number) => void;
   onLoaded?: (page: ReleaseFeedPage) => void;
@@ -155,7 +158,7 @@ export function ReleaseFeed({
       setLoading(true);
       setError("");
       try {
-        const next = await api.getReleaseFeed(page, days, signal);
+        const next = await api.getReleaseFeed(page, days, signal, listedOnly);
         setFeed(next);
         latestOnLoaded.current?.(next);
         if (canMarkSeen && !next.demo && !markedSeen.current && next.unreadCount > 0) {
@@ -170,7 +173,7 @@ export function ReleaseFeed({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [canMarkSeen, days, page, t],
+    [canMarkSeen, days, listedOnly, page, t],
   );
 
   useEffect(() => {
@@ -228,6 +231,11 @@ export function ReleaseFeed({
           {t("common.retry")}
         </Button>
       </div>
+    );
+  }
+  if (listedOnly && feed && feed.families.length === 0) {
+    return (
+      <p className="py-16 text-center text-sm text-muted-foreground">{t("subscriptions.listed.listedOnlyEmpty")}</p>
     );
   }
   if (!feed || feed.families.length === 0) {

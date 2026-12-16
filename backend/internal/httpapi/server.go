@@ -114,6 +114,7 @@ type Server struct {
 	// once while no card fill runs (see openListCoverageCache).
 	codeCardGeneration             atomic.Uint64
 	openListCoverages              openListCoverageCache
+	dltreeDiscovery                dltreeDiscoveryState
 	localMediaIndexMu              sync.Mutex
 	localMediaIndexes              map[string]*localMediaIndexCall
 	localMediaWriteSlot            chan struct{}
@@ -196,6 +197,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	server.openListIndex.Spawn = server.Go
 	server.openListIndex.OnComplete = server.queueSourceChangePresenceCheck
 	server.openListIndex.OnAdded = server.autoFillOpenListCards
+	server.dltree.OnNewCodes = server.autoFillDLTreeCards
 	server.codeCards = server.newCodeCardFiller()
 	return server
 }
@@ -211,6 +213,9 @@ func (s *Server) newDLsiteClient() *dlsite.Client {
 func (s *Server) RunSearchIndexWorker(ctx context.Context) {
 	if _, err := codecard.FoldPending(ctx, s.db); err != nil && ctx.Err() == nil {
 		slog.Warn("fold code card search text", "error", err)
+	}
+	if _, err := dltree.FoldPending(ctx, s.db); err != nil && ctx.Err() == nil {
+		slog.Warn("fold dltree mirror search text", "error", err)
 	}
 	s.libraryStore.RunSearchIndexWorker(ctx)
 }
@@ -348,6 +353,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/works/{code}/dltree-listings", s.getWorkDLTreeListings)
 	handleSlowFirstResponse("POST /api/works/{code}/dltree-listings", s.checkWorkDLTreeListingsNow)
 	mux.HandleFunc("GET /api/dltree-listings", s.listDLTreeListings)
+	s.handleDLTreeDiscovery(mux)
 	mux.HandleFunc("POST /api/maintenance/unlinked-works/source-check", s.checkUnlinkedWorkSources)
 	mux.HandleFunc("POST /api/maintenance/unlinked-works/delete", s.deleteUnlinkedWorks)
 	mux.HandleFunc("PATCH /api/works/{id}/user-state", s.updateWorkUserState)

@@ -18,7 +18,7 @@ import {
   openListIndexStopReason,
   openListIndexSummaryOf,
 } from "./openListIndexModel";
-import { OpenListCardsSection } from "./OpenListCards";
+import { OpenListCardsSection, openListCardFillControls } from "./OpenListCards";
 import { useOpenListIndexPoll } from "./useOpenListIndexPoll";
 
 /**
@@ -96,11 +96,10 @@ export function OpenListIndexStatus({
       </div>
       {summary.cards && summary.cards.codes > 0 && (
         <OpenListCardsSection
-          sourceId={source.id}
+          controls={openListCardFillControls(source.id, applyState)}
           cards={summary.cards}
           readOnly={readOnly}
           compact
-          onState={applyState}
         />
       )}
     </div>

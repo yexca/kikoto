@@ -52,7 +52,8 @@ most 20,000 entries and 16 levels. A listing or tree above its bound fails
 rather than answering from a partial listing.
 
 A DLTree source's requests (health, entry pages, and lookups under
-`{base}/work-index/v1/`) go only to its configured address through the
+`{base}/work-index/v1/`, as the [Work Index API](work-index-api.md) defines
+them) go only to its configured address through the
 source's transport, follow no redirect, send the optional token as a bearer
 header, and read at most 8 MiB per response. Sync pages take the crawl lane
 with the remote request delay. A sync reads at most 5,000 pages within 30

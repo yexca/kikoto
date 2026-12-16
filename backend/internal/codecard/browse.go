@@ -3,6 +3,7 @@ package codecard
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/searchtext"
@@ -12,9 +13,18 @@ import (
 // FolderSet is a query with one row per normalized code and the folder that
 // carries it, in the columns code, name, path, and modified_at, such as the
 // work folders an OpenList index holds. Browse reads it as a subquery.
+//
+// A set with Fallback also has the columns fallback_title, fallback_circle,
+// and fallback_voices, folded as a card's search text is, and
+// fallback_release, a YYYY-MM-DD date or "", which describe a code that no
+// work and no found card describes, such as what a DLTree mirror lists for
+// it. A circle, voice, or text term then matches them, and a release order
+// reads the date, for such a code; a found card without a release date also
+// takes the fallback's.
 type FolderSet struct {
-	Query string
-	Args  []any
+	Query    string
+	Args     []any
+	Fallback bool
 }
 
 // Term kinds. A code term matches a folder's code or name; a text term also
@@ -86,16 +96,21 @@ const (
 )
 
 // describedText picks the work's folded search text when a work describes the
-// code and the card's otherwise. The work's comes from the library's search
-// document, whose columns hold folded values joined by a newline as a card's
-// do.
-func describedText(workColumns, cardColumns []string) string {
+// code and the card's otherwise, or with fallback the folder's fallback
+// columns when no found card describes it either. The work's comes from the
+// library's search document, whose columns hold folded values joined by a
+// newline as a card's do.
+func describedText(workColumns, cardColumns, fallbackColumns []string, fallback bool) string {
 	join := func(table string, columns []string) string {
 		qualified := make([]string, len(columns))
 		for index, column := range columns {
 			qualified[index] = table + "." + column
 		}
 		return strings.Join(qualified, ` || char(10) || `)
+	}
+	if fallback {
+		return `(CASE WHEN folder.described_id IS NOT NULL THEN ` + join("doc", workColumns) +
+			` WHEN card.primary_code IS NOT NULL THEN ` + join("card", cardColumns) + ` ELSE ` + join("folder", fallbackColumns) + ` END)`
 	}
 	return `(CASE WHEN folder.described_id IS NOT NULL THEN ` + join("doc", workColumns) + ` ELSE ` + join("card", cardColumns) + ` END)`
 }
@@ -104,15 +119,33 @@ func describedValue(workColumn, cardColumn string) string {
 	return `(CASE WHEN folder.described_id IS NOT NULL THEN described.` + workColumn + ` ELSE card.` + cardColumn + ` END)`
 }
 
-// browseJoins records which descriptions a statement reads.
+// describedRelease is a code's release date as describedValue reads it, or
+// with fallback the folder's fallback_release where no work describes the
+// code and its found card, if any, has none.
+func describedRelease(fallback bool) string {
+	if fallback {
+		return `(CASE WHEN folder.described_id IS NOT NULL THEN described.release_date
+			ELSE COALESCE(NULLIF(card.release_date, ''), folder.fallback_release) END)`
+	}
+	return describedValue("release_date", "release_date")
+}
+
+// browseJoins records which descriptions a statement reads, and which
+// fallback columns of the folder set.
 type browseJoins struct {
 	described, document, card bool
+	fallback                  []string
 }
 
 func (joins *browseJoins) add(other browseJoins) {
 	joins.described = joins.described || other.described
 	joins.document = joins.document || other.document
 	joins.card = joins.card || other.card
+	for _, column := range other.fallback {
+		if !slices.Contains(joins.fallback, column) {
+			joins.fallback = append(joins.fallback, column)
+		}
+	}
 }
 
 func (joins browseJoins) any() bool {
@@ -123,7 +156,15 @@ func (joins browseJoins) from(set FolderSet) string {
 	if !joins.any() {
 		return `(` + set.Query + `) AS folder`
 	}
-	from := `(SELECT folder.code, folder.name, folder.path, folder.modified_at, ` + describedIDColumn + `
+	// Only the fallback columns a statement reads are copied: the subquery
+	// is materialized, and a whole mirror's folded text is large.
+	columns := `folder.code, folder.name, folder.path, folder.modified_at, `
+	if set.Fallback {
+		for _, column := range joins.fallback {
+			columns += `folder.` + column + `, `
+		}
+	}
+	from := `(SELECT ` + columns + describedIDColumn + `
 		FROM (` + set.Query + `) AS folder LIMIT -1) AS folder`
 	if joins.described {
 		from += describedJoin
@@ -139,7 +180,7 @@ func (joins browseJoins) from(set FolderSet) string {
 
 // termCondition is a term's condition, its arguments, and what it reads. A
 // term with nothing to match returns "".
-func termCondition(term Term) (string, []any, browseJoins) {
+func termCondition(term Term, fallback bool) (string, []any, browseJoins) {
 	text := browseJoins{document: true, card: true}
 	needle := strings.ToLower(strings.TrimSpace(term.Value))
 	folded := searchtext.Fold(term.Value)
@@ -154,7 +195,10 @@ func termCondition(term Term) (string, []any, browseJoins) {
 		if needle == "" || folded == "" {
 			return "", nil, browseJoins{}
 		}
-		target := describedText([]string{"title", "circle", "voice_actor", "tag"}, []string{"search_title", "search_circle", "search_tags", "search_voices"})
+		fallbackColumns := []string{"fallback_title", "fallback_circle", "fallback_voices"}
+		target := describedText([]string{"title", "circle", "voice_actor", "tag"}, []string{"search_title", "search_circle", "search_tags", "search_voices"},
+			fallbackColumns, fallback)
+		text.fallback = fallbackColumns
 		return `(` + nameMatch + ` OR COALESCE(instr(` + target + `, ?), 0) > 0)`, []any{needle, needle, folded}, text
 	case TermTag, TermCircle, TermVoice:
 		if folded == "" {
@@ -162,11 +206,17 @@ func termCondition(term Term) (string, []any, browseJoins) {
 		}
 		cardColumn := map[string]string{TermTag: "search_tags", TermCircle: "search_circle", TermVoice: "search_voices"}[term.Kind]
 		workColumn := map[string]string{TermTag: "tag", TermCircle: "circle", TermVoice: "voice_actor"}[term.Kind]
+		// A fallback has no tags: a code only it describes matches no tag.
+		fallbackColumn := map[string]string{TermTag: "''", TermCircle: "fallback_circle", TermVoice: "fallback_voices"}[term.Kind]
 		comparison := "> 0"
 		if term.Exclude {
 			comparison = "= 0"
 		}
-		return `COALESCE(instr(` + describedText([]string{workColumn}, []string{cardColumn}) + `, ?), 0) ` + comparison, []any{folded}, text
+		target := describedText([]string{workColumn}, []string{cardColumn}, []string{fallbackColumn}, fallback && term.Kind != TermTag)
+		if term.Kind != TermTag {
+			text.fallback = []string{fallbackColumn}
+		}
+		return `COALESCE(instr(` + target + `, ?), 0) ` + comparison, []any{folded}, text
 	case TermRatingMin:
 		return describedValue("rating_average", "rating") + ` >= ?`, []any{term.Number}, browseJoins{described: true, card: true}
 	case TermSalesMin:
@@ -176,7 +226,7 @@ func termCondition(term Term) (string, []any, browseJoins) {
 }
 
 // orderClause is the ORDER BY of a query and what it reads.
-func orderClause(query BrowseQuery) (string, browseJoins) {
+func orderClause(query BrowseQuery, fallback bool) (string, browseJoins) {
 	direction := "ASC"
 	if query.Descending {
 		direction = "DESC"
@@ -186,7 +236,8 @@ func orderClause(query BrowseQuery) (string, browseJoins) {
 	case OrderModified:
 		return `folder.modified_at ` + direction + `, folder.code ASC`, browseJoins{}
 	case OrderRelease:
-		value = `NULLIF(` + describedValue("release_date", "release_date") + `, '')`
+		value = `NULLIF(` + describedRelease(fallback) + `, '')`
+		return `(` + value + ` IS NULL), ` + value + ` ` + direction + `, folder.code ASC`, browseJoins{described: true, card: true, fallback: []string{"fallback_release"}}
 	case OrderRating:
 		value = describedValue("rating_average", "rating")
 	case OrderSales:
@@ -199,16 +250,17 @@ func orderClause(query BrowseQuery) (string, browseJoins) {
 
 // Browse lists a page of a folder set, matched and ordered by the folders and
 // by what describes each code, and how many folders match. It reads the
-// cards and the library's descriptions and changes neither. A query that
-// reads descriptions counts its matches in the same pass that orders them;
-// one that reads only the folders counts them apart, which the index answers
-// without reading every folder.
+// cards and the library's descriptions and changes neither. A query whose
+// terms read descriptions counts its matches in the same pass that orders
+// them; one whose terms read only the folders counts them apart, without the
+// descriptions an order reads, which the index answers without reading every
+// folder.
 func Browse(ctx context.Context, db *sqlutil.DB, set FolderSet, query BrowseQuery) ([]Browsed, int, error) {
 	conditions := []string{}
 	args := append([]any{}, set.Args...)
 	var joins browseJoins
 	for _, term := range query.Terms {
-		condition, termArgs, termJoins := termCondition(term)
+		condition, termArgs, termJoins := termCondition(term, set.Fallback)
 		if condition == "" {
 			continue
 		}
@@ -220,13 +272,14 @@ func Browse(ctx context.Context, db *sqlutil.DB, set FolderSet, query BrowseQuer
 	if len(conditions) > 0 {
 		where = ` WHERE ` + strings.Join(conditions, ` AND `)
 	}
-	order, orderJoins := orderClause(query)
-	counted := joins.any() || orderJoins.any()
+	order, orderJoins := orderClause(query, set.Fallback)
+	counted := joins.any()
+	countFrom := joins.from(set) + where
 	joins.add(orderJoins)
 	from := joins.from(set) + where
 	count := func() (int, error) {
 		var total int
-		err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+from, args...).Scan(&total)
+		err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+countFrom, args...).Scan(&total)
 		return total, err
 	}
 	limit := query.Limit

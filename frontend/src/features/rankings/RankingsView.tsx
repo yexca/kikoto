@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import type { CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
+import { ListedOnlySwitch, type ListedOnlyFilter } from "@/components/work-collection/ListedOnlySwitch";
 import { ShownWorksActionStatus } from "@/components/work-collection/ShownWorksActions";
 import type { WorkCollectionColumnSetting } from "@/components/work-collection/WorkCollectionLayout";
 import type { ShownWorksActions } from "@/hooks/useShownWorksActions";
@@ -70,6 +71,7 @@ export function RankingsView({
   canWatch,
   actions,
   reloadKey,
+  listedOnly,
   cardLayout,
   mobileColumns,
   desktopColumns,
@@ -108,6 +110,8 @@ export function RankingsView({
   actions: ShownWorksActions;
   /** Changes when the ranking should be read again, such as after an action's run. */
   reloadKey: number;
+  /** Keeps only listed entries and those the library holds locally; null while no list source is enabled. */
+  listedOnly: ListedOnlyFilter | null;
   /** Discover's card layout, or null for the regular card. */
   cardLayout: CompactWorkCardLayout | null;
   mobileColumns: WorkCollectionColumnSetting;
@@ -149,6 +153,7 @@ export function RankingsView({
   const [watched, setWatched] = useState<Set<string>>(() => new Set());
   const [watching, setWatching] = useState<Set<string>>(() => new Set());
   const seenSnapshots = useRef(new Set<string>());
+  const listedOnlyOn = Boolean(listedOnly?.on);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -156,7 +161,11 @@ export function RankingsView({
       setLoading(true);
       setError("");
       try {
-        const next = await api.getRanking(selectedId, { at: at ?? undefined, compare, releaseWindow, sort }, signal);
+        const next = await api.getRanking(
+          selectedId,
+          { at: at ?? undefined, compare, releaseWindow, sort, listedOnly: listedOnlyOn },
+          signal,
+        );
         setPage(next);
         // Only the latest order counts as seen; looking at history does not.
         const snapshot = next.snapshot;
@@ -173,7 +182,7 @@ export function RankingsView({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [at, canMarkSeen, compare, markSeen, releaseWindow, selectedId, sort, t],
+    [at, canMarkSeen, compare, listedOnlyOn, markSeen, releaseWindow, selectedId, sort, t],
   );
 
   useEffect(() => {
@@ -378,12 +387,15 @@ export function RankingsView({
         }
         filters={
           recorded && (
-            <RankingFilterControl
-              filters={filters}
-              filter={filter}
-              counts={rankingFilterCounts(recorded, actions.sourceCheck)}
-              onFilterChange={setFilter}
-            />
+            <>
+              <RankingFilterControl
+                filters={filters}
+                filter={filter}
+                counts={rankingFilterCounts(recorded, actions.sourceCheck)}
+                onFilterChange={setFilter}
+              />
+              {listedOnly && <ListedOnlySwitch filter={listedOnly} />}
+            </>
           )
         }
         status={

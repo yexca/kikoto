@@ -26,6 +26,15 @@ func StringInQuery(format string, values []string) (string, []any) {
 	return fmt.Sprintf(format, strings.TrimSuffix(strings.Repeat("?,", len(values)), ",")), args
 }
 
+// Placeholders returns count comma-separated placeholders, or NULL for none,
+// so an IN list it fills is never empty.
+func Placeholders(count int) string {
+	if count <= 0 {
+		return "NULL"
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
+}
+
 // UniquePositiveInt64InQuery is Int64InQuery over UniquePositiveInt64s(values).
 // When no id remains, the list is NULL.
 func UniquePositiveInt64InQuery(format string, values []int64) (string, []any) {

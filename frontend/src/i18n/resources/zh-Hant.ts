@@ -383,6 +383,8 @@ const adminToolsHant = {
     autoFillCards: "自動補全新作品的卡片",
     autoFillCardsDescription: "每次索引執行後，向 DLsite 請求新發現作品的卡片。索引中已有的作品只由「補全剩餘」補全。",
     autoFillCovers: "同時快取封面",
+    dltreeCardsAddressChanged: "上次卡片補全已停止：DLTree 位址發生了變化",
+    dltreeAutoFillCardsDescription: "每次同步後，向 DLsite 請求新收錄作品的卡片。其他收錄作品的卡片在瀏覽時補全。",
     dltreeSyncNow: "立即同步",
     dltreeSynced: "清單已同步",
     dltreeSyncFailed: "無法同步清單",

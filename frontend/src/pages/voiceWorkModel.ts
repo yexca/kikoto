@@ -1,7 +1,27 @@
+import type { TFunction } from "i18next";
+
 import type { CircleSourceStat, VoiceRemoteObservation, VoiceWork } from "@/lib/api";
 
-/** The availability filter of a voice actor's works. */
-export type VoiceWorkFilter = "all" | "available" | "local" | "remote" | "missing";
+/**
+ * The availability filter of a voice actor's works. `listed` keeps the
+ * missing works an enabled list source lists.
+ */
+export type VoiceWorkFilter = "all" | "available" | "local" | "remote" | "missing" | "listed";
+
+/** `listed` shows only while a list source is enabled, which the voice actor's `listedWorks` says. */
+export function voiceWorkFilterOptions(
+  t: TFunction,
+  listed: boolean,
+): readonly { value: VoiceWorkFilter; label: string }[] {
+  return [
+    { value: "all", label: t("detailActions.allWorks") },
+    { value: "available", label: t("content.available") },
+    { value: "local", label: t("detailActions.local") },
+    { value: "remote", label: t("detailActions.remote") },
+    { value: "missing", label: t("detailActions.missing") },
+    ...(listed ? [{ value: "listed" as const, label: t("detailActions.listed") }] : []),
+  ];
+}
 
 /** A work on a voice actor page, as its works endpoint pages it. */
 export type VoiceWorkView = VoiceWork;

@@ -15,6 +15,8 @@ change touches.
 | [API Shape](backend/api-shape.md) | work, lyrics, custom work, library list, or recommendation endpoints, or the access-policy middleware |
 | [HTTP Responses](backend/http-responses.md) | playback reports, listening history, static caching, compression, error shape, or request budgets |
 | [Outbound Requests](backend/outbound-requests.md) | the outbound transport policy, proxies, request lanes, or remote caches and covers |
+| [Work Index API](backend/work-index-api.md) | the contract a DLTree index server answers and Kikoto's DLTree client reads |
+| [DLTree Discovery](backend/dltree-discovery.md) | new listings, browsing, circles, and picks of the codes DLTree sources list, their card fills, or the listed filters |
 | [Work File and Folder Edit APIs](backend/work-edit-apis.md) | lyrics edit, duplicate detection, bundle members, folder edit, or the Fetch follow-up |
 
 ## Related Docs

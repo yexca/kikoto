@@ -49,11 +49,16 @@ Circles represent makers, circles, and related party catalog state.
   tag or personal tag on a work card opens a local Library search for it.
 - Shows the circle detail summary on the cover's tint without a frame: the
   portrait; one line with the circle code linking to DLsite followed by the
-  catalog's **Local**, **Remote**, and **Unavailable** counts; the name and
+  catalog's **Local**, **Remote**, **Listed**, and **Unavailable** counts; the name and
   aliases; and the personal tags with the button that edits them. A count of
   zero is left out, the **Works** tab below states the catalog's size, and
   the counts describe the whole catalog, whatever the works below are
   filtered to. Series cards carry an availability bar.
+- While a [DLTree source](sources.md#dltree-sources) is enabled, the
+  availability filter adds **Listed**: unavailable works an enabled DLTree
+  source lists, and the summary counts them as **Listed**. A circle tile in
+  [Discover's Listed view](discover.md#all) opens the page with this
+  filter.
 - Keeps the summary's actions quiet: **Favorite**, the subscribe bell, the
   catalog refresh, and **More**. The page has no primary button. On a phone
   the actions show as icons named for assistive technology.

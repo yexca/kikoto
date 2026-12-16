@@ -51,6 +51,9 @@ export const adminToolsEnglish = {
     autoFillCardsDescription:
       "After each index run, asks DLsite for the cards of the works it found new. Works already in the index are filled only by Fill remaining.",
     autoFillCovers: "Also cache their covers",
+    dltreeCardsAddressChanged: "The last card run stopped because the DLTree address changed",
+    dltreeAutoFillCardsDescription:
+      "After each sync, asks DLsite for the cards of the works it newly listed. Other listed works get cards as they are browsed.",
     dltreeSyncNow: "Sync now",
     dltreeSynced: "List synced",
     dltreeSyncFailed: "Could not sync the list",
