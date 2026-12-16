@@ -10,7 +10,8 @@ belong to the Android and iOS shells ([Native Shells](native-shells.md)).
 - `lib/offlineStore` is the only caller of the `KikotoOfflineStore` plugin.
   Offline code runs where `Capacitor.isPluginAvailable("KikotoOfflineStore")` is
   true (the Android and iOS shells); the browser behaves as if nothing were
-  downloaded.
+  downloaded. `lib/offlineEntry` decides through it whether the app can open,
+  or opened, offline, and turns manual offline on and off.
 - A download is keyed by the work's primary code and is never a second work
   identity. The server's ids for its files live in a private mapping per
   server address, so a download keeps playing for another account or after a

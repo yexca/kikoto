@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { useOfflineDownloads, useOfflineSwitch } from "@/hooks/useOfflineDownloads";
 import { createEffectScope } from "@/lib/effectScope";
+import { setManualOffline } from "@/lib/offlineEntry";
 import {
   offlineLocations,
   offlineOptions,
@@ -25,7 +26,6 @@ import {
   pickOfflineTree,
   removeOfflineWork,
   resumeOfflineWork,
-  setManualOffline,
   setOfflineLocation,
   setOfflineOptions,
   type OfflineLocation,

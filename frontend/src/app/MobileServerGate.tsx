@@ -8,7 +8,8 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api } from "@/lib/api";
 import { startMediaTicketLifecycle } from "@/lib/mediaTicket";
-import { forgetOfflineAccount, markOfflineStart, offlineEntry, startInManualOffline } from "@/lib/offlineStore";
+import { markOfflineStart, offlineEntry, startInManualOffline } from "@/lib/offlineEntry";
+import { forgetOfflineAccount } from "@/lib/offlineStore";
 import { serverFormFromURL, serverURLFromForm, type ServerProtocol } from "./serverConnectionForm";
 import {
   getStoredServerURL,

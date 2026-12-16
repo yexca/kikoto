@@ -12,7 +12,8 @@ import {
 import { ApiSessionChangedError, apiSessionVersion, subscribeSessionRejected } from "@/lib/apiSession";
 import { setDemoMetadataLanguageUser } from "@/lib/demoMetadataLanguages";
 import { createEffectScope } from "@/lib/effectScope";
-import { confirmOfflineAccount, consumeOfflineStart, forgetOfflineAccount, offlineEntry } from "@/lib/offlineStore";
+import { consumeOfflineStart, offlineEntry } from "@/lib/offlineEntry";
+import { confirmOfflineAccount, forgetOfflineAccount } from "@/lib/offlineStore";
 import { offlineCurrentUser } from "@/lib/offlineUserSnapshot";
 import { getStoredServerURL } from "@/lib/serverConfig";
 

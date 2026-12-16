@@ -42,14 +42,12 @@ import {
 } from "./offlineSwitch";
 import {
   confirmOfflineAccount,
-  consumeOfflineStart,
   enqueueOfflineWork,
   forgetOfflineAccount,
   isOfflineURL,
   offlineAudioURL,
   offlineCoverURL,
   offlineDownloadsSnapshot,
-  offlineEntry,
   offlineFileURL,
   offlineLyricsURL,
   offlineErrorCode,
@@ -59,13 +57,18 @@ import {
   refreshOfflineDownloads,
   removeOfflineWork,
   resetOfflineStoreForTests,
-  setManualOffline,
   setOfflineLocation,
-  startInManualOffline,
   type OfflineOptions,
   type OfflineWork,
 } from "./offlineStore";
 import { offlineUserKey } from "./offlineUserSnapshot";
+import {
+  consumeOfflineStart,
+  offlineEntry,
+  resetOfflineEntryForTests,
+  setManualOffline,
+  startInManualOffline,
+} from "./offlineEntry";
 
 const SERVER_A = "https://server-a.example.invalid";
 const SERVER_B = "https://server-b.example.invalid";
@@ -160,6 +163,7 @@ describe("offline store", () => {
   beforeEach(() => {
     vi.stubGlobal("location", { origin: ORIGIN });
     resetOfflineStoreForTests();
+    resetOfflineEntryForTests();
     resetOfflineSwitchForTests();
     preferences.clear();
     for (const method of Object.values(plugin)) method.mockReset();

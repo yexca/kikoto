@@ -6,7 +6,7 @@ import { useMobileRuntime } from "@/app/MobileRuntime";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { deviceKey, localStore } from "@/lib/clientStorage";
-import { setManualOffline } from "@/lib/offlineStore";
+import { setManualOffline } from "@/lib/offlineEntry";
 import { isNativeApp } from "@/lib/serverConfig";
 
 const DISMISSED_VERSION_NOTICE_KEY = deviceKey("kikoto:dismissed-version-notice");
