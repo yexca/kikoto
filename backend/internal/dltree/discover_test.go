@@ -3,6 +3,7 @@ package dltree
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/codecard"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
 func addedAt(t *testing.T, store *Store, code string) *string {
@@ -93,6 +95,56 @@ func TestSyncMarksOnlyWhatACompleteMirrorGainsAsNew(t *testing.T) {
 	sync(now.Add(3 * time.Hour))
 	if len(reported) != before || addedAt(t, store, "RJ00000006") != nil || addedAt(t, store, "RJ00000004") != nil {
 		t.Fatalf("a rebuilt mirror marked codes new: %v", reported[before:])
+	}
+}
+
+// A sync stopped after it wrote its listing but before it recorded the
+// revision reports nothing; the next sync finds those codes already mirrored
+// and reports them all the same, once.
+func TestNewCodesOfAStoppedSyncAreReportedByTheNext(t *testing.T) {
+	ctx := context.Background()
+	fake, client := newFakeIndex(t, "")
+	store, db, sourceID := newTestStore(t)
+	reported := [][]string{}
+	store.OnNewCodes = func(_ context.Context, _ int64, codes []string) {
+		reported = append(reported, codes)
+	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := store.Sync(ctx, sourceID, client, now); err != nil {
+		t.Fatal(err)
+	}
+
+	fake.change(5, func(entries map[string]fakeEntry) {
+		entries["RJ00000004"] = fakeEntry{title: "Fourth", changed: 5}
+	})
+	if _, err := db.Exec(`CREATE TRIGGER stop_sync_state BEFORE UPDATE ON dltree_sync_state
+		BEGIN SELECT RAISE(ABORT, 'synthetic stop'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Sync(ctx, sourceID, client, now.Add(time.Hour)); err == nil {
+		t.Fatal("a sync that could not record its revision succeeded")
+	}
+	if len(reported) != 0 || addedAt(t, store, "RJ00000004") == nil {
+		t.Fatalf("stopped sync reported %v, added at %v", reported, addedAt(t, store, "RJ00000004"))
+	}
+	if _, err := db.Exec(`DROP TRIGGER stop_sync_state`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.Sync(ctx, sourceID, client, now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.EqualFunc(reported, [][]string{{"RJ00000004"}}, slices.Equal) {
+		t.Fatalf("reported after the next sync = %v", reported)
+	}
+	fake.change(6, func(entries map[string]fakeEntry) {
+		entries["RJ00000003"] = fakeEntry{title: "Third, retitled", changed: 6}
+	})
+	if _, err := store.Sync(ctx, sourceID, client, now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if len(reported) != 1 {
+		t.Fatalf("a later sync reported again: %v", reported)
 	}
 }
 
@@ -277,6 +329,109 @@ func TestListedCodeIsFoundByTheCircleItsDetailsShow(t *testing.T) {
 	}
 	if circle := shown(); circle != "Zulu Circle" || browse("Zulu Circle") != "RJ00000001" || browse("Alpha Circle") != "" {
 		t.Fatalf("after a priority change details show %q; Zulu finds %q, Alpha finds %q", circle, browse("Zulu Circle"), browse("Alpha Circle"))
+	}
+}
+
+// A recommendation matches a listed code by the circle and voice actors the
+// sources it reads give it: a disabled source's mirror never makes a code
+// match, though that source's own card fill still reads it.
+func TestPicksMatchOnlyWhatTheReadSourcesSay(t *testing.T) {
+	ctx := context.Background()
+	store, db, liked := newTestStore(t)
+	result, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, priority, enabled, config_json)
+		VALUES ('example_index_two', 'Example Index Two', 'dltree', 40, 1, '{}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := result.LastInsertId()
+	for sourceID, name := range map[int64]string{liked: "Liked", other: "Other"} {
+		title, circle := "Example Work", name+" Circle"
+		entries := []Entry{{Code: "RJ00000001", Title: &title, Circle: &circle, VoiceActors: []string{name + " Voice"}, ChangedRevision: 1}}
+		if err := store.applyBatch(ctx, sourceID, entries, "2026-01-01T00:00:00Z", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	interests := Interests{Circles: []string{searchtext.Fold("Liked Circle")}, Voices: []string{searchtext.Fold("Liked Voice")}}
+	matches := func(listed Listed) string {
+		t.Helper()
+		listed.Ownership = OwnershipAll
+		picks, err := store.PickCandidates(ctx, listed, interests, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits, _, err := store.InterestHits(ctx, listed, interests)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := InterestCodes(listed, interests)
+		var fill int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM (`+set.Query+`)`, set.Args...).Scan(&fill); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("picks %d, hits %d, fill %d", len(picks), hits, fill)
+	}
+
+	if got := matches(Listed{}); got != "picks 1, hits 1, fill 1" {
+		t.Fatalf("while the liked source is enabled: %s", got)
+	}
+	if _, err := db.Exec(`UPDATE file_source SET enabled = 0 WHERE id = ?`, liked); err != nil {
+		t.Fatal(err)
+	}
+	for name, listed := range map[string]Listed{"every enabled source": {}, "the other source": {SourceID: other}} {
+		if got := matches(listed); got != "picks 0, hits 0, fill 0" {
+			t.Fatalf("%s after the liked source is disabled: %s", name, got)
+		}
+	}
+	if got := matches(Listed{SourceID: liked, AnyState: true}); got != "picks 1, hits 1, fill 1" {
+		t.Fatalf("the disabled source's own fill: %s", got)
+	}
+}
+
+// A batch lists the codes NewBatches counts for it: a code that a source
+// batched by revision added in the same second as a source batched by its
+// syncs is in the revision batch only.
+func TestABatchListsTheCodesItCounts(t *testing.T) {
+	ctx := context.Background()
+	store, db, stamped := newTestStore(t)
+	result, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, priority, enabled, config_json)
+		VALUES ('example_index_two', 'Example Index Two', 'dltree', 40, 1, '{}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revised, _ := result.LastInsertId()
+	if _, err := db.Exec(`INSERT INTO dltree_sync_state (file_source_id, revision, last_status, fields_json) VALUES (?, 5, 'ok', ?)`,
+		revised, encodeFields([]string{FieldListedRevision})); err != nil {
+		t.Fatal(err)
+	}
+	const at = "2026-01-01T00:00:00Z"
+	title, revision := "Example Work", int64(5)
+	if err := store.applyBatch(ctx, stamped, []Entry{{Code: "RJ00000001", Title: &title, ChangedRevision: 1}}, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.applyBatch(ctx, revised, []Entry{{Code: "RJ00000002", Title: &title, ChangedRevision: 5, ListedRevision: &revision}}, at, at); err != nil {
+		t.Fatal(err)
+	}
+
+	listed := Listed{Ownership: OwnershipAll}
+	batches, err := store.NewBatches(ctx, listed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batches) != 2 {
+		t.Fatalf("batches = %+v", batches)
+	}
+	for _, batch := range batches {
+		inBatch, valid, err := store.InBatch(ctx, listed, batch.Key)
+		if err != nil || !valid {
+			t.Fatalf("batch %s: valid %t, %v", batch.Key, valid, err)
+		}
+		rows, total, err := codecard.Browse(ctx, db, inBatch.FolderSet(), codecard.BrowseQuery{Order: codecard.OrderCode, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != batch.Total || len(rows) != batch.Total {
+			t.Fatalf("batch %s counts %d and lists %d", batch.Key, batch.Total, total)
+		}
 	}
 }
 

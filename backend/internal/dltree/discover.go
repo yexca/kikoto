@@ -430,8 +430,7 @@ func (s *Store) NewBatches(ctx context.Context, listed Listed) ([]Batch, error) 
 	batches := []Batch{}
 	if len(stamped) > 0 {
 		selection := listed
-		selection.Where = `entry.added_at IS NOT NULL AND entry.code IN (SELECT added.code FROM dltree_entry AS added
-			WHERE added.added_at IS NOT NULL AND added.file_source_id IN (` + int64List(stamped) + `))`
+		selection.Where = stampedCondition(stamped)
 		set := selection.FolderSet()
 		rows, err := s.db.QueryContext(ctx, `SELECT folder.modified_at, COUNT(*) FROM (`+set.Query+`) AS folder
 			GROUP BY folder.modified_at ORDER BY folder.modified_at DESC LIMIT ?`, append(set.Args, MaxBatches)...)
@@ -499,32 +498,48 @@ func (s *Store) NewBatches(ctx context.Context, listed Listed) ([]Batch, error) 
 	return batches, nil
 }
 
-// InBatch narrows listed to the codes of the batch key names. false means the
-// key names no batch.
-func InBatch(listed Listed, key string) (Listed, bool) {
+// stampedCondition keeps, as entry, the listed codes a sync of one of the
+// stamped sources added: those the time batches hold.
+func stampedCondition(stamped []int64) string {
+	return `entry.added_at IS NOT NULL AND entry.code IN (SELECT added.code FROM dltree_entry AS added
+		WHERE added.added_at IS NOT NULL AND added.file_source_id IN (` + int64List(stamped) + `))`
+}
+
+// InBatch narrows listed to the codes of the batch key names, as NewBatches
+// counts them. false means the key names no batch.
+func (s *Store) InBatch(ctx context.Context, listed Listed, key string) (Listed, bool, error) {
 	kind, rest, _ := strings.Cut(key, ":")
 	switch kind {
 	case "t":
 		if rest == "" {
-			return listed, false
+			return listed, false, nil
 		}
-		listed.Where = `entry.added_at = ?`
-		listed.WhereArgs = []any{rest}
-		return listed, true
+		_, stamped, err := s.revisionSources(ctx, listed.SourceID)
+		if err != nil {
+			return listed, false, err
+		}
+		listed.Where, listed.WhereArgs = `0`, nil
+		if len(stamped) > 0 {
+			// A code that only a source batched by revision added in the
+			// same second is in that source's revision batch, not here.
+			listed.Where = `entry.added_at = ? AND ` + stampedCondition(stamped)
+			listed.WhereArgs = []any{rest}
+		}
+		return listed, true, nil
 	case "r":
 		sourceText, revisionText, ok := strings.Cut(rest, ":")
 		sourceID, sourceErr := strconv.ParseInt(sourceText, 10, 64)
 		revision, revisionErr := strconv.ParseInt(revisionText, 10, 64)
 		if !ok || sourceErr != nil || revisionErr != nil || sourceID <= 0 || (listed.SourceID > 0 && listed.SourceID != sourceID) {
-			return listed, false
+			return listed, false, nil
 		}
 		// A revision's batch can hold the whole mirror, so each code is looked
 		// up in the source's rows rather than gathering the batch first.
 		listed.Where = `EXISTS (SELECT 1 FROM dltree_entry AS own WHERE own.file_source_id = ? AND own.code = entry.code AND own.listed_revision = ?)`
 		listed.WhereArgs = []any{sourceID, revision}
-		return listed, true
+		return listed, true, nil
 	}
-	return listed, false
+	return listed, false, nil
 }
 
 // CountAddedAfter counts the codes listed selects that a sync added after the

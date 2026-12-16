@@ -36,27 +36,35 @@ func nameMatch(column string) string {
 	return `instr(char(10) || COALESCE(` + column + `, '') || char(10), char(10) || ? || char(10)) > 0`
 }
 
-// interestCodes selects the codes whose mirror row (when mirrored) or found
-// card (when carded) matches an interest: a circle by its folded name, which
-// the mirror's index finds, a voice actor by one of its folded names, and a
-// tag by the card's only, since a mirror has none. It may select codes that
-// are not listed, and codes whose card says other than their mirror: a
-// caller keeps the listed ones and reads what describes each.
-func interestCodes(interests Interests, mirrored, carded bool) (string, []any) {
+// interestCondition is the condition that a listed code, as folder (a row of
+// Listed.FolderSet), matches an interest: a circle or voice actor by the
+// folded circle and voice actors of the listing rows listed reads, the merged
+// listing of the enabled sources or the one source's mirror rows, and, when
+// carded, a circle, voice actor, or tag by its found card, since a mirror has
+// no tags. A source outside listed, such as a disabled one, never makes a code
+// match. The codes are one selection, so `IN` reads it once and the circle is
+// found through its index.
+func interestCondition(listed Listed, interests Interests, carded bool) (string, []any) {
 	parts, args := []string{}, []any{}
-	if mirrored && len(interests.Circles) > 0 {
-		parts = append(parts, `SELECT code FROM dltree_entry WHERE search_circle IN (`+sqlutil.Placeholders(len(interests.Circles))+`)`)
+	rows, scope, scopeArgs := `dltree_listed`, ``, []any{}
+	if listed.SourceID > 0 {
+		rows, scope, scopeArgs = `dltree_entry`, ` AND file_source_id = ?`, []any{listed.SourceID}
+	}
+	if len(interests.Circles) > 0 {
+		parts = append(parts, `SELECT code FROM `+rows+` WHERE search_circle IN (`+sqlutil.Placeholders(len(interests.Circles))+`)`+scope)
 		for _, name := range interests.Circles {
 			args = append(args, name)
 		}
+		args = append(args, scopeArgs...)
 	}
-	if mirrored && len(interests.Voices) > 0 {
+	if len(interests.Voices) > 0 {
 		conditions := make([]string, len(interests.Voices))
 		for index, name := range interests.Voices {
 			conditions[index] = `instr(search_voices, ?) > 0`
 			args = append(args, voiceNeedle(name))
 		}
-		parts = append(parts, `SELECT code FROM dltree_entry WHERE `+strings.Join(conditions, ` OR `))
+		parts = append(parts, `SELECT code FROM `+rows+` WHERE (`+strings.Join(conditions, ` OR `)+`)`+scope)
+		args = append(args, scopeArgs...)
 	}
 	if carded {
 		conditions := []string{}
@@ -79,9 +87,9 @@ func interestCodes(interests Interests, mirrored, carded bool) (string, []any) {
 		}
 	}
 	if len(parts) == 0 {
-		return `SELECT NULL WHERE 0`, nil
+		return `0`, nil
 	}
-	return strings.Join(parts, ` UNION `), args
+	return `folder.code IN (` + strings.Join(parts, ` UNION `) + `)`, args
 }
 
 // MaxPickCandidates bounds the candidates one PickCandidates returns.
@@ -137,8 +145,7 @@ func (s *Store) PickCandidates(ctx context.Context, listed Listed, interests Int
 		return candidates, rows.Err()
 	}
 	if !interests.empty() {
-		codes, codeArgs := interestCodes(interests, true, true)
-		return read(`folder.code IN (`+codes+`)`, codeArgs)
+		return read(interestCondition(listed, interests, true))
 	}
 	candidates, err := read(`folder.code IN (SELECT primary_code FROM code_card WHERE status = 'found' AND rating IS NOT NULL)`, nil)
 	if err != nil || len(candidates) > 0 {
@@ -147,15 +154,15 @@ func (s *Store) PickCandidates(ctx context.Context, listed Listed, interests Int
 	return read(`1 = 1`, nil)
 }
 
-// InterestCodes is the listed codes that match an interest by their mirrored
+// InterestCodes is the listed codes that match an interest by their listed
 // circle or voice actors, as a code set, for a card fill of what a
 // recommendation could offer once described.
 func InterestCodes(listed Listed, interests Interests) codecard.CodeSet {
 	set := listed.FolderSet()
-	codes, codeArgs := interestCodes(interests, true, false)
+	condition, conditionArgs := interestCondition(listed, interests, false)
 	return codecard.CodeSet{
-		Query: `SELECT folder.code AS code FROM (` + set.Query + `) AS folder WHERE folder.code IN (` + codes + `)`,
-		Args:  append(append([]any{}, set.Args...), codeArgs...),
+		Query: `SELECT folder.code AS code FROM (` + set.Query + `) AS folder WHERE ` + condition,
+		Args:  append(append([]any{}, set.Args...), conditionArgs...),
 	}
 }
 
@@ -164,14 +171,14 @@ func InterestCodes(listed Listed, interests Interests) codecard.CodeSet {
 // circles and voice actors they match.
 func (s *Store) InterestHits(ctx context.Context, listed Listed, interests Interests) (codes, entities int, err error) {
 	set := listed.FolderSet()
-	codeQuery, codeArgs := interestCodes(interests, true, false)
+	condition, conditionArgs := interestCondition(listed, interests, false)
 	// The matching codes are read first: the subquery's LIMIT keeps SQLite
 	// from looking up a card and a work for every listed code.
-	rows, err := s.db.QueryContext(ctx, `SELECT folder.fallback_circle, folder.fallback_voices
-		FROM (SELECT * FROM (`+set.Query+`) AS listed WHERE listed.code IN (`+codeQuery+`) LIMIT -1) AS folder
-		WHERE NOT EXISTS (SELECT 1 FROM code_card AS card WHERE card.primary_code = folder.code)
+	rows, err := s.db.QueryContext(ctx, `SELECT matched.fallback_circle, matched.fallback_voices
+		FROM (SELECT * FROM (`+set.Query+`) AS folder WHERE `+condition+` LIMIT -1) AS matched
+		WHERE NOT EXISTS (SELECT 1 FROM code_card AS card WHERE card.primary_code = matched.code)
 			AND NOT EXISTS (SELECT 1 FROM work INNER JOIN metadata_snapshot AS snapshot ON snapshot.work_id = work.id
-				WHERE UPPER(work.primary_code) = UPPER(folder.code))`, append(append([]any{}, set.Args...), codeArgs...)...)
+				WHERE UPPER(work.primary_code) = UPPER(matched.code))`, append(append([]any{}, set.Args...), conditionArgs...)...)
 	if err != nil {
 		return 0, 0, err
 	}

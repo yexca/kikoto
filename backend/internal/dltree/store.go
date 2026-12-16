@@ -97,7 +97,8 @@ type Store struct {
 	// OnNewCodes is called after a sync wrote its listing, with the codes it
 	// added to a mirror that was complete before it (see added_at in the
 	// schema), in code order. A sync that added none, the snapshot that
-	// builds a mirror, and a sync that did not finish writing call nothing.
+	// builds a mirror, and a sync that did not finish writing call nothing;
+	// the codes such a sync wrote are reported by the next that finishes.
 	OnNewCodes func(ctx context.Context, sourceID int64, codes []string)
 }
 
@@ -281,14 +282,22 @@ func (s *Store) sync(ctx context.Context, sourceID int64, reader Reader, stamp s
 	}
 	// A mirror with a stored revision was complete before this sync, so a
 	// code the sync adds to it is new; the snapshot that builds a mirror adds
-	// nothing new.
-	complete := state.Revision != nil
+	// nothing new. The codes new since the last complete sync include those a
+	// sync stopped partway wrote, which this sync reports with its own.
+	var addedAfter *string
+	if state.Revision != nil {
+		after := ""
+		if state.LastSuccessAt != nil {
+			after = *state.LastSuccessAt
+		}
+		addedAfter = &after
+	}
 	for restarts := 0; ; {
 		listing, err := readListing(ctx, reader, since)
 		switch {
 		case err == nil:
 			listing.fields = fields
-			added, err := s.apply(ctx, sourceID, listing, stamp, epoch, complete)
+			added, err := s.apply(ctx, sourceID, listing, stamp, epoch, addedAfter)
 			if err != nil {
 				return Result{}, err
 			}
@@ -367,16 +376,18 @@ const applyBatchSize = 500
 // revision beside the old revision's state; the next sync reads the changes
 // since that revision again, or a snapshot, and settles them.
 //
-// complete says the mirror was complete before the sync: a code it stores
-// that the mirror did not hold is then stamped added and returned, in code
-// order. A code the mirror holds keeps its stamp, so a new title does not make
-// it new again.
-func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string, epoch uint64, complete bool) ([]string, error) {
+// addedAfter is nil unless the mirror was complete before the sync: a code
+// the sync stores that the mirror did not hold is then stamped added, and
+// every code stamped after addedAfter, the last complete sync, is returned in
+// code order, so codes a stopped sync wrote are reported by the next. A code
+// the mirror holds keeps its stamp, so a new title does not make it new again.
+func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp string, epoch uint64, addedAfter *string) ([]string, error) {
 	unlock := s.writeLock(sourceID)
 	defer unlock()
 	if s.Epoch(sourceID) != epoch {
 		return nil, ErrSourceChanged
 	}
+	complete := addedAfter != nil
 	var held map[string]bool
 	if listed.snapshot || complete {
 		var err error
@@ -392,7 +403,6 @@ func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp
 			added = append(added, entry.Code)
 		}
 	}
-	slices.Sort(added)
 	if listed.snapshot {
 		for code := range held {
 			if _, ok := listed.entries[code]; !ok {
@@ -413,6 +423,17 @@ func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp
 			return nil, err
 		}
 	}
+	if complete {
+		// Read before the revision is recorded: should that fail, the next
+		// sync still finds them.
+		earlier, err := s.addedSince(ctx, sourceID, *addedAfter)
+		if err != nil {
+			return nil, err
+		}
+		added = append(added, earlier...)
+	}
+	slices.Sort(added)
+	added = slices.Compact(added)
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO dltree_sync_state (
 			file_source_id, revision, last_success_at, last_attempt_at, last_status, entry_count, skipped_count, fields_json
@@ -431,6 +452,25 @@ func (s *Store) apply(ctx context.Context, sourceID int64, listed listing, stamp
 		return nil, err
 	}
 	return added, nil
+}
+
+// addedSince reads the codes of a source's mirror stamped added after the
+// given time.
+func (s *Store) addedSince(ctx context.Context, sourceID int64, after string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code FROM dltree_entry WHERE added_at > ? AND file_source_id = ?`, after, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	codes := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		codes = append(codes, code)
+	}
+	return codes, rows.Err()
 }
 
 // mirroredCodes reads every code a source's mirror holds. It reads, so it

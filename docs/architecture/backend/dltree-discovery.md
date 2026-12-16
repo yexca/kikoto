@@ -18,12 +18,18 @@ the changes or a snapshot. The snapshot that builds a mirror, including the one
 after the source's address changed, marks nothing, and a code whose title or
 other fields change keeps its mark or its absence. A live lookup of one code
 marks nothing either. After a sync that marked codes, the store calls
-`OnNewCodes` with them, in code order.
+`OnNewCodes` with them, in code order. A sync stopped after it wrote its rows
+but before it recorded its revision calls nothing; the next sync that finishes
+also reports the codes marked after the last finished sync, so those reach
+`OnNewCodes` once.
 
 The new listings come in batches: a source whose server declares
 `listedRevision` is batched by that revision, which also places the codes the
 mirror was built with; any other source by the sync that marked them, and its
-codes from the mirror's first snapshot are in no batch. A batch key is
+codes from the mirror's first snapshot are in no batch. A sync's batch holds
+only codes such a source marked, so a code that only a revision-batched source
+marked in the same second is in its revision batch alone, and a batch lists
+the codes its total counts. A batch key is
 `r:<source>:<revision>` or `t:<sync time>`; clients pass it back unread. The
 latest 12 batches are listed, newest first, a revision batch from before the
 mirror was built last.
@@ -81,15 +87,17 @@ order.
 Picks draw from the listed codes the account does not own, the way For you
 draws its Maybe like column. The profile's 30 strongest liked circles, voice
 actors, and tags, by what each adds to a work's affinity, are matched in SQL
-against the mirror's circle and voice actors and the cards' circle, voice
-actors, and tags; at most 2,000 matches, best rated first, are scored in Go
-with the profile and drawn at the account's temperature, each with its For you
-reason. A profile with no feedback, or one no listed code matches, draws a
-cold start instead: the codes whose card DLsite rated, else the newest codes.
-A draw records nothing, so it has no impressions or rotation.
+against the circle and voice actors each code is listed with, read as the
+list reads them (see Reading Listed Codes), so a disabled source's mirror
+never matches, and the cards' circle, voice actors, and tags; at most 2,000
+matches, best rated first, are scored in Go with the profile and drawn at the
+account's temperature, each with its For you reason. A profile with no
+feedback, or one no listed code matches, draws a cold start instead: the codes
+whose card DLsite rated, else the newest codes. A draw records nothing, so it
+has no impressions or rotation.
 
 The directed fill asks DLsite for the cards of the unowned listed codes whose
-mirrored circle or voice actors the profile likes, so picks can match them by
+listed circle or voice actors the profile likes, so picks can match them by
 tag and rating too. It needs `sources:write`, runs on the card fill's job lane
 as one job for the server, and is estimated before it starts: the matched
 circles and voice actors, the codes without a card, and one request per code

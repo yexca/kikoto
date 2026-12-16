@@ -422,7 +422,11 @@ func (s *Server) listDLTreeNew(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, response)
 		return
 	}
-	listed, valid := dltree.InBatch(view.listed, key)
+	listed, valid, err := s.dltree.InBatch(r.Context(), view.listed, key)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if !valid {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid batch", false)
 		return
