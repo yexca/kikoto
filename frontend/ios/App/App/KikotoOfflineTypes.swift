@@ -138,6 +138,7 @@ enum OfflinePaths {
     private static let downloadSourceRegex = try! NSRegularExpression(pattern: "^/api/media/[1-9][0-9]{0,18}/download$")
     private static let lyricsSourceRegex = try! NSRegularExpression(pattern: "^/api/media/[1-9][0-9]{0,18}/text\\?format=lyrics$")
     private static let coverSourceRegex = try! NSRegularExpression(pattern: "^/api/assets/covers/[^?#\\\\]+(?:\\?[^#\\\\]*)?$")
+    private static let strongETagRegex = try! NSRegularExpression(pattern: "^\"[\\x21\\x23-\\x7E]{1,128}\"$")
     private static let reservedRootNameRegex = try! NSRegularExpression(
         pattern: "^(?:manifest\\.json(?:\\.tmp)?|cover\\..*|\\.kikoto)$",
         options: .caseInsensitive
@@ -179,6 +180,14 @@ enum OfflinePaths {
     static func isLyricsSource(_ value: String?) -> Bool {
         guard let value else { return false }
         return matches(lyricsSourceRegex, value)
+    }
+
+    /// A strong entity tag as the server sent it, or nil for a missing, weak,
+    /// or malformed one. Only a strong tag may validate an If-Range resume.
+    static func strongETag(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        return matches(strongETagRegex, trimmed) ? trimmed : nil
     }
 
     static func isCoverSource(_ value: String?) -> Bool {
@@ -742,6 +751,8 @@ final class OfflineRecord {
         var parsedSource: String?
         var parsedDone: Bool = false
         var expectedSize: Int64?
+        /// The server's strong ETag for the bytes in the part file; a part without one is not resumed.
+        var version: String?
         var error: String?
         var partBytes: Int64 = 0
 
@@ -753,6 +764,7 @@ final class OfflineRecord {
             json["source"] = source ?? NSNull()
             json["parsedLyrics"] = parsedSource ?? NSNull()
             json["expectedSize"] = expectedSize.map { NSNumber(value: $0) } ?? NSNull()
+            json["version"] = version ?? NSNull()
             json["error"] = error ?? NSNull()
             return json
         }
@@ -770,6 +782,7 @@ final class OfflineRecord {
             if let expected = OfflineJson.int64(json, "expectedSize"), expected >= 0 {
                 file.expectedSize = expected
             }
+            file.version = OfflinePaths.strongETag(OfflineJson.string(json, "version"))
             file.error = OfflineJson.string(json, "error")
             if let part = OfflineJson.int64(json, "partBytes"), part >= 0 {
                 file.partBytes = part

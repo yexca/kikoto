@@ -130,8 +130,16 @@ describe("offline tracks", () => {
     const tracks = offlineWorkTracks(work, SERVER);
 
     expect(
-      offlineResumePoint(tracks, { mediaItemId: 11, locationId: 21, positionSeconds: 40 }, snapshot()),
+      offlineResumePoint(
+        tracks,
+        { mediaItemId: 11, locationId: 21, positionSeconds: 40, completed: false },
+        snapshot(),
+      ),
     ).toMatchObject({ track: { mediaItemId: 11 }, positionSeconds: 40 });
+    // A finished track starts from its beginning, as a restored queue starts it.
+    expect(
+      offlineResumePoint(tracks, { mediaItemId: 11, locationId: 21, positionSeconds: 60, completed: true }, snapshot()),
+    ).toMatchObject({ track: { mediaItemId: 11 }, positionSeconds: 0 });
     expect(offlineResumePoint(tracks, null, snapshot())).toMatchObject({
       track: { mediaItemId: 12 },
       positionSeconds: 30,

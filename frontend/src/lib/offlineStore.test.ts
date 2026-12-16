@@ -326,6 +326,27 @@ describe("offline store", () => {
     );
   });
 
+  it("stops playing a track built from a download once its file is gone", async () => {
+    storeWorks([downloadedWork()]);
+    await refreshOfflineDownloads();
+    const intro = offlineFileURL("RJ00000000", "Disc 1/01 #intro.mp3");
+    const unfinished = offlineFileURL("RJ00000000", "Disc 1/02.mp3");
+    const lyrics = offlineLyricsURL("RJ00000000", "Disc 1/01 #intro.vtt");
+    expect(offlineAudioURL({ locationId: 0, mediaItemId: 0, streamUrl: intro })).toBe(intro);
+    expect(offlineAudioURL({ locationId: 0, mediaItemId: 0, streamUrl: unfinished })).toBeNull();
+    expect(offlineAudioURL({ locationId: 0, mediaItemId: 0, streamUrl: offlineUnavailableURL() })).toBeNull();
+    expect(offlineLyricsURLFor({ locationId: null, url: lyrics })).toBe(lyrics);
+
+    storeWorks([{ ...downloadedWork(), state: "location-unavailable" }]);
+    await refreshOfflineDownloads();
+    expect(offlineAudioURL({ locationId: 0, mediaItemId: 0, streamUrl: intro })).toBeNull();
+
+    storeWorks([]);
+    await refreshOfflineDownloads();
+    expect(offlineAudioURL({ locationId: 21, mediaItemId: 11, streamUrl: intro })).toBeNull();
+    expect(offlineLyricsURLFor({ locationId: null, url: lyrics })).toBeNull();
+  });
+
   it("turns offline mode on by hand only where offline mode could open on its own", async () => {
     storeOptions({});
     storeWorks([downloadedWork()]);

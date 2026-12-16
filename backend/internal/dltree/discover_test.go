@@ -229,6 +229,57 @@ func TestBrowseMatchesAListedCodeByItsCardElseItsMirror(t *testing.T) {
 	}
 }
 
+// A code two sources describe differently is found by the values its details
+// show, the first source's by priority, whichever value sorts first.
+func TestListedCodeIsFoundByTheCircleItsDetailsShow(t *testing.T) {
+	ctx := context.Background()
+	store, db, preferred := newTestStore(t)
+	result, err := db.Exec(`INSERT INTO file_source (code, display_name, source_type, priority, enabled, config_json)
+		VALUES ('example_index_two', 'Example Index Two', 'dltree', 40, 1, '{}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := result.LastInsertId()
+	text := func(value string) *string { return &value }
+	for sourceID, circle := range map[int64]string{preferred: "Alpha Circle", other: "Zulu Circle"} {
+		if err := store.applyBatch(ctx, sourceID, []Entry{{Code: "RJ00000001", Title: text("Example Work"), Circle: text(circle), ChangedRevision: 1}}, "2026-01-01T00:00:00Z", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	browse := func(circle string) string {
+		t.Helper()
+		rows, _, err := codecard.Browse(ctx, db, Listed{Ownership: OwnershipAll}.FolderSet(), codecard.BrowseQuery{
+			Terms: []codecard.Term{{Kind: codecard.TermCircle, Value: circle}}, Order: codecard.OrderCode, Limit: 10,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		codes := []string{}
+		for _, row := range rows {
+			codes = append(codes, row.Code)
+		}
+		return strings.Join(codes, ",")
+	}
+	shown := func() string {
+		t.Helper()
+		details, err := store.Details(ctx, []string{"RJ00000001"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return details["RJ00000001"].Circle
+	}
+
+	if circle := shown(); circle != "Alpha Circle" || browse("Alpha Circle") != "RJ00000001" || browse("Zulu Circle") != "" {
+		t.Fatalf("details show %q; Alpha finds %q, Zulu finds %q", circle, browse("Alpha Circle"), browse("Zulu Circle"))
+	}
+	if _, err := db.Exec(`UPDATE file_source SET priority = 10 WHERE id = ?`, other); err != nil {
+		t.Fatal(err)
+	}
+	if circle := shown(); circle != "Zulu Circle" || browse("Zulu Circle") != "RJ00000001" || browse("Alpha Circle") != "" {
+		t.Fatalf("after a priority change details show %q; Zulu finds %q, Alpha finds %q", circle, browse("Zulu Circle"), browse("Alpha Circle"))
+	}
+}
+
 // Discovery reads dltree_listed, which must stay equal to merging the mirror
 // rows of the enabled sources through every write to a mirror and every
 // change of a source.
@@ -267,12 +318,22 @@ func TestMergedListingFollowsTheMirrorsAndTheirSources(t *testing.T) {
 		t.Helper()
 		got := merged(`SELECT code, title, circle, added_at, search_title, search_circle, search_voices, sale_date, work_type
 			FROM dltree_listed ORDER BY code`)
-		want := merged(`SELECT entry.code, MAX(entry.title), MAX(entry.circle),
-				CASE WHEN COUNT(entry.added_at) = COUNT(*) THEN MIN(entry.added_at) END,
-				MAX(entry.search_title), MAX(entry.search_circle), MAX(entry.search_voices), MAX(entry.sale_date), MAX(entry.work_type)
-			FROM dltree_entry AS entry INNER JOIN file_source AS source ON source.id = entry.file_source_id
-			WHERE source.enabled = 1 AND source.source_type = 'dltree'
-			GROUP BY entry.code ORDER BY entry.code`)
+		// Each column is the first source's, by priority, that gives one, as Details reads it.
+		first := func(value, given string) string {
+			return `(SELECT ` + value + ` FROM dltree_entry AS entry INNER JOIN file_source AS source ON source.id = entry.file_source_id
+				WHERE entry.code = listed.code AND source.enabled = 1 AND source.source_type = 'dltree' AND ` + given + ` <> ''
+				ORDER BY source.priority, source.id LIMIT 1)`
+		}
+		want := merged(`SELECT listed.code, ` + first("entry.title", "entry.title") + `, ` + first("entry.circle", "entry.circle") + `,
+				(SELECT CASE WHEN COUNT(entry.added_at) = COUNT(*) THEN MIN(entry.added_at) END
+					FROM dltree_entry AS entry INNER JOIN file_source AS source ON source.id = entry.file_source_id
+					WHERE entry.code = listed.code AND source.enabled = 1 AND source.source_type = 'dltree'),
+				` + first("entry.search_title", "entry.title") + `, ` + first("entry.search_circle", "entry.circle") + `,
+				` + first("entry.search_voices", "entry.search_voices") + `, ` + first("entry.sale_date", "entry.sale_date") + `,
+				` + first("entry.work_type", "entry.work_type") + `
+			FROM (SELECT DISTINCT entry.code FROM dltree_entry AS entry INNER JOIN file_source AS source ON source.id = entry.file_source_id
+				WHERE source.enabled = 1 AND source.source_type = 'dltree') AS listed
+			ORDER BY listed.code`)
 		if got != want || (want == "" && step != "every source deleted") {
 			t.Fatalf("%s: merged listing\n%s\nwant\n%s", step, got, want)
 		}
@@ -312,6 +373,8 @@ func TestMergedListingFollowsTheMirrorsAndTheirSources(t *testing.T) {
 	check("a source turned off")
 	exec(`UPDATE file_source SET enabled = 1 WHERE id = ?`, second)
 	check("a source turned on")
+	exec(`UPDATE file_source SET priority = 10 WHERE id = ?`, second)
+	check("a source given a higher priority")
 	if err := Clear(ctx, db, first); err != nil {
 		t.Fatal(err)
 	}

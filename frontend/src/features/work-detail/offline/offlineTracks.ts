@@ -9,6 +9,7 @@ import {
 } from "@/lib/offlineStore";
 import type { LyricsChoice } from "@/player/lyricsMatching";
 import { playbackKeyForLocation } from "@/player/playbackIdentity";
+import { restoredCursorStartPosition } from "@/player/playbackStart";
 import type { PlayerTrack } from "@/player/playerTypes";
 
 import { baseName, parentFolder } from "../folder-edit/folderEditLayout";
@@ -104,11 +105,17 @@ export function offlineWorkTracks(work: OfflineWork, serverUrl: string): PlayerT
   });
 }
 
-export type OfflineResumePoint = { mediaItemId: number; locationId: number | null; positionSeconds: number };
+export type OfflineResumePoint = {
+  mediaItemId: number;
+  locationId: number | null;
+  positionSeconds: number;
+  completed: boolean;
+};
 
 /**
  * Where Resume starts offline: the newest unsent cursor this device holds for
- * the work, otherwise the progress the detail snapshot recorded.
+ * the work, otherwise the progress the detail snapshot recorded. A finished
+ * track starts again from its beginning, as a restored queue does.
  */
 export function offlineResumePoint(
   tracks: PlayerTrack[],
@@ -120,7 +127,7 @@ export function offlineResumePoint(
     (point.locationId === null ? undefined : tracks.find((track) => track.locationId === point.locationId));
   if (pendingCursor) {
     const track = find(pendingCursor);
-    if (track) return { track, positionSeconds: pendingCursor.positionSeconds };
+    if (track) return { track, positionSeconds: restoredCursorStartPosition(pendingCursor) };
   }
   let latest: { track: PlayerTrack; positionSeconds: number; at: number } | null = null;
   for (const item of snapshot?.mediaItems ?? []) {
@@ -129,7 +136,7 @@ export function offlineResumePoint(
     const track = tracks.find((candidate) => candidate.mediaItemId === item.id);
     if (!track) continue;
     const at = progress.lastPlayedAt ? Date.parse(progress.lastPlayedAt) : 0;
-    if (!latest || at > latest.at) latest = { track, positionSeconds: progress.positionSeconds, at };
+    if (!latest || at > latest.at) latest = { track, positionSeconds: restoredCursorStartPosition(progress), at };
   }
   return latest ? { track: latest.track, positionSeconds: latest.positionSeconds } : null;
 }

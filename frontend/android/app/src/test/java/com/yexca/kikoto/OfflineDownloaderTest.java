@@ -68,51 +68,64 @@ public class OfflineDownloaderTest {
     }
 
     @Test
-    public void resumesFromThePartWithARangeRequest() throws Exception {
+    public void resumesThePartWhileTheServerStillHasThatVersion() throws Exception {
         library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
-        OfflineTestSupport.write(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part"), "0123");
-
-        run();
-
-        assertEquals("bytes=4-", server.requests.get(0).header("range"));
-        assertArrayEquals(AUDIO, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
-    }
-
-    @Test
-    public void aFullAnswerToARangeRequestRestartsFromTheFirstByte() throws Exception {
-        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
-        OfflineTestSupport.write(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part"), "XXXX");
-        server.handler(request -> new OfflineTestServer.Reply(200, AUDIO));
-
-        run();
-
-        assertEquals("bytes=4-", server.requests.get(0).header("range"));
-        assertArrayEquals(AUDIO, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
-    }
-
-    @Test
-    public void aCutConnectionKeepsThePartAndAChangedTotalDiscardsIt() throws Exception {
-        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
-        server.handler(request -> {
-            OfflineTestServer.Reply reply = new OfflineTestServer.Reply(200, AUDIO);
-            reply.cutAfter = 4;
-            return reply;
-        });
-
-        assertEquals(OfflineDownloader.Outcome.RETRY, run());
-        File part = new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part");
-        assertEquals(4, part.length());
+        interruptAfterFourBytes();
         assertEquals("waiting-network", summary(library, CODE).getString("state"));
 
-        // The file on the server changed length since the first attempt.
+        assertEquals(OfflineDownloader.Outcome.IDLE, run());
+
+        OfflineTestServer.Request resume = server.requests.get(1);
+        assertEquals("bytes=4-", resume.header("range"));
+        assertEquals(etag(AUDIO), resume.header("if-range"));
+        assertEquals(2, server.requests.size());
+        assertArrayEquals(AUDIO, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
+    }
+
+    @Test
+    public void aFileReplacedWithTheSameLengthDownloadsAgainFromTheFirstByte() throws Exception {
+        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
+        interruptAfterFourBytes();
+        byte[] replaced = "abcdefghij".getBytes(StandardCharsets.US_ASCII);
+        content.set(replaced);
+
+        assertEquals(OfflineDownloader.Outcome.IDLE, run());
+
+        assertArrayEquals(replaced, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
+        assertEquals("complete", summary(library, CODE).getString("state"));
+    }
+
+    @Test
+    public void aPartWithoutAKnownVersionStartsOver() throws Exception {
+        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
+        OfflineTestSupport.write(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part"), "XXXX");
+
+        run();
+
+        assertNull(server.requests.get(0).header("range"));
+        assertArrayEquals(AUDIO, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
+    }
+
+    @Test
+    public void aResumeAnsweredForAnotherVersionStartsOver() throws Exception {
+        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
+        interruptAfterFourBytes();
         byte[] changed = "abcdefghijkl".getBytes(StandardCharsets.US_ASCII);
         content.set(changed);
-        server.handler(this::serveRanges);
+        // A server that ignores If-Range still names the new version.
+        server.handler(request -> serveRanges(new OfflineTestServer.Request(request.method, request.target, withoutIfRange(request))));
+
         assertEquals(OfflineDownloader.Outcome.IDLE, run());
 
         assertEquals("bytes=4-", server.requests.get(1).header("range"));
         assertNull(server.requests.get(2).header("range"));
         assertArrayEquals(changed, Files.readAllBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3").toPath()));
+    }
+
+    private static java.util.Map<String, String> withoutIfRange(OfflineTestServer.Request request) {
+        java.util.Map<String, String> headers = new java.util.TreeMap<>(request.headers);
+        headers.remove("if-range");
+        return headers;
     }
 
     @Test
@@ -211,15 +224,39 @@ public class OfflineDownloaderTest {
         return new OfflineDownloader(library).run(() -> false, code -> { });
     }
 
+    /** Answers like the server's file route: a strong ETag per content, and a Range honoured only while If-Range still names it. */
     private OfflineTestServer.Reply serveRanges(OfflineTestServer.Request request) {
         byte[] body = content.get();
+        String etag = etag(body);
         String range = request.header("range");
-        if (range == null) return new OfflineTestServer.Reply(200, body).header("Content-Type", "audio/mpeg");
+        String ifRange = request.header("if-range");
+        if (range == null || (ifRange != null && !ifRange.equals(etag))) {
+            return new OfflineTestServer.Reply(200, body).header("Content-Type", "audio/mpeg").header("ETag", etag);
+        }
         int start = Integer.parseInt(range.substring("bytes=".length(), range.length() - 1));
         byte[] rest = new byte[body.length - start];
         System.arraycopy(body, start, rest, 0, rest.length);
         return new OfflineTestServer.Reply(206, rest)
             .header("Content-Type", "audio/mpeg")
+            .header("ETag", etag)
             .header("Content-Range", "bytes " + start + "-" + (body.length - 1) + "/" + body.length);
+    }
+
+    private static String etag(byte[] body) {
+        return "\"v-" + Integer.toHexString(java.util.Arrays.hashCode(body)) + "\"";
+    }
+
+    /** Runs once with the connection cut after four bytes, leaving a part the library knows the version of. */
+    private File interruptAfterFourBytes() {
+        server.handler(request -> {
+            OfflineTestServer.Reply reply = serveRanges(request);
+            reply.cutAfter = 4;
+            return reply;
+        });
+        assertEquals(OfflineDownloader.Outcome.RETRY, run());
+        server.handler(this::serveRanges);
+        File part = new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part");
+        assertEquals(4, part.length());
+        return part;
     }
 }

@@ -495,15 +495,40 @@ function indexedFile(match: { locationId?: number | null; mediaItemId?: number |
 }
 
 /**
+ * The downloaded file an offline file or lyrics URL names, while the device
+ * still keeps it and its location can be read; a removed download, or a file
+ * that never finished, names nothing.
+ */
+function fileNamedByOfflineURL(url: string, route: "file" | "lyrics") {
+  const start = url.indexOf(OFFLINE_URL_PATH);
+  if (start < 0) return null;
+  const match = new RegExp(`^([^/?#]+)/${route}/([^?#]+)$`, "u").exec(url.slice(start + OFFLINE_URL_PATH.length));
+  if (!match) return null;
+  let primaryCode: string;
+  let treePath: string;
+  try {
+    primaryCode = decodeURIComponent(match[1]);
+    treePath = match[2].split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return null;
+  }
+  const file = records.get(primaryCode)?.files?.find((candidate) => candidate.treePath === treePath);
+  if (!file || file.state !== "complete" || !locationReadable(primaryCode)) return null;
+  return file;
+}
+
+/**
  * Where a track plays from on this device: a track built from a download
- * names its offline URL itself, and a library track plays its downloaded
- * copy when the current server's mapping has a complete file for its
- * location (or, failing that, for its media item), unless the listener
- * turned off reading downloads while online.
+ * names its offline URL itself, while that file is still downloaded, and a
+ * library track plays its downloaded copy when the current server's mapping
+ * has a complete file for its location (or, failing that, for its media
+ * item), unless the listener turned off reading downloads while online.
  */
 export function offlineAudioURL(track: { locationId: number; mediaItemId: number; streamUrl: string }) {
   if (!supportsOfflineDownloads()) return null;
-  if (isOfflineURL(track.streamUrl)) return track.streamUrl;
+  if (isOfflineURL(track.streamUrl)) {
+    return fileNamedByOfflineURL(track.streamUrl, "file")?.kind === "audio" ? track.streamUrl : null;
+  }
   if (!downloadedCopiesPreferred()) return null;
   const entry = indexedFile(track);
   if (!entry || entry.file.kind !== "audio" || entry.file.state !== "complete") return null;
@@ -513,7 +538,9 @@ export function offlineAudioURL(track: { locationId: number; mediaItemId: number
 /** The local parsed lyrics of a lyrics location, or of a choice built from a download. */
 export function offlineLyricsURLFor(choice: { locationId: number | null; url?: string }) {
   if (!supportsOfflineDownloads()) return null;
-  if (choice.url && isOfflineURL(choice.url)) return choice.url;
+  if (choice.url && isOfflineURL(choice.url)) {
+    return fileNamedByOfflineURL(choice.url, "lyrics")?.hasParsedLyrics ? choice.url : null;
+  }
   if (!downloadedCopiesPreferred()) return null;
   const entry = indexedFile({ locationId: choice.locationId });
   if (!entry || entry.file.state !== "complete" || !entry.file.hasParsedLyrics) return null;

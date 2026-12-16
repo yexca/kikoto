@@ -406,6 +406,7 @@ final class OfflineLibrary {
                 if (restarted.contains(file.treePath)) {
                     job.partBytes = 0;
                     job.expectedSize = null;
+                    job.version = null;
                 }
             }
             if (file.parsedLyrics != null && (entry.parsedLyrics == null || !job.parsedDone)) {
@@ -1273,11 +1274,13 @@ final class OfflineLibrary {
         return host.credentials();
     }
 
-    synchronized void recordExpectedSize(String code, String treePath, Long size) {
+    /** Records the length and version of the file the part holds bytes of, before any of them are written. */
+    synchronized void recordRemoteFile(String code, String treePath, Long size, String version) {
         OfflineRecord record = record(code);
         OfflineRecord.JobFile job = record == null ? null : record.files.get(treePath);
         if (job == null) return;
         job.expectedSize = size;
+        job.version = version;
         saveRecord(record);
     }
 
@@ -1407,15 +1410,17 @@ final class OfflineLibrary {
         final boolean complete;
         final String source;
         final Long expectedSize;
+        final String version;
         final String parsedSource;
         final String parsedPath;
 
-        Item(String treePath, String storedPath, boolean complete, String source, Long expectedSize, String parsedSource, String parsedPath) {
+        Item(String treePath, String storedPath, boolean complete, String source, Long expectedSize, String version, String parsedSource, String parsedPath) {
             this.treePath = treePath;
             this.storedPath = storedPath;
             this.complete = complete;
             this.source = source;
             this.expectedSize = expectedSize;
+            this.version = version;
             this.parsedSource = parsedSource;
             this.parsedPath = parsedPath;
         }
@@ -1455,7 +1460,7 @@ final class OfflineLibrary {
                 // Each pending file gets its own number before any of them is written.
                 parsedPath = entry.parsedLyrics != null ? entry.parsedLyrics : OfflineManifest.parsedLyricsPath(nextLyrics++);
             }
-            items.add(new Item(entry.treePath, entry.storedPath, entry.complete(), job.source, job.expectedSize, job.parsedSource, parsedPath));
+            items.add(new Item(entry.treePath, entry.storedPath, entry.complete(), job.source, job.expectedSize, job.version, job.parsedSource, parsedPath));
         }
         String coverSource = record.coverDone ? null : record.coverSource;
         if (items.isEmpty() && coverSource == null) return null;

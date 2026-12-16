@@ -25,6 +25,7 @@ final class OfflinePaths {
     private static final Pattern DOWNLOAD_SOURCE = Pattern.compile("^/api/media/[1-9][0-9]{0,18}/download$");
     private static final Pattern LYRICS_SOURCE = Pattern.compile("^/api/media/[1-9][0-9]{0,18}/text\\?format=lyrics$");
     private static final Pattern COVER_SOURCE = Pattern.compile("^/api/assets/covers/[^?#\\\\]+(?:\\?[^#\\\\]*)?$");
+    private static final Pattern STRONG_ETAG = Pattern.compile("^\"[\\x21\\x23-\\x7E]{1,128}\"$");
     private static final Pattern RESERVED_ROOT_NAME = Pattern.compile(
         "^(?:manifest\\.json(?:\\.tmp)?|cover\\..*|\\.kikoto)$",
         Pattern.CASE_INSENSITIVE
@@ -66,6 +67,16 @@ final class OfflinePaths {
 
     static boolean isLyricsSource(String value) {
         return value != null && LYRICS_SOURCE.matcher(value).matches();
+    }
+
+    /**
+     * A strong entity tag as the server sent it, or null for a missing, weak,
+     * or malformed one. Only a strong tag may validate an If-Range resume.
+     */
+    static String strongETag(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return STRONG_ETAG.matcher(trimmed).matches() ? trimmed : null;
     }
 
     static boolean isCoverSource(String value) {

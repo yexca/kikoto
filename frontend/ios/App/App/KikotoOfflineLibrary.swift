@@ -56,6 +56,7 @@ final class OfflineLibrary {
         let complete: Bool
         let source: String?
         let expectedSize: Int64?
+        let version: String?
         let parsedSource: String?
         let parsedPath: String?
     }
@@ -477,6 +478,7 @@ final class OfflineLibrary {
                     if restarted.contains(file.treePath) {
                         job.partBytes = 0
                         job.expectedSize = nil
+                        job.version = nil
                     }
                 }
                 if let parsedLyrics = file.parsedLyrics, (entry.parsedLyrics == nil || !job.parsedDone) {
@@ -1276,10 +1278,12 @@ final class OfflineLibrary {
         }
     }
 
-    func recordExpectedSize(code: String, treePath: String, size: Int64?) {
+    /// Records the length and version of the file the part holds bytes of, before any of them are written.
+    func recordRemoteFile(code: String, treePath: String, size: Int64?, version: String?) {
         synchronized {
             guard let rec = record(code), let job = rec.files[treePath] else { return }
             job.expectedSize = size
+            job.version = version
             saveRecord(rec)
         }
     }
@@ -1415,6 +1419,7 @@ final class OfflineLibrary {
                 complete: entry.isComplete,
                 source: job.source,
                 expectedSize: job.expectedSize,
+                version: job.version,
                 parsedSource: job.parsedSource,
                 parsedPath: parsedPath
             ))

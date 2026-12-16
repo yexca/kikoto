@@ -89,6 +89,8 @@ final class OfflineRecord {
         String parsedSource;
         boolean parsedDone;
         Long expectedSize;
+        /** The server's strong ETag for the bytes in the part file; a part without one is not resumed. */
+        String version;
         String error;
         long partBytes;
 
@@ -98,6 +100,7 @@ final class OfflineRecord {
             OfflineJson.put(json, "parsedLyrics", parsedSource);
             OfflineJson.put(json, "parsedDone", parsedDone);
             OfflineJson.put(json, "expectedSize", expectedSize);
+            OfflineJson.put(json, "version", version);
             OfflineJson.put(json, "error", error);
             OfflineJson.put(json, "partBytes", partBytes);
             return json;
@@ -113,6 +116,7 @@ final class OfflineRecord {
             file.parsedDone = OfflineJson.bool(json, "parsedDone", false);
             Long expected = OfflineJson.integer(json, "expectedSize");
             file.expectedSize = expected != null && expected >= 0 ? expected : null;
+            file.version = OfflinePaths.strongETag(OfflineJson.string(json, "version"));
             file.error = OfflineJson.string(json, "error");
             Long part = OfflineJson.integer(json, "partBytes");
             file.partBytes = part == null || part < 0 ? 0 : part;

@@ -153,9 +153,12 @@ final class OfflineDownloader {
             OfflineRoot.Entry part = local(item, () -> root.createFile(parent, name + OfflinePaths.PART_SUFFIX));
             long have = Math.max(0, local(item, () -> root.length(part)));
             Long expected = item.expectedSize;
+            String version = item.version;
+            // Only a part whose version the server can confirm resumes; any other starts over.
+            if (version == null) have = 0;
             for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
                 checkContinue();
-                HttpURLConnection connection = open(item.source, have);
+                HttpURLConnection connection = open(item.source, have, have > 0 ? version : null);
                 try {
                     int status = connection.getResponseCode();
                     long total;
@@ -166,8 +169,9 @@ final class OfflineDownloader {
                             continue;
                         }
                         total = range[2];
-                        // A different total means the file on the server changed: start again.
-                        if (total >= 0 && expected != null && total != expected) {
+                        // Another version or total means the file on the server changed: start again.
+                        if (!version.equals(OfflinePaths.strongETag(connection.getHeaderField("ETag")))
+                            || (total >= 0 && expected != null && total != expected)) {
                             have = 0;
                             expected = null;
                             continue;
@@ -180,7 +184,9 @@ final class OfflineDownloader {
                             : null;
                         if (status == HttpURLConnection.HTTP_PARTIAL && (range == null || range[0] != 0)) throw new FileFailure(OfflineException.HTTP);
                         total = range != null ? range[2] : connection.getContentLengthLong();
+                        version = OfflinePaths.strongETag(connection.getHeaderField("ETag"));
                     } else if (status == 416 && have > 0) {
+                        // The server answers 416 only when If-Range matched, so the part is that whole version.
                         long whole = unsatisfiedTotal(connection.getHeaderField("Content-Range"));
                         if (whole == have && (expected == null || expected == have)) {
                             finish(item, part, parent, name, have);
@@ -195,7 +201,7 @@ final class OfflineDownloader {
                         throw new FileFailure(OfflineException.HTTP);
                     }
                     expected = total >= 0 ? total : null;
-                    library.recordExpectedSize(job.code, item.treePath, expected);
+                    library.recordRemoteFile(job.code, item.treePath, expected, version);
                     if (total >= 0) requireSpace(total - have);
                     long written = copy(item, connection, part, have);
                     if (total >= 0 && written != total) {
@@ -285,7 +291,7 @@ final class OfflineDownloader {
 
         private byte[] fetchSmall(String route, String... contentType) throws IOException {
             checkContinue();
-            HttpURLConnection connection = open(route, 0);
+            HttpURLConnection connection = open(route, 0, null);
             try {
                 int status = connection.getResponseCode();
                 if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw new WorkFailure(OfflineException.NEEDS_LOGIN);
@@ -332,7 +338,11 @@ final class OfflineDownloader {
             }
         }
 
-        private HttpURLConnection open(String route, long rangeStart) throws IOException {
+        /**
+         * Opens a route; a positive {@code rangeStart} asks for the rest of the
+         * file only while it is still {@code version}, else for the whole file.
+         */
+        private HttpURLConnection open(String route, long rangeStart, String version) throws IOException {
             URI current;
             try {
                 current = URI.create(OfflinePaths.serverUrl(serverUrl, route));
@@ -352,7 +362,10 @@ final class OfflineDownloader {
                 connection.setRequestProperty("X-Kikoto-Mobile", "1");
                 String authorization = policy.authorizationHeader();
                 if (!authorization.isEmpty()) connection.setRequestProperty("Authorization", authorization);
-                if (rangeStart > 0) connection.setRequestProperty("Range", "bytes=" + rangeStart + "-");
+                if (rangeStart > 0 && version != null) {
+                    connection.setRequestProperty("Range", "bytes=" + rangeStart + "-");
+                    connection.setRequestProperty("If-Range", version);
+                }
                 library.attachConnection(job.code, connection);
                 int status;
                 try {

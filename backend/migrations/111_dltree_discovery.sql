@@ -40,11 +40,15 @@ ALTER TABLE user_preference ADD COLUMN dltree_new_seen_at TEXT;
 -- dltree_listed is every code an enabled DLTree source lists, once, merged
 -- from the mirror rows of the enabled sources that list it, so discovery
 -- reads one row per code however many sources list it. Each text column is
--- the greatest of the rows' values. added_at is the earliest addition, or
--- NULL when any of the rows has none (a source lists the code since its
--- mirror was built). A write to the mirror merges the codes it changed again
--- in its transaction; the triggers below merge the codes of a DLTree source
--- turned on or off, or deleted.
+-- the value of the first source, by priority and then id, that gives one, as
+-- a code's details show it; a folded column follows the source of its
+-- display column. Each enabled source carries an eight-digit rank in that
+-- order, so the smallest of a column's values prefixed with the rank is the
+-- first source's value. added_at is the earliest addition, or NULL when any
+-- of the rows has none (a source lists the code since its mirror was built).
+-- A write to the mirror merges the codes it changed again in its
+-- transaction; the triggers below merge the codes of a DLTree source turned
+-- on or off, given another priority, or deleted.
 CREATE TABLE dltree_listed (
   code TEXT PRIMARY KEY,
   title TEXT,
@@ -62,27 +66,39 @@ CREATE INDEX dltree_listed_circle ON dltree_listed(search_circle);
 CREATE INDEX dltree_listed_type ON dltree_listed(work_type);
 
 INSERT INTO dltree_listed (code, title, circle, added_at, search_title, search_circle, search_voices, sale_date, work_type)
-SELECT entry.code, MAX(entry.title), MAX(entry.circle),
+SELECT entry.code,
+  substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.title END), 9),
+  substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.circle END), 9),
   CASE WHEN COUNT(entry.added_at) = COUNT(*) THEN MIN(entry.added_at) END,
-  MAX(entry.search_title), MAX(entry.search_circle), MAX(entry.search_voices), MAX(entry.sale_date), MAX(entry.work_type)
+  substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.search_title END), 9),
+  substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.search_circle END), 9),
+  substr(MIN(CASE WHEN entry.search_voices <> '' THEN source.rank || entry.search_voices END), 9),
+  substr(MIN(CASE WHEN entry.sale_date <> '' THEN source.rank || entry.sale_date END), 9),
+  substr(MIN(CASE WHEN entry.work_type <> '' THEN source.rank || entry.work_type END), 9)
 FROM dltree_entry AS entry
-INNER JOIN file_source AS source ON source.id = entry.file_source_id
-WHERE source.enabled = 1 AND source.source_type = 'dltree'
+INNER JOIN (SELECT id, substr('0000000' || ROW_NUMBER() OVER (ORDER BY priority, id), -8) AS rank
+  FROM file_source WHERE enabled = 1 AND source_type = 'dltree') AS source ON source.id = entry.file_source_id
 GROUP BY entry.code;
 
-CREATE TRIGGER dltree_listed_source_update AFTER UPDATE OF enabled, source_type ON file_source
-WHEN (OLD.enabled IS NOT NEW.enabled OR OLD.source_type IS NOT NEW.source_type)
+CREATE TRIGGER dltree_listed_source_update AFTER UPDATE OF enabled, source_type, priority ON file_source
+WHEN (OLD.enabled IS NOT NEW.enabled OR OLD.source_type IS NOT NEW.source_type OR OLD.priority IS NOT NEW.priority)
   AND 'dltree' IN (OLD.source_type, NEW.source_type)
 BEGIN
   DELETE FROM dltree_listed WHERE code IN (SELECT code FROM dltree_entry WHERE file_source_id = NEW.id);
   INSERT INTO dltree_listed (code, title, circle, added_at, search_title, search_circle, search_voices, sale_date, work_type)
-  SELECT entry.code, MAX(entry.title), MAX(entry.circle),
+  SELECT entry.code,
+    substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.title END), 9),
+    substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.circle END), 9),
     CASE WHEN COUNT(entry.added_at) = COUNT(*) THEN MIN(entry.added_at) END,
-    MAX(entry.search_title), MAX(entry.search_circle), MAX(entry.search_voices), MAX(entry.sale_date), MAX(entry.work_type)
+    substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.search_title END), 9),
+    substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.search_circle END), 9),
+    substr(MIN(CASE WHEN entry.search_voices <> '' THEN source.rank || entry.search_voices END), 9),
+    substr(MIN(CASE WHEN entry.sale_date <> '' THEN source.rank || entry.sale_date END), 9),
+    substr(MIN(CASE WHEN entry.work_type <> '' THEN source.rank || entry.work_type END), 9)
   FROM dltree_entry AS entry
-  INNER JOIN file_source AS source ON source.id = entry.file_source_id
+  INNER JOIN (SELECT id, substr('0000000' || ROW_NUMBER() OVER (ORDER BY priority, id), -8) AS rank
+    FROM file_source WHERE enabled = 1 AND source_type = 'dltree') AS source ON source.id = entry.file_source_id
   WHERE entry.code IN (SELECT code FROM dltree_entry WHERE file_source_id = NEW.id)
-    AND source.enabled = 1 AND source.source_type = 'dltree'
   GROUP BY entry.code;
 END;
 
@@ -92,13 +108,19 @@ WHEN OLD.source_type = 'dltree'
 BEGIN
   DELETE FROM dltree_listed WHERE code IN (SELECT code FROM dltree_entry WHERE file_source_id = OLD.id);
   INSERT INTO dltree_listed (code, title, circle, added_at, search_title, search_circle, search_voices, sale_date, work_type)
-  SELECT entry.code, MAX(entry.title), MAX(entry.circle),
+  SELECT entry.code,
+    substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.title END), 9),
+    substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.circle END), 9),
     CASE WHEN COUNT(entry.added_at) = COUNT(*) THEN MIN(entry.added_at) END,
-    MAX(entry.search_title), MAX(entry.search_circle), MAX(entry.search_voices), MAX(entry.sale_date), MAX(entry.work_type)
+    substr(MIN(CASE WHEN entry.title <> '' THEN source.rank || entry.search_title END), 9),
+    substr(MIN(CASE WHEN entry.circle <> '' THEN source.rank || entry.search_circle END), 9),
+    substr(MIN(CASE WHEN entry.search_voices <> '' THEN source.rank || entry.search_voices END), 9),
+    substr(MIN(CASE WHEN entry.sale_date <> '' THEN source.rank || entry.sale_date END), 9),
+    substr(MIN(CASE WHEN entry.work_type <> '' THEN source.rank || entry.work_type END), 9)
   FROM dltree_entry AS entry
-  INNER JOIN file_source AS source ON source.id = entry.file_source_id
+  INNER JOIN (SELECT id, substr('0000000' || ROW_NUMBER() OVER (ORDER BY priority, id), -8) AS rank
+    FROM file_source WHERE enabled = 1 AND source_type = 'dltree') AS source ON source.id = entry.file_source_id
   WHERE entry.file_source_id <> OLD.id
     AND entry.code IN (SELECT code FROM dltree_entry WHERE file_source_id = OLD.id)
-    AND source.enabled = 1 AND source.source_type = 'dltree'
   GROUP BY entry.code;
 END;

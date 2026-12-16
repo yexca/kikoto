@@ -47,7 +47,8 @@ source, and otherwise the merged listing (`dltree_listed`, see
 [File Availability](../data-model/file-availability.md)), where each code an
 enabled source lists is one row however many sources list it. Several sources
 that list the same codes therefore cost what one does. A code whose sources
-give it different values shows the greatest of each, including its work type.
+give it different values shows, and is found by, the value of the first source
+by priority that gives one, as its details show it, including its work type.
 
 Browsing reuses `codecard.Browse` over the mirror as a folder set with
 fallback columns: text, circle, and voice actor terms and the release order

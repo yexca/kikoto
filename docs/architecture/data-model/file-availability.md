@@ -49,12 +49,13 @@ presence: it never creates a `work`, never writes `work_source_presence`,
 and is deleted with its source.
 
 `dltree_listed` holds each code an enabled DLTree source lists once, merged
-from the mirror rows of the enabled sources that list it: the greatest of each
-display and folded column, and `added_at` the earliest addition, or empty when
-any of the rows has none. A write to a mirror merges the codes it changed
-again in its own transaction, one statement per batch; triggers on
-`file_source` merge a DLTree source's codes when it is turned on or off, or
-before it is deleted.
+from the mirror rows of the enabled sources that list it: each display column
+the value of the first source, by priority and then id, that gives one, each
+folded column from the source of its display column, and `added_at` the
+earliest addition, or empty when any of the rows has none. A write to a mirror
+merges the codes it changed again in its own transaction, one statement per
+batch; triggers on `file_source` merge a DLTree source's codes when it is
+turned on or off or given another priority, or before it is deleted.
 
 An OpenList source's folder index lives in three tables, each keyed by the
 source and deleted with it. `openlist_index_dir` holds one row per folder

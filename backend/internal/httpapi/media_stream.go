@@ -254,9 +254,29 @@ func (s *Server) downloadMedia(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	serveDownloadFile(w, r, path, relPath)
+}
+
+// serveDownloadFile sends a stored file as an attachment with a strong ETag
+// of its identity, size, and modification time, so a client resuming with
+// If-Range gets the whole file again once the file changed, even to one of
+// the same length.
+func serveDownloadFile(w http.ResponseWriter, r *http.Request, filePath string, identity string) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
 	setUntrustedFileHeaders(w)
-	setAttachmentHeaders(w, relPath)
-	http.ServeFile(w, r, path)
+	setAttachmentHeaders(w, identity)
+	setAssetRevisionHeaders(w, info, identity)
+	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 
 // storedMediaPath resolves a location whose bytes this server holds: a local

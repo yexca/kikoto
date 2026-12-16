@@ -187,16 +187,21 @@ final class OfflineDownloader {
             }
             var have = max(0, try local(item.treePath) { try root.length(partPath) })
             var expected = item.expectedSize
+            let version = item.version
+            // Only a part whose version the server can confirm resumes; any other starts over.
+            if version == nil { have = 0 }
 
             for _ in 0..<OfflineDownloader.maxAttempts {
                 try checkContinue()
-                let request = try buildRequest(route: source, rangeStart: have)
+                let resumeVersion = have > 0 ? version : nil
+                let request = try buildRequest(route: source, rangeStart: have, version: resumeVersion)
                 let outcome = try streamFileRequest(
                     request: request,
                     item: item,
                     partPath: partPath,
                     initialHave: have,
-                    expected: expected
+                    expected: expected,
+                    version: resumeVersion
                 )
                 switch outcome {
                 case let .completed(written):
@@ -225,7 +230,8 @@ final class OfflineDownloader {
             item: OfflineLibrary.JobItem,
             partPath: String,
             initialHave: Int64,
-            expected: Int64?
+            expected: Int64?,
+            version: String?
         ) throws -> FileAttemptOutcome {
             let semaphore = DispatchSemaphore(value: 0)
             var result: Result<FileAttemptOutcome, RunError> = .failure(.networkFailure)
@@ -237,6 +243,7 @@ final class OfflineDownloader {
                 policy: policy,
                 serverUrl: serverUrl,
                 rangeStart: initialHave,
+                version: version,
                 onResponse: { [weak self] http in
                     guard let self else { return .cancel }
                     if self.stopped() || !self.library.shouldContinue(self.job.code) {
@@ -245,6 +252,7 @@ final class OfflineDownloader {
                     }
                     let status = http.statusCode
                     var startOffset = initialHave
+                    var nextVersion = version
                     let total: Int64
 
                     if status == 206 && initialHave > 0 {
@@ -255,12 +263,15 @@ final class OfflineDownloader {
                             return .cancel
                         }
                         total = range.total
-                        if total >= 0, let expected, total != expected {
+                        // Another version or total means the file on the server changed: start again.
+                        let answered = OfflinePaths.strongETag(http.value(forHTTPHeaderField: "ETag"))
+                        if version == nil || answered != version || (total >= 0 && expected != nil && total != expected) {
                             result = .success(.retryFromZero)
                             return .cancel
                         }
                     } else if status == 200 || status == 206 {
                         startOffset = 0
+                        nextVersion = OfflinePaths.strongETag(http.value(forHTTPHeaderField: "ETag"))
                         if status == 206 {
                             guard let range = OfflineDownloader.parseContentRange(http.value(forHTTPHeaderField: "Content-Range")),
                                   range.start == 0
@@ -273,6 +284,7 @@ final class OfflineDownloader {
                             total = http.expectedContentLength
                         }
                     } else if status == 416 && initialHave > 0 {
+                        // The server answers 416 only when If-Range matched, so the part is that whole version.
                         let whole = OfflineDownloader.parseUnsatisfiedTotal(http.value(forHTTPHeaderField: "Content-Range"))
                         if whole == initialHave && (expected == nil || expected == initialHave) {
                             result = .success(.alreadyComplete(initialHave))
@@ -290,7 +302,7 @@ final class OfflineDownloader {
 
                     expectedTotal = total
                     let nextExpected: Int64? = total >= 0 ? total : nil
-                    self.library.recordExpectedSize(code: self.job.code, treePath: item.treePath, size: nextExpected)
+                    self.library.recordRemoteFile(code: self.job.code, treePath: item.treePath, size: nextExpected, version: nextVersion)
 
                     if total >= 0 {
                         let remaining = total - startOffset
@@ -430,7 +442,7 @@ final class OfflineDownloader {
 
         private func fetchSmall(route: String) throws -> (Data, String?)? {
             try checkContinue()
-            let request = try buildRequest(route: route, rangeStart: 0)
+            let request = try buildRequest(route: route, rangeStart: 0, version: nil)
             let semaphore = DispatchSemaphore(value: 0)
             var result: Result<(Data, String?)?, RunError> = .failure(.networkFailure)
             var buffer = Data()
@@ -441,6 +453,7 @@ final class OfflineDownloader {
                 policy: policy,
                 serverUrl: serverUrl,
                 rangeStart: 0,
+                version: nil,
                 onResponse: { [weak self] http in
                     guard let self else { return .cancel }
                     if self.stopped() || !self.library.shouldContinue(self.job.code) {
@@ -533,7 +546,9 @@ final class OfflineDownloader {
             }
         }
 
-        private func buildRequest(route: String, rangeStart: Int64) throws -> URLRequest {
+        /// A request for a route; a positive `rangeStart` asks for the rest of the
+        /// file only while it is still `version`, else for the whole file.
+        private func buildRequest(route: String, rangeStart: Int64, version: String?) throws -> URLRequest {
             guard let url = URL(string: OfflinePaths.serverURL(base: serverUrl, route: route)),
                   policy.allows(url, method: "GET"),
                   OfflineDownloader.isDownloadRoute(url, serverUrl: serverUrl)
@@ -542,7 +557,7 @@ final class OfflineDownloader {
             }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: OfflineDownloader.readTimeout)
             request.httpMethod = "GET"
-            OfflineDownloader.applyHeaders(to: &request, policy: policy, rangeStart: rangeStart)
+            OfflineDownloader.applyHeaders(to: &request, policy: policy, rangeStart: rangeStart, version: version)
             return request
         }
 
@@ -564,6 +579,7 @@ final class OfflineDownloader {
             let policy: KikotoAssetRequestPolicy
             let serverUrl: String
             let rangeStart: Int64
+            let version: String?
             let onResponse: (HTTPURLResponse) -> URLSession.ResponseDisposition
             let onData: (Data) -> Bool
             let onComplete: (Error?) -> Void
@@ -573,6 +589,7 @@ final class OfflineDownloader {
                 policy: KikotoAssetRequestPolicy,
                 serverUrl: String,
                 rangeStart: Int64,
+                version: String?,
                 onResponse: @escaping (HTTPURLResponse) -> URLSession.ResponseDisposition,
                 onData: @escaping (Data) -> Bool,
                 onComplete: @escaping (Error?) -> Void
@@ -580,6 +597,7 @@ final class OfflineDownloader {
                 self.policy = policy
                 self.serverUrl = serverUrl
                 self.rangeStart = rangeStart
+                self.version = version
                 self.onResponse = onResponse
                 self.onData = onData
                 self.onComplete = onComplete
@@ -627,7 +645,7 @@ final class OfflineDownloader {
             entry.redirects += 1
             var redirected = request
             redirected.httpMethod = "GET"
-            OfflineDownloader.applyHeaders(to: &redirected, policy: entry.policy, rangeStart: entry.rangeStart)
+            OfflineDownloader.applyHeaders(to: &redirected, policy: entry.policy, rangeStart: entry.rangeStart, version: entry.version)
             completionHandler(redirected)
         }
 
@@ -664,15 +682,17 @@ final class OfflineDownloader {
 
     // MARK: Helpers
 
-    static func applyHeaders(to request: inout URLRequest, policy: KikotoAssetRequestPolicy, rangeStart: Int64) {
+    static func applyHeaders(to request: inout URLRequest, policy: KikotoAssetRequestPolicy, rangeStart: Int64, version: String?) {
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("1", forHTTPHeaderField: "X-Kikoto-Mobile")
         request.setValue(policy.authorizationHeader, forHTTPHeaderField: "Authorization")
         request.setValue(nil, forHTTPHeaderField: "Cookie")
-        if rangeStart > 0 {
+        if rangeStart > 0, let version {
             request.setValue("bytes=\(rangeStart)-", forHTTPHeaderField: "Range")
+            request.setValue(version, forHTTPHeaderField: "If-Range")
         } else {
             request.setValue(nil, forHTTPHeaderField: "Range")
+            request.setValue(nil, forHTTPHeaderField: "If-Range")
         }
     }
 
