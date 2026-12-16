@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,80 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
+
+func TestLibraryMigrationMovesFetchOutOfAnIgnoredPool(t *testing.T) {
+	t.Parallel()
+	const ignored, destination, code = "@eaDir", "disk1", "RJ00000000"
+	ctx := context.Background()
+	root := t.TempDir()
+	oldRoot := ignored + "/" + code
+	oldTrack := filepath.Join(root, filepath.FromSlash(oldRoot), "track.mp3")
+	pools := []storagepool.Pool{{Path: ignored, ID: "example-old-pool"}, {Path: destination, ID: "example-fetch-pool"}}
+	for _, pool := range pools {
+		if err := os.Mkdir(filepath.Join(root, pool.Path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storagepool.WriteMarker(filepath.Join(root, destination), pools[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{DataRoot: root, LocalScanDepth: 2})
+	for key, value := range map[string]any{
+		settingLibraryMode: storagepool.ModePools, settingStoragePools: pools, settingFetchPool: ignored,
+	} {
+		if err := server.saveSettingValue(ctx, key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requested := libraryLayoutUpdate{Mode: storagepool.ModePools, Pools: []string{ignored, destination}, FetchPool: destination}
+	var layoutErr libraryLayoutError
+	if _, err := server.buildLibraryMigrationPlan(ctx, requested); !errors.As(err, &layoutErr) || layoutErr.code != "storage_pool_offline" {
+		t.Fatalf("migration without the source marker = %v, want storage_pool_offline", err)
+	}
+	if err := storagepool.WriteMarker(filepath.Join(root, ignored), pools[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(oldTrack), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oldTrack, []byte("audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seed := seedIndexedLocalScanWork(t, db, server, code, oldRoot, oldRoot+"/track.mp3")
+	if _, err := db.Exec(`INSERT INTO work_folder_location (work_id, file_source_id, root_path, role, state)
+		VALUES (?, ?, ?, 'managed_fetch', 'active')`, seed.workID, seed.sourceID, oldRoot); err != nil {
+		t.Fatal(err)
+	}
+
+	startTestLibraryMigration(t, server, requested)
+	newRoot := destination + "/" + code
+	if contents, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(newRoot), "track.mp3")); err != nil || string(contents) != "audio" {
+		t.Fatalf("migrated track = %q, %v", contents, err)
+	}
+	if _, err := os.Stat(oldTrack); !os.IsNotExist(err) {
+		t.Fatalf("original Fetch file remains: %v", err)
+	}
+	var indexedRoot string
+	if err := db.QueryRow(`SELECT root_path FROM work_folder_location WHERE work_id = ? AND role = 'managed_fetch'`, seed.workID).Scan(&indexedRoot); err != nil || indexedRoot != newRoot {
+		t.Fatalf("migrated Fetch record = %q, %v", indexedRoot, err)
+	}
+	layout, err := server.libraryLayoutResponse(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if layout.FetchPool != destination || len(layout.Pools) != 2 || layout.Pools[0].Path != ignored || layout.Pools[0].Online {
+		t.Fatalf("migrated layout = %+v", layout)
+	}
+	requested.FetchPool = ignored
+	if _, err := server.buildLibraryMigrationPlan(ctx, requested); !errors.As(err, &layoutErr) || layoutErr.code != "fetch_pool_invalid" {
+		t.Fatalf("migration back into an ignored Fetch pool = %v, want fetch_pool_invalid", err)
+	}
+	requested.Pools, requested.FetchPool = []string{destination}, destination
+	if err := server.applyLibraryLayoutUpdate(ctx, requested); err != nil {
+		t.Fatalf("remove the empty ignored pool after migrating Fetch: %v", err)
+	}
+}
 
 func TestLibraryMigrationMovesWorkAndFetchTransactionTogether(t *testing.T) {
 	t.Parallel()
@@ -72,7 +147,7 @@ func TestLibraryMigrationMovesWorkAndFetchTransactionTogether(t *testing.T) {
 	if len(plan.Moves) != 2 || plan.Bytes != int64(len("audio")+len("staged")) {
 		t.Fatalf("migration preview = %+v", plan)
 	}
-	if _, err := server.registerStoragePools(ctx, plan.Current, plan.Requested.Pools); err != nil {
+	if _, err := server.registerStoragePools(ctx, plan.Current, plan.Requested.Pools, storagepool.ValidName); err != nil {
 		t.Fatal(err)
 	}
 	for _, move := range plan.Moves {

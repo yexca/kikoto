@@ -116,7 +116,7 @@ func (s *Server) loadLibraryLayout(ctx context.Context) (libraryLayout, error) {
 			}
 		}
 		for _, pool := range pools {
-			if storagepool.ValidName(pool.Path) && pool.ID != "" {
+			if storagepool.ValidStoredName(pool.Path) && pool.ID != "" {
 				layout.Pools = append(layout.Pools, pool)
 			}
 		}
@@ -146,6 +146,9 @@ func (s *Server) libraryPoolStates(ctx context.Context, root string, layout libr
 		states := make([]libraryPoolState, 0, len(layout.Pools))
 		for _, pool := range layout.Pools {
 			online, reason := storagepool.Check(root, pool, pool.ID)
+			if online && !storagepool.ValidName(pool.Path) {
+				online, reason = false, storagepool.ReasonIgnored
+			}
 			states = append(states, libraryPoolState{Pool: pool, Online: online, Reason: reason})
 		}
 		return states, nil
@@ -316,7 +319,9 @@ func (s *Server) localScanScope(ctx context.Context, root string, depth int) (lo
 	}
 	scope := localScanScope{mode: layout.effectiveMode(), depth: depth}
 	for _, state := range states {
-		if state.Online {
+		// A saved migration may target an ignored pool with a matching marker.
+		// Its final scan can finish, and the ignored tree stays outside its reach.
+		if state.Online || (state.Reason == storagepool.ReasonIgnored && s.layoutMigrationScan.Load()) {
 			scope.online = append(scope.online, state.Pool.Path)
 		} else {
 			scope.offline = append(scope.offline, state)
@@ -376,7 +381,7 @@ func (scope localScanScope) reaches(rel string) bool {
 		}
 	}
 	poolPath, rest := storagepool.Split(scope.mode, rel)
-	if !scope.poolOnline(poolPath) {
+	if localfs.IsIgnoredDirectoryName(poolPath) || !scope.poolOnline(poolPath) {
 		return false
 	}
 	depth := storagepool.Depth(rest)

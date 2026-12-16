@@ -12,6 +12,11 @@ root, so a pool is the first path segment in pool mode and no schema changes.
 A work folder, one whose name carries a work code or that the library records
 as a work's folder, is never offered as a pool, and registering or migrating
 to one is refused with `storage_pool_is_work_folder`.
+Directories skipped by library scans are excluded from pool candidates,
+registration, and new migration targets. A saved pool with such a name is
+offline for scans and file access. A matching pool marker permits a reviewed
+migration out of that pool. A Fetch pool switch can keep it registered as a
+source and move Fetch files to a scannable pool.
 `GET/PUT /api/library/layout`, `POST /api/library/pools/reconnect`, and
 `POST /api/library/onboarding/complete` require `sources:write`.
 

@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptrace"
 	"sync"
@@ -17,13 +18,14 @@ const failoverCooldown = 30 * time.Second
 // FailoverTransport sends each request through the first of several routes,
 // such as one policy transport per configured proxy, that answers it. Routes
 // are tried in priority order. A request moves to the next route only when the
-// previous one produced no response, the failure was not a policy rejection,
+// previous one produced no response, the failure permits another route,
 // the request context is still live, and the request body can be replayed; an
 // HTTP error status is an answer and is returned as is. A request that is not
 // idempotent, such as a POST to a paid service, moves on only when it was never
 // written, so a proxy that drops the connection mid-request cannot make the
 // destination receive it twice. An optional fallback
-// route is always tried last, after every other route failed.
+// route is always tried last, after every other route failed. A local DNS
+// rejection can only advance to proxies allowed to resolve the host themselves.
 type FailoverTransport struct {
 	// routes ends with the fallback route when hasFallback is set.
 	routes      []http.RoundTripper
@@ -68,13 +70,21 @@ func (t *FailoverTransport) RoundTrip(request *http.Request) (*http.Response, er
 		return nil, violation("outbound failover has no routes")
 	}
 	var lastErr error
+	var dnsErr error
 	idempotent := isIdempotent(request)
-	for attempt, index := range t.order() {
+	for _, index := range t.order() {
+		route := t.routes[index]
+		if dnsErr != nil {
+			policyRoute, ok := route.(*policyTransport)
+			if !ok || !policyRoute.policy.proxyResolvesHost(request.URL.Hostname()) {
+				continue
+			}
+		}
 		current := request
-		if attempt > 0 {
+		if lastErr != nil || dnsErr != nil {
 			replay, ok := replayRequest(request)
 			if !ok {
-				return nil, lastErr
+				break
 			}
 			current = replay
 		}
@@ -84,22 +94,57 @@ func (t *FailoverTransport) RoundTrip(request *http.Request) (*http.Response, er
 				WroteHeaders: func() { written.Store(true) },
 			}))
 		}
-		response, err := t.routes[index].RoundTrip(current)
+		response, err := route.RoundTrip(current)
 		if err == nil {
 			t.mark(index, time.Time{})
 			return response, nil
 		}
+		if request.Context().Err() != nil {
+			lastErr = err
+			break
+		}
+		if errors.Is(err, ErrPolicyViolation) {
+			if _, ok := errors.AsType[localDestinationDNSError](err); ok && !written.Load() {
+				dnsErr = err
+				continue
+			}
+			return nil, err
+		}
 		lastErr = err
-		if errors.Is(err, ErrPolicyViolation) || request.Context().Err() != nil {
-			return nil, err
-		}
-		if written.Load() {
-			t.mark(index, t.now().Add(failoverCooldown))
-			return nil, err
-		}
 		t.mark(index, t.now().Add(failoverCooldown))
+		if written.Load() {
+			break
+		}
+	}
+	if lastErr == nil {
+		return nil, dnsErr
+	}
+	if dnsErr != nil {
+		return nil, failoverRouteError{cause: lastErr, dns: dnsErr}
 	}
 	return nil, lastErr
+}
+
+// The route failure drives error classification. The rejected local DNS
+// answer is diagnostic context for a different route.
+type failoverRouteError struct {
+	cause error
+	dns   error
+}
+
+func (err failoverRouteError) Error() string {
+	return fmt.Sprintf("%v (another route rejected local DNS: %v)", err.cause, err.dns)
+}
+
+func (err failoverRouteError) Unwrap() error { return err.cause }
+
+// url.Error checks Timeout on its immediate cause.
+func (err failoverRouteError) Timeout() bool {
+	timeout, ok := errors.AsType[interface {
+		error
+		Timeout() bool
+	}](err.cause)
+	return ok && timeout.Timeout()
 }
 
 // CloseIdleConnections closes idle connections on every route.

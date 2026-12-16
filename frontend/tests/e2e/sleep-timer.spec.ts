@@ -75,6 +75,7 @@ const audioState = (page: Page) =>
   page.locator("audio").evaluate((element: HTMLAudioElement) => ({
     paused: element.paused,
     currentTime: element.currentTime,
+    volume: element.volume,
     source: new URL(element.currentSrc || element.src, window.location.href).pathname,
   }));
 
@@ -126,10 +127,15 @@ test("a finish-current-track sleep timer rewinds at the track end instead of adv
   await setSleepTimer(page, { finishCurrentTrack: true });
   await page.getByRole("button", { name: "Play", exact: true }).first().click();
   await expect.poll(async () => (await audioState(page)).currentTime).toBeGreaterThan(172.5);
-  await page.clock.fastForward("30:00");
+  const normalVolume = (await audioState(page)).volume;
+  await page.clock.fastForward("29:58");
+  await expect(page.getByRole("button", { name: "Sleep timer" })).toHaveText("<1m");
+  await expect.poll(async () => (await audioState(page)).volume).toBe(normalVolume);
+  await page.clock.fastForward("00:02");
   await expect
     .poll(async () => (await readScopedPlayerState(page, playerQueueStorageBaseKey, 1))?.sleepTimer?.waitingForTrackEnd)
     .toBe(true);
+  await expect.poll(async () => (await audioState(page)).volume).toBeLessThan(normalVolume);
 
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 20_000 });
   const stopped = await audioState(page);
@@ -140,6 +146,31 @@ test("a finish-current-track sleep timer rewinds at the track end instead of adv
   expect(saves.filter((save) => save.mediaItemId === 1 && save.completed)).toEqual([]);
   expect(saves.filter((save) => save.mediaItemId === 2)).toEqual([]);
   await expect(page.getByText("Second queued track.wav", { exact: true })).toHaveCount(0);
+});
+
+test("turning off finish current track during the wait stops playback right away", async ({ page }) => {
+  await page.clock.install();
+  const saves = await openRestoredQueue(page, { cursorSeconds: 90, rewindMinutes: 1 });
+  await startPlayback(page, 90);
+  await setSleepTimer(page, { finishCurrentTrack: true });
+  await page.clock.fastForward("30:00");
+  await page.getByRole("button", { name: "Sleep timer" }).click();
+  const finishing = page.getByRole("switch", { name: "Finish current track" });
+  await expect(finishing).toBeChecked();
+  await expect
+    .poll(async () => (await readScopedPlayerState(page, playerQueueStorageBaseKey, 1))?.sleepTimer?.waitingForTrackEnd)
+    .toBe(true);
+  const beforeStop = (await audioState(page)).currentTime;
+  await finishing.uncheck();
+  await expect.poll(async () => (await audioState(page)).paused).toBe(true);
+  const stopped = await audioState(page);
+  expect(stopped.source).toBe("/api/media/1/stream");
+  expect(stopped.currentTime).toBeGreaterThanOrEqual(beforeStop - 60);
+  expect(stopped.currentTime).toBeLessThan(beforeStop - 58);
+  await expect.poll(() => lastSave(saves)?.positionSeconds).toBeCloseTo(stopped.currentTime, 0);
+  await expect
+    .poll(async () => (await readScopedPlayerState(page, playerQueueStorageBaseKey, 1))?.sleepTimer)
+    .toBeNull();
 });
 
 test("a pause from outside the player, such as a headphone disconnect, becomes the listener's pause", async ({

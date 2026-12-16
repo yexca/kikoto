@@ -124,5 +124,5 @@ func fetchTrashArchiveAllowed(archive string) bool {
 		return true
 	}
 	poolPath, rest, found := strings.Cut(archive, "/")
-	return found && storagepool.ValidName(poolPath) && strings.HasPrefix(rest, ".kikoto-trash/fetch/")
+	return found && storagepool.ValidStoredName(poolPath) && strings.HasPrefix(rest, ".kikoto-trash/fetch/")
 }

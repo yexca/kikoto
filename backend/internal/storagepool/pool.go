@@ -24,6 +24,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/yexca/kikoto/backend/internal/localfs"
 )
 
 const (
@@ -55,6 +57,7 @@ const (
 	ReasonMarkerInvalid = "marker_invalid"
 	ReasonMarkerOther   = "marker_mismatch"
 	ReasonUnreadable    = "unreadable"
+	ReasonIgnored       = "ignored_directory"
 )
 
 type marker struct {
@@ -64,9 +67,14 @@ type marker struct {
 	PoolID    string `json:"pool_id"`
 }
 
-// ValidName reports whether name can be a pool directory: one visible path
-// segment without separators or control characters.
+// ValidName reports whether name can be registered as a storage pool.
 func ValidName(name string) bool {
+	return ValidStoredName(name) && !localfs.IsIgnoredDirectoryName(name)
+}
+
+// ValidStoredName checks the path segment syntax, including for pools already
+// stored under an ignored directory name and their publication paths.
+func ValidStoredName(name string) bool {
 	if name == "" || name != strings.TrimSpace(name) || len(name) > maxNameLength {
 		return false
 	}

@@ -216,7 +216,7 @@ func (s *Server) blockRemoteFetchStagingCleanup(ctx context.Context, candidate f
 func fetchStagingRunPath(dataRoot string, candidate fetchStagingCleanupCandidate) (string, error) {
 	runDirectory := ".kikoto-staging/" + strconv.FormatInt(candidate.RunID, 10)
 	relative := strings.TrimSuffix(strings.Trim(filepath.ToSlash(candidate.StagingRoot), "/"), "/work")
-	if poolPath, rest, found := strings.Cut(relative, "/"); !found || rest != runDirectory || !storagepool.ValidName(poolPath) {
+	if poolPath, rest, found := strings.Cut(relative, "/"); !found || rest != runDirectory || !storagepool.ValidStoredName(poolPath) {
 		relative = runDirectory
 	}
 	return safeDataPath(dataRoot, relative)

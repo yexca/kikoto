@@ -48,7 +48,13 @@ export function FloatingSelect({
 
   useEffect(() => {
     if (!open) return;
-    optionRefs.current[selectedIndex]?.focus();
+    // The popover is hidden until it has measured its position.
+    const frame = window.requestAnimationFrame(() => {
+      const selected = optionRefs.current[selectedIndex];
+      const target = selected?.disabled ? optionRefs.current.find((option) => option && !option.disabled) : selected;
+      target?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [open, selectedIndex]);
 
   const close = (restoreFocus = true) => {

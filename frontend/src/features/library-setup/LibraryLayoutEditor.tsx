@@ -266,7 +266,11 @@ export function LibraryLayoutEditor({
                 value={draft.fetchPool}
                 options={[
                   { value: "", label: t("librarySetup.fetchPoolNone") },
-                  ...draft.pools.map((path) => ({ value: path, label: `/data/${path}` })),
+                  ...draft.pools.map((path) => ({
+                    value: path,
+                    label: `/data/${path}`,
+                    disabled: layout.pools.some((pool) => pool.path === path && pool.reason === "ignored_directory"),
+                  })),
                 ]}
                 onValueChange={(fetchPool) => setDraft((current) => ({ ...current, fetchPool }))}
               />

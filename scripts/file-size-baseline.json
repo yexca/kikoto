@@ -14,7 +14,6 @@
   "backend/internal/httpapi/work_folder_edit_merge.go": 820,
   "backend/internal/httpapi/work_folder_edit.go": 993,
   "backend/internal/library/query.go": 970,
-  "backend/internal/outbound/policy.go": 812,
   "backend/internal/record/store.go": 975,
   "backend/internal/storage/migration.go": 985,
   "frontend/src/app/App.tsx": 1148,

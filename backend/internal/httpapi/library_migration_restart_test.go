@@ -346,7 +346,7 @@ func TestLibraryMigrationResumesAfterRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				if _, err := server.registerStoragePools(context.Background(), plan.Current, plan.Requested.Pools); err != nil {
+				if _, err := server.registerStoragePools(context.Background(), plan.Current, plan.Requested.Pools, storagepool.ValidName); err != nil {
 					t.Fatal(err)
 				}
 				if err := server.stageLibraryMigrationMove(context.Background(), plan.Moves[0]); err != nil {

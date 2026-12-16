@@ -2,21 +2,18 @@ package outbound
 
 import (
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
 // Answers a tunneled HTTP request without making any external connections.
-func newRespondingProxy(t *testing.T, onConnect func(*http.Request), destination http.Handler) *httptest.Server {
+func newRespondingProxy(t *testing.T, target string, onConnect func(*http.Request), destination http.Handler) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodConnect || request.Host != net.JoinHostPort(testfixture.DocumentationIPv4().String(), "80") {
-			t.Errorf("proxy target = %s %q, want CONNECT to validated numeric address", request.Method, request.Host)
+		if request.Method != http.MethodConnect || request.Host != target {
+			t.Errorf("proxy target = %s %q, want CONNECT to %q", request.Method, request.Host, target)
 			http.Error(w, "invalid target", http.StatusBadRequest)
 			return
 		}

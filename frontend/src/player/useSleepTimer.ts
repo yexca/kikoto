@@ -141,7 +141,7 @@ export function useSleepTimer({
     const audio = refs.audioRef.current;
     if (!audio) return;
     const deadlineFade =
-      sleepTimer && !sleepTimer.waitingForTrackEnd && sleepRemainingSeconds > 0 && sleepRemainingSeconds <= 10
+      sleepTimer && !sleepTimer.finishCurrentTrack && sleepRemainingSeconds > 0 && sleepRemainingSeconds <= 10
         ? Math.max(0, sleepRemainingSeconds / 10)
         : 1;
     const trackRemaining = Math.max(0, duration - currentTime);
@@ -199,8 +199,14 @@ export function useSleepTimer({
     [],
   );
   const setSleepFinishCurrentTrack = useCallback(
-    (enabled: boolean) => setSleepTimer((current) => (current ? { ...current, finishCurrentTrack: enabled } : null)),
-    [],
+    (enabled: boolean) => {
+      if (!enabled && sleepTimer?.waitingForTrackEnd) {
+        stopForSleepTimer(false);
+        return;
+      }
+      setSleepTimer((current) => (current ? { ...current, finishCurrentTrack: enabled } : null));
+    },
+    [sleepTimer?.waitingForTrackEnd, stopForSleepTimer],
   );
   const clearSleepTimer = useCallback(() => setSleepTimer(null), []);
 

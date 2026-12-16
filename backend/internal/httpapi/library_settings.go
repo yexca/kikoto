@@ -325,7 +325,7 @@ func (s *Server) applyLibraryLayoutUpdate(ctx context.Context, payload libraryLa
 	if mode == storagepool.ModeStandard {
 		return s.saveSettingValue(ctx, settingLibraryMode, storagepool.ModeStandard)
 	}
-	pools, err := s.registerStoragePools(ctx, current, payload.Pools)
+	pools, err := s.registerStoragePools(ctx, current, payload.Pools, storagepool.ValidName)
 	if err != nil {
 		return err
 	}
@@ -356,13 +356,15 @@ func (s *Server) applyLibraryLayoutUpdate(ctx context.Context, payload libraryLa
 // must be a first-level directory where files can be renamed; it receives a
 // marker, or keeps the marker it already carries from an earlier
 // registration. A pool that still holds local works cannot be removed.
-func (s *Server) registerStoragePools(ctx context.Context, current libraryLayout, requested []string) ([]storagepool.Pool, error) {
+func (s *Server) registerStoragePools(ctx context.Context, current libraryLayout, requested []string, validName func(string) bool) ([]storagepool.Pool, error) {
 	seen := map[string]bool{}
 	names := []string{}
 	for _, name := range requested {
 		name = strings.TrimSpace(name)
-		if !storagepool.ValidName(name) {
-			return nil, invalidLibraryLayout("storage_pool_invalid", "A storage pool must be a visible first-level folder of the data directory.")
+		if !validName(name) {
+			if _, registered := current.pool(name); !current.poolsMode() || !registered {
+				return nil, invalidLibraryLayout("storage_pool_invalid", "A storage pool must be a visible first-level folder of the data directory.")
+			}
 		}
 		if !seen[strings.ToLower(name)] {
 			seen[strings.ToLower(name)] = true

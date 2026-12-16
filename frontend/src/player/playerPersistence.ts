@@ -108,15 +108,18 @@ export function parsePersistedQueue(
       ? Number(parsed?.playbackRate)
       : 1;
     const rawSleepTimer = parsed?.sleepTimer;
+    const waitingForTrackEnd =
+      rawSleepTimer?.mode === "deadline" &&
+      Boolean(rawSleepTimer.finishCurrentTrack && rawSleepTimer.waitingForTrackEnd);
     const sleepTimer: SleepTimerState =
       rawSleepTimer?.mode === "track_end"
         ? { mode: "deadline", deadline: now, finishCurrentTrack: true, waitingForTrackEnd: true }
-        : rawSleepTimer?.mode === "deadline" && (rawSleepTimer.deadline > now || rawSleepTimer.waitingForTrackEnd)
+        : rawSleepTimer?.mode === "deadline" && (rawSleepTimer.deadline > now || waitingForTrackEnd)
           ? {
               mode: "deadline",
               deadline: rawSleepTimer.deadline,
               finishCurrentTrack: Boolean(rawSleepTimer.finishCurrentTrack),
-              waitingForTrackEnd: Boolean(rawSleepTimer.waitingForTrackEnd),
+              waitingForTrackEnd,
             }
           : null;
     return { queue, currentIndex, mode, playbackRate, sleepTimer };

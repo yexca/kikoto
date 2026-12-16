@@ -77,6 +77,37 @@ function libraryLayout(overrides: Partial<LibraryLayout> = {}): LibraryLayout {
   };
 }
 
+test("an ignored Fetch pool can be replaced but cannot be selected again @desktop", async ({ page }) => {
+  await mockApplication(page, undefined, false, 0, 0, [], undefined, {
+    authenticated: true,
+    permissions: ["library:read", "sources:write"],
+  });
+  const layout = libraryLayout({
+    mode: "pools",
+    pools: [
+      { path: "@eaDir", online: false, reason: "ignored_directory", canReconnect: false },
+      { path: "Example Pool", online: true, canReconnect: false },
+    ],
+    candidates: [],
+    fetchPool: "@eaDir",
+  });
+  await page.route("**/api/library/layout", (route) => route.fulfill({ json: layout }));
+  await page.goto("/");
+  const setup = page.getByRole("dialog", { name: "Set up your library" });
+  const fetchPool = setup.getByRole("combobox", { name: "Fetch pool" });
+  await expect(fetchPool).toHaveText("/data/@eaDir");
+  await fetchPool.press("Enter");
+  const ignored = page.getByRole("option", { name: "/data/@eaDir" });
+  await expect(ignored).toBeDisabled();
+  await expect(page.getByRole("option", { name: "Not selected" })).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(fetchPool).toHaveText("/data/Example Pool");
+  await expect(setup.getByRole("checkbox", { name: "Use @eaDir as a storage pool" })).toBeChecked();
+  await fetchPool.click();
+  await expect(ignored).toBeDisabled();
+});
+
 test("storage migration explains unresolved Fetch data and retains selections for retry @desktop", async ({ page }) => {
   await mockApplication(page, undefined, false, 0, 0, [], undefined, {
     authenticated: true,

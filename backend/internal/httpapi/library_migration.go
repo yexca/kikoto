@@ -246,21 +246,35 @@ func (s *Server) buildLibraryMigrationPlan(ctx context.Context, requested librar
 		if len(requested.Pools) == 0 {
 			return layoutMigrationPlan{}, invalidLibraryLayout("storage_pool_required", "Choose at least one storage pool.")
 		}
-		seen := map[string]bool{}
+		selectedPools := map[string]string{}
 		for _, name := range requested.Pools {
-			if !storagepool.ValidName(name) || seen[strings.ToLower(name)] || !storagepool.IsDirectory(filepath.Join(s.cfg.DataRoot, name)) {
+			key := strings.ToLower(name)
+			scannable := storagepool.ValidName(name)
+			_, registered := current.pool(name)
+			retainedIgnoredPool := !scannable && current.poolsMode() && registered
+			dir := filepath.Join(s.cfg.DataRoot, name)
+			if selectedPools[key] != "" || (!retainedIgnoredPool && (!scannable || !storagepool.IsDirectory(dir))) {
 				return layoutMigrationPlan{}, invalidLibraryLayout("storage_pool_invalid", "Choose existing, distinct storage pool folders.")
 			}
-			seen[strings.ToLower(name)] = true
+			selectedPools[key] = name
+			// The existing pool's marker is checked with the other migration
+			// sources below. Only scannable pools can receive Fetch files.
+			if retainedIgnoredPool {
+				continue
+			}
 			if err := s.refuseWorkFolderAsStoragePool(ctx, name); err != nil {
 				return layoutMigrationPlan{}, err
 			}
-			if err := storagepool.ProbeRename(filepath.Join(s.cfg.DataRoot, name)); err != nil {
+			if err := storagepool.ProbeRename(dir); err != nil {
 				return layoutMigrationPlan{}, invalidLibraryLayout("storage_pool_not_writable", "A selected storage pool is not writable.")
 			}
 		}
-		if requested.FetchPool != "" && !seen[strings.ToLower(requested.FetchPool)] {
-			return layoutMigrationPlan{}, invalidLibraryLayout("fetch_pool_invalid", "Choose a Fetch pool from the selected pools.")
+		if requested.FetchPool != "" {
+			name := selectedPools[strings.ToLower(requested.FetchPool)]
+			if !storagepool.ValidName(name) {
+				return layoutMigrationPlan{}, invalidLibraryLayout("fetch_pool_invalid", "Choose a scannable folder from the selected storage pools.")
+			}
+			requested.FetchPool = name
 		}
 		sort.Strings(requested.Pools)
 		if current.poolsMode() {
@@ -279,7 +293,8 @@ func (s *Server) buildLibraryMigrationPlan(ctx context.Context, requested librar
 		return layoutMigrationPlan{}, err
 	}
 	for _, state := range states {
-		if !state.Online {
+		// An ignored pool with a verified marker can still be a migration source.
+		if !state.Online && state.Reason != storagepool.ReasonIgnored {
 			return layoutMigrationPlan{}, invalidLibraryLayout("storage_pool_offline", "Bring every current storage pool online before changing modes.")
 		}
 	}
@@ -317,11 +332,15 @@ func (s *Server) buildLibraryMigrationPlan(ctx context.Context, requested librar
 		if err != nil {
 			return layoutMigrationPlan{}, err
 		}
-		folders, _, err := localfs.DiscoverFolders(s.cfg.DataRoot, localfs.Options{
-			ScanDepth: scope.walkDepth(), SubRoots: scope.subRoots(),
-		})
-		if err != nil {
-			return layoutMigrationPlan{}, err
+		// Empty SubRoots would walk the whole data root, including unregistered pools.
+		var folders []localfs.WorkFolder
+		if len(scope.online) > 0 {
+			folders, _, err = localfs.DiscoverFolders(s.cfg.DataRoot, localfs.Options{
+				ScanDepth: scope.walkDepth(), SubRoots: scope.subRoots(),
+			})
+			if err != nil {
+				return layoutMigrationPlan{}, err
+			}
 		}
 		for _, folder := range scope.filterFolders(folders) {
 			root := folder.RelPath

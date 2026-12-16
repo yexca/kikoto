@@ -94,10 +94,10 @@ matches by hostname or by validated address directly, under the same address
 rules; a hostname the proxy resolves can match only by name. Each
 request path builds one policy transport per resolved proxy behind a priority
 failover transport; the opt-in direct fallback adds a direct policy transport
-that the failover always tries last. A policy violation ends the failover
-without trying later routes, so a DLsite answer that a plain SOCKS5 route
-rejects locally also skips a later route whose proxy would resolve the
-hostname. The DLsite transport and the pooled remote-source
+that the failover always tries last. A rejected local DNS answer for a fixed
+DLsite hostname limits the remaining attempts to proxies that resolve that
+hostname themselves, including proxies in cooldown. Other policy violations
+end the failover. The DLsite transport and the pooled remote-source
 transports rebuild when their resolved proxies or bypass list change and close the previous
 idle connections. A legacy `metadata_proxy_url` value is read as a DLsite route
 until the proxy configuration is first saved. Connection, response-header, response-read idle,

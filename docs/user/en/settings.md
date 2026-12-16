@@ -253,9 +253,9 @@ of [Cleanup](#cleanup).
   proxies also take an address. Protocols are HTTP, HTTPS, SOCKS5, and
   SOCKS5h. With HTTP, HTTPS, or SOCKS5h the proxy looks up DLsite addresses
   itself, so DLsite requests work through it even when the server's own DNS
-  returns wrong DLsite addresses. With SOCKS5 Kikoto looks them up, and a
-  wrong address fails the DLsite request without trying the proxies listed
-  below it, so place SOCKS5 proxies after the others. Saved passwords are
+  returns wrong DLsite addresses. With SOCKS5 Kikoto looks them up. If Kikoto
+  rejects the DNS answer, the remaining attempts use only proxies that look
+  up the hostname themselves. Saved passwords are
   never shown again; leave the field empty to keep one. Every change saves
   immediately.
 - **Proxy scope** chooses where proxies apply: **DLsite** (metadata, covers,

@@ -462,7 +462,7 @@ func TestParseProxyURLAcceptsOnlyExplicitProxyEndpoints(t *testing.T) {
 
 func TestProxyTransportRoutesThroughConfiguredPrivateProxy(t *testing.T) {
 	var proxiedHost atomic.Value
-	proxy := newRespondingProxy(t, nil, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+	proxy := newRespondingProxy(t, net.JoinHostPort(testfixture.DocumentationIPv4().String(), "80"), nil, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		proxiedHost.Store(request.Host)
 		_, _ = io.WriteString(w, "proxied")
 	}))
@@ -498,7 +498,7 @@ func TestProxyTransportRoutesThroughConfiguredPrivateProxy(t *testing.T) {
 }
 
 func TestProxyTransportRevalidatesRedirects(t *testing.T) {
-	proxy := newRespondingProxy(t, nil, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+	proxy := newRespondingProxy(t, net.JoinHostPort(testfixture.DocumentationIPv4().String(), "80"), nil, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		http.Redirect(w, request, "http://other.test/work", http.StatusFound)
 	}))
 	defer proxy.Close()
@@ -531,7 +531,7 @@ func TestProxyPolicyRejectsDirectDials(t *testing.T) {
 
 func TestProxyTransportAuthenticatesToProxy(t *testing.T) {
 	var authorization atomic.Value
-	proxy := newRespondingProxy(t, func(request *http.Request) {
+	proxy := newRespondingProxy(t, net.JoinHostPort(testfixture.DocumentationIPv4().String(), "80"), func(request *http.Request) {
 		authorization.Store(request.Header.Get("Proxy-Authorization"))
 	}, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Proxy-Authorization") != "" {

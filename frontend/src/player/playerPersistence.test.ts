@@ -53,6 +53,11 @@ describe("persisted player state", () => {
     expect(parsePersistedQueue(JSON.stringify({ sleepTimer: timer }), 1000).sleepTimer).toEqual(keep ? timer : null);
   });
 
+  it("drops an expired timer whose stored finish option was turned off during the wait", () => {
+    const timer = { mode: "deadline", deadline: 900, finishCurrentTrack: false, waitingForTrackEnd: true };
+    expect(parsePersistedQueue(JSON.stringify({ sleepTimer: timer }), 1000).sleepTimer).toBeNull();
+  });
+
   it("drops unplayable entries and stale progress, and normalizes queue preferences", () => {
     const restored = parsePersistedQueue(
       JSON.stringify({

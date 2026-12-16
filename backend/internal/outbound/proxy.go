@@ -47,6 +47,9 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	}
 	addresses, err := p.validatedAddresses(dialCtx, host, rule)
 	if err != nil {
+		if errors.Is(err, ErrPolicyViolation) && p.canDelegateDNS(host) {
+			return nil, localDestinationDNSError{err}
+		}
 		return nil, err
 	}
 	// A bypassed destination connects directly to the address validated above.
@@ -98,12 +101,25 @@ func (p *Policy) allowProxyHostnameResolution() error {
 // dialed directly and an IP literal needs no DNS, so both keep local checks.
 // Requests reach the dialer only after the policy matched their exact origin.
 func (p *Policy) proxyResolvesHost(host string) bool {
-	if !p.proxyResolvesHostnames || p.proxy.Scheme == "socks5" || p.bypass.matchesHost(host) {
+	if p.proxy == nil || p.proxy.Scheme == "socks5" {
+		return false
+	}
+	return p.canDelegateDNS(host)
+}
+
+func (p *Policy) canDelegateDNS(host string) bool {
+	if !p.proxyResolvesHostnames || p.bypass.matchesHost(host) {
 		return false
 	}
 	_, err := netip.ParseAddr(host)
 	return err != nil
 }
+
+// localDestinationDNSError identifies a rejection of a local DNS answer for
+// a hostname whose exact-origin policy permits delegating DNS to a proxy.
+type localDestinationDNSError struct{ error }
+
+func (err localDestinationDNSError) Unwrap() error { return err.error }
 
 func (p *Policy) dialProxy(ctx context.Context, network string, target string) (net.Conn, error) {
 	if p.proxy.Scheme == "socks5" || p.proxy.Scheme == "socks5h" {

@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/yexca/kikoto/backend/internal/workcode"
 )
@@ -600,19 +602,42 @@ func chooseOutermost(candidates []WorkFolder) []WorkFolder {
 	})
 
 	chosen := make([]WorkFolder, 0, len(candidates))
+	selectedPaths := make(map[string]struct{}, len(candidates))
 	for _, candidate := range candidates {
-		overlaps := false
-		for _, existing := range chosen {
-			if isAncestorOrSame(candidate.AbsPath, existing.AbsPath) || isAncestorOrSame(existing.AbsPath, candidate.AbsPath) {
-				overlaps = true
-				break
-			}
+		// Candidates in a scan share the same root and use slash-separated paths.
+		path := candidate.RelPath
+		if runtime.GOOS == "windows" {
+			path = strings.Map(pathFoldRune, path)
 		}
-		if !overlaps {
+		if !hasSelectedAncestor(path, selectedPaths) {
 			chosen = append(chosen, candidate)
+			selectedPaths[path] = struct{}{}
 		}
 	}
 	return chosen
+}
+
+func hasSelectedAncestor(path string, selected map[string]struct{}) bool {
+	for {
+		if _, found := selected[path]; found {
+			return true
+		}
+		slash := strings.LastIndexByte(path, '/')
+		if slash < 0 {
+			return false
+		}
+		path = path[:slash]
+	}
+}
+
+// filepath.Rel compares path components with Unicode simple folding on Windows.
+func pathFoldRune(char rune) rune {
+	for next := unicode.SimpleFold(char); ; next = unicode.SimpleFold(char) {
+		if next <= char {
+			return next
+		}
+		char = next
+	}
 }
 
 func CollectWorkFiles(root string, workPath string) ([]LocalFile, error) {

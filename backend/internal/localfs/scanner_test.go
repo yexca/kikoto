@@ -1,12 +1,32 @@
 package localfs
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
+
+func BenchmarkChooseOutermostSiblings(b *testing.B) {
+	for _, count := range []int{500, 1000, 2000, 4000} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			root := b.TempDir()
+			candidates := make([]WorkFolder, count)
+			for i := range candidates {
+				name := testfixture.HighCardinalityWorkCodeAt(i)
+				candidates[i] = WorkFolder{AbsPath: filepath.Join(root, "library", name), RelPath: "library/" + name, Depth: 2}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if got := len(chooseOutermost(candidates)); got != count {
+					b.Fatalf("selected %d of %d sibling work folders", got, count)
+				}
+			}
+		})
+	}
+}
 
 // The outermost code-carrying folder is the work; a code-carrying folder
 // inside it holds files of that work.

@@ -101,7 +101,8 @@ func (s *Server) runLibraryMigration(ctx context.Context, plan layoutMigrationPl
 	}
 	if phase != "cleanup" && phase != "scan" {
 		if plan.Requested.Mode == storagepool.ModePools {
-			if _, err := s.registerStoragePools(ctx, plan.Current, plan.Requested.Pools); err != nil {
+			// The saved plan has already passed the target checks for its version.
+			if _, err := s.registerStoragePools(ctx, plan.Current, plan.Requested.Pools, storagepool.ValidStoredName); err != nil {
 				return err
 			}
 		}

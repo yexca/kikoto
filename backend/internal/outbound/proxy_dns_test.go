@@ -95,6 +95,79 @@ func TestProxyResolvesFixedPublicHostnames(t *testing.T) {
 	})
 }
 
+func TestFailoverRecoversProxyDuringCooldownAfterLocalDNSRejection(t *testing.T) {
+	const origin = "http://source.test"
+	proxyServer := newRespondingProxy(t, "source.test:80", nil, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer proxyServer.Close()
+
+	var localLookups, fallbackLookups atomic.Int32
+	reservedResolver := func(lookups *atomic.Int32) Resolver {
+		return resolverFunc(func(context.Context, string) ([]net.IPAddr, error) {
+			lookups.Add(1)
+			return []net.IPAddr{{IP: net.IPv4(198, 18, 0, 10)}}, nil
+		})
+	}
+	newRoute := func(value string, resolver Resolver, dial DialContextFunc) *Policy {
+		t.Helper()
+		proxyURL, err := ParseProxyURL(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy, err := NewPolicy([]Destination{{URL: origin}}, Options{
+			Proxy: proxyURL, ProxyResolvesHostnames: true, Resolver: resolver, DialContext: dial,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return policy
+	}
+	var available atomic.Bool
+	unavailable := errors.New("test proxy unavailable")
+	primary := newRoute(proxyServer.URL, reservedResolver(&localLookups), func(ctx context.Context, network, address string) (net.Conn, error) {
+		if !available.Load() {
+			return nil, unavailable
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	})
+	local := newRoute("socks5://127.0.0.1:1", reservedResolver(&localLookups), func(context.Context, string, string) (net.Conn, error) {
+		t.Error("a rejected DNS answer must never be dialed")
+		return nil, errors.New("unexpected dial")
+	})
+	fallback, err := NewPolicy([]Destination{{URL: origin}}, Options{
+		ProxyResolvesHostnames: true, Resolver: reservedResolver(&fallbackLookups),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := NewFailoverTransportWithFallback(fallback.Transport(), primary.Transport(), local.Transport()).(*FailoverTransport)
+	now := time.Unix(1_700_000_000, 0)
+	transport.now = func() time.Time { return now }
+	client := primary.Client(transport, 3*time.Second)
+	defer client.CloseIdleConnections()
+
+	if _, err := client.Get(origin); !errors.Is(err, unavailable) || errors.Is(err, ErrPolicyViolation) || !strings.Contains(err.Error(), "fake-IP") {
+		t.Fatalf("both proxies unavailable: got %v, want the proxy failure with the DNS diagnostic", err)
+	}
+	available.Store(true)
+	now = now.Add(time.Second)
+	for range 2 {
+		response, err := client.Get(origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusNoContent {
+			t.Fatalf("recovered proxy response = %d", response.StatusCode)
+		}
+	}
+	if localLookups.Load() != 2 || fallbackLookups.Load() != 0 {
+		t.Fatalf("DNS lookups = %d local, %d direct; want only the initial and cooldown SOCKS5 attempts",
+			localLookups.Load(), fallbackLookups.Load())
+	}
+}
+
 // readSOCKSHostnameRequest accepts an unauthenticated SOCKS5 greeting and
 // returns the CONNECT target, which must be a domain name.
 func readSOCKSHostnameRequest(connection net.Conn) (string, error) {
@@ -199,20 +272,25 @@ func TestProxyHostnameResolutionRequiresFixedPublicOrigins(t *testing.T) {
 }
 
 func TestRejectedSubstituteDNSAnswerNamesItsLikelyCause(t *testing.T) {
-	type answer struct {
-		address  string
-		wantHint bool
+	type testCase struct {
+		name      string
+		addresses []net.IPAddr
+		wantHint  bool
 	}
-	var tests []answer
+	loopback := net.IPAddr{IP: net.ParseIP("127.0.0.1")}
+	tests := []testCase{{name: "loopback only", addresses: []net.IPAddr{loopback}}}
 	for _, prefix := range substituteDNSAnswerPrefixes {
-		tests = append(tests, answer{address: prefix.Addr().Next().String(), wantHint: true})
+		substitute := net.IPAddr{IP: net.IP(prefix.Addr().Next().AsSlice())}
+		tests = append(tests,
+			testCase{name: prefix.String() + " after loopback", addresses: []net.IPAddr{loopback, substitute}, wantHint: true},
+			testCase{name: prefix.String() + " before loopback", addresses: []net.IPAddr{substitute, loopback}, wantHint: true},
+		)
 	}
-	tests = append(tests, answer{address: "127.0.0.1"})
 	for _, test := range tests {
-		t.Run(test.address, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			policy, err := NewPolicy([]Destination{{URL: "https://source.test"}}, Options{
 				Resolver: resolverFunc(func(context.Context, string) ([]net.IPAddr, error) {
-					return []net.IPAddr{{IP: net.ParseIP(test.address)}}, nil
+					return test.addresses, nil
 				}),
 			})
 			if err != nil {
