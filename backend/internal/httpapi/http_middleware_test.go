@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -49,6 +50,43 @@ func TestCORSAllowsConfirmedSameOrigin(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || response.Header().Get("Access-Control-Allow-Origin") != "http://127.0.0.1:7655" {
 		t.Fatalf("response = %d, origin %q", response.Code, response.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+func TestCORSReadsForwardedProtoOnlyFromTrustedProxy(t *testing.T) {
+	t.Parallel()
+	server := NewServer(nil, config.Config{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")}})
+	handler := server.withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+
+	tests := []struct {
+		name      string
+		peer      string
+		forwarded []string
+		origin    string
+		want      int
+	}{
+		{name: "trusted proxy terminating TLS", peer: "192.0.2.10:40000", forwarded: []string{"https"}, origin: "https://app.example.invalid", want: http.StatusOK},
+		{name: "nearest hop wins", peer: "192.0.2.10:40000", forwarded: []string{"http, https"}, origin: "https://app.example.invalid", want: http.StatusOK},
+		{name: "nearest hop over client value", peer: "192.0.2.10:40000", forwarded: []string{"https", "http"}, origin: "https://app.example.invalid", want: http.StatusForbidden},
+		{name: "untrusted peer", peer: "198.51.100.7:40000", forwarded: []string{"https"}, origin: "https://app.example.invalid", want: http.StatusForbidden},
+		{name: "trusted proxy without header", peer: "192.0.2.10:40000", origin: "https://app.example.invalid", want: http.StatusForbidden},
+		{name: "unknown scheme", peer: "192.0.2.10:40000", forwarded: []string{"capacitor"}, origin: "http://app.example.invalid", want: http.StatusOK},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/api/for-you/draw", nil)
+			request.Host = "app.example.invalid"
+			request.RemoteAddr = test.peer
+			for _, value := range test.forwarded {
+				request.Header.Add("X-Forwarded-Proto", value)
+			}
+			request.Header.Set("Origin", test.origin)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.want {
+				t.Fatalf("response = %d, want %d", response.Code, test.want)
+			}
+		})
 	}
 }
 

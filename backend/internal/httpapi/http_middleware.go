@@ -231,7 +231,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if !allowed[origin] && !requestOriginMatches(r, origin) && !isMobileAppOrigin(origin) && (!s.cfg.IsDevelopment() || !isLoopbackOrigin(origin)) {
+		if !allowed[origin] && !s.requestOriginMatches(r, origin) && !isMobileAppOrigin(origin) && (!s.cfg.IsDevelopment() || !isLoopbackOrigin(origin)) {
 			writeAPIError(w, http.StatusForbidden, "permission_denied", "origin not allowed", false)
 			return
 		}
@@ -268,16 +268,33 @@ func isMobileAppOrigin(origin string) bool {
 	}
 }
 
-func requestOriginMatches(r *http.Request, origin string) bool {
+func (s *Server) requestOriginMatches(r *http.Request, origin string) bool {
 	parsed, err := url.Parse(origin)
 	if err != nil || parsed.Host == "" {
 		return false
 	}
-	proto := "http"
+	return strings.EqualFold(parsed.Host, r.Host) && strings.EqualFold(parsed.Scheme, s.requestScheme(r))
+}
+
+// requestScheme is the scheme the browser used to reach Kikoto. Behind a
+// reverse proxy that terminates TLS the connection itself is plain HTTP, so
+// X-Forwarded-Proto is read, but only from a configured trusted proxy and only
+// its nearest value, which that proxy wrote.
+func (s *Server) requestScheme(r *http.Request) string {
 	if r.TLS != nil {
-		proto = "https"
+		return "https"
 	}
-	return strings.EqualFold(parsed.Host, r.Host) && strings.EqualFold(parsed.Scheme, proto)
+	if addr, ok := parseRemoteAddr(r.RemoteAddr); ok && s.isTrustedProxy(addr) {
+		values := r.Header.Values("X-Forwarded-Proto")
+		if len(values) > 0 {
+			hops := strings.Split(values[len(values)-1], ",")
+			switch proto := strings.ToLower(strings.TrimSpace(hops[len(hops)-1])); proto {
+			case "http", "https":
+				return proto
+			}
+		}
+	}
+	return "http"
 }
 
 func isLoopbackOrigin(origin string) bool {

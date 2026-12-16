@@ -11,3 +11,14 @@
   the error.
 
 </details>
+
+<details>
+<summary><strong>Operations and reliability</strong></summary>
+
+- Behind a reverse proxy that terminates HTTPS, browser requests that send an
+  `Origin` header, such as drawing For you, are accepted as same-origin when
+  the proxy is listed in `KIKOTO_TRUSTED_PROXIES` and sets
+  `X-Forwarded-Proto`; listing the public HTTPS origin in
+  `KIKOTO_ALLOWED_ORIGINS` also still works.
+
+</details>

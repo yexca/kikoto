@@ -218,9 +218,16 @@ KIKOTO_SESSION_COOKIE_SECURE=true
 ```
 
 List each exact trusted browser origin in `KIKOTO_ALLOWED_ORIGINS` when the
-browser origin differs from the API origin. Also list the public HTTPS origin
-when TLS terminates at a reverse proxy and the proxy connects to Kikoto over
-HTTP. Do not use an open or reflected origin policy at the proxy.
+browser origin differs from the API origin. When TLS terminates at a reverse
+proxy and the proxy connects to Kikoto over HTTP, Kikoto treats a request as
+same-origin only if it knows the browser used HTTPS: list the proxy in
+`KIKOTO_TRUSTED_PROXIES` and have it set `X-Forwarded-Proto`, or list the
+public HTTPS origin in `KIKOTO_ALLOWED_ORIGINS`. Kikoto reads the nearest
+`X-Forwarded-Proto` value, so a proxy chain must pass the browser's scheme
+along rather than overwrite it with its own. Otherwise browser requests that
+send an `Origin` header, such as drawing For you, are refused with
+`origin not allowed`. Do not use an open or reflected origin policy at the
+proxy.
 
 ## HTTPS and Mobile Apps
 
