@@ -163,6 +163,27 @@ public class OfflineDownloaderTest {
     }
 
     @Test
+    public void aReplacedFileThatNoLongerFitsStartsOverOnceThereIsSpace() throws Exception {
+        OfflineTestSupport.FakeTreeRoot tree = host.addTree(TREE);
+        library.setLocation(new JSONObject().put("kind", "tree").put("uri", TREE).put("label", "Example"));
+        library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
+        interruptAfterFourBytes(new File(tree.base, CODE + "/mp3/01.mp3.part"));
+        byte[] replaced = "abcdefghij".getBytes(StandardCharsets.US_ASCII);
+        content.set(replaced);
+        tree.free = 1024L;
+
+        run();
+        assertEquals("insufficient-space", summary(library, CODE).getString("error"));
+
+        tree.free = null;
+        library.resume(CODE);
+        assertEquals(OfflineDownloader.Outcome.IDLE, run());
+
+        assertArrayEquals(replaced, Files.readAllBytes(new File(tree.base, CODE + "/mp3/01.mp3").toPath()));
+        assertEquals("complete", summary(library, CODE).getString("state"));
+    }
+
+    @Test
     public void offlineModeTurnedOnByHandMakesNoRequestAndQueuedDownloadsWait() throws Exception {
         library.enqueue(request(server.url(), file("mp3/01.mp3", "audio", 10L, 201)));
         library.setOptions(null, null, true, null);
@@ -247,7 +268,11 @@ public class OfflineDownloaderTest {
     }
 
     /** Runs once with the connection cut after four bytes, leaving a part the library knows the version of. */
-    private File interruptAfterFourBytes() {
+    private void interruptAfterFourBytes() {
+        interruptAfterFourBytes(new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part"));
+    }
+
+    private void interruptAfterFourBytes(File part) {
         server.handler(request -> {
             OfflineTestServer.Reply reply = serveRanges(request);
             reply.cutAfter = 4;
@@ -255,8 +280,6 @@ public class OfflineDownloaderTest {
         });
         assertEquals(OfflineDownloader.Outcome.RETRY, run());
         server.handler(this::serveRanges);
-        File part = new File(temp, "files/Kikoto/" + CODE + "/mp3/01.mp3.part");
         assertEquals(4, part.length());
-        return part;
     }
 }

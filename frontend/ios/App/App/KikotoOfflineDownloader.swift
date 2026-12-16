@@ -283,6 +283,14 @@ final class OfflineDownloader {
                         } else {
                             total = http.expectedContentLength
                         }
+                        // The part is emptied before the new version is recorded: a stop in between
+                        // must never leave the old bytes to be resumed as the new version.
+                        do {
+                            try self.job.root.withWriteFileHandle(partPath, offset: 0) { _ in }
+                        } catch {
+                            result = .failure(.localFailure(treePath: item.treePath))
+                            return .cancel
+                        }
                     } else if status == 416 && initialHave > 0 {
                         // The server answers 416 only when If-Range matched, so the part is that whole version.
                         let whole = OfflineDownloader.parseUnsatisfiedTotal(http.value(forHTTPHeaderField: "Content-Range"))

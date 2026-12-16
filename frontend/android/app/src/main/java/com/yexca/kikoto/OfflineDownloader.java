@@ -185,6 +185,12 @@ final class OfflineDownloader {
                         if (status == HttpURLConnection.HTTP_PARTIAL && (range == null || range[0] != 0)) throw new FileFailure(OfflineException.HTTP);
                         total = range != null ? range[2] : connection.getContentLengthLong();
                         version = OfflinePaths.strongETag(connection.getHeaderField("ETag"));
+                        // The part is emptied before the new version is recorded: a stop in between
+                        // must never leave the old bytes to be resumed as the new version.
+                        local(item, () -> {
+                            root.openWrite(part, 0).close();
+                            return null;
+                        });
                     } else if (status == 416 && have > 0) {
                         // The server answers 416 only when If-Range matched, so the part is that whole version.
                         long whole = unsatisfiedTotal(connection.getHeaderField("Content-Range"));

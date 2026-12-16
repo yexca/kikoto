@@ -388,6 +388,22 @@ describe("offline store", () => {
     expect(manualOfflineOn()).toBe(false);
   });
 
+  it("keeps offline mode turned on by hand when the downloads could not be read at startup", async () => {
+    storeOptions({ manualOffline: true });
+    storeWorks([downloadedWork()]);
+    await confirmOfflineAccount(SERVER_A, user());
+    plugin.list.mockRejectedValueOnce(new Error("storage not ready"));
+
+    expect(await startInManualOffline()).toBe(true);
+    expect(consumeOfflineStart()).toBe(true);
+    expect(plugin.setOptions).not.toHaveBeenCalledWith(expect.objectContaining({ manualOffline: false }));
+    expect(manualOfflineOn()).toBe(true);
+    expect(() => assertServerRequestsAllowed()).toThrow(TypeError);
+
+    // Once the downloads read again, offline mode opens as usual.
+    expect(await offlineEntry()).toMatchObject({ id: 7 });
+  });
+
   it("recognizes the refusals that ask for a location, a finished transfer, or a free target", () => {
     expect(offlineErrorCode({ code: "location-required" })).toBe("location-required");
     expect(offlineErrorCode({ code: "busy" })).toBe("busy");

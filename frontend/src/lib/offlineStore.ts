@@ -289,6 +289,8 @@ let indexServer: string | null = null;
 let byLocation = new Map<number, IndexedFile>();
 let byMediaItem = new Map<number, IndexedFile>();
 let refreshing: Promise<void> | null = null;
+// Whether the last refresh could not read the list of downloads, as opposed to reading none.
+let downloadsUnreadable = false;
 const changedDuringRefresh = new Set<string>();
 const pendingReads = new Map<string, Promise<OfflineWork | null>>();
 let eventsAttached = false;
@@ -353,7 +355,14 @@ export function refreshOfflineDownloads(): Promise<void> {
   refreshing ??= (async () => {
     try {
       await readOfflineOptions().catch(() => null);
-      const listed = await KikotoOfflineStore.list();
+      let listed: Awaited<ReturnType<typeof KikotoOfflineStore.list>>;
+      try {
+        listed = await KikotoOfflineStore.list();
+        downloadsUnreadable = false;
+      } catch (error) {
+        downloadsUnreadable = true;
+        throw error;
+      }
       const works = Array.isArray(listed?.works) ? listed.works : [];
       const full = await Promise.all(works.map((work) => readWork(work.primaryCode).catch(() => null)));
       // Keep individual updates (including removals) that landed while the bridge was reading the list.
@@ -713,23 +722,31 @@ export async function forgetOfflineAccount(serverUrl: string) {
   ]);
 }
 
-export async function readOfflineUserSnapshot(serverUrl: string) {
-  if (!supportsOfflineDownloads() || !serverUrl) return null;
-  const stored = await Preferences.get({ key: offlineUserKey(serverUrl) }).catch(() => null);
-  return parseOfflineUserSnapshot(stored?.value);
-}
-
 /**
  * Whether this device can open offline for the stored server: a user snapshot
  * for it and at least one download. Returns the snapshot when it can.
  */
 export async function offlineEntry(): Promise<OfflineUserSnapshot | null> {
-  if (!supportsOfflineDownloads()) return null;
+  return (await readOfflineEntry()).snapshot;
+}
+
+/**
+ * offlineEntry, telling apart a device that has nothing to open offline from
+ * one whose account snapshot or downloads could not be read just now.
+ */
+async function readOfflineEntry(): Promise<{ snapshot: OfflineUserSnapshot | null; unreadable: boolean }> {
+  if (!supportsOfflineDownloads()) return { snapshot: null, unreadable: false };
   const serverUrl = getStoredServerURL();
-  if (!serverUrl) return null;
-  const [snapshot] = await Promise.all([readOfflineUserSnapshot(serverUrl), refreshOfflineDownloads()]);
-  if (!snapshot || state.works.length === 0) return null;
-  return snapshot;
+  if (!serverUrl) return { snapshot: null, unreadable: false };
+  const [stored] = await Promise.all([
+    Preferences.get({ key: offlineUserKey(serverUrl) }).catch(() => undefined),
+    refreshOfflineDownloads(),
+  ]);
+  if (stored === undefined) return { snapshot: null, unreadable: true };
+  const snapshot = parseOfflineUserSnapshot(stored.value);
+  if (!snapshot) return { snapshot: null, unreadable: false };
+  if (downloadsUnreadable) return { snapshot: null, unreadable: true };
+  return { snapshot: state.works.length > 0 ? snapshot : null, unreadable: false };
 }
 
 let offlineStart = false;
@@ -738,13 +755,15 @@ let offlineStart = false;
  * At startup, before anything asks the server: whether the app opens in
  * offline mode the user turned on. When offline mode could no longer open
  * (no stored server, account snapshot, or download), the switch turns off
- * and the app starts as usual.
+ * and the app starts as usual. When the device could not tell, the switch
+ * stays on and the app opens offline, so it still asks the server nothing.
  */
 export async function startInManualOffline(): Promise<boolean> {
   if (!supportsOfflineDownloads()) return false;
   const options = await readOfflineOptions().catch(() => null);
   if (!options?.manualOffline) return false;
-  if (await offlineEntry().catch(() => null)) {
+  const entry = await readOfflineEntry().catch(() => ({ snapshot: null, unreadable: true }));
+  if (entry.snapshot || entry.unreadable) {
     markOfflineStart();
     return true;
   }
@@ -776,6 +795,7 @@ export function resetOfflineStoreForTests() {
   byLocation = new Map();
   byMediaItem = new Map();
   refreshing = null;
+  downloadsUnreadable = false;
   eventsAttached = false;
   offlineStart = false;
 }
