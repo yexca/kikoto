@@ -97,3 +97,26 @@ storage eviction, a full queue, a first launch without a known generation, or
 storage failure can lose more. If IndexedDB cannot open, reports continue in a
 volatile queue with a diagnostic and a normal network loss window of up to
 30 seconds. Browser keepalive is an attempt, not a delivery acknowledgement.
+
+## Offline Recording
+
+When the Android app opens in [offline mode](offline-mode.md#offline-mode),
+because the server was unreachable at startup or offline mode is turned on by
+hand, the scheduler runs record-only in the scope of the account the server
+last confirmed for that server address: it measures, merges, and persists into
+that scope's outbox as usual, but sends nothing and does not look up the
+history generation. History is recorded under the generation the outbox already
+holds; a scope that never learned one records cursors only. Tracks played from
+a download carry the server's ids from the download's mapping; a file without a
+mapping records no cursor.
+
+When offline mode starts during a session, automatic or by hand, the scheduler
+keeps its scope and sending mode. A send fails as it does against an
+unreachable server (offline mode turned on by hand fails it before any request
+leaves the device), so the outbox keeps the reports and retries with backoff.
+
+When the server answers again, or offline mode turned on by hand is turned off,
+the normal sign-in check runs. If it confirms the same account, that scope's
+scheduler starts sending, verifies the generation, and delivers what offline
+mode recorded. Another account opens its own scope and leaves the old one until
+its owner signs in again.

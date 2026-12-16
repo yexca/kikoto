@@ -27,10 +27,12 @@ import { useArmedConfirm } from "@/hooks/useArmedConfirm";
 import { NATIVE_BACK_EVENT } from "@/lib/appEvents";
 import { OverflowMarqueeLines } from "@/components/ui/overflow-marquee";
 import { useToast } from "@/components/ui/toast";
+import { useOfflineSwitch, useOfflineWorkState } from "@/hooks/useOfflineDownloads";
 import { assetURL } from "@/lib/api";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { cn } from "@/lib/tailwindClassNames";
 import type { TimedLyricLine } from "@/lib/timedLyrics";
+import { playsDownloadedCopy } from "@/player/audioPlaybackSource";
 import { usePlayerTime, type usePlayer } from "@/player/PlayerProvider";
 import type { useScreenLyrics } from "@/player/screenLyrics";
 import type { DockMode, PlayerTrack } from "@/player/playerTypes";
@@ -93,7 +95,14 @@ export function FullPlayer({
   const availableLocations = orderedTrackLocations(track);
   const currentLocation =
     availableLocations.find((location) => location.locationId === track.locationId) ?? availableLocations[0];
-  const canSwitchSource = player.sourceSwitchingEnabled && availableLocations.length > 1;
+  // A downloaded copy plays whichever server location is chosen, so it names no server source.
+  // Subscribing to the work's download state renders again when the copy completes or goes away,
+  // and to the offline switches when reading downloads online is turned on or off.
+  useOfflineWorkState(track.workCode);
+  useOfflineSwitch();
+  const downloadedCopy = playsDownloadedCopy(track);
+  const sourceLabel = downloadedCopy ? t("offline.downloaded") : locationLabel(currentLocation, t);
+  const canSwitchSource = !downloadedCopy && player.sourceSwitchingEnabled && availableLocations.length > 1;
   const modeLabel = t(`player.modes.${player.mode}`, { defaultValue: player.mode });
   const atQueueStart = player.currentIndex <= 0 && player.mode !== "loop";
   const atQueueEnd = player.currentIndex >= player.queue.length - 1 && player.mode !== "loop";
@@ -453,12 +462,12 @@ export function FullPlayer({
                   aria-expanded={isSourceOpen}
                 >
                   <HardDrive className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{locationLabel(currentLocation, t)}</span>
+                  <span className="truncate">{sourceLabel}</span>
                 </button>
               ) : (
                 <span className={sourceLabelClassName} title={t("player.playbackSource")}>
                   <HardDrive className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{locationLabel(currentLocation, t)}</span>
+                  <span className="truncate">{sourceLabel}</span>
                 </span>
               )}
             </PlayerTimeline>

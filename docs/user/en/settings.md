@@ -5,7 +5,7 @@ Settings holds the signed-in account's controls and its playback preferences on 
 
 ## Layout
 
-Settings is one page of sections: **Account**, **Time zone**, **Playback** and the playback preferences after it, and **Your data**. `/settings?tab=time-zone`, `/settings?tab=playback`, and `/settings?tab=data` open the page at that section. System shows its tabs along the top, each with an icon and a name: Library, Cache & Fetch, Proxy, ASR & LLM, and Users; Cleanup shows Works, Cache, and Database the same way. Where the screen is too narrow to name every tab, the row shows icons and names only the open tab; focus an icon for its name. Each section is a heading over a thin line followed by its settings, one per row.
+Settings is one page of sections: **Account**, **Time zone**, **Playback** and the playback preferences after it, in the Android and iOS apps [Download management](#downloads), and **Your data**. `/settings?tab=time-zone`, `/settings?tab=playback`, and `/settings?tab=data` open the page at that section. System shows its tabs along the top, each with an icon and a name: Library, Cache & Fetch, Proxy, ASR & LLM, and Users; Cleanup shows Works, Cache, and Database the same way. Where the screen is too narrow to name every tab, the row shows icons and names only the open tab; focus an icon for its name. Each section is a heading over a thin line followed by its settings, one per row.
 
 ## Saving
 
@@ -69,6 +69,21 @@ authenticated account on the server and shared across devices; changing them nev
 another account. Accounts without their own values, and anonymous browsing,
 use the instance defaults. Failed saves keep the draft and the persisted
 values.
+
+## Downloads
+
+The Android and iOS apps download works to the device so they play without the server. Downloads belong to the device: they stay after you sign out or switch servers, and another account on the same device can play them.
+
+- **Download** on a work's detail page chooses the whole work, folders, or single files. Lyrics and subtitles download with the audio they belong to. A file that only a remote source streams cannot be downloaded, and a file the device may not play without the server is marked **May not play offline** and starts unselected.
+- The first download asks **Where should downloads go?**: app storage, an SD card when one is inserted on Android, or a folder you choose. The download continues with the same files once you choose. The question comes back when the chosen folder or card can no longer be used; works already downloaded stay where they are.
+- A downloaded work plays from the device even while the server is reachable, unless **Play downloads while online** is off. Work cards mark downloaded works, and **Downloaded only** in the Library toolbar lists just those.
+- A work the server no longer has, or no longer shows your account, keeps playing and is marked **Unavailable on server** until it opens on that server again.
+- When the server cannot be reached and the device holds downloads for the account last signed in to it, the app opens offline. A banner names the state, Library lists the downloads with their own search and sort, a downloaded work opens a slim detail page, and Settings shows only **Download management**; other pages wait for the server. Listening progress is kept on the device and sent once the server confirms the same account. A file the server never listed while you were online plays without recording progress.
+- **Offline mode** in **Download management** turns the same offline mode on by hand, for example to save mobile data. It turns on once the device holds a download and has been signed in to this server. While it is on, the app contacts the server for nothing, not even to check the connection, including when it starts; downloads wait and a work without a download does not play. It stays on after the app restarts. Turn it off with the switch or with **Go online** in the banner; the app then reconnects and sends the progress kept on the device.
+
+**Download management** sets the **Download location**: app storage, an SD card when one is inserted on Android, or a folder you choose; it shows **Not set** until you choose one. A chosen folder's files are visible to other apps (and in the Files app on iOS) and stay after Kikoto is uninstalled; on Android, **Hide from media apps** keeps music apps from listing them. **Download on Wi-Fi only** holds downloads off mobile data. **Play downloads while online** (on by default) plays downloaded works from the device while the server is reachable; turned off, they stream from the server and the player shows the server's source again, and offline mode still plays the downloads. The section also shows the space used and free, the downloaded works by size with where each is kept, where each opens, moves, or is deleted from the device, and the download queue, where each download pauses, resumes, or is cancelled.
+
+**Move** sends a downloaded work to another location in the background, with progress in its row (and in a notification on Android), and can be cancelled. The work keeps playing from its old place until the copy is complete and checked; an interrupted or cancelled move leaves it there. A work that is still downloading must finish or be paused first, and a work whose location is unavailable cannot move. When the new location already has a folder for the work, the move stops and leaves that folder untouched. After you change the **Download location** while downloads are kept elsewhere, Kikoto asks whether to move them all there.
 
 ## Language And Appearance
 

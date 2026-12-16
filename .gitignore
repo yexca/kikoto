@@ -1,4 +1,5 @@
 sample/
+.DS_Store
 
 # CodeGraph
 .codegraph/

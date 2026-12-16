@@ -200,6 +200,7 @@ final class KikotoAssetSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDa
 
     private let policyLock = NSLock()
     private var policy: KikotoAssetRequestPolicy?
+    private let offlineServer = OfflineUrlServer()
     /// The app page origin, allowed to read responses through fetch and XHR.
     var appOrigin = ""
 
@@ -241,6 +242,14 @@ final class KikotoAssetSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDa
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         let request = urlSchemeTask.request
+        if let url = request.url, OfflineUrlServer.isOfflineURL(url) {
+            offlineServer.start(
+                schemeTask: urlSchemeTask,
+                library: KikotoOfflineStore.shared.library,
+                appOrigin: appOrigin
+            )
+            return
+        }
         let method = (request.httpMethod ?? "GET").uppercased()
         guard
             let policy = currentPolicy(),
@@ -275,6 +284,7 @@ final class KikotoAssetSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDa
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        offlineServer.stop(schemeTask: urlSchemeTask)
         guard let entry = loads.first(where: { $0.value.schemeTask === urlSchemeTask }) else { return }
         loads.removeValue(forKey: entry.key)
         entry.value.task.cancel()

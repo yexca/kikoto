@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useOfflineSwitch } from "@/hooks/useOfflineDownloads";
 import { startLoad } from "@/lib/effectScope";
 import { audioSourceKey, peekAudioSource, resolveAudioSource, type PlayerAudioSource } from "./audioPlaybackSource";
 import type { PlayerTrack } from "./playerTypes";
@@ -11,14 +12,16 @@ type ResolvedSource = { key: string; instanceKey: string; source: PlayerAudioSou
  * fetched lately or held for its turn (the next track, warmed ahead of it), has
  * its source on the first render; otherwise the hook returns null until the
  * server has decided. The source then holds for the load. `instanceKey` names
- * one load of the track, so a retry decides again.
+ * one load of the track, so a retry decides again. Turning offline mode on by
+ * hand decides again at once, so a track streaming from the server stops.
  */
 export function useAudioSource(
   track: PlayerTrack | null,
   compatibility: boolean,
   instanceKey = "",
 ): PlayerAudioSource | null {
-  const key = track ? audioSourceKey(track, compatibility) : null;
+  const { manualOffline } = useOfflineSwitch();
+  const key = track ? `${audioSourceKey(track, compatibility)}${manualOffline ? ":manual-offline" : ""}` : null;
   const trackRef = useRef(track);
   trackRef.current = track;
   const [resolved, setResolved] = useState<ResolvedSource | null>(null);

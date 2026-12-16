@@ -12,6 +12,7 @@ import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import type { ListeningStatus, SourcePresenceItem, Work } from "@/lib/api";
 import type { LibraryColumnSetting } from "@/lib/libraryBrowseState";
 
+import { LibraryDownloadedWorks, useLibraryDownloadedOnly } from "./LibraryDownloadedFilter";
 import { LibraryResultCount } from "./LibraryResultCount";
 import type { LocalLibraryScope } from "./libraryRoutes";
 import { LibraryWorkCard } from "./LibraryWorkCard";
@@ -95,6 +96,8 @@ export function LocalLibraryPanel({
   const mobileNavigationLayout = useMobileNavigationLayout();
   // Until the first page answers, an empty list is not yet known to be empty.
   const firstPagePending = resultCount === null && !loadError;
+  const downloadedOnly = useLibraryDownloadedOnly();
+  if (downloadedOnly.active) return <LibraryDownloadedWorks />;
   return (
     <div className="space-y-3">
       {!loadError &&

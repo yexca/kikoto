@@ -2,11 +2,17 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
 import { api } from "@/lib/api";
 import type { StorageKey } from "@/lib/clientStorage";
+import { currentClientStorageScope, type ClientPrincipalID } from "@/lib/clientStorageScope";
 import { startLoad } from "@/lib/effectScope";
+import { offlineAudioURL, offlineDownloadsReady, offlineTrackCoverURL } from "@/lib/offlineStore";
 
-import { restoredCursorStartPosition } from "./playbackStart";
 import { discardObsoletePlayerState, loadPersistedQueue, persistQueue } from "./playerPersistence";
-import { keepPlayingTrackLocation, revalidatePersistedQueue } from "./playerQueueRestore";
+import {
+  keepPlayingTrackLocation,
+  restoredQueueStart,
+  restoreQueueFromDownloads,
+  revalidatePersistedQueue,
+} from "./playerQueueRestore";
 import type { PlayerTrack, PlayMode, SleepTimerState } from "./playerTypes";
 import type { PlaybackEngine } from "./usePlaybackEngine";
 
@@ -32,57 +38,68 @@ export function useRestoredPlayerQueue(queueStorageKey: StorageKey, obsoleteProg
  * request however long the queue is. The result
  * is dropped if the listener already changed the queue, and the restored item
  * continues its Resume cursor unless the listener has already acted on it.
+ * Offline, the downloads on this device decide what can play instead.
  */
 export function useRestoredQueueRevalidation(
   restored: RestoredPlayerQueue,
   engine: PlaybackEngine,
   setQueue: Dispatch<SetStateAction<PlayerTrack[]>>,
   setCurrentIndex: Dispatch<SetStateAction<number>>,
+  offline: boolean,
+  principalID: ClientPrincipalID,
 ) {
+  const offlineAtStart = useRef(offline ? currentClientStorageScope(principalID) : null);
   const { refs, invalidatePlaybackRequests, requestStartPosition } = engine;
 
   // Every dependency is fixed for the provider's lifetime, so this runs once after startup.
   useEffect(() => {
     const restoredTracks = restored.queue;
     if (restoredTracks.length === 0) return;
-    return startLoad(() => revalidatePersistedQueue(restoredTracks, api.resolvePlaybackQueue), {
-      onSuccess: (refreshed) => {
-        const current = refs.queueRef.current;
-        if (
-          current.length !== restoredTracks.length ||
-          current.some((track, index) => track.queueItemId !== restoredTracks[index]?.queueItemId)
-        )
-          return;
-        const currentQueueItemID = current[refs.currentIndexRef.current]?.queueItemId;
-        // An item the listener has started keeps playing from where it is.
-        const playbackStarted =
-          refs.isPlayingRef.current ||
-          (refs.listenerIntentInstanceRef.current !== null &&
-            refs.listenerIntentInstanceRef.current === refs.currentPlaybackInstanceKeyRef.current);
-        const validated = playbackStarted
-          ? keepPlayingTrackLocation(refreshed, current[refs.currentIndexRef.current])
-          : refreshed;
-        const validatedIndex = Math.max(
-          0,
-          validated.findIndex((track) => track.queueItemId === currentQueueItemID),
-        );
-        // The restored session item continues its Resume cursor until the listener acts on it.
-        const cursorPosition = restoredCursorStartPosition(validated[validatedIndex]?.progress);
-        if (
-          cursorPosition > 0 &&
-          currentQueueItemID &&
-          currentQueueItemID === restoredTracks[restored.currentIndex]?.queueItemId &&
-          refs.listenerIntentInstanceRef.current !== refs.currentPlaybackInstanceKeyRef.current
-        ) {
-          refs.pendingPlaybackStartRef.current = { queueItemId: currentQueueItemID, positionSeconds: cursorPosition };
-          refs.restoredMediaItemRef.current = null;
-          requestStartPosition();
-        }
-        invalidatePlaybackRequests();
-        setQueue(validated);
-        setCurrentIndex(validatedIndex);
+    const offlineScope = offlineAtStart.current;
+    const savedItemId = restoredTracks[restored.currentIndex]?.queueItemId;
+    return startLoad(
+      async () => {
+        if (offlineScope) await offlineDownloadsReady();
+        const refreshed = offlineScope
+          ? restoreQueueFromDownloads(restoredTracks, offlineAudioURL, offlineTrackCoverURL)
+          : await revalidatePersistedQueue(restoredTracks, api.resolvePlaybackQueue);
+        const start = await restoredQueueStart(refreshed, savedItemId, offlineScope);
+        return { refreshed, start };
       },
-    });
+      {
+        onSuccess: ({ refreshed, start }) => {
+          const current = refs.queueRef.current;
+          if (
+            current.length !== restoredTracks.length ||
+            current.some((track, index) => track.queueItemId !== restoredTracks[index]?.queueItemId)
+          )
+            return;
+          const currentQueueItemID = current[refs.currentIndexRef.current]?.queueItemId;
+          // An item the listener has started keeps playing from where it is.
+          const playbackStarted =
+            refs.isPlayingRef.current ||
+            (refs.listenerIntentInstanceRef.current !== null &&
+              refs.listenerIntentInstanceRef.current === refs.currentPlaybackInstanceKeyRef.current);
+          const validated = playbackStarted
+            ? keepPlayingTrackLocation(refreshed, current[refs.currentIndexRef.current])
+            : refreshed;
+          const resume = !playbackStarted && currentQueueItemID === savedItemId ? start : null;
+          const selectedId = resume?.queueItemId ?? currentQueueItemID;
+          const validatedIndex = Math.max(
+            0,
+            validated.findIndex((track) => track.queueItemId === selectedId),
+          );
+          if (resume && resume.positionSeconds > 0) {
+            refs.pendingPlaybackStartRef.current = resume;
+            refs.restoredMediaItemRef.current = null;
+            requestStartPosition();
+          }
+          invalidatePlaybackRequests();
+          setQueue(validated);
+          setCurrentIndex(validatedIndex);
+        },
+      },
+    );
   }, [invalidatePlaybackRequests, refs, requestStartPosition, restored, setCurrentIndex, setQueue]);
 }
 

@@ -45,10 +45,17 @@ async function fetchGeneration(signal: AbortSignal) {
   }
 }
 
+/**
+ * The scheduler for an account/server scope. A record-only scheduler keeps
+ * measuring and staging reports in the scope's outbox without asking the
+ * server anything; it serves offline mode, where the server has not
+ * confirmed the account, and gives way to a sending one once it has.
+ */
 export function usePlaybackReportScheduler(
   scope: string | null,
   session: number | null,
   principalID: ClientPrincipalID,
+  recordOnly = false,
 ) {
   const schedulerRef = useRef<PlaybackReportScheduler | null>(null);
   const currentRef = useRef({ scope, session });
@@ -77,6 +84,7 @@ export function usePlaybackReportScheduler(
       onCursor: (cursor) =>
         window.dispatchEvent(new CustomEvent(PLAYBACK_CURSOR_UPDATED_EVENT, { detail: { ...cursor, principalID } })),
       warn,
+      sending: !recordOnly,
     });
     schedulerRef.current = scheduler;
     void scheduler.initialize();
@@ -91,6 +99,6 @@ export function usePlaybackReportScheduler(
       scheduler.dispose();
       if (schedulerRef.current === scheduler) schedulerRef.current = null;
     };
-  }, [scope, session, principalID]);
+  }, [scope, session, principalID, recordOnly]);
   return schedulerRef;
 }

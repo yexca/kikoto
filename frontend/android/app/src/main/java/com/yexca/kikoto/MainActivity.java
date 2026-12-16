@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KikotoPersonalDataPlugin.class);
         registerPlugin(KikotoPrivacyPlugin.class);
         registerPlugin(KikotoVideoFullscreenPlugin.class);
+        registerPlugin(KikotoOfflineStorePlugin.class);
         SplashScreen.installSplashScreen(this);
         // Every Android version draws under the system bars, as Android 15 and later always do.
         EdgeToEdge.enable(this);

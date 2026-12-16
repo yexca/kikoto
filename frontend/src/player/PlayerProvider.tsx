@@ -173,6 +173,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     Boolean(auth.user) && !auth.demoMode && auth.hasPermission("playback:use"),
     Boolean(auth.user) && !auth.demoMode && auth.hasPermission("playback:use"),
     principalID,
+    auth.offline,
   );
   const { sleepRewindMinutes, setSleepRewindMinutes } = useSleepRewindPreference(principalID);
   const {
@@ -188,7 +189,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     rewindMinutes: sleepRewindMinutes,
     checkpointProgress,
   });
-  useRestoredQueueRevalidation(restoredQueue, engine, setQueue, setCurrentIndex);
+  useRestoredQueueRevalidation(restoredQueue, engine, setQueue, setCurrentIndex, auth.offline, principalID);
   useQueueDisplayNameRefresh(engine.refs.queueRef, setQueue);
   usePersistPlayerQueue({
     storageKey: playerQueueStorageKey,

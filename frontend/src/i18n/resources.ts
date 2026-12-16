@@ -3,6 +3,7 @@ import { adminToolsEnglish } from "./surfaces/adminTools";
 import { personalEnglish } from "./surfaces/personal/en";
 import { subscriptionsEnglish } from "./surfaces/subscriptions/en";
 import { recordsEnglish } from "./surfaces/records/en";
+import { offlineEnglish } from "./surfaces/offline/en";
 import { translationEnglish } from "./surfaces/translation/en";
 
 export const libraryEnglish = {
@@ -380,6 +381,7 @@ export const englishResource = {
       ...subscriptionsEnglish,
       ...translationEnglish,
       ...recordsEnglish,
+      ...offlineEnglish,
       appearance: {
         title: "Appearance",
         openSettings: "Open appearance settings",

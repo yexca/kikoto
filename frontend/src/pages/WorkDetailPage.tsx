@@ -24,6 +24,10 @@ import {
   remoteTargetFromLocation,
 } from "@/pages/library/libraryRoutes";
 import { useLibraryWorkDetail } from "@/pages/library/useLibraryWorkDetail";
+import { workRefusedByServer } from "@/pages/library/workLoadFailure";
+import { OfflineWorkDetail } from "@/features/work-detail/offline/OfflineWorkDetail";
+import { markDownloadUnavailable } from "@/features/work-detail/offline/useOfflineRemap";
+import { useOfflineWork } from "@/hooks/useOfflineDownloads";
 import { WorkLoadFailed } from "@/pages/library/WorkLoadFailed";
 
 type WorkDetailRoute = { code: string | null; path: string; search: string };
@@ -44,10 +48,13 @@ export function WorkDetailPage({
   active,
   ownerPage,
   fallbackLocation,
+  offline = false,
 }: {
   active: boolean;
   ownerPage: PageID;
   fallbackLocation: string;
+  /** Offline mode: a downloaded work opens from this device, and nothing is asked of the server. */
+  offline?: boolean;
 }) {
   const auth = useAuth();
   const toast = useToast();
@@ -69,7 +76,7 @@ export function WorkDetailPage({
   }, []);
 
   useEffect(() => {
-    if (!active || sourcesLoaded.current) return;
+    if (!active || offline || sourcesLoaded.current) return;
     return startLoad((signal) => api.listLibrarySources(signal), {
       onSuccess: (items) => {
         sourcesLoaded.current = true;
@@ -79,7 +86,7 @@ export function WorkDetailPage({
       // A work still opens without its remote sources; the next visit asks again.
       onError: () => setSourcesSettled(true),
     });
-  }, [active]);
+  }, [active, offline]);
 
   const code = active ? route.code : null;
   const remoteOnly = code !== null && isRemoteOnlyWorkLocation(route.search);
@@ -93,13 +100,23 @@ export function WorkDetailPage({
   );
   const detail = useLibraryWorkDetail({
     principalID,
-    selectedCode: remoteOnly ? null : code,
+    selectedCode: remoteOnly || offline ? null : code,
     onCodeResolved: resolveCode,
   });
+  // A downloaded work the server no longer has, or no longer shows this
+  // account, keeps playing from this device with a mark on it.
+  const downloaded = useOfflineWork(code);
+  const serverRefused = workRefusedByServer(detail.loadFailureStatus);
+  const unavailableDownload = !offline && !remoteOnly && serverRefused && downloaded !== null;
+  const downloadedCode = downloaded?.primaryCode ?? null;
+  useEffect(() => {
+    if (unavailableDownload && downloadedCode) void markDownloadUnavailable(downloadedCode);
+  }, [downloadedCode, unavailableDownload]);
 
   if (code === null) return null;
 
   const back = () => navigateToHistoryReturn({ fallbackLocation });
+  if (offline || unavailableDownload) return <OfflineWorkDetail primaryCode={downloadedCode ?? code} onBack={back} />;
   const openLibrary = () => {
     window.history.pushState({}, "", "/");
     window.dispatchEvent(new Event(NAVIGATION_EVENT));

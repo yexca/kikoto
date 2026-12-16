@@ -11,6 +11,7 @@ import {
   withTicket,
   type MediaTicketRenewal,
 } from "@/lib/mediaTicket";
+import { manualOfflineOn } from "@/lib/offlineSwitch";
 import { originalFileNamesShown } from "@/lib/originalFileNames";
 
 import { audioSourceCheckURL, forgetAudioSource } from "./audioPlaybackSource";
@@ -204,7 +205,7 @@ export function usePlaybackRecovery(
       let alreadyTranscoded = false;
       let offline: PlaybackStorageOfflineCode | null = null;
       try {
-        if (typeof fetch === "function") {
+        if (typeof fetch === "function" && !manualOfflineOn()) {
           const response = await fetch(sourceURL, {
             method: "HEAD",
             credentials: "include",

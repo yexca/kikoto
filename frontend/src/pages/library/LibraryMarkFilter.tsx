@@ -9,13 +9,15 @@ import { listeningStatusOptions } from "@/features/work-detail/workDetailShared"
 import type { ListeningStatus } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { LibraryDownloadedFilter } from "./LibraryDownloadedFilter";
+
 /**
  * The Library's Quick mark filter: one toolbar button and a popover listing
  * every mark. The button is the only place the filter shows: while one is
  * set, it turns primary and carries that mark's icon, and a wide layout also
  * names the mark. Choosing **All** clears it.
  */
-export function LibraryMarkFilter({
+function MarkFilter({
   value,
   onChange,
   size = "sm",
@@ -129,5 +131,15 @@ function MarkFilterOption({
         <span className="min-w-0 flex-1 truncate">{children}</span>
       </button>
     </li>
+  );
+}
+
+/** The local library's filters: listening marks and, on Android, downloaded works. */
+export function LibraryMarkFilter(props: Parameters<typeof MarkFilter>[0]) {
+  return (
+    <>
+      <MarkFilter {...props} />
+      <LibraryDownloadedFilter size={props.size ?? "sm"} />
+    </>
   );
 }

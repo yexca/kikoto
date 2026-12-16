@@ -26,6 +26,21 @@ public class KikotoSessionCredentialPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
     }
 
+    /// Reads the stored session credential for native consumers such as the offline downloader.
+    static func readStoredSessionToken() -> String? {
+        var query = itemQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess,
+              let data = result as? Data,
+              let value = String(data: data, encoding: .utf8),
+              !value.isEmpty
+        else { return nil }
+        return value
+    }
+
     @objc func read(_ call: CAPPluginCall) {
         var query = Self.itemQuery()
         query[kSecReturnData as String] = true

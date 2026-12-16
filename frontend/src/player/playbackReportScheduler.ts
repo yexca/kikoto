@@ -26,6 +26,11 @@ type Dependencies = {
   send: (report: PlaybackReport, signal: AbortSignal, keepalive: boolean) => Promise<PlaybackReportResult>;
   fetchGeneration: (signal: AbortSignal) => Promise<number>;
   isPermanentFailure: (error: unknown) => boolean;
+  /**
+   * False for a record-only scheduler: reports are staged in the outbox under
+   * the cached generation, but no generation lookup or batch is sent.
+   */
+  sending?: boolean;
   onCursor: (cursor: NonNullable<PlaybackReportResult["progress"][number]["cursor"]>) => void;
   warn: () => void;
 };
@@ -183,6 +188,7 @@ export class PlaybackReportScheduler {
 
   private async verifyGeneration() {
     if (
+      this.deps.sending === false ||
       !this.current() ||
       !this.initialized ||
       this.generationPending ||
@@ -222,7 +228,7 @@ export class PlaybackReportScheduler {
   }
 
   private async flush(keepalive: boolean) {
-    if (!this.current() || !this.initialized || this.inFlight) return;
+    if (this.deps.sending === false || !this.current() || !this.initialized || this.inFlight) return;
     this.inFlight = true;
     const epoch = this.epoch;
     let batch: PlaybackReport | null = null;

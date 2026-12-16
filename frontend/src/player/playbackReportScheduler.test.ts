@@ -42,7 +42,7 @@ const ack = (report: PlaybackReport, generation = 0): PlaybackReportResult => ({
   progress: report.progress.map((r) => ({ reportId: r.reportId, status: "recorded" })),
 });
 
-async function harness(store = memoryOutbox()) {
+async function harness(store = memoryOutbox(), { sending }: { sending?: boolean } = {}) {
   let now = date,
     id = 0;
   let current = true,
@@ -59,6 +59,7 @@ async function harness(store = memoryOutbox()) {
     isPermanentFailure: (e) => e === "permanent",
     onCursor: (cursor) => cursors.push(cursor),
     warn: () => {},
+    sending,
     send: (report, signal, keepalive) => {
       requests.push({ report, signal, keepalive });
       return transport(report);
@@ -390,6 +391,27 @@ describe("unified playback reports", () => {
     await settle();
     expect(h.requests).toHaveLength(2);
     expect(h.store.read().history).toEqual([]);
+  });
+
+  it("records offline without sending and sends the records once the server confirms the account", async () => {
+    // The outbox keeps the history generation this device last confirmed online.
+    const store = memoryOutbox();
+    store.seed({ ...emptyOutbox(), generation: 0 });
+    const offline = await harness(store, { sending: false });
+    offline.progress(30);
+    offline.scheduler.stageHistory(history(30));
+    await offline.tick(30_000);
+    offline.scheduler.requestFlush();
+    offline.scheduler.hide();
+    await settle();
+    expect(offline.requests).toHaveLength(0);
+    expect(store.read().history[0].report.listenedSeconds).toBe(30);
+    offline.scheduler.dispose();
+
+    const online = await harness(store);
+    await online.tick(30_000);
+    expect(online.requests[0].report.history[0].listenedSeconds).toBe(30);
+    expect(online.requests[0].report.progress[0].positionSeconds).toBe(30);
   });
 
   it("retains newer cumulative time and backward positions when an older request is acknowledged", async () => {

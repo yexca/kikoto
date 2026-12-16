@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlayerTrack } from "./playerTypes";
-import { systemMediaDetails } from "./systemMediaPrivacy";
+import { systemMediaCover, systemMediaDetails } from "./systemMediaPrivacy";
 
 const track = {
   title: "Track 01",
@@ -12,6 +12,14 @@ const track = {
 } as PlayerTrack;
 
 describe("system media details", () => {
+  it("only sends device artwork to system media while manually offline", () => {
+    const coverUrl = "/_kikoto_offline/RJ00000001/cover";
+    expect(systemMediaCover(track, true)).toBe("");
+    expect(systemMediaCover({ ...track, coverUrl }, true)).toBe(coverUrl);
+    expect(systemMediaDetails({ ...track, coverUrl }, "hideCover", false, true).coverUrl).toBe("");
+    expect(systemMediaCover(track, false)).toBe(track.coverUrl);
+  });
+
   it("shows the track, circle, work, and cover for everything", () => {
     expect(systemMediaDetails(track, "full")).toEqual({
       title: "Track 01",

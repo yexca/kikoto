@@ -1,13 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlaybackQueueResolution, PlaybackQueueResolveItem, PlaybackQueueTrack } from "@/lib/api";
 import type { PlayerTrack } from "./playerTypes";
+import { emptyOutbox } from "./playbackReportOutbox";
 import {
   keepPlayingTrackLocation,
+  OFFLINE_UNAVAILABLE,
   resolveQueueTracks,
+  restoredQueueStart,
+  restoreQueueFromDownloads,
   revalidatePersistedQueue,
   type ResolvePlaybackQueue,
 } from "./playerQueueRestore";
+
+const readWork = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/offlineStore", () => ({ readOfflineWork: readWork }));
+vi.mock("@/lib/serverConfig", () => ({ getStoredServerURL: () => "https://server.example.invalid" }));
 
 const persistedTrack = {
   queueItemId: "queue-1",
@@ -179,5 +187,79 @@ describe("revalidatePersistedQueue", () => {
       throw new Error("offline");
     });
     await expect(revalidatePersistedQueue(queue, unreachable)).resolves.toBe(queue);
+  });
+});
+
+describe("offline queue restore", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("binds the unsent position to the first playable item and closes the one-shot read", async () => {
+    const skipped = { ...persistedTrack, availability: OFFLINE_UNAVAILABLE };
+    const selected = { ...persistedTrack, queueItemId: "queue-2", mediaItemId: 12, locationId: 202, workId: 2 };
+    const report = {
+      reportId: "progress-1",
+      order: 1,
+      mediaItemId: 12,
+      locationId: 202,
+      positionSeconds: 40,
+      durationSeconds: 120,
+      completed: false,
+    };
+    const get = vi.fn(() => ({ result: { ...emptyOutbox(), progress: [{ workId: 2, report }] } }));
+    const close = vi.fn();
+    const transaction = vi.fn(() => {
+      const tx = { objectStore: () => ({ get }), oncomplete: () => {} };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    });
+    vi.stubGlobal("indexedDB", {
+      open() {
+        const request = { result: { close, transaction }, onsuccess: () => {} };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    });
+
+    const start = () => restoredQueueStart([skipped, selected], skipped.queueItemId, "scope");
+    await expect(start()).resolves.toEqual({ queueItemId: selected.queueItemId, positionSeconds: 40 });
+    expect(transaction).toHaveBeenCalledWith("outbox", "readonly");
+    expect(get).toHaveBeenCalledWith("scope");
+    expect(close).toHaveBeenCalledTimes(1);
+    report.completed = true;
+    await expect(start()).resolves.toMatchObject({ positionSeconds: 0 });
+    report.completed = false;
+    report.mediaItemId = 13;
+    await expect(start()).resolves.toMatchObject({ positionSeconds: 0 });
+    expect(close).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses the downloaded detail for the selected track when there is no outbox", async () => {
+    const skipped = { ...persistedTrack, queueItemId: "queue-2", availability: OFFLINE_UNAVAILABLE };
+    readWork.mockResolvedValueOnce({
+      servers: { "https://server.example.invalid": { workId: 1 } },
+      detail: { id: 1, mediaItems: [{ id: persistedTrack.mediaItemId, progress: serverTrack().progress }] },
+    });
+    await expect(restoredQueueStart([persistedTrack, skipped], skipped.queueItemId, "scope")).resolves.toEqual({
+      queueItemId: persistedTrack.queueItemId,
+      positionSeconds: 20,
+    });
+  });
+
+  it("plays downloaded queue items and keeps the rest in place, unavailable, without asking the server", () => {
+    const downloaded = { ...persistedTrack, queueItemId: "queue-1" };
+    const streamed = { ...persistedTrack, queueItemId: "queue-2", mediaItemId: 11, locationId: 201 };
+    const record = { ...persistedTrack, queueItemId: "queue-3", record: { assetId: 1, folderId: 1 } };
+    const cover = "http://localhost/_kikoto_offline/RJ00000000/cover";
+    const restored = restoreQueueFromDownloads(
+      [downloaded, streamed, record],
+      (track) => (track.locationId === 200 ? "http://localhost/_kikoto_offline/RJ00000000/file/01.mp3" : null),
+      () => cover,
+    );
+
+    expect(restored.map((track) => [track.queueItemId, track.availability, track.coverUrl])).toEqual([
+      ["queue-1", "available", cover],
+      ["queue-2", OFFLINE_UNAVAILABLE, ""],
+      ["queue-3", OFFLINE_UNAVAILABLE, ""],
+    ]);
   });
 });

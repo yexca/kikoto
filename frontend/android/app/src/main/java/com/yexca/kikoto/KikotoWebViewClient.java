@@ -10,18 +10,24 @@ import com.getcapacitor.BridgeWebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
 final class KikotoWebViewClient extends BridgeWebViewClient {
+    private final Bridge bridge;
+
     KikotoWebViewClient(Bridge bridge) {
         super(bridge);
+        this.bridge = bridge;
     }
 
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         String url = request.getUrl().toString();
         String method = request.getMethod();
+        // Downloaded files are served before any server route, online or offline.
+        if (OfflineUrlServer.isOfflineUrl(url, bridge.getLocalUrl())) return offlineResponse(url, method, request.getRequestHeaders());
         if (!KikotoAssetTransport.canHandle(url, method)) return super.shouldInterceptRequest(view, request);
         KikotoAssetTransport.Response response = null;
         try {
@@ -52,6 +58,26 @@ final class KikotoWebViewClient extends BridgeWebViewClient {
                 new ByteArrayInputStream(new byte[0])
             );
         }
+    }
+
+    private WebResourceResponse offlineResponse(String url, String method, Map<String, String> headers) {
+        OfflineLibrary library = KikotoOfflineStore.get(bridge.getContext()).library;
+        OfflineUrlServer.Response response = OfflineUrlServer.serve(library, url, method, headers);
+        // The WebView writes Content-Type from the MIME type and encoding, and Content-Length from the
+        // body's available() less the range it skips to; a copy of either in the headers doubles it.
+        Map<String, String> responseHeaders = new LinkedHashMap<>(response.headers);
+        responseHeaders.keySet().removeIf((name) -> {
+            String lower = name.toLowerCase(Locale.ROOT);
+            return "content-type".equals(lower) || "content-length".equals(lower);
+        });
+        return new WebResourceResponse(
+            response.mimeType,
+            response.encoding,
+            response.status,
+            response.reason,
+            responseHeaders,
+            response.body
+        );
     }
 
     private static ContentType contentType(Map<String, String> headers) {

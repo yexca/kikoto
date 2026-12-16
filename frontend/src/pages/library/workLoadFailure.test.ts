@@ -6,7 +6,7 @@ vi.hoisted(() => {
 
 import { ApiError } from "@/lib/api";
 
-import { workLoadFailure } from "./workLoadFailure";
+import { workLoadFailure, workLoadStatus, workRefusedByServer } from "./workLoadFailure";
 
 describe("workLoadFailure", () => {
   it("treats an unknown work and a rejected address as a definite miss", () => {
@@ -18,5 +18,13 @@ describe("workLoadFailure", () => {
     expect(workLoadFailure(new ApiError("database is busy", 503, "database_busy", true))).toBe("failed");
     expect(workLoadFailure(new ApiError("internal server error", 500))).toBe("failed");
     expect(workLoadFailure(new TypeError("Failed to fetch"))).toBe("failed");
+  });
+
+  it("marks a download unavailable only when the server refuses the work, not when it cannot answer", () => {
+    const refused = (error: unknown) => workRefusedByServer(workLoadStatus(error));
+    expect(refused(new ApiError("work not found", 404))).toBe(true);
+    expect(refused(new ApiError("forbidden", 403))).toBe(true);
+    expect(refused(new ApiError("internal server error", 500))).toBe(false);
+    expect(refused(new TypeError("Failed to fetch"))).toBe(false);
   });
 });

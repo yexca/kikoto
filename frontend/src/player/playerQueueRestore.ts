@@ -3,8 +3,13 @@ import type {
   PlaybackQueueResolveItem,
   PlaybackQueueResolvedItem,
   PlaybackQueueWork,
+  WorkDetail,
 } from "@/lib/api";
+import { readOfflineWork } from "@/lib/offlineStore";
+import { getStoredServerURL } from "@/lib/serverConfig";
 import { resolvedTrackLyrics } from "./playbackQueueTracks";
+import { pendingWorkCursor } from "./playbackReportOutbox";
+import { restoredCursorStartPosition } from "./playbackStart";
 import type { PlayerTrack } from "./playerTypes";
 import { applyTrackLocation } from "./trackLocations";
 
@@ -90,6 +95,60 @@ export function keepPlayingTrackLocation(tracks: PlayerTrack[], playing: PlayerT
     const kept = applyTrackLocation(track, location);
     return track.locationChosen ? { ...kept, locationChosen: true } : kept;
   });
+}
+
+/** The availability a restored track carries while offline mode cannot play it. */
+export const OFFLINE_UNAVAILABLE = "offline-unavailable";
+
+/**
+ * Restores a queue from this device's downloads while the server cannot be
+ * reached: a track whose file is downloaded plays it, and every other track
+ * stays in the queue marked unavailable, so the queue comes back whole online.
+ */
+export function restoreQueueFromDownloads(
+  tracks: PlayerTrack[],
+  downloadedURL: (track: PlayerTrack) => string | null,
+  downloadedCover: (track: PlayerTrack) => string | null = () => null,
+): PlayerTrack[] {
+  return tracks.map((track) => {
+    if (track.record || !downloadedURL(track)) return { ...track, availability: OFFLINE_UNAVAILABLE };
+    // The saved cover is the server's; a downloaded one still shows, also on the media notification.
+    const coverUrl = downloadedCover(track);
+    return { ...track, availability: "available", coverUrl: coverUrl ?? track.coverUrl };
+  });
+}
+
+// Queue storage deliberately omits progress. Only the selected file needs a
+// local lookup, and a newer work cursor on a different item supersedes the snapshot.
+async function offlineStartPosition(track: PlayerTrack, scope: string) {
+  const pending = await pendingWorkCursor(scope, track.workId).catch(() => null);
+  if (pending) {
+    return pending.mediaItemId === track.mediaItemId ? restoredCursorStartPosition(pending) : 0;
+  }
+  const work = await readOfflineWork(track.workCode).catch(() => null);
+  const detail = work?.detail as Partial<WorkDetail> | null;
+  if (work?.servers?.[getStoredServerURL()]?.workId !== track.workId || detail?.id !== track.workId) return 0;
+  if (!Array.isArray(detail.mediaItems)) return 0;
+  const item = detail.mediaItems.find((candidate) => candidate.id === track.mediaItemId);
+  return restoredCursorStartPosition(item?.progress);
+}
+
+/** Choose the queue item and its cursor together, including an offline fallback. */
+export async function restoredQueueStart(
+  tracks: PlayerTrack[],
+  queueItemId: string | undefined,
+  offlineScope: string | null,
+) {
+  let track = tracks.find((item) => item.queueItemId === queueItemId);
+  if (offlineScope && track?.availability === OFFLINE_UNAVAILABLE) {
+    track = tracks.find((item) => item.availability !== OFFLINE_UNAVAILABLE);
+  }
+  if (!track?.queueItemId) return null;
+  const positionSeconds =
+    offlineScope && !track.progress
+      ? await offlineStartPosition(track, offlineScope)
+      : restoredCursorStartPosition(track.progress);
+  return { queueItemId: track.queueItemId, positionSeconds };
 }
 
 /**

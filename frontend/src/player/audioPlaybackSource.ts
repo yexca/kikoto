@@ -1,4 +1,6 @@
 import { api, type AudioPlaybackInfo, type VideoPlaybackInfo } from "@/lib/api";
+import { offlineAudioURL, offlineDownloadsReady, offlineUnavailableURL } from "@/lib/offlineStore";
+import { manualOfflineOn } from "@/lib/offlineSwitch";
 
 import { audioHlsPlayback, audioPlaybackCapabilities, playbackURL, remoteMediaPlaybackURL } from "./mediaPlayback";
 import type { PlayerTrack } from "./playerTypes";
@@ -97,10 +99,30 @@ export function holdAudioSource(track: PlayerTrack, compatibility: boolean): () 
 }
 
 /**
- * The source of a track when it is known without asking the server: a remote
- * or otherwise fixed track, or one whose playback info was fetched lately.
+ * The file this device downloaded for a track, which plays before anything the
+ * server could offer, online or offline.
+ */
+function downloadedAudioSource(track: PlayerTrack): PlayerAudioSource | null {
+  if (track.record) return null;
+  const url = offlineAudioURL(track);
+  return url ? { delivery: "direct", url } : null;
+}
+
+/** Whether a track plays its downloaded copy on this device rather than anything a server offers. */
+export function playsDownloadedCopy(track: PlayerTrack) {
+  return downloadedAudioSource(track) !== null;
+}
+
+/**
+ * The source of a track when it is known without asking the server: a
+ * downloaded file, a remote or otherwise fixed track, or one whose playback
+ * info was fetched lately.
  */
 export function peekAudioSource(track: PlayerTrack, compatibility: boolean): PlayerAudioSource | null {
+  const downloaded = downloadedAudioSource(track);
+  if (downloaded) return downloaded;
+  // Offline mode turned on by hand asks the server nothing: a track without a download fails on this device.
+  if (manualOfflineOn()) return { delivery: "direct", url: offlineUnavailableURL() };
   const key = audioSourceKey(track, compatibility);
   const hit = cache.get(key);
   if (hit && (hit.expiresAt > Date.now() || held.has(key))) return hit.source;
@@ -162,7 +184,9 @@ async function fetchAudioSource(track: PlayerTrack, compatibility: boolean): Pro
  * file and the capabilities this browser declares, and the answer names the
  * URL. A request is shared by every caller asking for the same track.
  */
-export function resolveAudioSource(track: PlayerTrack, compatibility: boolean): Promise<PlayerAudioSource> {
+export async function resolveAudioSource(track: PlayerTrack, compatibility: boolean): Promise<PlayerAudioSource> {
+  // At startup the downloads may not be read yet; a downloaded track still plays its local file.
+  await offlineDownloadsReady();
   const known = peekAudioSource(track, compatibility);
   if (known) return Promise.resolve(known);
   const key = audioSourceKey(track, compatibility);

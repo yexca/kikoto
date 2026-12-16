@@ -13,7 +13,7 @@ import {
   type ComponentType,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ChevronLeft, Download, ExternalLink, Lock, Server, WifiOff, X } from "lucide-react";
+import { ChevronLeft, Lock } from "lucide-react";
 
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import {
@@ -50,6 +50,9 @@ import {
 } from "@/components/pageHeader";
 import { useScrollRestoration } from "@/app/scrollRestoration";
 import { MobileRuntimeProvider, useMobileRuntime } from "@/app/MobileRuntime";
+import { useOfflineMode } from "@/app/useOfflineMode";
+import { ConnectionBanner } from "@/app/ConnectionBanner";
+import { OfflineBrowse } from "@/app/OfflineBrowse";
 import { LOGIN_REQUEST_EVENT } from "@/lib/appEvents";
 import { useNativeUnlockLabels } from "@/hooks/useNativePrivacySettings";
 import { createEffectScope } from "@/lib/effectScope";
@@ -165,7 +168,6 @@ const RecordsPage = recordsPage.Component;
 // Record takes the second tab while the instance offers it, making five tabs.
 const preferredMobileTabs: PageID[] = ["library", "records", "favorites", "circles", "voice-actors"];
 const SIDEBAR_COLLAPSED_KEY = deviceKey("kikoto:sidebar-collapsed");
-const DISMISSED_VERSION_NOTICE_KEY = deviceKey("kikoto:dismissed-version-notice");
 
 enableInAppBackStack(isNativeApp());
 
@@ -195,6 +197,7 @@ function AuthenticatedApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStore.read(SIDEBAR_COLLAPSED_KEY) === "true");
   const [loginOpen, setLoginOpen] = useState(false);
   const mobileRuntime = useMobileRuntime();
+  const offlineMode = useOfflineMode();
   const toast = useToast();
   const exitBackDeadlineRef = useRef(0);
   const authState = auth.user ? "authenticated" : "anonymous";
@@ -247,7 +250,7 @@ function AuthenticatedApp() {
   );
   // Demo opens every administration surface read-only even though its identity is not an administrator.
   const viewsAdministration = auth.demoMode || auth.user?.role === "admin" || auth.user?.role === "super_admin";
-  const releaseFeedUnread = useReleaseFeedUnread(Boolean(auth.user) && !auth.demoMode);
+  const releaseFeedUnread = useReleaseFeedUnread(Boolean(auth.user) && !auth.demoMode && !offlineMode.offline);
   const listeningHistoryWorkLink = useCallback<ListeningHistoryWorkLinkFactory>(
     (primaryCode) => {
       const intent = { kind: "known" as const, canonicalCode: primaryCode };
@@ -335,7 +338,8 @@ function AuthenticatedApp() {
   const activeItem = useMemo(() => visibleNavItems.find((item) => item.id === page), [page, visibleNavItems]);
   const canAccessCurrentPage =
     page !== "not-found" && canAccessPage(page, authState, navigationHasPermission, viewsAdministration);
-  const showRoutePage = canAccessCurrentPage && !workDetailOpen;
+  // Offline mode shows only what this device holds; the server's route pages wait for the server.
+  const showRoutePage = canAccessCurrentPage && !workDetailOpen && !offlineMode.offline;
 
   useEffect(() => {
     const syncLocation = () => {
@@ -521,7 +525,7 @@ function AuthenticatedApp() {
   return (
     <PlayerProvider key={clientStorageScope}>
       <RemoteTrackWorkflowBridge />
-      <LibraryOnboarding />
+      {!offlineMode.offline && <LibraryOnboarding />}
       <div
         className={cx(
           "app-shell min-h-dvh bg-background lg:pl-[var(--app-sidebar-width)]",
@@ -565,13 +569,7 @@ function AuthenticatedApp() {
               />
             </div>
           </header>
-          <MobileConnectionBanner
-            kind={mobileRuntime.connection.kind}
-            message={mobileRuntime.connection.message}
-            releaseUrl={mobileRuntime.connection.releaseUrl}
-            noticeKey={mobileRuntime.connection.noticeKey}
-            onReconnect={() => void mobileRuntime.reconnect()}
-          />
+          <ConnectionBanner offline={offlineMode.offline} manual={offlineMode.manual} />
 
           <RouteErrorBoundary
             resetKey={routeRenderKey}
@@ -595,12 +593,20 @@ function AuthenticatedApp() {
                     onOpenLibrary={() => openPath("/")}
                   />
                 )}
-                <CachedBrowsePages
-                  key={`${clientStorageScope}:${preferenceRevision}`}
-                  activePage={canAccessCurrentPage ? page : null}
-                  workDetailOpen={workDetailOpen}
-                  storageScope={clientStorageScope}
-                />
+                {offlineMode.offline ? (
+                  <OfflineBrowse
+                    activePage={canAccessCurrentPage ? page : null}
+                    workDetailOpen={workDetailOpen}
+                    onOpenPath={openPath}
+                  />
+                ) : (
+                  <CachedBrowsePages
+                    key={`${clientStorageScope}:${preferenceRevision}:${offlineMode.epoch}`}
+                    activePage={canAccessCurrentPage ? page : null}
+                    workDetailOpen={workDetailOpen}
+                    storageScope={clientStorageScope}
+                  />
+                )}
                 {/* Route pages suspend apart from the retained browse pages, which stay mounted and untouched. */}
                 <Suspense fallback={<RouteLoading />}>
                   {showRoutePage && page === "settings" && auth.user && (
@@ -1027,63 +1033,6 @@ function parseRemoteTrackSummary(raw: string) {
     fileSourceId: Number.isInteger(fileSourceId) && fileSourceId > 0 ? fileSourceId : 0,
     primaryCode: typeof value.primary_code === "string" ? value.primary_code.trim().toUpperCase() : "",
   };
-}
-
-function MobileConnectionBanner({
-  kind,
-  message,
-  releaseUrl,
-  noticeKey,
-  onReconnect,
-}: {
-  kind: string;
-  message: string;
-  releaseUrl: string;
-  noticeKey: string;
-  onReconnect: () => void;
-}) {
-  const { t } = useTranslation();
-  const [dismissedNotice, setDismissedNotice] = useState(() => localStore.read(DISMISSED_VERSION_NOTICE_KEY) ?? "");
-  const isClientUpdate = kind === "client-update-available" || kind === "client-update-required";
-  const isServerUpdate = kind === "server-update-available";
-  const isRequired = kind === "client-update-required";
-  const isDismissed = !isRequired && noticeKey && dismissedNotice === noticeKey;
-  if (!isNativeApp() || !message || ["online", "idle", "checking", "reconnecting"].includes(kind)) return null;
-  if (isDismissed) return null;
-  const Icon = isRequired ? AlertTriangle : isClientUpdate ? Download : isServerUpdate ? Server : WifiOff;
-  return (
-    <div className="border-b bg-muted/70 px-4 py-2 text-sm lg:px-6" data-toast-avoid>
-      <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1">{message}</span>
-        {(isClientUpdate || isServerUpdate) && releaseUrl ? (
-          <Button variant="outline" size="sm" asChild>
-            <a href={releaseUrl} target="_blank" rel="noreferrer">
-              <ExternalLink className="h-3.5 w-3.5" />
-              {isClientUpdate ? t("app.viewUpdate") : t("app.viewRelease")}
-            </a>
-          </Button>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onReconnect}>
-            {t("account.reconnect")}
-          </Button>
-        )}
-        {!isRequired && noticeKey && (
-          <button
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={() => {
-              localStore.write(DISMISSED_VERSION_NOTICE_KEY, noticeKey);
-              setDismissedNotice(noticeKey);
-            }}
-            aria-label={t("app.dismissVersionNotice")}
-            title={t("app.remindNextVersion")}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 function LoginOverlay({ onClose }: { onClose: () => void }) {

@@ -3,6 +3,7 @@ import { surfaceKorean } from "../surfaces/ko";
 import { personalKorean } from "../surfaces/personal/ko";
 import { subscriptionsKorean } from "../surfaces/subscriptions/ko";
 import { recordsKorean } from "../surfaces/records/ko";
+import { offlineKorean } from "../surfaces/offline/ko";
 import { translationKorean } from "../surfaces/translation/ko";
 
 const libraryKorean = {
@@ -981,6 +982,7 @@ export const koreanResource = {
       ...subscriptionsKorean,
       ...translationKorean,
       ...recordsKorean,
+      ...offlineKorean,
       appearance: {
         title: "외관",
         openSettings: "외관 설정 열기",

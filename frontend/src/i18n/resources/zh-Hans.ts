@@ -3,6 +3,7 @@ import { surfaceHans } from "../surfaces/zh-Hans";
 import { personalHans } from "../surfaces/personal/zh-Hans";
 import { subscriptionsHans } from "../surfaces/subscriptions/zh-Hans";
 import { recordsHans } from "../surfaces/records/zh-Hans";
+import { offlineHans } from "../surfaces/offline/zh-Hans";
 import { translationHans } from "../surfaces/translation/zh-Hans";
 
 export const libraryHans = {
@@ -954,6 +955,7 @@ export const zhHansResource = {
       ...subscriptionsHans,
       ...translationHans,
       ...recordsHans,
+      ...offlineHans,
       appearance: {
         title: "外观",
         openSettings: "打开外观设置",

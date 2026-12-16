@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({ api: { getAudioPlaybackInfo: vi.fn(), getRecordPlayback: vi.fn() } }));
+vi.mock("@/lib/offlineStore", () => ({
+  offlineAudioURL: vi.fn(() => null),
+  offlineDownloadsReady: vi.fn(() => Promise.resolve()),
+  offlineUnavailableURL: vi.fn(() => "http://localhost/_kikoto_offline/-/file/-"),
+}));
 
 import { api } from "@/lib/api";
+import { offlineAudioURL, offlineDownloadsReady, offlineUnavailableURL } from "@/lib/offlineStore";
+
+import { applyOfflineSwitches, resetOfflineSwitchForTests } from "@/lib/offlineSwitch";
 
 import { clearAudioSources, holdAudioSource, peekAudioSource, resolveAudioSource } from "./audioPlaybackSource";
 import { RECORD_LOCATION_TYPE } from "./playerTrackMedia";
@@ -60,6 +68,20 @@ describe("audio sources", () => {
   afterEach(() => {
     vi.resetAllMocks();
     vi.unstubAllGlobals();
+    resetOfflineSwitchForTests();
+  });
+
+  it("asks the server nothing for a track without a download while offline mode is on by hand", async () => {
+    vi.mocked(offlineUnavailableURL).mockReturnValue("http://localhost/_kikoto_offline/-/file/-");
+    const info = vi.mocked(api.getAudioPlaybackInfo);
+    applyOfflineSwitches({ manualOffline: true });
+
+    // The source fails on this device instead of streaming or asking for playback info.
+    expect(await resolveAudioSource(track, false)).toEqual({
+      delivery: "direct",
+      url: "http://localhost/_kikoto_offline/-/file/-",
+    });
+    expect(info).not.toHaveBeenCalled();
   });
 
   it("plays what the server decides, whatever the file name says", async () => {
@@ -79,6 +101,37 @@ describe("audio sources", () => {
       { capabilities: ["audio-mp3", "audio-hls"], forceTranscode: false },
       expect.anything(),
     );
+  });
+
+  it("plays a downloaded copy of a library track without asking the server", async () => {
+    const info = vi.spyOn(api, "getAudioPlaybackInfo");
+    const downloaded = "http://localhost/_kikoto_offline/RJ00000000/file/01%20Example.mp3";
+    vi.mocked(offlineAudioURL).mockImplementation((candidate) => (candidate.locationId === 11 ? downloaded : null));
+
+    expect(peekAudioSource(track, false)).toEqual({ delivery: "direct", url: downloaded });
+    expect(await resolveAudioSource(track, true)).toEqual({ delivery: "direct", url: downloaded });
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it("decides a track restored at startup only after the downloads are read", async () => {
+    const info = vi.spyOn(api, "getAudioPlaybackInfo");
+    const downloaded = "http://localhost/_kikoto_offline/RJ00000000/file/01%20Example.mp3";
+    let read = false;
+    let finishRead = () => {};
+    vi.mocked(offlineDownloadsReady).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishRead = () => {
+          read = true;
+          resolve();
+        };
+      }),
+    );
+    vi.mocked(offlineAudioURL).mockImplementation(() => (read ? downloaded : null));
+
+    const source = resolveAudioSource(track, false);
+    finishRead();
+    expect(await source).toEqual({ delivery: "direct", url: downloaded });
+    expect(info).not.toHaveBeenCalled();
   });
 
   it("asks for compatibility playback and keeps a prepared conversion", async () => {

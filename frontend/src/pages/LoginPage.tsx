@@ -8,7 +8,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/auth/AuthProvider";
 import { ApiError } from "@/lib/api";
-import { clearStoredServerURL, getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
+import { leaveStoredServer } from "@/lib/serverChange";
+import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
 
 export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean; onSuccess?: () => void }) {
   const auth = useAuth();
@@ -90,7 +91,7 @@ export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean;
               onClick={() => {
                 setError("");
                 setIsSubmitting(true);
-                void clearStoredServerURL()
+                void leaveStoredServer()
                   .then(() => window.location.reload())
                   .catch(() => {
                     setError(t("serverGate.settingsUnavailable"));

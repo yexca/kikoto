@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { api, type TimedLyricsResult } from "@/lib/api";
+import { useOfflineSwitch } from "@/hooks/useOfflineDownloads";
 import { startLoad } from "@/lib/effectScope";
+import { offlineLyricsURLFor, readOfflineLyrics } from "@/lib/offlineStore";
 import {
   activeTimedLyricIndex,
   offsetTimedLyrics,
@@ -40,6 +42,9 @@ export function usePlayerLyrics({
   );
   const parsedLyrics = useMemo(() => offsetTimedLyrics(fileLyrics, lyricsOffsetMs), [fileLyrics, lyricsOffsetMs]);
   const activeLyricsChoice = track?.lyricsChoices?.find((choice) => choice.locationId === activeLyricsLocationId);
+  // Turning reading downloads online on or off, or entering offline mode, loads the lyrics again from the other side.
+  const offlineSwitch = useOfflineSwitch();
+  const downloadsPreferred = offlineSwitch.offlineMode || offlineSwitch.manualOffline || offlineSwitch.readLocal;
 
   useEffect(() => {
     if (!track) {
@@ -62,15 +67,21 @@ export function usePlayerLyrics({
     // The server reads the file where its bytes are, within its text preview
     // limit, and returns its timed lines.
     const lyricsURL = activeLyricsChoice?.url;
+    // A downloaded lyrics file plays its parsed result from this device first.
+    const downloadedURL = offlineLyricsURLFor({ locationId: activeLyricsLocationId, url: lyricsURL });
     return startLoad(
       (signal) =>
-        lyricsURL ? api.getTextUrlLyrics(lyricsURL, signal) : api.getMediaLyrics(activeLyricsLocationId, signal),
+        downloadedURL
+          ? readOfflineLyrics(downloadedURL, signal)
+          : lyricsURL
+            ? api.getTextUrlLyrics(lyricsURL, signal)
+            : api.getMediaLyrics(activeLyricsLocationId, signal),
       {
         onSuccess: setLyricsFile,
         onError: (error) => setLyricsError(error instanceof Error ? error.message : "Lyrics preview failed."),
       },
     );
-  }, [activeLyricsChoice?.url, activeLyricsLocationId]);
+  }, [activeLyricsChoice?.url, activeLyricsLocationId, downloadsPreferred]);
 
   const selectLyricsLocation = (locationId: number | null) => {
     if (!track) return;

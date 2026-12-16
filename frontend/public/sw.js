@@ -32,8 +32,11 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // The Android shell answers its downloaded files at /_kikoto_offline/ only
+  // for requests that reach the web view itself, never from this cache.
   if (
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/_kikoto_offline/") ||
     request.headers.has("range") ||
     request.destination === "audio" ||
     request.destination === "video"

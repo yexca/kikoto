@@ -5,7 +5,9 @@ export function normalizePlaybackStartPosition(positionSeconds?: number) {
 }
 
 // A restored queue continues the Resume cursor only while that cursor is unfinished.
-export function restoredCursorStartPosition(progress: MediaProgress | null | undefined) {
+export function restoredCursorStartPosition(
+  progress: Pick<MediaProgress, "completed" | "positionSeconds"> | null | undefined,
+) {
   return progress && !progress.completed ? normalizePlaybackStartPosition(progress.positionSeconds) : 0;
 }
 

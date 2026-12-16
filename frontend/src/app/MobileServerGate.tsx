@@ -7,7 +7,8 @@ import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api } from "@/lib/api";
-import { refreshMediaTicket, startMediaTicketLifecycle } from "@/lib/mediaTicket";
+import { startMediaTicketLifecycle } from "@/lib/mediaTicket";
+import { forgetOfflineAccount, markOfflineStart, offlineEntry, startInManualOffline } from "@/lib/offlineStore";
 import { serverFormFromURL, serverURLFromForm, type ServerProtocol } from "./serverConnectionForm";
 import {
   getStoredServerURL,
@@ -19,6 +20,12 @@ import {
 
 type ConnectionState = "checking" | "ready" | "setup";
 const serverProtocols: ServerProtocol[] = ["http", "https"];
+
+function settledSignal() {
+  let settle = () => {};
+  const promise = new Promise<void>((resolve) => (settle = resolve));
+  return { promise, settle };
+}
 
 export function MobileServerGate({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
@@ -34,14 +41,24 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
   // The startup check runs once; it reads the current language when it settles.
   const translate = useStableCallback((key: string) => t(key));
 
-  // Declared before the hydration below, so the restored session's ticket is requested.
-  useEffect(() => startMediaTicketLifecycle(api.mediaTicket), []);
+  // Media tickets wait until offline mode turned on by hand is known, so a manual offline start asks the server nothing.
+  const [manualOfflineKnown] = useState(settledSignal);
+  useEffect(
+    () => startMediaTicketLifecycle(api.mediaTicket, isNativeApp() ? manualOfflineKnown.promise : undefined),
+    [manualOfflineKnown],
+  );
 
   useEffect(() => {
     if (!isNativeApp()) return;
     hydrateNativeConfig()
-      .then(() => {
-        void refreshMediaTicket();
+      .then(async () => {
+        // Offline mode turned on by hand opens straight into offline mode, asking the server nothing.
+        const manualOffline = await startInManualOffline().catch(() => false);
+        manualOfflineKnown.settle();
+        if (manualOffline) {
+          setState("ready");
+          return;
+        }
         const stored = getStoredServerURL();
         if (!stored) {
           setState("setup");
@@ -57,21 +74,24 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
             setVersion(result.version);
             setState("ready");
           })
-          .catch(() => {
-            const form = serverFormFromURL(stored);
-            setProtocol(form.protocol);
-            setAddress(form.address);
-            setPort(form.port);
+          .catch(async () => {
+            // A device with downloads and a remembered account opens offline instead.
+            if (await offlineEntry().catch(() => null)) {
+              markOfflineStart();
+              setState("ready");
+              return;
+            }
             setError(translate("serverGate.unreachable"));
             setState("setup");
           });
       })
       .catch(() => {
+        manualOfflineKnown.settle();
         setError(translate("serverGate.settingsUnavailable"));
         setState("setup");
       });
     return () => connectionController.current?.abort();
-  }, [translate]);
+  }, [translate, manualOfflineKnown]);
 
   if (state === "ready") return <>{children}</>;
   if (state === "checking") {
@@ -102,6 +122,8 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
     try {
       const normalized = normalizeServerURL(serverURLFromForm(protocol, address, port));
       const result = await api.health(normalized, controller.signal);
+      const previous = getStoredServerURL();
+      if (previous && previous !== normalized) await forgetOfflineAccount(previous);
       await setStoredServerURL(normalized);
       setVersion(result.version);
       setState("ready");

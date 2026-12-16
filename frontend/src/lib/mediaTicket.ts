@@ -1,4 +1,5 @@
 import { apiSessionVersion, subscribeApiSession } from "@/lib/apiSession";
+import { manualOfflineOn } from "@/lib/offlineSwitch";
 import { getStoredSessionToken, isAndroidApp } from "@/lib/serverConfig";
 
 /**
@@ -159,7 +160,7 @@ export function mayRenewRefusedTicket(last: MediaTicketRenewal | null, source: u
  * retry once.
  */
 export async function renewRefusedMediaTicket(url: string): Promise<boolean> {
-  if (!carriesMediaTicket(url) || typeof fetch !== "function") return false;
+  if (!carriesMediaTicket(url) || typeof fetch !== "function" || manualOfflineOn()) return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REFUSAL_CHECK_TIMEOUT_MS);
   let status = 0;
@@ -177,28 +178,42 @@ export async function renewRefusedMediaTicket(url: string): Promise<boolean> {
 /**
  * Keeps a ticket for the Android shell's session: requested once the session
  * is known and after each session change, checked on a timer and whenever the
- * app returns to the foreground. Returns the cleanup.
+ * app returns to the foreground. With `ready`, nothing is requested until it
+ * settles, as when offline mode turned on by hand is not known yet. Returns
+ * the cleanup.
  */
-export function startMediaTicketLifecycle(request: () => Promise<MediaTicket>) {
+export function startMediaTicketLifecycle(request: () => Promise<MediaTicket>, ready?: Promise<unknown>) {
   if (!isAndroidApp()) return () => {};
-  requester = request;
+  let started = false;
+  let stopped = false;
   let soon: ReturnType<typeof setTimeout> | undefined;
   // A sign-in changes the session several times in a row; request once after.
   const refreshSoon = () => {
+    if (!started) return;
     clearTimeout(soon);
     soon = setTimeout(() => void refreshMediaTicket(), 0);
+  };
+  const begin = () => {
+    if (stopped) return;
+    started = true;
+    requester = request;
+    refreshSoon();
   };
   const unsubscribe = subscribeApiSession(() => {
     held = null;
     refreshSoon();
   });
-  const interval = setInterval(() => void refreshMediaTicket(), CHECK_INTERVAL_MS);
+  const interval = setInterval(() => {
+    if (started) void refreshMediaTicket();
+  }, CHECK_INTERVAL_MS);
   const onVisibilityChange = () => {
-    if (document.visibilityState === "visible") void refreshMediaTicket();
+    if (started && document.visibilityState === "visible") void refreshMediaTicket();
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
-  refreshSoon();
+  if (ready) void ready.then(begin, begin);
+  else begin();
   return () => {
+    stopped = true;
     unsubscribe();
     clearTimeout(soon);
     clearInterval(interval);

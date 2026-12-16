@@ -5,9 +5,10 @@ import { APP_CLIENT_VERSION, appClientPlatformName, appVersionStatus, githubRele
 import { api, type HealthStatus } from "@/lib/api";
 import { createEffectScope } from "@/lib/effectScope";
 import { recordDiagnostic } from "@/lib/mobileDiagnostics";
+import { manualOfflineOn, subscribeOfflineSwitch } from "@/lib/offlineSwitch";
 import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
 
-type MobileConnectionKind =
+export type MobileConnectionKind =
   | "idle"
   | "online"
   | "checking"
@@ -42,6 +43,8 @@ const initialConnection: MobileConnection = {
   noticeKey: "",
   lastCheckedAt: "",
 };
+
+const MANUAL_OFFLINE_MESSAGE = "Offline mode is on.";
 
 const MobileRuntimeContext = createContext<MobileRuntimeContextValue>({
   connection: initialConnection,
@@ -99,6 +102,20 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
 
   const reconnect = useCallback(async () => {
     if (!isNativeApp()) return null;
+    // Offline mode turned on by hand checks nothing: the server counts as out of reach until it is turned off.
+    if (manualOfflineOn()) {
+      setConnection((current) =>
+        current.kind === "offline" && current.message === MANUAL_OFFLINE_MESSAGE
+          ? current
+          : {
+              ...initialConnection,
+              kind: "offline",
+              message: MANUAL_OFFLINE_MESSAGE,
+              lastCheckedAt: new Date().toISOString(),
+            },
+      );
+      return null;
+    }
     const server = getStoredServerURL();
     if (!server) {
       setConnection({
@@ -185,6 +202,17 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     };
   }, []);
 
+  // Turning offline mode on by hand drops the connection; turning it off reconnects as after an outage.
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    let manual = manualOfflineOn();
+    return subscribeOfflineSwitch(() => {
+      if (manualOfflineOn() === manual) return;
+      manual = manualOfflineOn();
+      void reconnect();
+    });
+  }, [reconnect]);
+
   useEffect(() => {
     if (!isNativeApp()) return;
     void reconnect();
@@ -194,7 +222,7 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     const scope = createEffectScope();
     Network.addListener("networkStatusChange", (status) => {
       if (scope.signal.aborted) return;
-      if (!status.connected) {
+      if (!status.connected && !manualOfflineOn()) {
         const next = {
           ...initialConnection,
           kind: "offline" as const,

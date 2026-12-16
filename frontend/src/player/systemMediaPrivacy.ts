@@ -1,5 +1,6 @@
 import { useNativePrivacySettings } from "@/hooks/useNativePrivacySettings";
 import { supportsNativePrivacy, type LockScreenMediaContent } from "@/lib/nativePrivacy";
+import { isOfflineURL, offlineTrackCoverURL } from "@/lib/offlineStore";
 
 import { playerTrackArtist } from "./playerTrackArtist";
 import { playerTrackTitle } from "./playerTrackTitle";
@@ -27,6 +28,12 @@ export type SystemMediaDetails = {
   coverUrl: string;
 };
 
+/** Both the native notification and Media Session can load artwork outside the page. */
+export function systemMediaCover(track: PlayerTrack, manualOffline: boolean) {
+  if (manualOffline && !isOfflineURL(track.coverUrl)) return offlineTrackCoverURL(track) ?? "";
+  return track.coverUrl;
+}
+
 /**
  * What the operating system's media surfaces show for a track. The title is
  * the track's display name unless the listener asked for real file names.
@@ -35,12 +42,13 @@ export function systemMediaDetails(
   track: PlayerTrack,
   content: LockScreenMediaContent,
   originalNames = false,
+  manualOffline = false,
 ): SystemMediaDetails {
   if (content === "hidden") return { title: APP_NAME, artist: "", album: "", coverUrl: "" };
   return {
     title: playerTrackTitle(track, originalNames) || track.workTitle || APP_NAME,
     artist: playerTrackArtist(track) || APP_NAME,
     album: track.workTitle || track.workCode || APP_NAME,
-    coverUrl: content === "full" ? track.coverUrl : "",
+    coverUrl: content === "full" ? systemMediaCover(track, manualOffline) : "",
   };
 }

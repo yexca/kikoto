@@ -18,6 +18,14 @@
 		4B494B4F544F00000000000F /* KikotoPrivacyPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000010 /* KikotoPrivacyPlugin.swift */; };
 		4B494B4F544F000000000011 /* KikotoSessionCredentialPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000012 /* KikotoSessionCredentialPlugin.swift */; };
 		4B494B4F544F000000000013 /* KikotoRootViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000014 /* KikotoRootViewController.swift */; };
+		4B494B4F544F000000000015 /* KikotoOfflineTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000016 /* KikotoOfflineTypes.swift */; };
+		4B494B4F544F000000000017 /* KikotoOfflineRoots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000018 /* KikotoOfflineRoots.swift */; };
+		4B494B4F544F000000000019 /* KikotoOfflineLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F00000000001A /* KikotoOfflineLibrary.swift */; };
+		4B494B4F544F00000000001B /* KikotoOfflineUrlServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F00000000001C /* KikotoOfflineUrlServer.swift */; };
+		4B494B4F544F00000000001D /* KikotoOfflineDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F00000000001E /* KikotoOfflineDownloader.swift */; };
+		4B494B4F544F00000000001F /* KikotoOfflineMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000020 /* KikotoOfflineMover.swift */; };
+		4B494B4F544F000000000021 /* KikotoOfflineStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000022 /* KikotoOfflineStore.swift */; };
+		4B494B4F544F000000000023 /* KikotoOfflineStorePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000024 /* KikotoOfflineStorePlugin.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -40,6 +48,14 @@
 		4B494B4F544F000000000010 /* KikotoPrivacyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoPrivacyPlugin.swift; sourceTree = "<group>"; };
 		4B494B4F544F000000000012 /* KikotoSessionCredentialPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoSessionCredentialPlugin.swift; sourceTree = "<group>"; };
 		4B494B4F544F000000000014 /* KikotoRootViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoRootViewController.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000016 /* KikotoOfflineTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineTypes.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000018 /* KikotoOfflineRoots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineRoots.swift; sourceTree = "<group>"; };
+		4B494B4F544F00000000001A /* KikotoOfflineLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineLibrary.swift; sourceTree = "<group>"; };
+		4B494B4F544F00000000001C /* KikotoOfflineUrlServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineUrlServer.swift; sourceTree = "<group>"; };
+		4B494B4F544F00000000001E /* KikotoOfflineDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineDownloader.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000020 /* KikotoOfflineMover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineMover.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000022 /* KikotoOfflineStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineStore.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000024 /* KikotoOfflineStorePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoOfflineStorePlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -90,6 +106,14 @@
 				4B494B4F544F00000000000A /* KikotoEdgeBackPlugin.swift */,
 				4B494B4F544F00000000000C /* KikotoLyricsPictureInPicture.swift */,
 				4B494B4F544F00000000000E /* KikotoLyricsPictureInPicturePlugin.swift */,
+				4B494B4F544F000000000016 /* KikotoOfflineTypes.swift */,
+				4B494B4F544F000000000018 /* KikotoOfflineRoots.swift */,
+				4B494B4F544F00000000001A /* KikotoOfflineLibrary.swift */,
+				4B494B4F544F00000000001C /* KikotoOfflineUrlServer.swift */,
+				4B494B4F544F00000000001E /* KikotoOfflineDownloader.swift */,
+				4B494B4F544F000000000020 /* KikotoOfflineMover.swift */,
+				4B494B4F544F000000000022 /* KikotoOfflineStore.swift */,
+				4B494B4F544F000000000024 /* KikotoOfflineStorePlugin.swift */,
 				4B494B4F544F000000000002 /* KikotoBridgeViewController.swift */,
 				4B494B4F544F000000000004 /* KikotoPersonalDataPlugin.swift */,
 				4B494B4F544F000000000010 /* KikotoPrivacyPlugin.swift */,
@@ -192,6 +216,14 @@
 				4B494B4F544F000000000009 /* KikotoEdgeBackPlugin.swift in Sources */,
 				4B494B4F544F00000000000B /* KikotoLyricsPictureInPicture.swift in Sources */,
 				4B494B4F544F00000000000D /* KikotoLyricsPictureInPicturePlugin.swift in Sources */,
+				4B494B4F544F000000000015 /* KikotoOfflineTypes.swift in Sources */,
+				4B494B4F544F000000000017 /* KikotoOfflineRoots.swift in Sources */,
+				4B494B4F544F000000000019 /* KikotoOfflineLibrary.swift in Sources */,
+				4B494B4F544F00000000001B /* KikotoOfflineUrlServer.swift in Sources */,
+				4B494B4F544F00000000001D /* KikotoOfflineDownloader.swift in Sources */,
+				4B494B4F544F00000000001F /* KikotoOfflineMover.swift in Sources */,
+				4B494B4F544F000000000021 /* KikotoOfflineStore.swift in Sources */,
+				4B494B4F544F000000000023 /* KikotoOfflineStorePlugin.swift in Sources */,
 				4B494B4F544F000000000001 /* KikotoBridgeViewController.swift in Sources */,
 				4B494B4F544F000000000003 /* KikotoPersonalDataPlugin.swift in Sources */,
 				4B494B4F544F00000000000F /* KikotoPrivacyPlugin.swift in Sources */,

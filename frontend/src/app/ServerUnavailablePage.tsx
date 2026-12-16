@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { clearStoredServerURL, getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
+import { leaveStoredServer } from "@/lib/serverChange";
+import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
 
 /**
  * Shown when startup cannot tell who the viewer is because the server did not
@@ -60,7 +61,7 @@ export function ServerUnavailablePage({ onRetry }: { onRetry: () => Promise<void
                 disabled={retrying}
                 onClick={() => {
                   setSettingsError(false);
-                  void clearStoredServerURL()
+                  void leaveStoredServer()
                     .then(() => window.location.reload())
                     .catch(() => setSettingsError(true));
                 }}

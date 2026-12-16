@@ -12,6 +12,9 @@ import {
 import { ApiSessionChangedError, apiSessionVersion, subscribeSessionRejected } from "@/lib/apiSession";
 import { setDemoMetadataLanguageUser } from "@/lib/demoMetadataLanguages";
 import { createEffectScope } from "@/lib/effectScope";
+import { confirmOfflineAccount, consumeOfflineStart, forgetOfflineAccount, offlineEntry } from "@/lib/offlineStore";
+import { offlineCurrentUser } from "@/lib/offlineUserSnapshot";
+import { getStoredServerURL } from "@/lib/serverConfig";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -22,6 +25,12 @@ type AuthContextValue = {
    */
   bootstrapFailed: boolean;
   retryBootstrap: () => Promise<void>;
+  /**
+   * The server could not be reached and the viewer is the account this device
+   * last saw confirmed there; only downloaded works can be used, and nothing
+   * is written. Retrying the bootstrap leaves it once the server answers.
+   */
+  offline: boolean;
   recommendationThreshold: number;
   user: CurrentUser | null;
   /** A production instance with no administrator; only initial setup can proceed. */
@@ -59,6 +68,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const offlineRef = useRef(false);
+  const setOfflineMode = useCallback((value: boolean) => {
+    offlineRef.current = value;
+    setOffline(value);
+  }, []);
   const [runtimeMode, setRuntimeMode] = useState<RuntimeSettings["mode"]>("production");
   const [anonymousAccessEnabled, setAnonymousAccessEnabled] = useState(false);
   const [recordEnabled, setRecordEnabled] = useState(false);
@@ -82,10 +97,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const lastCheckedRef = useRef(0);
   const refresh = useCallback(async () => {
     const state = await api.me();
+    setOfflineMode(false);
     setAuth(state);
     setBootstrapFailed(false);
     lastCheckedRef.current = Date.now();
-  }, [setAuth]);
+  }, [setAuth, setOfflineMode]);
 
   const refreshRuntime = useCallback(async () => {
     const settings = await api.getRuntimeSettings();
@@ -97,18 +113,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // A network failure or server error keeps the viewer's state unknown rather
   // than presenting it as signed out, so a restart during an outage does not
   // send a signed-in viewer to the login page.
+  // An unreachable server opens offline when this device has downloads and
+  // the account the server last confirmed for it; otherwise it stays unknown.
+  const enterOffline = useCallback(async () => {
+    const snapshot = await offlineEntry();
+    if (!snapshot) return false;
+    setOfflineMode(true);
+    setAuth({ authenticated: true, user: offlineCurrentUser(snapshot) });
+    setBootstrapFailed(false);
+    return true;
+  }, [setAuth, setOfflineMode]);
+
   const bootstrap = useCallback(async () => {
     const version = apiSessionVersion();
+    // The server gate already found the server unreachable at startup.
+    if (consumeOfflineStart() && (await enterOffline())) return;
     const [authResult, runtimeResult] = await Promise.allSettled([refresh(), refreshRuntime()]);
     if (version !== apiSessionVersion()) return;
     let failed = false;
     if (authResult.status === "rejected") {
       if (isServerUnavailable(authResult.reason)) failed = true;
-      else setAuth({ authenticated: false });
+      else {
+        setOfflineMode(false);
+        setAuth({ authenticated: false });
+      }
     }
     if (runtimeResult.status === "rejected" && isServerUnavailable(runtimeResult.reason)) failed = true;
+    if (failed && (offlineRef.current || (await enterOffline()))) return;
     setBootstrapFailed(failed);
-  }, [refresh, refreshRuntime, setAuth]);
+  }, [enterOffline, refresh, refreshRuntime, setAuth, setOfflineMode]);
+
+  // The account the server confirms is the one offline mode and the native
+  // downloader act for on this server.
+  const confirmedUser = !offline && auth?.authenticated ? auth.user : null;
+  useEffect(() => {
+    if (confirmedUser) void confirmOfflineAccount(getStoredServerURL(), confirmedUser);
+  }, [confirmedUser]);
 
   useEffect(() => {
     void bootstrap().finally(() => setIsLoading(false));
@@ -131,6 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       try {
         const state = await api.me();
+        setOfflineMode(false);
         setAuth(state);
         setBootstrapFailed(false);
         // Signed-out readers are told less about the instance; read what they may see.
@@ -141,7 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         recheckingRef.current = false;
       }
     })();
-  }, [refreshRuntime, setAuth]);
+  }, [refreshRuntime, setAuth, setOfflineMode]);
 
   useEffect(() => subscribeSessionRejected(recheckSession), [recheckSession]);
 
@@ -160,21 +201,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       bootstrapFailed,
       retryBootstrap: bootstrap,
+      offline,
       recommendationThreshold: recommendationThreshold.userId === userId ? recommendationThreshold.value : 50,
       user: auth?.authenticated ? auth.user : null,
       setupRequired: auth?.authenticated === false && auth.setupRequired === true,
       // Signed-out readers are not told which instance features are on, so signing in reads them again.
       login: async (username, password) => {
         const state = await api.login(username, password);
+        setOfflineMode(false);
         setAuth(state);
         await refreshRuntime().catch(() => undefined);
       },
       completeSetup: async (payload) => {
         const state = await api.completeInitialSetup(payload);
+        setOfflineMode(false);
         setAuth(state);
         await refreshRuntime().catch(() => undefined);
       },
       logout: async () => {
+        // Downloads stay on the device; offline entry ends until the next sign-in.
+        void forgetOfflineAccount(getStoredServerURL());
         let logoutFailed = false;
         let logoutError: unknown;
         try {
@@ -186,7 +232,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         await Promise.all([
           refresh().catch((error) => {
-            if (!(error instanceof ApiSessionChangedError)) setAuth({ authenticated: false });
+            if (error instanceof ApiSessionChangedError) return;
+            setOfflineMode(false);
+            setAuth({ authenticated: false });
           }),
           refreshRuntime().catch((error) => {
             if (error instanceof ApiSessionChangedError) return;
@@ -213,12 +261,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       bootstrap,
       bootstrapFailed,
       isLoading,
+      offline,
       refresh,
       refreshRuntime,
       runtimeMode,
       recommendationThreshold,
       recordEnabled,
       setAuth,
+      setOfflineMode,
       userId,
     ],
   );

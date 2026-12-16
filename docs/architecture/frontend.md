@@ -21,3 +21,4 @@ rules are [Frontend Guidelines](../development/frontend-guidelines.md).
 | [Navigation, History, and Scroll](frontend/navigation-and-history.md) | Changing workspace retention, Back and the in-app back stack, detail ownership, or scroll and browse-state restoration |
 | [Interaction Principles](frontend/interaction-principles.md) | Changing secondary navigation, mobile fixed surfaces, work collections and cards, browser storage or its scope, recommendations, or directory ordering |
 | [Native Shells](frontend/native-shells.md) | Changing native media controls, screen lyrics, asset or session credentials, device privacy, or version states |
+| [Offline Downloads and Offline Mode](frontend/offline-mode.md) | Changing Android downloads in the web app, offline playback, offline mode entry and recovery, or Download management |

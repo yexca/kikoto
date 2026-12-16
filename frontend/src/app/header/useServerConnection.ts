@@ -6,7 +6,7 @@ import { toastFromError, useToast } from "@/components/ui/toast";
 import type { CurrentUser } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { buildMobileDiagnosticsText } from "@/lib/mobileDiagnostics";
-import { clearStoredServerURL } from "@/lib/serverConfig";
+import { leaveStoredServer } from "@/lib/serverChange";
 
 /** Native-shell server actions shared by the tablet connection popover and the phone account panel. */
 export function useServerConnection(user: CurrentUser | null) {
@@ -44,7 +44,7 @@ export function useServerConnection(user: CurrentUser | null) {
 
   const clearServer = async () => {
     try {
-      await clearStoredServerURL();
+      await leaveStoredServer();
       window.location.reload();
     } catch (error) {
       toast.notify(toastFromError(error, t("serverGate.settingsUnavailable")));

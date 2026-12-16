@@ -4,6 +4,7 @@ import { surfaceHant } from "../surfaces/zh-Hant";
 import { personalHant } from "../surfaces/personal/zh-Hant";
 import { subscriptionsHant } from "../surfaces/subscriptions/zh-Hant";
 import { recordsHant } from "../surfaces/records/zh-Hant";
+import { offlineHant } from "../surfaces/offline/zh-Hant";
 import { translationHant } from "../surfaces/translation/zh-Hant";
 
 const libraryHant = {
@@ -960,6 +961,7 @@ export const zhHantResource = {
       ...subscriptionsHant,
       ...translationHant,
       ...recordsHant,
+      ...offlineHant,
       appearance: {
         title: "外觀",
         openSettings: "開啟外觀設定",

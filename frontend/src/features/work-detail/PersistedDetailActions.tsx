@@ -12,6 +12,7 @@ import {
   MediaContextActionBar,
   WorkIdentityActionBar,
 } from "@/features/work-detail/WorkDetailActionBars";
+import { WorkOfflineAction } from "@/features/work-detail/offline/WorkDownloadAction";
 import { DetailSkeletonActions, HeroActionGroups } from "@/features/work-detail/WorkDetailLayout";
 
 export type PersistedDetailActionsProps = {
@@ -79,12 +80,15 @@ export function PersistedHeroActions(props: PersistedDetailActionsProps) {
   return (
     <HeroActionGroups
       primary={
-        <HeroPrimaryAction
-          playback={props.heroPlayback}
-          busy={props.isResuming}
-          onResume={props.onResume}
-          onPlay={props.onPlay}
-        />
+        <>
+          <HeroPrimaryAction
+            playback={props.heroPlayback}
+            busy={props.isResuming}
+            onResume={props.onResume}
+            onPlay={props.onPlay}
+          />
+          <WorkOfflineAction work={props.work} />
+        </>
       }
     >
       <WorkIdentityActionBar

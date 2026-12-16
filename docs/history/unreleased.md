@@ -1,6 +1,16 @@
 # Unreleased
 
 <details>
+<summary><strong>Offline downloads</strong></summary>
+
+- The Android and iOS apps download a whole work, folders, or single files from its detail page, with their lyrics, and play downloaded files from the device even online. The first download asks where downloads go. Work cards mark downloaded works, and **Downloaded only** in the Library toolbar lists them.
+- Settings on Android and iOS gains **Download management**: the download location (app storage, an SD card on Android, or a chosen folder), hiding a chosen folder from media apps on Android, Wi-Fi only, **Play downloads while online**, space used, the downloaded works, and the download queue. A downloaded work moves to another location in the background, and changing the location offers to move every download there.
+- When the server cannot be reached, the Android and iOS apps open offline for the account last signed in, with a Library of downloads, a slim detail page, and progress recorded on the device and sent once the server confirms the same account. **Offline mode** in Download management enters the same mode by hand and contacts the server for nothing until it is turned off.
+- A downloaded work the server no longer has, or no longer shows the account, keeps playing and is marked unavailable on that server.
+
+</details>
+
+<details>
 <summary><strong>Discover</strong></summary>
 
 - Discover gains a Listed view of what the enabled DLTree sources list beyond

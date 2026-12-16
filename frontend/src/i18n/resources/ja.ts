@@ -3,6 +3,7 @@ import { surfaceJapanese } from "../surfaces/ja";
 import { personalJapanese } from "../surfaces/personal/ja";
 import { subscriptionsJapanese } from "../surfaces/subscriptions/ja";
 import { recordsJapanese } from "../surfaces/records/ja";
+import { offlineJapanese } from "../surfaces/offline/ja";
 import { translationJapanese } from "../surfaces/translation/ja";
 
 const libraryJapanese = {
@@ -991,6 +992,7 @@ export const japaneseResource = {
       ...subscriptionsJapanese,
       ...translationJapanese,
       ...recordsJapanese,
+      ...offlineJapanese,
       appearance: {
         title: "外観",
         openSettings: "外観設定を開く",

@@ -112,6 +112,23 @@ describe("media tickets", () => {
     expect(currentMediaTicket()).toBe("");
   });
 
+  it("requests nothing until the ready signal settles", async () => {
+    let settle = () => {};
+    const ready = new Promise<void>((resolve) => (settle = resolve));
+    stop = startMediaTicketLifecycle(request, ready);
+
+    changeApiSession();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(await refreshMediaTicket()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+
+    settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(currentMediaTicket()).toBe("1.first.mac");
+  });
+
   it("drops the ticket when the session changes and requests one for the new session", async () => {
     await start();
     expect(currentMediaTicket()).toBe("1.first.mac");

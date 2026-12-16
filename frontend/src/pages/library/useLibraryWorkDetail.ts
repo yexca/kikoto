@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
 
 import { workDetailCodeFromLocation } from "@/lib/workDetailNavigation";
 import { loadWorkDetailStages } from "@/features/work-detail/loadWorkDetailStages";
@@ -12,7 +12,7 @@ import { api, type WorkDetail } from "@/lib/api";
 import type { ClientPrincipalID } from "@/lib/clientStorageScope";
 import { startLoad } from "@/lib/effectScope";
 
-import { workLoadFailure, type WorkLoadFailure } from "./workLoadFailure";
+import { workLoadFailure, workLoadStatus, type WorkLoadFailure } from "./workLoadFailure";
 import { workPreviewFromHistory } from "./workPreviewHistory";
 
 async function resolveAndOpenWork(
@@ -22,7 +22,7 @@ async function resolveAndOpenWork(
   setSelectedWorkPreview: (work: WorkPreview | null) => void,
   setSelectedCode: (code: string | null) => void,
   setMediaLoading: (loading: boolean) => void,
-  setLoadFailure: (failure: WorkLoadFailure | null) => void,
+  setLoadFailure: (failure: WorkLoadFailure | null, status?: number | null) => void,
   setMediaError: (message: string) => void,
   signal: AbortSignal,
 ) {
@@ -58,7 +58,7 @@ async function resolveAndOpenWork(
   } catch (error) {
     if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
     setSelectedWork(null);
-    setLoadFailure(workLoadFailure(error));
+    setLoadFailure(workLoadFailure(error), workLoadStatus(error));
   } finally {
     if (!signal?.aborted) setMediaLoading(false);
   }
@@ -81,7 +81,13 @@ export function useLibraryWorkDetail({
   onCodeResolved: (code: string | null) => void;
 }) {
   const [work, setWork] = useState<WorkDetail | null>(null);
-  const [loadFailure, setLoadFailure] = useState<WorkLoadFailure | null>(null);
+  const [loadFailure, setLoadFailureState] = useState<WorkLoadFailure | null>(null);
+  // The HTTP status of the failed load, when the server answered one.
+  const [loadFailureStatus, setLoadFailureStatus] = useState<number | null>(null);
+  const setLoadFailure = useCallback((failure: WorkLoadFailure | null, status: number | null = null) => {
+    setLoadFailureState(failure);
+    setLoadFailureStatus(failure ? status : null);
+  }, []);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [preview, setPreview] = useState<WorkPreview | null>(() =>
     workPreviewFromHistory(workDetailCodeFromLocation(window.location.pathname, window.location.search)),
@@ -130,7 +136,7 @@ export function useLibraryWorkDetail({
           onError: (error) => {
             if (!(error instanceof DOMException && error.name === "AbortError")) {
               setWork(null);
-              setLoadFailure(workLoadFailure(error));
+              setLoadFailure(workLoadFailure(error), workLoadStatus(error));
             }
           },
           onSettled: () => setMediaLoading(false),
@@ -150,7 +156,7 @@ export function useLibraryWorkDetail({
         signal,
       ),
     );
-  }, [principalID, selectedCode, loadAttempt, onCodeResolved]);
+  }, [principalID, selectedCode, loadAttempt, onCodeResolved, setLoadFailure]);
 
   const reload = async (workID: number, includeMedia = false) => {
     const detail = await api.getWorkSummary(workID);
@@ -172,6 +178,7 @@ export function useLibraryWorkDetail({
     work,
     preview,
     loadFailure,
+    loadFailureStatus,
     retry: () => setLoadAttempt((attempt) => attempt + 1),
     mediaLoading,
     mediaError,

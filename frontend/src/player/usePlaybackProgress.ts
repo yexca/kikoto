@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type RecordProgress } from "@/lib/api";
-import { apiSessionForPrincipal } from "@/lib/apiSession";
+import { apiSessionForPrincipal, apiSessionVersion } from "@/lib/apiSession";
 import { currentClientStorageScope, type ClientPrincipalID } from "@/lib/clientStorageScope";
 
 import { canPersistPlaybackProgress } from "./playbackStart";
@@ -37,11 +37,14 @@ export function usePlaybackProgress(
   canSaveRemotely: boolean,
   canSaveRecordProgress: boolean,
   principalID: ClientPrincipalID,
+  offline = false,
 ) {
   const { refs, currentTrack, currentPlaybackInstanceKey, duration, durationLocationId, audioElementKey } = engine;
   const scope = canSaveRemotely ? currentClientStorageScope(principalID) : null;
-  const session = apiSessionForPrincipal(principalID);
-  const schedulerRef = usePlaybackReportScheduler(scope, session, principalID);
+  // Offline, the server has not confirmed the account, so its remembered
+  // account records into its own scope and nothing is sent until it does.
+  const session = offline ? apiSessionVersion() : apiSessionForPrincipal(principalID);
+  const schedulerRef = usePlaybackReportScheduler(scope, session, principalID, offline);
   useListeningSessionRecorder(refs.audioRef, schedulerRef, scope, currentTrack, session, audioElementKey);
   const latestSaveRef = useRef<(completed: boolean, force?: boolean) => void>(() => {});
   const lastStageRef = useRef(0);

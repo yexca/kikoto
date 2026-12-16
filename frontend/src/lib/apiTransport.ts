@@ -6,6 +6,7 @@ import { combineAbortSignals, retryInvalidatedRequest, sharedInflightRequests } 
 import { withMediaTicket } from "@/lib/mediaTicket";
 import { recordApiError } from "@/lib/mobileDiagnostics";
 import { nativeAssetURL } from "@/lib/nativeAssetTransport";
+import { assertServerRequestsAllowed, isOfflineURL, manualOfflineOn } from "@/lib/offlineSwitch";
 import { getStoredServerURL, getStoredSessionToken, isNativeApp } from "@/lib/serverConfig";
 
 const BUILD_API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -39,7 +40,10 @@ function addressesKikoto(path: string, base = API_BASE()) {
 
 export function assetURL(path: string) {
   if (!path) return "";
+  if (isOfflineURL(path)) return path;
   const base = API_BASE();
+  // Offline mode turned on by hand loads nothing from the server, as if it were out of reach.
+  if (manualOfflineOn() && addressesKikoto(path, base)) return "";
   return nativeAssetURL(withMediaTicket(apiURL(path, base), base), base);
 }
 
@@ -280,6 +284,8 @@ function requestInit(init: RequestInit = {}, authenticate = true): RequestInit {
 }
 
 export async function fetchAPI(path: string, init: RequestInit = {}, baseURL?: string, authenticate = true) {
+  // Offline mode turned on by hand sends nothing, as if the server were out of reach.
+  assertServerRequestsAllowed();
   const url = apiURL(path, baseURL);
   const method = (init.method ?? "GET").toUpperCase();
   const version = apiSessionVersion();

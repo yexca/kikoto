@@ -439,6 +439,14 @@ public class KikotoMediaService extends Service {
     }
 
     private Bitmap downloadCover(String sourceUrl) {
+        OfflineLibrary library = KikotoOfflineStore.get(this).library;
+        if (isOfflineUrl(sourceUrl)) {
+            // A downloaded work's cover comes from the device, which also works offline.
+            byte[] data = OfflineUrlServer.read(library, sourceUrl, MAX_COVER_BYTES);
+            return data == null ? null : decodeCover(data);
+        }
+        // A cover queued before the switch may only reach this executor afterward.
+        if (library.manualOffline()) return null;
         try (KikotoAssetTransport.Response response = KikotoAssetTransport.open(
             sourceUrl,
             "GET",
@@ -448,6 +456,14 @@ public class KikotoMediaService extends Service {
             return decodeCover(readBounded(response.body(), MAX_COVER_BYTES));
         } catch (Exception ignored) {
             return null;
+        }
+    }
+
+    private static boolean isOfflineUrl(String url) {
+        try {
+            return OfflineUrlServer.isOfflinePath(new java.net.URI(url).getRawPath());
+        } catch (java.net.URISyntaxException error) {
+            return false;
         }
     }
 

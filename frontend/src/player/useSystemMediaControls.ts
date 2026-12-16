@@ -1,5 +1,6 @@
 import { useCallback, useEffect, type RefObject } from "react";
 
+import { useOfflineSwitch } from "@/hooks/useOfflineDownloads";
 import { assetURL } from "@/lib/api";
 import { createEffectScope } from "@/lib/effectScope";
 import { addNativeMediaListeners, stopNativeMedia, supportsNativeMedia, updateNativeMedia } from "@/lib/nativeMedia";
@@ -12,11 +13,12 @@ import { bindMediaSessionActions, type PlayerRemoteControls } from "./playerRemo
 import { playerTrackArtist } from "./playerTrackArtist";
 import { playerTrackTitle } from "./playerTrackTitle";
 import type { PlayerTrack } from "./playerTypes";
-import { systemMediaDetails, useMediaSessionContent } from "./systemMediaPrivacy";
+import { systemMediaCover, systemMediaDetails, useMediaSessionContent } from "./systemMediaPrivacy";
 import type { PlaybackRefs } from "./usePlaybackEngine";
 
 function absoluteAssetURL(path: string) {
-  return new URL(assetURL(path), window.location.href).href;
+  const url = assetURL(path);
+  return url ? new URL(url, window.location.href).href : "";
 }
 
 /**
@@ -87,6 +89,7 @@ export function useNativeMediaBridge({
 
   const { seekBackwardSeconds, seekForwardSeconds } = seekPreferences;
   const [originalNames] = useOriginalFileNames();
+  const { manualOffline } = useOfflineSwitch();
   const syncNativeMedia = useCallback(() => {
     if (!supportsNativeMedia() || !currentTrack) return;
     const currentMediaDuration = durationLocationId === currentTrack.locationId ? duration : 0;
@@ -102,7 +105,7 @@ export function useNativeMediaBridge({
       title: playerTrackTitle(currentTrack, originalNames) || currentTrack.workTitle || "Kikoto",
       artist: playerTrackArtist(currentTrack) || "Kikoto",
       album: currentTrack.workTitle || currentTrack.workCode || "Kikoto",
-      coverUrl: currentTrack.coverUrl ? absoluteAssetURL(currentTrack.coverUrl) : "",
+      coverUrl: absoluteAssetURL(systemMediaCover(currentTrack, manualOffline)),
       playing: isPlaying,
       positionMs,
       durationMs,
@@ -119,6 +122,7 @@ export function useNativeMediaBridge({
     duration,
     durationLocationId,
     isPlaying,
+    manualOffline,
     originalNames,
     playbackRate,
     refs,
@@ -173,11 +177,12 @@ export function useBrowserMediaSession({
 }) {
   const content = useMediaSessionContent();
   const [originalNames] = useOriginalFileNames();
-  const details = currentTrack ? systemMediaDetails(currentTrack, content, originalNames) : null;
+  const { manualOffline } = useOfflineSwitch();
+  const details = currentTrack ? systemMediaDetails(currentTrack, content, originalNames, manualOffline) : null;
   const title = details?.title ?? "";
   const artist = details?.artist ?? "";
   const album = details?.album ?? "";
-  const coverUrl = details?.coverUrl ?? "";
+  const coverPath = details?.coverUrl ?? "";
   const hasTrack = details !== null;
 
   useEffect(() => {
@@ -198,15 +203,16 @@ export function useBrowserMediaSession({
 
   useEffect(() => {
     if (supportsNativeMedia() || !("mediaSession" in navigator)) return;
+    const coverUrl = absoluteAssetURL(coverPath);
     navigator.mediaSession.metadata = hasTrack
       ? new MediaMetadata({
           title,
           artist,
           album,
-          artwork: coverUrl ? [{ src: absoluteAssetURL(coverUrl) }] : [],
+          artwork: coverUrl ? [{ src: coverUrl }] : [],
         })
       : null;
-  }, [album, artist, coverUrl, hasTrack, title]);
+  }, [album, artist, coverPath, hasTrack, title]);
 
   useEffect(() => {
     if (supportsNativeMedia() || !("mediaSession" in navigator)) return;

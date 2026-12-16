@@ -14,7 +14,8 @@ reach them, and who may open them.
 - Settings (`/settings`): the signed-in account's own settings as one page of
   sections: Account, with the profile row (whose edit button opens the
   display-name and password dialog); time zone; Playback with the playback
-  preferences after it; and **Your data**. The time zone section holds the
+  preferences after it; on Android, [Download management](offline-mode.md#download-management);
+  and **Your data**. The time zone section holds the
   account's time zone:
   automatic, which follows the device, or one of the IANA zones the browser
   knows plus the zone in use. **Your data** opens dialogs for personal JSON

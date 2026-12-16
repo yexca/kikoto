@@ -144,7 +144,9 @@ the foreground at least a minute after the last check, makes a signed-in
 client load the current user again; one check runs at a time. Only the server's
 answer changes the signed-in state: a signed-out answer shows the sign-in
 surface, or the anonymous shell when anonymous access is enabled, and an
-unreachable server keeps the known state.
+unreachable server keeps the known state. On Android, an unreachable server
+opens [offline mode](offline-mode.md#offline-mode) when the device holds
+downloads for the account the server last confirmed.
 
 Native server health checks omit both bearer credentials and cookies and reject
 redirects. Switching the normalized server URL, including its base path, clears

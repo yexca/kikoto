@@ -15,7 +15,6 @@ import {
   WorkCardIndicators,
   WorkCardTags,
   availabilityDotClassName,
-  coverChipClassName,
   coverSourceIcon,
   formatCompactCount,
   formatDiscount,
@@ -28,6 +27,8 @@ import {
   type WorkCardShellProps,
   type WorkCardViewModel,
 } from "./WorkCardShell";
+import { coverChipClassName } from "./coverChip";
+import { DownloadedCoverBadge } from "./DownloadedCoverBadge";
 
 /**
  * Reduced layouts for a work card. `simple` rests on the cover, the title, and
@@ -498,7 +499,7 @@ function CompactCover({
             {recommendationContent}
           </div>
         ))}
-      {selection}
+      {selection ?? <DownloadedCoverBadge code={work.code} compact className="absolute right-1 top-1" />}
       <div className="absolute inset-x-1 bottom-1 flex items-end gap-1">
         <CoverSourceMarks work={work} />
         {layout === "tile" && price !== null && (

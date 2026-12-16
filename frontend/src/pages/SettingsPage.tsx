@@ -15,6 +15,9 @@ import { Button } from "@/components/ui/button";
 import { type CurrentUser } from "@/lib/api";
 import { supportsNativePrivacy } from "@/lib/nativePrivacy";
 import { AccountTimeZoneSection } from "@/features/time-zone/AccountTimeZoneSection";
+import { DownloadManagement } from "@/features/offline-downloads";
+import { supportsOfflineDownloads } from "@/lib/offlineStore";
+import { openWorkDetail } from "@/lib/workDetailNavigation";
 import { AccountEditDialog } from "@/pages/AccountEditDialog";
 import {
   settingsPageClassName,
@@ -228,6 +231,16 @@ export function SettingsPage({
         <PlaybackLoudnessPreference userId={user.id} />
         <PlaybackSourcePreferences userId={user.id} />
         {supportsNativePrivacy() && <DevicePrivacyPreferences />}
+        {supportsOfflineDownloads() && !readOnly && (
+          <DownloadManagement
+            onOpenWork={(primaryCode) =>
+              openWorkDetail(
+                { kind: "known", canonicalCode: primaryCode },
+                { returnTo: "/settings", returnLabel: t("nav.settings") },
+              )
+            }
+          />
+        )}
         <UserPreferencePanels userId={user.id} section="playback" readOnly={readOnly} />
         {data && (
           <div id="settings-section-data" className={sectionScrollMarginClassName}>

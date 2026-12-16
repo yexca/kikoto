@@ -31,6 +31,7 @@ function workerFetch(request: Request) {
 describe("service worker request boundary", () => {
   it.each([
     { path: "/api/works", method: "GET" },
+    { path: "/_kikoto_offline/RJ00000000/lyrics/01.vtt", method: "GET" },
     { path: "/track.wav", method: "GET", range: "bytes=0-43" },
     { path: "/track.wav", method: "GET", destination: "audio" },
     { path: "/clip.mp4", method: "GET", destination: "video" },

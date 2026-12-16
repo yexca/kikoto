@@ -51,6 +51,8 @@ import { NAVIGATION_EVENT, historyStateWithReturn } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
 import { voiceDetailPath } from "@/lib/voiceRoute";
+import { coverChipClassName } from "./coverChip";
+import { DownloadedCoverBadge } from "./DownloadedCoverBadge";
 import { useCoverSourceMarks } from "./listedSources";
 import { isMobileViewport } from "./mobileViewport";
 import { visibleBadgeCountForRows } from "./tagLayout";
@@ -374,7 +376,7 @@ export function WorkCardMedia({
             {coverMark}
           </span>
         )}
-        {selection}
+        {selection ?? <DownloadedCoverBadge code={code} className="absolute right-1.5 top-1.5" />}
         <div className="absolute inset-x-1.5 bottom-1.5 flex items-end gap-1.5">
           <CoverAvailability badges={sourceBadges} style={sourceBadgeStyle} />
           {price !== null && (
@@ -401,9 +403,6 @@ export function WorkCardMedia({
     </div>
   );
 }
-
-export const coverChipClassName =
-  "inline-flex h-6 items-center gap-1 rounded-[var(--badge-radius)] bg-background/85 px-2 text-xs font-semibold text-foreground shadow-sm ring-1 ring-foreground/10 backdrop-blur-sm";
 
 // File availability rides on the cover so it reads at a glance without a
 // dedicated row. Only availability badges get a status dot; other badges a
