@@ -24,6 +24,15 @@ export type RecordFolder = {
   childCount: number;
   assetCount: number;
   artwork: RecordArtwork;
+  /** The viewer's progress through a listed folder that holds videos or audio files at any depth. */
+  progress?: RecordFolderProgress;
+};
+
+/** A folder's videos and audio files at any depth: all of them, those played to the end, and those part way. */
+export type RecordFolderProgress = {
+  media: number;
+  finished: number;
+  started: number;
 };
 
 export type RecordAsset = {

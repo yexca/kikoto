@@ -76,6 +76,7 @@ export const recordsHans = {
     watchedShare: "已观看 {{percent}}%",
     played: "已播放",
     heardShare: "已播放 {{percent}}%",
+    folderProgress: "已播放 {{finished}} · 播放中 {{started}} · 未播放 {{unplayed}}",
     player: {
       listen: "作为音频播放",
       unavailable: "无法播放此文件。",

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/naturalorder"
@@ -38,6 +39,10 @@ type Store struct {
 	// catalog or changes what the disk holds: a scan's walk, an
 	// initialization, a marker restore, and a move to the trash.
 	catalog chan struct{}
+	// catalogVersion counts releases of the catalog token, so what was read
+	// from the catalog before one is known to be stale.
+	catalogVersion atomic.Uint64
+	totals         folderMediaTotals
 	// derivedReady records that the stored derived fields match derivedVersion;
 	// sortKeysReady that the sort keys do while the artwork waits for the root.
 	derivedMu     sync.Mutex
@@ -64,7 +69,10 @@ func NewStore(db *sqlutil.DB, root string, options ...Option) *Store {
 func (s *Store) lockCatalog(ctx context.Context) (func(), error) {
 	select {
 	case s.catalog <- struct{}{}:
-		return func() { <-s.catalog }, nil
+		return func() {
+			s.catalogVersion.Add(1)
+			<-s.catalog
+		}, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -88,6 +96,9 @@ type Folder struct {
 	ChildCount   int     `json:"childCount"`
 	AssetCount   int     `json:"assetCount"`
 	Artwork      Artwork `json:"artwork"`
+	// Progress is the viewer's progress through the folder, on a listed
+	// folder that holds videos or audio files at any depth.
+	Progress *FolderProgress `json:"progress,omitempty"`
 	// HasPoster and HasBackdrop report the artwork a scan chose for the
 	// folder; the HTTP layer names its URLs.
 	HasPoster   bool `json:"-"`
@@ -810,8 +821,7 @@ func (f *progressFields) progress() *Progress {
 const ContinueLimitMax = 50
 
 // ContinueWatching lists userID's most recently played available videos and
-// audio files that stopped part way: past the first five seconds and not within five seconds
-// of the end.
+// audio files that stopped part way, as progressStarted defines it.
 func (s *Store) ContinueWatching(ctx context.Context, userID int64, limit int) ([]Asset, error) {
 	if limit <= 0 || limit > ContinueLimitMax {
 		limit = 12
@@ -820,8 +830,7 @@ func (s *Store) ContinueWatching(ctx context.Context, userID int64, limit int) (
 		FROM record_asset_progress p
 		JOIN record_asset a ON a.id=p.asset_id
 		JOIN record_folder f ON f.id=a.folder_id AND f.state='active'
-		WHERE p.user_id=? AND p.completed=0 AND p.position_seconds>=5
-			AND (p.duration_seconds IS NULL OR p.position_seconds < p.duration_seconds-5)
+		WHERE p.user_id=? AND `+progressStarted+`
 			AND a.kind IN ('video','audio') AND a.availability='available'
 		ORDER BY p.last_played_at DESC, a.id DESC LIMIT ?`, userID, limit)
 	if err != nil {

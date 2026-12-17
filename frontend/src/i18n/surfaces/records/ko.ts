@@ -81,6 +81,7 @@ export const recordsKorean = {
     watchedShare: "{{percent}}% 시청",
     played: "재생함",
     heardShare: "{{percent}}% 재생",
+    folderProgress: "재생 완료 {{finished}} · 재생 중 {{started}} · 재생 전 {{unplayed}}",
     player: {
       listen: "오디오로 재생",
       unavailable: "이 파일을 재생할 수 없습니다.",

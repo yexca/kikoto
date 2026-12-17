@@ -21,7 +21,7 @@ import { cn } from "@/lib/tailwindClassNames";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 import { recordItemActions } from "./recordItemActions";
-import { watchedFraction } from "./recordProgress";
+import { folderProgressCounts, watchedFraction, type FolderProgressCounts } from "./recordProgress";
 import { baseName, fileTypeLabel, formatFileSize, formatPlaybackTime } from "./recordsModel";
 
 const tileFocus =
@@ -90,6 +90,26 @@ export function RecordSection({ title, count, children }: { title: string; count
   );
 }
 
+/**
+ * A folder tile's bar along the foot of its cover: the files played to the
+ * end, then those part way, then the rest, each as its share of the folder's
+ * videos and audio files. A share that is not empty stays visible however
+ * small it is.
+ */
+function FolderProgressBar({ counts }: { counts: FolderProgressCounts }) {
+  const { t } = useTranslation();
+  const label = t("records.folderProgress", counts);
+  const share = (count: number) =>
+    count > 0 ? { width: `${(count / counts.total) * 100}%`, minWidth: "2px" } : { width: 0 };
+  return (
+    <span role="img" aria-label={label} title={label} className="absolute inset-x-0 bottom-0 flex h-1.5 overflow-hidden bg-foreground/15"
+    >
+      <span className="block h-full shrink-0 bg-primary" style={share(counts.finished)} />
+      <span className="block h-full shrink-0 bg-primary/40" style={share(counts.started)} />
+    </span>
+  );
+}
+
 export const RecordFolderTile = memo(function RecordFolderTile({
   folder,
   onOpen,
@@ -105,6 +125,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
 }) {
   const { t } = useTranslation();
   const items = folder.childCount + folder.assetCount;
+  const counts = folderProgressCounts(folder.progress);
   // The wide tile matches a video's: a backdrop fills it, and a folder with
   // only a poster shows the poster cropped instead.
   const cover = folder.artwork.backdropUrl ?? folder.artwork.posterUrl;
@@ -128,6 +149,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
             <Folder className="h-8 w-8 text-primary/70" strokeWidth={1.5} aria-hidden="true" />
           </span>
         )}
+        {counts && <FolderProgressBar counts={counts} />}
       </span>
       <span className="min-w-0 px-0.5 pr-9">
         <span className="line-clamp-2 break-words text-sm font-medium group-hover:text-primary">{folder.name}</span>

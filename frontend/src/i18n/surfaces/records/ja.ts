@@ -83,6 +83,7 @@ export const recordsJapanese = {
     watchedShare: "{{percent}}% 視聴済み",
     played: "再生済み",
     heardShare: "{{percent}}% 再生済み",
+    folderProgress: "再生済み {{finished}}・再生中 {{started}}・未再生 {{unplayed}}",
     player: {
       listen: "音声として再生",
       unavailable: "このファイルを再生できませんでした。",

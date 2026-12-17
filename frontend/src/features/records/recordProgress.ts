@@ -1,4 +1,4 @@
-import type { RecordProgress } from "@/lib/api";
+import type { RecordFolderProgress, RecordProgress } from "@/lib/api";
 
 /** How often a playing video saves its position. */
 export const RECORD_PROGRESS_SAVE_INTERVAL_MS = 10_000;
@@ -79,6 +79,21 @@ export function resumePosition(progress: RecordProgress | undefined): number | n
   const duration = finiteDuration(progress.durationSeconds);
   if (duration !== undefined && position > duration - resumeMarginSeconds) return null;
   return position;
+}
+
+/** A folder's files by how far the viewer got, each counted once. */
+export type FolderProgressCounts = { finished: number; started: number; unplayed: number; total: number };
+
+/**
+ * The counts for a folder tile's bar, or null when there is nothing to show:
+ * a folder without videos or audio files, or one the viewer has not started.
+ */
+export function folderProgressCounts(progress: RecordFolderProgress | undefined): FolderProgressCounts | null {
+  if (!progress || progress.media <= 0) return null;
+  const finished = Math.min(Math.max(0, progress.finished), progress.media);
+  const started = Math.min(Math.max(0, progress.started), progress.media - finished);
+  if (finished + started === 0) return null;
+  return { finished, started, unplayed: progress.media - finished - started, total: progress.media };
 }
 
 /** The watched share for a tile's progress bar, 0 to 1, or null when there is nothing to show. */

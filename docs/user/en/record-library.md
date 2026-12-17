@@ -64,7 +64,10 @@ photos, then the folder's other files. Group headings appear when a folder
 holds more than one kind of item.
 Subfolders appear as wide tiles, two to a row on a phone, that show their
 backdrop, their poster when they have no backdrop, or a folder icon when they
-have neither; videos as wide
+have neither. Once you have started anything in a folder, including in the
+folders inside it, a bar along the foot of its tile shows its videos and audio
+files in three parts: those you played to the end, those you stopped part way
+through, and those you have not played; hovering it gives the counts. Videos appear as wide
 tiles with a frame from the video, their length, and a bar for how much you
 have watched; photos as square thumbnails. Beside a video's name, **Play as
 audio** plays its sound in the global audio player from where you stopped, with

@@ -51,6 +51,12 @@ folder's artwork images stay out of the photos. Group headings appear only when
 a folder contains more than one kind of item. Saved progress arrives with the
 folder listing; the positions the video player and the global player save
 during the visit overlay it, so tiles update without reading the folder again.
+A folder tile with any file played or started shows a bar along the foot of
+its cover, split by the folder's `progress` into the files played, those in
+progress, and the rest, each by its share of the folder's videos and audio
+files at any depth; its accessible name and tooltip give the three counts.
+A folder nothing in which has been started shows no bar. Folder counts change
+only when a listing is read again.
 
 The Continue watching picker lists the viewer's unfinished videos and audio
 files in a popover on wide screens or a sheet on phones. It opens a video over

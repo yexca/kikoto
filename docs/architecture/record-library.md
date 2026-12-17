@@ -235,6 +235,13 @@ The HTTP surface is under `/api/records`:
   and download URLs and the viewer's saved progress on each video and audio
   file; `total` counts the section's children on every page, and `next`,
   absent on the last page, is the cursor of the next one.
+  A listed folder that holds available videos or audio files at any depth
+  carries `progress`: `media` counts them, `finished` those the viewer played
+  to the end or to within its last five seconds, and `started` those stopped
+  part way as Continue watching defines it below. The counts of media per
+  folder are read once for every folder after each change to the catalog and
+  kept in memory; the viewer's counts come from that viewer's own progress
+  rows, so a listing near the root does not read every file below it.
   `&section=<name>&after=<cursor>` returns that next page of one section. An
   unknown section is refused with `invalid_record_section` and a cursor the
   server did not hand out with `invalid_record_cursor`.

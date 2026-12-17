@@ -5,9 +5,36 @@ import type { RecordProgress } from "@/lib/api";
 import {
   RECORD_PROGRESS_SAVE_INTERVAL_MS,
   RecordProgressTracker,
+  folderProgressCounts,
   resumePosition,
   watchedFraction,
 } from "./recordProgress";
+
+describe("folderProgressCounts", () => {
+  it("splits a folder's files into played, in progress, and not played", () => {
+    expect(folderProgressCounts({ media: 10, finished: 2, started: 5 })).toEqual({
+      finished: 2,
+      started: 5,
+      unplayed: 3,
+      total: 10,
+    });
+  });
+
+  it("shows nothing for a folder without media or one the viewer has not started", () => {
+    expect(folderProgressCounts(undefined)).toBeNull();
+    expect(folderProgressCounts({ media: 0, finished: 0, started: 0 })).toBeNull();
+    expect(folderProgressCounts({ media: 4, finished: 0, started: 0 })).toBeNull();
+  });
+
+  it("never counts more files than the folder holds", () => {
+    expect(folderProgressCounts({ media: 3, finished: 2, started: 4 })).toEqual({
+      finished: 2,
+      started: 1,
+      unplayed: 0,
+      total: 3,
+    });
+  });
+});
 
 function trackerAt(initialPosition = 0) {
   let now = 1_000;

@@ -11,6 +11,16 @@
 </details>
 
 <details>
+<summary><strong>Record</strong></summary>
+
+- A Record folder tile shows how far you got through its videos and audio
+  files, including those in the folders inside it: a bar along the foot of the
+  tile splits them into played, in progress, and not played. A folder you have
+  not started shows no bar.
+
+</details>
+
+<details>
 <summary><strong>Discover</strong></summary>
 
 - Discover gains a Listed view of what the enabled DLTree sources list beyond

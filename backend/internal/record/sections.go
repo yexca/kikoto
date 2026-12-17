@@ -186,27 +186,37 @@ func (s *Store) listSection(ctx context.Context, folderID int64, section string,
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_folder WHERE parent_id=? AND state='active'`, folderID).Scan(&page.Total); err != nil {
 			return SectionPage{}, err
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT `+folderColumns+`, f.sort_key FROM record_folder f `+folderArtworkJoins+`
+		var parentKey string
+		if err := s.db.QueryRowContext(ctx, `SELECT path_key FROM record_folder WHERE id=?`, folderID).Scan(&parentKey); err != nil {
+			return SectionPage{}, err
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT `+folderColumns+`, f.sort_key, f.path_key FROM record_folder f `+folderArtworkJoins+`
 			WHERE f.parent_id=? AND f.state='active'`+strings.ReplaceAll(after, "x.", "f.")+`
 			ORDER BY f.sort_key, f.name, f.id LIMIT ?`, append(append([]any{folderID}, args...), limit+1)...)
 		if err != nil {
 			return SectionPage{}, err
 		}
 		defer func() { _ = rows.Close() }()
+		pathKeys := []string{}
 		for rows.Next() {
 			var f Folder
 			var key []byte
-			if err := rows.Scan(&f.ID, &f.ParentID, &f.Name, &f.RelativePath, &f.Depth, &f.ChildCount, &f.AssetCount, &f.HasPoster, &f.HasBackdrop, &key); err != nil {
+			var pathKey string
+			if err := rows.Scan(&f.ID, &f.ParentID, &f.Name, &f.RelativePath, &f.Depth, &f.ChildCount, &f.AssetCount, &f.HasPoster, &f.HasBackdrop, &key, &pathKey); err != nil {
 				return SectionPage{}, err
 			}
 			page.Folders = append(page.Folders, f)
+			pathKeys = append(pathKeys, pathKey)
 			keys = append(keys, keyed{key, f.Name, f.ID})
 		}
 		if err := rows.Err(); err != nil {
 			return SectionPage{}, err
 		}
 		if len(page.Folders) > limit {
-			page.Folders = page.Folders[:limit]
+			page.Folders, pathKeys = page.Folders[:limit], pathKeys[:limit]
+		}
+		if err := s.addFolderProgress(ctx, userID, parentKey, page.Folders, pathKeys); err != nil {
+			return SectionPage{}, err
 		}
 	} else {
 		filter := assetSectionFilters[section]

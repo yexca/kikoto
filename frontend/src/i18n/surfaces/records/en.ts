@@ -81,6 +81,7 @@ export const recordsEnglish = {
     watchedShare: "{{percent}}% watched",
     played: "Played",
     heardShare: "{{percent}}% played",
+    folderProgress: "{{finished}} played, {{started}} in progress, {{unplayed}} not played",
     player: {
       listen: "Play as audio",
       unavailable: "This file could not be played.",
