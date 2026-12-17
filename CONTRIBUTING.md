@@ -103,11 +103,12 @@ make frontend-e2e        # browser workflow changes
 ```
 
 For a complete locally portable check, run `make ci-local`; `make ci` also
-builds Android when its toolchain is available. Before every commit, run the
+builds Android when its toolchain is available. Before every commit, check the
+formatting, file-size budget, and UI copy of the changed files and run the
 privacy scan against the actual working tree diff:
 
 ```sh
-make sensitive-check
+make commit-check
 ```
 
 Direct commands can be useful for focused iteration, but they do not replace

@@ -4,16 +4,34 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 func main() {
 	roots := os.Args[1:]
 	if len(roots) == 0 {
 		roots = []string{"."}
+	}
+	// "-" reads the roots from standard input, one per line: go run takes any
+	// argument ending in .go for a file to compile, so Go files cannot be
+	// named on its command line.
+	if len(roots) == 1 && roots[0] == "-" {
+		input, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read roots: %v\n", err)
+			os.Exit(1)
+		}
+		roots = nil
+		for _, line := range strings.Split(string(input), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				roots = append(roots, line)
+			}
+		}
 	}
 
 	var files []string

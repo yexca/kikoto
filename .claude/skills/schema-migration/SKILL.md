@@ -47,4 +47,4 @@ This procedure adds the repository touch points around them.
    the branch's own `compat/` baseline with `git rm`, rerun
    `go generate ./migrations`, and move the pins from step 4 and the number
    references in the docs to the new number. Never edit the file `main` added.
-7. Run `make sensitive-check`. Leave the result for the maintainer's review.
+7. Run `make commit-check`. Leave the result for the maintainer's review.

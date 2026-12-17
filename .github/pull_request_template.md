@@ -20,6 +20,6 @@
 
 ## Review checklist
 
-- [ ] I reviewed `make sensitive-check` findings over the actual diff.
+- [ ] I reviewed `make commit-check` findings over the actual diff.
 - [ ] Public examples use synthetic data; no private configuration, media, or logs are included.
 - [ ] Documentation reflects changed behavior, or the Change section explains why no update is needed.

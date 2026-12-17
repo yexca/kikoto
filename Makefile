@@ -330,6 +330,19 @@ smoke-logs:
 sensitive-check:
 	$(NODE) scripts/check-sensitive.mjs
 
+# The checks every commit runs, in seconds: the formatting of the changed
+# files, the file-size budget, untranslated UI copy, and the privacy scan.
+# It installs nothing, so a running Vite server does not get in its way.
+.PHONY: commit-check commit-check-test
+commit-check:
+	GO="$(GO)" $(NODE) scripts/check-changed-format.mjs
+	$(NODE) scripts/check-file-size.mjs
+	$(NODE) scripts/check-ui-copy.mjs
+	$(NODE) scripts/check-sensitive.mjs
+
+commit-check-test:
+	$(NODE) --test scripts/check-changed-format.test.mjs
+
 .PHONY: helper-test
 helper-test:
 	powershell.exe -NoProfile -File scripts/test-kikoto-helper.ps1
@@ -371,7 +384,7 @@ ci-metrics:
 ci-metrics-test:
 	$(NODE) --test scripts/ci-metrics.test.mjs
 
-ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check file-size-ratchet sensitive-check-test ci-plan-test go-test-shard-test playwright-image-check pr-description-test ci-metrics-test actionlint
+ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check file-size-ratchet sensitive-check-test commit-check-test ci-plan-test go-test-shard-test playwright-image-check pr-description-test ci-metrics-test actionlint
 
 .PHONY: backend-sql-ratchet backend-sql-ratchet-lower
 

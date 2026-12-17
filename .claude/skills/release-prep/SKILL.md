@@ -33,6 +33,6 @@ This procedure adds the preparation around them.
    `backend/go.mod`, the Dockerfiles, and the mobile shells. Review
    `README.md` for stale claims and update its translations with the
    `doc-locale-sync` skill.
-6. Run the validation targets for the touched areas and `make sensitive-check`.
+6. Run the validation targets for the touched areas and `make commit-check`.
    Leave the result for the maintainer's review. Committing, pushing, and
    tagging (release steps 4 and 5) wait for the maintainer's approval.

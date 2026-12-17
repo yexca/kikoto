@@ -30,7 +30,7 @@ and PR limits are in the
    both reinstall `node_modules` (`frontend-e2e` and `ci-production`) at once.
 5. Stage the final result without committing it, from the `main` checkout:
    `git merge --squash <branch>` or `git merge --no-ff --no-commit <branch>`.
-   Check `git diff --cached <branch>` is empty, then run `make sensitive-check`.
+   Check `git diff --cached <branch>` is empty, then run `make commit-check`.
    It reads the working-tree diff against `HEAD`, so it sees nothing after the
    commit exists. Review its findings, and review every change to
    `scripts/privacy-allowlist.json` as

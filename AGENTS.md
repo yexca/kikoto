@@ -61,9 +61,11 @@ Run the smallest sufficient target, not an aggregate, for a narrow change.
   regression at the lowest sufficient layer, once
   ([Value Gate](docs/development/testing.md#value-gate)); fixtures follow
   [Synthetic Fixture Data](docs/development/testing.md#synthetic-fixture-data).
-- Before every commit and handoff, run `make sensitive-check` and review it;
-  Actions does not run it. Never bypass it with comments: an approved public
-  endpoint goes in `scripts/privacy-allowlist.json` per
+- Before every commit and handoff, run `make commit-check` and review it:
+  the formatting of the changed files, the file-size budget, untranslated UI
+  copy, and the privacy scan, in seconds. Actions does not run the privacy
+  scan. Never bypass it with comments: an approved public endpoint goes in
+  `scripts/privacy-allowlist.json` per
   [Before Committing](docs/development/testing.md#before-committing).
 
 ## Release and Handoff

@@ -40,6 +40,7 @@ export const scriptJobs = {
   "production-smoke.mjs": ["production"],
   "production-browser-smoke.mjs": ["production"],
   "smoke.mjs": ["dev_smoke"],
+  "check-changed-format.mjs": [],
   "check-doc-links.mjs": [],
   "check-duplicate-helpers.mjs": [],
   "duplicate-helpers-baseline.json": [],

@@ -666,9 +666,15 @@ HTTP bodies, request timeouts, polling, and Docker commands are bounded.
 
 - Run relevant tests.
 - Run `make frontend-docs` for public documentation changes.
-- Run `make sensitive-check` to scan the working-tree diff and prospective
-  untracked files for secrets, private paths, runtime data, and non-reserved
-  service URLs. A changed file that the repository's ignore rules match, such
+- Run `make commit-check`. It checks, in a few seconds and without installing
+  anything, what `make ci-style` would otherwise catch only later: the
+  Prettier and gofmt formatting of the files that differ from `HEAD` or are
+  new, the file-size budget, and untranslated UI copy. It then runs the
+  privacy scan below, which Actions does not run. Like the scan, it reads the
+  working tree against `HEAD`, so it sees nothing once the commit exists.
+- The privacy scan, which `make sensitive-check` also runs on its own, scans
+  the working-tree diff and prospective untracked files for secrets, private
+  paths, runtime data, and non-reserved service URLs. A changed file that the repository's ignore rules match, such
   as one added with `--force`, is reported as a sensitive runtime or
   credential file, so `.gitignore` is where those paths are declared; without
   a root `.gitignore`, the scanner applies its built-in runtime, database, log,
