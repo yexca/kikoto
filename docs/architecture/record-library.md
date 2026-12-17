@@ -255,7 +255,7 @@ The HTTP surface is under `/api/records`:
   audio file, or image.
 - `GET /api/records/assets/{id}/playback` answers how a video or audio file
   plays, in the shape of library playback info, for the `capabilities`,
-  `forceTranscode`, and `audioStream` queries. `profile=audio` asks for the
+  `forceTranscode`, `forceDirect`, and `audioStream` queries. `profile=audio` asks for the
   sound of a video; an audio file plays directly when the client decodes its
   first audio stream and as an audio encode otherwise, and a video's sound is
   always an audio encode, by the rule of the

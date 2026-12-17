@@ -211,7 +211,7 @@ export function FullPlayer({
       ref={moreButtonRef}
       data-player-no-drag
       className="h-9 w-9 bg-foreground/[0.07] text-foreground/80"
-      selected={player.playbackRate !== 1 || player.compatibilityPlaybackEnabled}
+      selected={player.playbackRate !== 1 || player.currentPlaybackMode !== "auto"}
       onClick={() => setIsMoreOpen((value) => !value)}
       aria-label={t("player.moreOptions")}
       aria-expanded={isMoreOpen}

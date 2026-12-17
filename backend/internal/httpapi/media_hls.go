@@ -139,6 +139,18 @@ func (s *Server) writeVideoPlaybackInfo(w http.ResponseWriter, r *http.Request, 
 	audioTracks := videoAudioTracks(source.Probe)
 	trackQuery := videoAudioTrackQuery(audioTracks, source.AudioTrack)
 	subtitles := videoSubtitleTracksFor(source)
+	// The player's direct mode plays the file itself, whatever it holds; the
+	// browser then plays its first audio stream.
+	if forcePlaybackDirect(r) && !forcePlaybackTranscode(r) {
+		query := url.Values{"profile": []string{playbackProfileVideo}, "original": []string{"1"}}
+		writeJSON(w, http.StatusOK, videoPlaybackInfoResponse{
+			Delivery: "direct", Conversion: "none", URL: source.route() + "/stream?" + query.Encode(),
+			DurationSeconds: source.Duration, Seekable: true,
+			AudioTracks: audioTracks, AudioStream: selectedVideoAudioStream(audioTracks, 0),
+			Subtitles: subtitles,
+		})
+		return
+	}
 	// A client asks for a transcode after direct playback failed, which a
 	// remux of the same video stream would repeat.
 	if !forcePlaybackTranscode(r) {

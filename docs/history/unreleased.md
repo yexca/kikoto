@@ -21,6 +21,21 @@
 </details>
 
 <details>
+<summary><strong>Playback</strong></summary>
+
+- Local, cached, and Record audio has three playback modes in the player's
+  More menu: **Auto**, **Compatible**, and **Direct**. Auto switches a track
+  that fails to decode to Compatible on its own, and Direct plays the
+  original file without asking the server. Compatible and Direct apply to the
+  current track, the queue, or every later track. A compatibility playback
+  scope chosen as always enabled carries over as Compatible.
+- The More menu shows playback speed and playback mode as rows of buttons.
+- The video player's **Playback mode** menu gains **Direct**, which plays the
+  file itself.
+
+</details>
+
+<details>
 <summary><strong>Discover</strong></summary>
 
 - Discover gains a Listed view of what the enabled DLTree sources list beyond

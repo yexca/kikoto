@@ -10,7 +10,7 @@ import { api, type VideoAudioTrack, type VideoPlaybackInfo } from "@/lib/api";
 import { localStore } from "@/lib/clientStorage";
 import { startLoad } from "@/lib/effectScope";
 import { playbackURL, videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer } from "@/player/PlayerProvider";
+import { usePlayer, type PlaybackMode } from "@/player/PlayerProvider";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
 import { VideoPlayerStatus } from "@/player/video/VideoPlayerStatus";
 import {
@@ -19,7 +19,7 @@ import {
   type VideoStageHandle,
   type VideoStagePosition,
 } from "@/player/video/VideoStage";
-import { useVideoCompatibility } from "@/player/video/videoCompatibility";
+import { useVideoCompatibility, videoPlaybackForce } from "@/player/video/videoCompatibility";
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback, videoPlaybackFailureKey } from "@/player/videoPlaybackModel";
 import {
@@ -96,7 +96,7 @@ export function WorkVideoPlayer({
   const stage = useRef<VideoStageHandle | null>(null);
   const [playback, setPlayback] = useState<VideoPlaybackInfo | null>(null);
   const compatibility = useVideoCompatibility();
-  const forceTranscode = compatibility.forced;
+  const playbackMode = compatibility.mode;
   const [retryToken, setRetryToken] = useState(0);
   // The audio track chosen in this page session; null plays the default track.
   const [audioStream, setAudioStream] = useState(() => chosenVideoAudioStream(principalID, locationId));
@@ -141,7 +141,7 @@ export function WorkVideoPlayer({
             api.getVideoPlaybackInfo(
               locationId,
               await videoPlaybackCapabilities(),
-              forceTranscode,
+              videoPlaybackForce(playbackMode),
               signal,
               audioStream,
             ),
@@ -162,7 +162,7 @@ export function WorkVideoPlayer({
         },
       },
     );
-  }, [audioStream, canTranscode, durationSeconds, fallbackUrl, forceTranscode, locationId, principalID, retryToken]);
+  }, [audioStream, canTranscode, durationSeconds, fallbackUrl, locationId, playbackMode, principalID, retryToken]);
 
   // The video takes over from the global audio player, and pauses when that player starts again.
   useEffect(() => {
@@ -186,11 +186,11 @@ export function WorkVideoPlayer({
   };
 
   // Switching keeps the position and play state, as a failure recovery does.
-  const changeCompatibility = (forced: boolean) => {
-    if (forced === forceTranscode) return;
+  const changeCompatibility = (mode: PlaybackMode) => {
+    if (mode === playbackMode) return;
     stage.current?.holdForNewSource();
     setError(null);
-    compatibility.choose(forced);
+    compatibility.choose(mode);
   };
 
   const playing = phase.kind === "playing";

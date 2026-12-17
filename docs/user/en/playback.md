@@ -10,11 +10,19 @@ Playback is handled by a global browser audio player.
   media path. The server decides from the file's codec and container as
   FFprobe reports them, not from the file name, so an `.mp3` that holds FLAC
   plays or converts according to what the browser decodes.
-- When direct audio decoding fails and the file still exists, the player offers
-  compatibility playback for only the current track, the current queue, or all
-  future local and cached playback. Compatibility playback and audio in a
-  codec or container the browser does not play, such as WMA, AIFF, or Matroska
-  audio, stream as an HLS VOD playlist with the file's complete duration and
+- Local and cached audio has three playback modes in the player's More menu.
+  **Auto** plays what the server decides and names it: the original file or a
+  conversion. When the browser fails to decode the file and the file still
+  exists, Auto switches the track to **Compatible** and says so briefly.
+  **Compatible** always plays the server's conversion. **Direct** always plays
+  the original file as it is, without asking the server, for a browser or
+  device that plays more than the server expects; when the browser cannot
+  play it, the player says so and offers to return to Auto. Compatible and
+  Direct apply to the current track, the current queue, or all later local and
+  cached playback; only the last is remembered after a reload. A remote stream
+  or a downloaded copy always plays the file itself.
+- Compatible playback and audio in a codec or container the browser does not
+  play, such as WMA, AIFF, or Matroska audio, stream as an HLS VOD playlist with the file's complete duration and
   six-second 192 kbit/s AAC segments. One continuous FFmpeg encode produces
   the segments in order from where playback starts or seeks to, so even a
   multi-hour file starts within about a second and segment boundaries stay
@@ -29,7 +37,8 @@ Playback is handled by a global browser audio player.
   video file always plays in the audio player this way, from its first audio
   stream without decoding the picture, so it keeps playing with a phone's
   screen off, with silence after audio that ends before the video; a video
-  without audio cannot play there. A confirmed missing file does not
+  without audio cannot play there. Direct mode plays the video file itself,
+  which the browser may fail to play as audio or stop with the screen off. A confirmed missing file does not
   offer conversion: with **Switch sources on failure** enabled in Settings it
   continues through the normal source fallback order, and otherwise playback
   stops with a Retry action. A file whose library or storage pool goes offline
@@ -106,8 +115,8 @@ Playback is handled by a global browser audio player.
 - Temporary video preparation failures receive bounded retries. A remaining
   failure keeps an inline Retry action. A direct file or copied video that the
   browser fails to decode is prepared again as a transcode, as the video
-  player's [Compatibility playback](work-detail.md#current-behavior) menu
-  also asks by hand; that recovery, explicit retries, and the menu retain
+  player's [Playback mode](work-detail.md#current-behavior) menu also asks
+  by hand; that recovery, explicit retries, and the menu retain
   the playback position and whether the video was paused.
 - Generated video segments are rebuildable cache data under
   `/cache/transcodes/hls`, copied video segments under
@@ -185,13 +194,13 @@ Playback is handled by a global browser audio player.
   points at the restored current track and is unfinished, that track continues
   from the saved position.
 - The player dock supports Mini, Compact, and full Now Playing states, queue
-  view, seeking, previous/next, skip controls, and playback mode. The full view
+  view, seeking, previous/next, skip controls, and repeat mode. The full view
   uses borderless transport glyphs, a thin scrubber with elapsed and remaining
   time, and the playback source between them. The source is a plain label
   unless **Quick source switching** is enabled in Settings and the track has
   more than one location; then it opens a menu of locations. Its secondary row holds lyrics,
-  screen lyrics, playback mode, sleep timer, and queue; playback speed and
-  compatibility scope share the More menu beside the title. The Compact bar
+  screen lyrics, repeat mode, sleep timer, and queue; playback speed and
+  playback mode share the More menu beside the title, as rows of buttons. The Compact bar
   adds a Next control.
 - The button in the top-right corner of the full view clears the whole queue,
   which also closes the player. It and **Clear** in the queue view both ask for

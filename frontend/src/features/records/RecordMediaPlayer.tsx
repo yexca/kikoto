@@ -10,7 +10,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type RecordAsset, type RecordProgress, type VideoPlaybackInfo } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer, usePlayerTime, type QueueSnapshot } from "@/player/PlayerProvider";
+import { usePlayer, usePlayerTime, type PlaybackMode, type QueueSnapshot } from "@/player/PlayerProvider";
 import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
 import { useVideoCompatibility } from "@/player/video/videoCompatibility";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
@@ -33,7 +33,7 @@ type Phase = { kind: "checking" } | { kind: "prompt"; position: number } | { kin
 // How far from the paused moment the sound's first reported time may be.
 const SOUND_START_TOLERANCE_SECONDS = 2;
 
-type Source = { forceTranscode: boolean; playback: VideoPlaybackInfo | null };
+type Source = { mode: PlaybackMode; playback: VideoPlaybackInfo | null };
 
 /**
  * The full-screen Record video player. It asks whether to continue from a
@@ -95,11 +95,11 @@ export function RecordMediaPlayer({
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [error, setError] = useState<{ busy: boolean } | null>(null);
   const compatibility = useVideoCompatibility();
-  const forceTranscode = compatibility.forced;
+  const playbackMode = compatibility.mode;
   const [retryToken, setRetryToken] = useState(0);
-  const [source, setSource] = useState<Source>({ forceTranscode: false, playback: null });
+  const [source, setSource] = useState<Source>({ mode: "auto", playback: null });
   const title = baseName(asset.name);
-  const prepared = source.forceTranscode === forceTranscode ? source.playback : null;
+  const prepared = source.mode === playbackMode ? source.playback : null;
   // A failed source is detached until Retry prepares it again.
   const playback = error ? null : prepared;
 
@@ -131,20 +131,24 @@ export function RecordMediaPlayer({
           async () =>
             api.getRecordPlayback(
               asset.id,
-              { capabilities: await videoPlaybackCapabilities(), forceTranscode },
+              {
+                capabilities: await videoPlaybackCapabilities(),
+                forceTranscode: playbackMode === "compatible",
+                forceDirect: playbackMode === "direct",
+              },
               signal,
             ),
           signal,
         ),
       {
-        onSuccess: (value) => setSource({ forceTranscode, playback: value }),
+        onSuccess: (value) => setSource({ mode: playbackMode, playback: value }),
         onError: (reason) => {
           const status = reason && typeof reason === "object" && "status" in reason ? reason.status : null;
           setError({ busy: status === 503 || status === 429 });
         },
       },
     );
-  }, [asset.id, forceTranscode, retryToken]);
+  }, [asset.id, playbackMode, retryToken]);
 
   // A video takes over from the global audio player when it starts, and
   // pauses when that player starts again; the audio stays paused after the
@@ -251,16 +255,16 @@ export function RecordMediaPlayer({
     : undefined;
 
   // Switching keeps the position and play state, as a failure recovery does.
-  const changeCompatibility = (forced: boolean) => {
-    if (forced === forceTranscode) return;
+  const changeCompatibility = (mode: PlaybackMode) => {
+    if (mode === playbackMode) return;
     stage.current?.holdForNewSource();
     setError(null);
-    compatibility.choose(forced);
+    compatibility.choose(mode);
   };
 
   const retry = () => {
     setError(null);
-    setSource({ forceTranscode, playback: null });
+    setSource({ mode: playbackMode, playback: null });
     setRetryToken((value) => value + 1);
   };
 

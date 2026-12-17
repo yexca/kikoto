@@ -77,7 +77,7 @@ describe("audio sources", () => {
     applyOfflineSwitches({ manualOffline: true });
 
     // The source fails on this device instead of streaming or asking for playback info.
-    expect(await resolveAudioSource(track, false)).toEqual({
+    expect(await resolveAudioSource(track, "auto")).toEqual({
       delivery: "direct",
       url: "http://localhost/_kikoto_offline/-/file/-",
     });
@@ -92,7 +92,7 @@ describe("audio sources", () => {
       seekable: true,
     });
     const mislabeled = { ...track, title: "01 Example.mp3" };
-    expect(await resolveAudioSource(mislabeled, false)).toEqual({
+    expect(await resolveAudioSource(mislabeled, "auto")).toEqual({
       delivery: "hls",
       url: "/api/media/11/hls/index.m3u8?v=a&profile=audio",
     });
@@ -108,8 +108,8 @@ describe("audio sources", () => {
     const downloaded = "http://localhost/_kikoto_offline/RJ00000000/file/01%20Example.mp3";
     vi.mocked(offlineAudioURL).mockImplementation((candidate) => (candidate.locationId === 11 ? downloaded : null));
 
-    expect(peekAudioSource(track, false)).toEqual({ delivery: "direct", url: downloaded });
-    expect(await resolveAudioSource(track, true)).toEqual({ delivery: "direct", url: downloaded });
+    expect(peekAudioSource(track, "auto")).toEqual({ delivery: "direct", url: downloaded });
+    expect(await resolveAudioSource(track, "compatible")).toEqual({ delivery: "direct", url: downloaded });
     expect(info).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,7 @@ describe("audio sources", () => {
     );
     vi.mocked(offlineAudioURL).mockImplementation(() => (read ? downloaded : null));
 
-    const source = resolveAudioSource(track, false);
+    const source = resolveAudioSource(track, "auto");
     finishRead();
     expect(await source).toEqual({ delivery: "direct", url: downloaded });
     expect(info).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    expect((await resolveAudioSource(track, true)).delivery).toBe("prepared");
+    expect((await resolveAudioSource(track, "compatible")).delivery).toBe("prepared");
     expect(info.mock.calls[0][1].forceTranscode).toBe(true);
   });
 
@@ -152,14 +152,14 @@ describe("audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    expect(peekAudioSource(track, false)).toBeNull();
-    const [first, second] = await Promise.all([resolveAudioSource(track, false), resolveAudioSource(track, false)]);
+    expect(peekAudioSource(track, "auto")).toBeNull();
+    const [first, second] = await Promise.all([resolveAudioSource(track, "auto"), resolveAudioSource(track, "auto")]);
     expect(first).toBe(second);
-    expect(peekAudioSource(track, false)).toBe(first);
-    await resolveAudioSource(track, false);
+    expect(peekAudioSource(track, "auto")).toBe(first);
+    await resolveAudioSource(track, "auto");
     expect(info).toHaveBeenCalledTimes(1);
-    // Compatibility playback is a different decision.
-    expect(peekAudioSource(track, true)).toBeNull();
+    // Another mode is a different decision.
+    expect(peekAudioSource(track, "compatible")).toBeNull();
   });
 
   it("keeps a held decision for the next track's turn however long the current one plays", async () => {
@@ -170,23 +170,38 @@ describe("audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    const release = holdAudioSource(track, false);
-    const decided = await resolveAudioSource(track, false);
+    const release = holdAudioSource(track, "auto");
+    const decided = await resolveAudioSource(track, "auto");
     now.mockReturnValue(1_000_000 + 10 * 60_000);
-    expect(peekAudioSource(track, false)).toBe(decided);
+    expect(peekAudioSource(track, "auto")).toBe(decided);
     release();
-    expect(peekAudioSource(track, false)).toBeNull();
+    expect(peekAudioSource(track, "auto")).toBeNull();
   });
 
   it("falls back to the stream route when playback info is unavailable", async () => {
     vi.mocked(api.getAudioPlaybackInfo).mockRejectedValue(new Error("unavailable"));
-    const source = await resolveAudioSource(track, false);
+    const source = await resolveAudioSource(track, "auto");
     expect(source.delivery).toBe("direct");
     expect(source.url).toContain("/api/media/11/stream");
     expect(source.url).toContain("profile=audio");
     expect(source.url).not.toContain("forceDirect");
-    expect(peekAudioSource(track, false)).toBeNull();
-    expect((await resolveAudioSource(track, true)).delivery).toBe("prepared");
+    expect(peekAudioSource(track, "auto")).toBeNull();
+    expect((await resolveAudioSource(track, "compatible")).delivery).toBe("prepared");
+  });
+
+  it("plays the file itself in direct mode without asking the server", async () => {
+    const library = vi.mocked(api.getAudioPlaybackInfo);
+    const record = vi.mocked(api.getRecordPlayback);
+    expect(await resolveAudioSource(track, "direct")).toEqual({
+      delivery: "direct",
+      url: "/api/media/11/stream?profile=audio&original=1",
+    });
+    expect(await resolveAudioSource(recordTrack, "direct")).toEqual({
+      delivery: "direct",
+      url: "/api/records/assets/21/stream",
+    });
+    expect(library).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 
   it("never converts a remote stream and asks the server nothing", async () => {
@@ -198,10 +213,10 @@ describe("audio sources", () => {
       remoteWorkCode: "RJ00000000",
       remotePath: "a.wma",
     };
-    const source = peekAudioSource(remote, true);
+    const source = peekAudioSource(remote, "compatible");
     expect(source?.delivery).toBe("direct");
     expect(source?.url).toContain("/api/remote-sources/3/works/RJ00000000/media");
-    expect(await resolveAudioSource(remote, true)).toBe(source);
+    expect(await resolveAudioSource(remote, "compatible")).toBe(source);
     expect(info).not.toHaveBeenCalled();
   });
 });
@@ -225,7 +240,7 @@ describe("Record audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    expect(await resolveAudioSource(recordTrack, false)).toEqual({
+    expect(await resolveAudioSource(recordTrack, "auto")).toEqual({
       delivery: "hls",
       url: "/api/records/assets/21/hls/index.m3u8?v=a&profile=audio",
     });
@@ -245,7 +260,7 @@ describe("Record audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    expect(await resolveAudioSource(recordTrack, true)).toEqual({
+    expect(await resolveAudioSource(recordTrack, "compatible")).toEqual({
       delivery: "direct",
       url: "/api/records/assets/21/stream",
     });
@@ -260,7 +275,7 @@ describe("Record audio sources", () => {
       durationSeconds: 3,
       seekable: true,
     });
-    expect(await resolveAudioSource(recordTrack, false)).toEqual({
+    expect(await resolveAudioSource(recordTrack, "auto")).toEqual({
       delivery: "direct",
       url: "/api/records/assets/21/stream",
     });

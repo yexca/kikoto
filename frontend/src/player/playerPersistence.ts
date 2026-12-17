@@ -1,6 +1,6 @@
 import { deviceKey, localStore, type ClientStore, type StorageKey } from "@/lib/clientStorage";
 
-import type { DockMode, PlaybackCompatibilityScope, PlayerTrack, PlayMode, SleepTimerState } from "./playerTypes";
+import type { DockMode, PlaybackMode, PlaybackModeScope, PlayerTrack, PlayMode, SleepTimerState } from "./playerTypes";
 import { withQueueIdentity } from "./playbackIdentity";
 
 export const PLAYER_QUEUE_STORAGE_BASE_KEY = "kikoto:player-queue:v2";
@@ -14,21 +14,36 @@ const LEGACY_PLAYER_PROGRESS_STORAGE_KEY = deviceKey("kikoto:player-progress:v1"
 
 const DOCK_MODE_STORAGE_KEY = deviceKey("kikoto:player-dock-mode:v1");
 
-export const PLAYBACK_COMPATIBILITY_STORAGE_BASE_KEY = "kikoto:player-compatibility:v1";
+export const PLAYBACK_MODE_STORAGE_BASE_KEY = "kikoto:player-compatibility:v1";
 
-export function isPlaybackCompatibilityScope(value: unknown): value is PlaybackCompatibilityScope {
-  return value === "off" || value === "track" || value === "queue" || value === "always";
+export function isPlaybackMode(value: unknown): value is PlaybackMode {
+  return value === "auto" || value === "compatible" || value === "direct";
 }
 
-export function loadPersistedPlaybackCompatibility(storageKey: StorageKey): PlaybackCompatibilityScope {
-  const parsed = localStore.readJSON(storageKey) as { version?: number; scope?: unknown } | null;
-  return isPlaybackCompatibilityScope(parsed?.scope) && parsed.scope === "always" ? "always" : "off";
+export function isPlaybackModeScope(value: unknown): value is PlaybackModeScope {
+  return value === "track" || value === "queue" || value === "always";
+}
+
+/**
+ * The playback mode chosen for every track, or "auto". A version 1 entry only
+ * ever held compatibility playback chosen for every track.
+ */
+export function loadPersistedPlaybackMode(storageKey: StorageKey, store: ClientStore = localStore): PlaybackMode {
+  const parsed = store.readJSON(storageKey) as { version?: number; scope?: unknown; mode?: unknown } | null;
+  if (parsed?.scope !== "always") return "auto";
+  if (parsed.version === 1) return "compatible";
+  return isPlaybackMode(parsed.mode) ? parsed.mode : "auto";
 }
 
 // Playback remains usable when browser storage is unavailable.
-export function persistPlaybackCompatibility(storageKey: StorageKey, scope: PlaybackCompatibilityScope) {
-  if (scope === "always") localStore.writeJSON(storageKey, { version: 1, scope: "always" });
-  else localStore.remove(storageKey);
+export function persistPlaybackMode(
+  storageKey: StorageKey,
+  mode: PlaybackMode,
+  scope: PlaybackModeScope,
+  store: ClientStore = localStore,
+) {
+  if (mode !== "auto" && scope === "always") store.writeJSON(storageKey, { version: 2, mode, scope: "always" });
+  else store.remove(storageKey);
 }
 
 export function discardObsoletePlayerState(scopedProgressStorageKey: StorageKey, store: ClientStore = localStore) {

@@ -443,6 +443,7 @@ func TestVideoPlaybackChoosesDirectRemuxOrTranscode(t *testing.T) {
 		{"direct MP4", 843, high, "none"},
 		{"remux Matroska with FLAC", 841, high, "remux"},
 		{"transcode after direct playback failed", 841, high + "&forceTranscode=1", "transcode"},
+		{"direct mode plays the Matroska file itself", 841, high + "&forceDirect=1", "none"},
 		{"transcode without a High decoder", 841, "capabilities=video-mp4-h264-aac", "transcode"},
 		{"transcode keyframes 25 s apart", 842, high, "transcode"},
 		{"transcode MPEG-4 Part 2", 844, high, "transcode"},
@@ -453,6 +454,9 @@ func TestVideoPlaybackChoosesDirectRemuxOrTranscode(t *testing.T) {
 				t.Fatalf("conversion = %q, want %q", info.Conversion, test.conversion)
 			}
 			if test.conversion == "none" {
+				if original := strings.Contains(info.URL, "original=1"); info.Delivery != "direct" || original != strings.Contains(test.query, "forceDirect=1") {
+					t.Fatalf("direct playback info = %+v", info)
+				}
 				return
 			}
 			playlistURL, err := url.Parse(info.URL)

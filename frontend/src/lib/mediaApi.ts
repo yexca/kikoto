@@ -263,6 +263,9 @@ export type VideoPlaybackInfo = {
   subtitles?: VideoEmbeddedSubtitle[];
 };
 
+/** What a playback info request asks for instead of the server's choice: a conversion or the file itself. */
+export type PlaybackForce = "transcode" | "direct" | null;
+
 /**
  * How the audio player plays one location: "direct" is the file itself, "hls" a
  * playlist the server converts as it is played, and "prepared" one complete
@@ -370,17 +373,22 @@ export const mediaApi = {
   /** Compares the local files of a work's family by content; one request does a bounded share of the work. */
   findWorkDuplicateFiles: (workId: number) =>
     postJSON<DuplicateFilesResult>(`/api/works/${workId}/local-files/duplicates`),
-  /** `audioStream` names an audio track by its stream index; without it the default track plays. */
+  /**
+   * `force` asks for a conversion (compatibility playback) or the file itself
+   * (direct playback) instead of the server's choice. `audioStream` names an
+   * audio track by its stream index; without it the default track plays.
+   */
   getVideoPlaybackInfo: (
     locationId: number,
     capabilities: string[],
-    forceTranscode = false,
+    force: PlaybackForce = null,
     signal?: AbortSignal,
     audioStream: number | null = null,
   ) => {
     const query = new URLSearchParams();
     if (capabilities.length > 0) query.set("capabilities", capabilities.join(","));
-    if (forceTranscode) query.set("forceTranscode", "1");
+    if (force === "transcode") query.set("forceTranscode", "1");
+    if (force === "direct") query.set("forceDirect", "1");
     if (audioStream !== null) query.set("audioStream", String(audioStream));
     const suffix = query.size > 0 ? `?${query.toString()}` : "";
     return getJSON<VideoPlaybackInfo>(`/api/media/${locationId}/playback${suffix}`, signal);

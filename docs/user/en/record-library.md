@@ -181,8 +181,8 @@ stopped, with the folder's other audio files queued in order. The player shows
 the file's own cover art, or no picture when the file has none, and names the
 folder under the title; double-clicking the cover, or double-tapping it on a
 phone, opens that folder. A file your browser cannot play as it is, such as
-`.wma`, is converted, and [compatibility playback](playback.md#current-behavior)
-works as it does for Library audio. The position is saved as it is for videos.
+`.wma`, is converted, and the [playback modes](playback.md#current-behavior)
+work as they do for Library audio. The position is saved as it is for videos.
 Record audio has no lyrics, does not count toward listening history, and stays
 out of the queue the player restores after a reload.
 

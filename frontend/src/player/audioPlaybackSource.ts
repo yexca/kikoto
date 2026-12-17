@@ -2,8 +2,14 @@ import { api, type AudioPlaybackInfo, type VideoPlaybackInfo } from "@/lib/api";
 import { offlineAudioURL, offlineDownloadsReady, offlineUnavailableURL } from "@/lib/offlineStore";
 import { manualOfflineOn } from "@/lib/offlineSwitch";
 
-import { audioHlsPlayback, audioPlaybackCapabilities, playbackURL, remoteMediaPlaybackURL } from "./mediaPlayback";
-import type { PlayerTrack } from "./playerTypes";
+import {
+  audioHlsPlayback,
+  audioPlaybackCapabilities,
+  originalPlaybackURL,
+  playbackURL,
+  remoteMediaPlaybackURL,
+} from "./mediaPlayback";
+import type { PlaybackMode, PlayerTrack } from "./playerTypes";
 import { supportsCompatibilityPlayback } from "./playerTrackMedia";
 
 /**
@@ -54,11 +60,17 @@ function fixedAudioSource(track: PlayerTrack): PlayerAudioSource {
   return { delivery: "direct", url: playbackURL(track.streamUrl, "audio") };
 }
 
-/** Identifies what plays for a track: its location, and compatibility playback where the server decides. */
-export function audioSourceKey(track: PlayerTrack, compatibility: boolean) {
-  if (track.record) return `record:${track.record.assetId}:${compatibility ? 1 : 0}`;
-  if (serverDecides(track)) return `media:${track.locationId}:${compatibility ? 1 : 0}`;
+/** Identifies what plays for a track: its location, and the playback mode where the server decides. */
+export function audioSourceKey(track: PlayerTrack, mode: PlaybackMode) {
+  if (track.record) return `record:${track.record.assetId}:${mode}`;
+  if (serverDecides(track)) return `media:${track.locationId}:${mode}`;
   return `fixed:${track.locationType}:${track.locationId}:${track.remoteSourceId ?? ""}:${track.remoteWorkCode ?? ""}:${track.remotePath ?? ""}:${track.streamUrl}`;
+}
+
+/** The file itself, which direct mode plays without asking the server how. */
+function originalAudioSource(track: PlayerTrack): PlayerAudioSource {
+  if (track.record) return { delivery: "direct", url: track.streamUrl };
+  return { delivery: "direct", url: originalPlaybackURL(track.streamUrl, "audio") };
 }
 
 /**
@@ -66,9 +78,9 @@ export function audioSourceKey(track: PlayerTrack, compatibility: boolean) {
  * between the file and one complete conversion from the declared capabilities,
  * and a Record file itself.
  */
-function fallbackAudioSource(track: PlayerTrack, compatibility: boolean): PlayerAudioSource {
+function fallbackAudioSource(track: PlayerTrack, mode: PlaybackMode): PlayerAudioSource {
   if (track.record) return { delivery: "direct", url: track.streamUrl };
-  if (compatibility) return { delivery: "prepared", url: playbackURL(track.streamUrl, "audio", true) };
+  if (mode === "compatible") return { delivery: "prepared", url: playbackURL(track.streamUrl, "audio", true) };
   return { delivery: "direct", url: playbackURL(track.streamUrl, "audio") };
 }
 
@@ -85,8 +97,8 @@ function remember(key: string, source: PlayerAudioSource, ttlMs: number) {
  * Keeps a track's decision from expiring until the returned release is
  * called, so the next track's turn finds the decision its preload warmed.
  */
-export function holdAudioSource(track: PlayerTrack, compatibility: boolean): () => void {
-  const key = audioSourceKey(track, compatibility);
+export function holdAudioSource(track: PlayerTrack, mode: PlaybackMode): () => void {
+  const key = audioSourceKey(track, mode);
   held.set(key, (held.get(key) ?? 0) + 1);
   let released = false;
   return () => {
@@ -115,15 +127,16 @@ export function playsDownloadedCopy(track: PlayerTrack) {
 
 /**
  * The source of a track when it is known without asking the server: a
- * downloaded file, a remote or otherwise fixed track, or one whose playback
- * info was fetched lately.
+ * downloaded file, a remote or otherwise fixed track, a file in direct mode,
+ * or one whose playback info was fetched lately.
  */
-export function peekAudioSource(track: PlayerTrack, compatibility: boolean): PlayerAudioSource | null {
+export function peekAudioSource(track: PlayerTrack, mode: PlaybackMode): PlayerAudioSource | null {
   const downloaded = downloadedAudioSource(track);
   if (downloaded) return downloaded;
   // Offline mode turned on by hand asks the server nothing: a track without a download fails on this device.
   if (manualOfflineOn()) return { delivery: "direct", url: offlineUnavailableURL() };
-  const key = audioSourceKey(track, compatibility);
+  if (mode === "direct" && serverDecides(track)) return originalAudioSource(track);
+  const key = audioSourceKey(track, mode);
   const hit = cache.get(key);
   if (hit && (hit.expiresAt > Date.now() || held.has(key))) return hit.source;
   if (serverDecides(track)) return null;
@@ -133,14 +146,14 @@ export function peekAudioSource(track: PlayerTrack, compatibility: boolean): Pla
 }
 
 /** Forgets the decision for a track whose playback failed, so a retry asks the server again. */
-export function forgetAudioSource(track: PlayerTrack, compatibility: boolean) {
+export function forgetAudioSource(track: PlayerTrack, mode: PlaybackMode) {
   if (!serverDecides(track)) return;
-  cache.delete(audioSourceKey(track, compatibility));
+  cache.delete(audioSourceKey(track, mode));
 }
 
 /** The URL a failed track's playback can be checked at when the element names none. */
-export function audioSourceCheckURL(track: PlayerTrack, compatibility: boolean) {
-  return (peekAudioSource(track, compatibility) ?? fallbackAudioSource(track, compatibility)).url;
+export function audioSourceCheckURL(track: PlayerTrack, mode: PlaybackMode) {
+  return (peekAudioSource(track, mode) ?? fallbackAudioSource(track, mode)).url;
 }
 
 /** Forgets every decision; tests start from a clean cache. */
@@ -161,21 +174,21 @@ function librarySource(info: AudioPlaybackInfo): PlayerAudioSource {
   return { delivery: info.delivery, url: info.url };
 }
 
-async function fetchAudioSource(track: PlayerTrack, compatibility: boolean): Promise<PlayerAudioSource> {
-  const key = audioSourceKey(track, compatibility);
+async function fetchAudioSource(track: PlayerTrack, mode: PlaybackMode): Promise<PlayerAudioSource> {
+  const key = audioSourceKey(track, mode);
   const signal = AbortSignal.timeout(RESOLVE_TIMEOUT_MS);
   try {
-    const options = { capabilities: audioPlaybackCapabilities(), forceTranscode: compatibility };
+    const options = { capabilities: audioPlaybackCapabilities(), forceTranscode: mode === "compatible" };
     const source = track.record
       ? recordSource(track, await api.getRecordPlayback(track.record.assetId, { ...options, profile: "audio" }, signal))
       : librarySource(await api.getAudioPlaybackInfo(track.locationId, options, signal));
-    if (!source.url) return fallbackAudioSource(track, compatibility);
+    if (!source.url) return fallbackAudioSource(track, mode);
     remember(key, source, RESOLVED_SOURCE_TTL_MS);
     return source;
   } catch {
     // The stream route decides on its own, so a track still plays, and a
     // missing or busy file reaches the player's own failure handling.
-    return fallbackAudioSource(track, compatibility);
+    return fallbackAudioSource(track, mode);
   }
 }
 
@@ -184,15 +197,15 @@ async function fetchAudioSource(track: PlayerTrack, compatibility: boolean): Pro
  * file and the capabilities this browser declares, and the answer names the
  * URL. A request is shared by every caller asking for the same track.
  */
-export async function resolveAudioSource(track: PlayerTrack, compatibility: boolean): Promise<PlayerAudioSource> {
+export async function resolveAudioSource(track: PlayerTrack, mode: PlaybackMode): Promise<PlayerAudioSource> {
   // At startup the downloads may not be read yet; a downloaded track still plays its local file.
   await offlineDownloadsReady();
-  const known = peekAudioSource(track, compatibility);
+  const known = peekAudioSource(track, mode);
   if (known) return Promise.resolve(known);
-  const key = audioSourceKey(track, compatibility);
+  const key = audioSourceKey(track, mode);
   let request = pending.get(key);
   if (!request) {
-    request = fetchAudioSource(track, compatibility).finally(() => pending.delete(key));
+    request = fetchAudioSource(track, mode).finally(() => pending.delete(key));
     pending.set(key, request);
   }
   return request;

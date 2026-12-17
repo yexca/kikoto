@@ -42,7 +42,7 @@ export function usePlayerQueueActions({
   mode,
   flushProgress,
   resetLocationFailures,
-  resetTransientPlaybackCompatibility,
+  resetTransientPlaybackMode,
   clearSleepTimer,
 }: {
   engine: PlaybackEngine;
@@ -53,7 +53,7 @@ export function usePlayerQueueActions({
   mode: PlayMode;
   flushProgress: () => void;
   resetLocationFailures: () => void;
-  resetTransientPlaybackCompatibility: () => void;
+  resetTransientPlaybackMode: () => void;
   clearSleepTimer: () => void;
 }) {
   const { t } = useTranslation();
@@ -80,7 +80,7 @@ export function usePlayerQueueActions({
 
   const playQueue = useStableCallback((tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => {
     if (tracks.length === 0) return;
-    resetTransientPlaybackCompatibility();
+    resetTransientPlaybackMode();
     invalidatePlaybackRequests();
     resetLocationFailures();
     flushProgress();
@@ -189,7 +189,7 @@ export function usePlayerQueueActions({
 
   const clearQueue = useStableCallback(() => {
     flushProgress();
-    resetTransientPlaybackCompatibility();
+    resetTransientPlaybackMode();
     invalidatePlaybackRequests();
     setQueue([]);
     setCurrentIndex(0);
@@ -211,7 +211,7 @@ export function usePlayerQueueActions({
       clearQueue();
       return;
     }
-    resetTransientPlaybackCompatibility();
+    resetTransientPlaybackMode();
     invalidatePlaybackRequests();
     resetLocationFailures();
     flushProgress();

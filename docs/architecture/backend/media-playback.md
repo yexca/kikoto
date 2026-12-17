@@ -59,9 +59,13 @@ profile and level the client reports decoding, or 8- or 10-bit 4:2:0 HEVC in
 Main or Main 10 profile at a profile, level, and bit depth the client reports
 decoding in HLS, its average bitrate is at most 20 Mbit/s, its keyframes fit
 the [segment limits](hls-encoding.md#keyframe-index), and a remux of the revision has not failed recently.
-A `forceTranscode` request, which the player sends after direct playback
-fails, skips the remux, because a remux would hand the same video stream to
-the same decoder. A remux playlist is named by its own revision, derived from
+A `forceTranscode` request, which the player sends in compatible mode or
+after direct playback fails, skips the remux, because a remux would hand the
+same video stream to the same decoder. A `forceDirect` request, the player's
+direct mode, answers `direct` without a decision: its URL is the stream
+route with `original=1`, which serves the file as stored under the
+untrusted-file headers, with a media type from its extension or
+`application/octet-stream`, and `forceTranscode` wins over it. A remux playlist is named by its own revision, derived from
 the source revision and the copied codec, so the HLS route serves all of them
 from one path and H.264 and HEVC remuxes never share segments.
 
@@ -95,8 +99,9 @@ a local or cached audio file, or the audio of a video, and answers
   complete MP3 conversion. A client without `audio-hls` gets it for any
   converted file, and so does a file that HLS cannot segment.
 
-`forceTranscode`, the player's compatibility playback, skips `direct`. The
-extension decides only when the probe cannot run or rejects the file: a known
+`forceTranscode`, the player's compatible mode, skips `direct`. The
+player's direct mode asks for no audio playback info and loads the stream
+route with `original=1` itself. The extension decides only when the probe cannot run or rejects the file: a known
 audio-only extension then plays directly through the stream route's
 `forceDirect`, which serves the file without probing, and any other file,
 `.mp4` and `.webm` included since they may hold a picture, is converted. A

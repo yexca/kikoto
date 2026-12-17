@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isActivePlaybackRequest } from "./playbackRequest";
 import { normalizePlaybackStartPosition } from "./playbackStart";
 import { playbackInstanceKey, trackPlaybackKey } from "./playerTrackMedia";
-import type { PlayerTrack } from "./playerTypes";
+import type { PlayerAudioSource } from "./audioPlaybackSource";
+import type { PlaybackMode, PlayerTrack } from "./playerTypes";
 
 export type PendingPlaybackStart = {
   queueItemId: string;
@@ -24,12 +25,15 @@ function createPlaybackRefs() {
     isPlayingRef: { current: false },
     playbackGenerationRef: { current: 0 },
     currentPlaybackInstanceKeyRef: { current: null as string | null },
-    compatibilityPlaybackEnabledRef: { current: false },
+    // The playback mode of the current track.
+    playbackModeRef: { current: "auto" as PlaybackMode },
     sourceLoadingRef: { current: false },
     // The URL the element was given for the current source, or "" without one.
     // An HLS playlist played through Media Source Extensions shows the element
     // a blob: source instead, while its sections keep this URL's media ticket.
     loadedSourceURLRef: { current: "" },
+    // How the current source is delivered, or null without one.
+    loadedSourceDeliveryRef: { current: null as PlayerAudioSource["delivery"] | null },
     // The playback instance whose start position has been applied.
     restoredMediaItemRef: { current: null as string | null },
     pendingPlaybackStartRef: { current: null as PendingPlaybackStart | null },

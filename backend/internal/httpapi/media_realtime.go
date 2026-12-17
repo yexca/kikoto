@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"os/exec"
@@ -201,6 +202,14 @@ func forcePlaybackTranscode(r *http.Request) bool {
 
 func forcePlaybackDirect(r *http.Request) bool {
 	value := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("forceDirect")))
+	return value == "1" || value == "true" || value == "yes"
+}
+
+// playbackOriginal reports a stream request for the file itself, which the
+// player's direct mode sends: nothing is probed or converted, whatever the
+// file holds.
+func playbackOriginal(r *http.Request) bool {
+	value := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("original")))
 	return value == "1" || value == "true" || value == "yes"
 }
 
@@ -500,6 +509,23 @@ func fallbackDirectPlaybackContentType(path string, profile string) (string, boo
 	return "", false
 }
 
+// originalPlaybackContentType names a media file served as it is by its
+// extension. Only an audio or video type is ever named: any other extension is
+// served as bytes, so a file of the library never renders as a page.
+func originalPlaybackContentType(path string) string {
+	if contentType, ok := fallbackDirectPlaybackContentType(path, playbackProfileAudio); ok {
+		return contentType
+	}
+	if contentType, ok := fallbackDirectPlaybackContentType(path, playbackProfileVideo); ok {
+		return contentType
+	}
+	contentType, _, _ := mime.ParseMediaType(mime.TypeByExtension(strings.ToLower(filepath.Ext(path))))
+	if strings.HasPrefix(contentType, "audio/") || strings.HasPrefix(contentType, "video/") {
+		return contentType
+	}
+	return "application/octet-stream"
+}
+
 func effectiveMediaKind(kind string, mediaPath string) string {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind == "audio" || kind == "video" {
@@ -526,6 +552,11 @@ func (s *Server) serveAutomaticLocalPlayback(w http.ResponseWriter, r *http.Requ
 	capabilities := playbackCapabilities(r)
 	forceTranscode := forcePlaybackTranscode(r)
 	forceDirect := forcePlaybackDirect(r)
+	if !forceTranscode && playbackOriginal(r) {
+		setUntrustedFileHeaders(w)
+		s.serveDirectPlaybackFile(w, r, path, originalPlaybackContentType(path))
+		return
+	}
 	if !forceTranscode {
 		if forceDirect {
 			// The current player deliberately trusts a known media extension first.

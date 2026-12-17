@@ -232,6 +232,12 @@ export function playbackURL(url: string, profile: PlaybackProfile, forceTranscod
   return appendQuery(url, query);
 }
 
+/** The stream URL of a file the server reads, asking for the file itself: nothing is probed or converted. */
+export function originalPlaybackURL(url: string, profile: PlaybackProfile) {
+  if (!url) return "";
+  return appendQuery(url, new URLSearchParams({ profile, original: "1" }));
+}
+
 export function remoteMediaPlaybackURL(
   sourceId: number,
   workCode: string,

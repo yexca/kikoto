@@ -28,6 +28,7 @@ import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import type { VideoPlaybackInfo } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { GlyphButton, PlayPauseGlyph, SeekBar, SeekIcon } from "@/player/mediaControls";
+import { isPlaybackMode } from "@/player/playerPersistence";
 import type { RenderedSubtitleTrack } from "@/player/video/useVideoSubtitleTracks";
 import { useVideoElementState } from "@/player/video/useVideoElementState";
 import { type VideoCompatibilityControl, videoCompatibilityOptions } from "@/player/video/videoCompatibility";
@@ -400,20 +401,22 @@ export function VideoControls({
                 />
                 {compatibility && (
                   <ControlMenu
-                    label={t("player.compatibility")}
+                    label={t("player.playbackMode")}
                     trigger={<RefreshCw className="h-5 w-5" />}
-                    selected={compatibility.forced}
+                    selected={compatibility.mode !== "auto"}
                     open={menu === "compatibility"}
                     onOpenChange={(open) => setMenu(open ? "compatibility" : null)}
                     container={fullscreen ? stageRef.current : null}
                     options={videoCompatibilityOptions(compatibility, compatibility.playback).map((option) => ({
                       key: option.key,
-                      label: t(option.key === "auto" ? "videoPlayback.playbackAutomatic" : "player.compatibility"),
+                      label: t(`player.playbackModes.${option.key}`),
                       checked: option.checked,
                       disabled: option.disabled,
                       hint: option.hint ? t(compatibilityHints[option.hint]) : undefined,
                     }))}
-                    onSelect={(key) => compatibility.onChange(key === "compatible")}
+                    onSelect={(key) => {
+                      if (isPlaybackMode(key)) compatibility.onChange(key);
+                    }}
                   />
                 )}
                 <GlyphButton
@@ -499,10 +502,10 @@ type MenuOption = {
 };
 
 const compatibilityHints = {
-  direct: "videoPlayback.deliveryDirect",
-  remux: "videoPlayback.deliveryRemux",
-  transcode: "videoPlayback.deliveryTranscode",
-  afterFailure: "videoPlayback.compatibilityAfterFailure",
+  direct: "player.playbackDelivery.file",
+  remux: "player.playbackDelivery.remux",
+  transcode: "player.playbackDelivery.converted",
+  afterFailure: "player.playbackModeAfterFailure",
 } as const;
 
 /** A control that opens a single-choice menu above it, rendered into `container` while that is fullscreen. */

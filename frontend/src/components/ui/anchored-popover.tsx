@@ -89,6 +89,12 @@ export function AnchoredPopover({
     if (!anchor || !content) return;
     const anchorRect = anchor.getBoundingClientRect();
     const contentRect = content.getBoundingClientRect();
+    // The height the content needs, not the height the last placement capped
+    // it to, so content that grows while open can move to the roomier side.
+    const contentHeight = Math.max(
+      contentRect.height,
+      content.scrollHeight + content.offsetHeight - content.clientHeight,
+    );
     const contentWidth = matchAnchorWidth ? Math.max(contentRect.width, anchorRect.width) : contentRect.width;
     const viewport = window.visualViewport;
     const viewportLeft = viewport?.offsetLeft ?? 0;
@@ -98,10 +104,10 @@ export function AnchoredPopover({
     const viewportBottom = viewportTop + viewportHeight;
     const availableBelow = viewportBottom - bottomCollisionPadding - anchorRect.bottom - gap;
     const availableAbove = anchorRect.top - viewportTop - collisionPadding - gap;
-    const openBelow = availableBelow >= contentRect.height || availableBelow >= availableAbove;
-    const desiredTop = openBelow ? anchorRect.bottom + gap : anchorRect.top - contentRect.height - gap;
+    const openBelow = availableBelow >= contentHeight || availableBelow >= availableAbove;
+    const desiredTop = openBelow ? anchorRect.bottom + gap : anchorRect.top - contentHeight - gap;
     const minTop = viewportTop + collisionPadding;
-    const maxTop = Math.max(minTop, viewportBottom - contentRect.height - bottomCollisionPadding);
+    const maxTop = Math.max(minTop, viewportBottom - Math.min(contentHeight, availableBelow) - bottomCollisionPadding);
     const availableHeight = Math.max(8, openBelow ? availableBelow : availableAbove);
     setPosition({
       left: popoverLeft({
@@ -129,7 +135,11 @@ export function AnchoredPopover({
     updatePosition();
     const content = contentRef.current;
     const observer = typeof ResizeObserver === "undefined" || !content ? null : new ResizeObserver(updatePosition);
-    if (observer && content) observer.observe(content);
+    if (observer && content) {
+      // A capped popover keeps its size while its content grows, so the content is watched too.
+      observer.observe(content);
+      for (const child of content.children) observer.observe(child);
+    }
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     window.visualViewport?.addEventListener("resize", updatePosition);

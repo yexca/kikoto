@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useOfflineSwitch } from "@/hooks/useOfflineDownloads";
 import { startLoad } from "@/lib/effectScope";
 import { audioSourceKey, peekAudioSource, resolveAudioSource, type PlayerAudioSource } from "./audioPlaybackSource";
-import type { PlayerTrack } from "./playerTypes";
+import type { PlaybackMode, PlayerTrack } from "./playerTypes";
 
 type ResolvedSource = { key: string; instanceKey: string; source: PlayerAudioSource };
 
@@ -17,16 +17,16 @@ type ResolvedSource = { key: string; instanceKey: string; source: PlayerAudioSou
  */
 export function useAudioSource(
   track: PlayerTrack | null,
-  compatibility: boolean,
+  mode: PlaybackMode,
   instanceKey = "",
 ): PlayerAudioSource | null {
   const { manualOffline } = useOfflineSwitch();
-  const key = track ? `${audioSourceKey(track, compatibility)}${manualOffline ? ":manual-offline" : ""}` : null;
+  const key = track ? `${audioSourceKey(track, mode)}${manualOffline ? ":manual-offline" : ""}` : null;
   const trackRef = useRef(track);
   trackRef.current = track;
   const [resolved, setResolved] = useState<ResolvedSource | null>(null);
   const resolvedHere = resolved !== null && resolved.key === key && resolved.instanceKey === instanceKey;
-  const known = track && !resolvedHere ? peekAudioSource(track, compatibility) : null;
+  const known = track && !resolvedHere ? peekAudioSource(track, mode) : null;
   const needsResolving = key !== null && !resolvedHere && known === null;
 
   // A source the cache knew stays this load's source once the cache entry
@@ -39,10 +39,10 @@ export function useAudioSource(
   useEffect(() => {
     const target = trackRef.current;
     if (!needsResolving || !target || key === null) return;
-    return startLoad(() => resolveAudioSource(target, compatibility), {
+    return startLoad(() => resolveAudioSource(target, mode), {
       onSuccess: (source) => setResolved({ key, instanceKey, source }),
     });
-  }, [compatibility, instanceKey, key, needsResolving]);
+  }, [instanceKey, key, mode, needsResolving]);
 
   return resolvedHere ? resolved.source : known;
 }

@@ -34,7 +34,12 @@ The server picks each track's delivery, and `audioPlaybackSource` asks it: the
 player declares the audio formats its element decodes and whether it plays HLS,
 and [audio playback info](../backend/media-playback.md#audio-playback-decision)
 answers with the original file, an HLS playlist, or a complete MP3 conversion
-and the URL to load. Compatibility playback asks for a conversion. The answer
+and the URL to load. The playback mode (`usePlaybackMode`) changes the
+question: Auto asks it as is, Compatible asks for a conversion, and Direct
+asks nothing and loads the original file. A track that fails in Auto, unless
+it already plays a conversion, turns to Compatible for that track. A mode
+other than Auto applies to the current track, the queue, or every later
+local, cached, or Record track, and only the last is stored. The answer
 is shared by every caller and kept for a minute, and a track that fails asks
 again when it retries. The player holds a track back from its element until
 the server has answered, and a loaded track keeps its answer however long it

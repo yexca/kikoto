@@ -80,7 +80,14 @@ export type PlayerTrackLocation = {
   availability: string;
 };
 
-export type PlaybackCompatibilityScope = "off" | "track" | "queue" | "always";
+/**
+ * How the audio player plays a file the server reads: as the server decides
+ * from the file and the browser, always converted, or always the file itself.
+ */
+export type PlaybackMode = "auto" | "compatible" | "direct";
+
+/** What a playback mode other than "auto" applies to; only "always" is kept across sessions. */
+export type PlaybackModeScope = "track" | "queue" | "always";
 
 export type SleepTimerState = {
   mode: "deadline";

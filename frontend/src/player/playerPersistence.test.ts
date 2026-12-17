@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { syntheticWorkCode } from "@/test-support/workCode";
 import { accountScopeKey, clientStore } from "@/lib/clientStorage";
 
-import { discardObsoletePlayerState, loadPersistedQueue, parsePersistedQueue } from "./playerPersistence";
+import {
+  discardObsoletePlayerState,
+  loadPersistedPlaybackMode,
+  loadPersistedQueue,
+  parsePersistedQueue,
+  persistPlaybackMode,
+} from "./playerPersistence";
 
 const currentOwner = accountScopeKey("kikoto:player-queue:v2", "server.example.invalid:user-1");
 const currentProgress = accountScopeKey("kikoto:player-progress:v2", "server.example.invalid:user-1");
@@ -104,5 +110,26 @@ describe("persisted player state", () => {
     expect([...data.keys()]).toEqual([currentOwner, anotherOwner]);
     expect(loadPersistedQueue(currentOwner, store).queue).toEqual([track]);
     expect(data.get(anotherOwner)).toBe("another user's state");
+  });
+
+  it("keeps only a playback mode chosen for every track, and reads the earlier compatibility choice", () => {
+    const key = accountScopeKey("kikoto:player-compatibility:v1", "server.example.invalid:user-1");
+    const data = new Map<string, string>();
+    const store = clientStore(() => ({
+      getItem: (name) => data.get(name) ?? null,
+      setItem: (name, value) => {
+        data.set(name, value);
+      },
+      removeItem: (name) => {
+        data.delete(name);
+      },
+    }));
+    expect(loadPersistedPlaybackMode(key, store)).toBe("auto");
+    data.set(key, JSON.stringify({ version: 1, scope: "always" }));
+    expect(loadPersistedPlaybackMode(key, store)).toBe("compatible");
+    persistPlaybackMode(key, "direct", "always", store);
+    expect(loadPersistedPlaybackMode(key, store)).toBe("direct");
+    persistPlaybackMode(key, "compatible", "queue", store);
+    expect(data.has(key)).toBe(false);
   });
 });

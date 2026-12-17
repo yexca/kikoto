@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,6 +188,33 @@ func TestServeAutomaticLocalPlaybackForceDirectSkipsProbe(t *testing.T) {
 	server.serveAutomaticLocalPlayback(response, request, mediaStreamTarget{Kind: "audio", RelativePath: "track.wav"}, path)
 	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "audio/wav" || !bytes.Equal(response.Body.Bytes(), testWAVBytes()) {
 		t.Fatalf("forced direct response = %d/%q/%d bytes", response.Code, response.Header().Get("Content-Type"), response.Body.Len())
+	}
+}
+
+// Direct mode serves the file itself even where automatic playback would
+// convert it, and names only audio or video types.
+func TestServeAutomaticLocalPlaybackOriginalServesTheFileItself(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"clip.mp4":    "video/mp4",
+		"track.flac":  "audio/flac",
+		"page.html":   "application/octet-stream",
+		"track.xyz01": "application/octet-stream",
+	} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, testWAVBytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		server := NewServer(nil, config.Config{CacheRoot: t.TempDir()})
+		request := httptest.NewRequest(http.MethodGet, "/api/media/1/stream?profile=audio&original=1", nil)
+		response := httptest.NewRecorder()
+		server.serveAutomaticLocalPlayback(response, request, mediaStreamTarget{Kind: "video", RelativePath: name}, path)
+		if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), testWAVBytes()) ||
+			response.Header().Get("Content-Type") != want ||
+			response.Header().Get("X-Kikoto-Playback-Delivery") != "direct" ||
+			!strings.Contains(response.Header().Get("Content-Security-Policy"), "sandbox") {
+			t.Fatalf("%s original response = %d/%#v/%d bytes", name, response.Code, response.Header(), response.Body.Len())
+		}
 	}
 }
 

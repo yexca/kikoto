@@ -6,7 +6,7 @@ import { attachAudioHls } from "./audioHlsSource";
 import { audioSourceKey, holdAudioSource, type PlayerAudioSource } from "./audioPlaybackSource";
 import { audioHlsPlayback } from "./mediaPlayback";
 import { bufferedEndAt, nextTrackPreloadWindowSeconds, shouldPreloadNextTrack } from "./nextTrackPreload";
-import type { PlayerTrack } from "./playerTypes";
+import type { PlaybackMode, PlayerTrack } from "./playerTypes";
 import { useAudioSource } from "./useAudioSource";
 import type { PlaybackEngine } from "./usePlaybackEngine";
 import { useNextTrackPreload } from "./useNextTrackPreload";
@@ -26,15 +26,15 @@ function assetSource(source: PlayerAudioSource): PlayerAudioSource {
 export function usePlaybackSource(
   engine: PlaybackEngine,
   {
-    compatibilityPlaybackEnabled,
+    playbackMode,
     playbackRate,
     nextTrack,
-    nextTrackCompatibility,
+    nextTrackMode,
   }: {
-    compatibilityPlaybackEnabled: boolean;
+    playbackMode: PlaybackMode;
     playbackRate: number;
     nextTrack: PlayerTrack | null;
-    nextTrackCompatibility: boolean;
+    nextTrackMode: PlaybackMode;
   },
 ) {
   const {
@@ -61,11 +61,13 @@ export function usePlaybackSource(
   // Track objects are replaced by unrelated queue edits; the source strings only
   // change when the element really has to load something else. Until the server
   // has decided, a track has no source and the element holds nothing.
-  const decidedSource = useAudioSource(currentTrack, compatibilityPlaybackEnabled, currentPlaybackInstanceKey ?? "");
+  const decidedSource = useAudioSource(currentTrack, playbackMode, currentPlaybackInstanceKey ?? "");
   // The URL is built once per playback instance: a renewed media ticket must
   // not reload a playing track.
   const currentSourceURL = useStableAssetURL(decidedSource?.url ?? null, currentPlaybackInstanceKey);
-  const currentSourceIsHls = decidedSource?.delivery === "hls";
+  const currentSourceDelivery = currentSourceURL === null ? null : (decidedSource?.delivery ?? null);
+  const currentSourceIsHls = currentSourceDelivery === "hls";
+  refs.loadedSourceDeliveryRef.current = currentSourceDelivery;
 
   useEffect(() => {
     const audio = refs.audioRef.current;
@@ -144,7 +146,7 @@ export function usePlaybackSource(
     audioElementKey,
     cancelPlaybackErrorCheck,
     clearPendingSeek,
-    compatibilityPlaybackEnabled,
+    playbackMode,
     currentLocationId,
     currentPlaybackInstanceKey,
     currentSourceIsHls,
@@ -192,7 +194,7 @@ export function usePlaybackSource(
     }
   }, [
     audioElementKey,
-    compatibilityPlaybackEnabled,
+    playbackMode,
     currentLocationId,
     currentMediaItemId,
     currentPlaybackInstanceKey,
@@ -216,7 +218,7 @@ export function usePlaybackSource(
     }
   }, [
     audioElementKey,
-    compatibilityPlaybackEnabled,
+    playbackMode,
     isPlaying,
     currentTrack,
     currentPlaybackInstanceKey,
@@ -230,15 +232,15 @@ export function usePlaybackSource(
   // nears its end. Its decision is held until its turn, so a current track
   // longer than the decision lasts still hands over without asking again.
   const upcomingTrack = currentSourceURL === null ? null : nextTrack;
-  const nextSource = useAudioSource(upcomingTrack, nextTrackCompatibility);
+  const nextSource = useAudioSource(upcomingTrack, nextTrackMode);
   const upcomingTrackRef = useRef(upcomingTrack);
   upcomingTrackRef.current = upcomingTrack;
-  const upcomingKey = upcomingTrack ? audioSourceKey(upcomingTrack, nextTrackCompatibility) : null;
+  const upcomingKey = upcomingTrack ? audioSourceKey(upcomingTrack, nextTrackMode) : null;
   useEffect(() => {
     const upcoming = upcomingTrackRef.current;
     if (!upcoming || upcomingKey === null) return;
-    return holdAudioSource(upcoming, nextTrackCompatibility);
-  }, [nextTrackCompatibility, upcomingKey]);
+    return holdAudioSource(upcoming, nextTrackMode);
+  }, [nextTrackMode, upcomingKey]);
   const [preloadArmedInstanceKey, setPreloadArmedInstanceKey] = useState<string | null>(null);
   const preloadArmed = currentPlaybackInstanceKey !== null && preloadArmedInstanceKey === currentPlaybackInstanceKey;
 
@@ -278,4 +280,5 @@ export function usePlaybackSource(
     [nextSource, preloadArmed],
   );
   useNextTrackPreload(preloadSource && preloadSource.url !== currentSourceURL ? preloadSource : null);
+  return { currentSourceDelivery };
 }

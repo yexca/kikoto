@@ -282,7 +282,7 @@ test("current lyric line follows playback and opens the lyrics panel", async ({ 
   await expect(lyricsSelect).toHaveText("translation.srt");
 });
 
-test("@desktop player keeps speed and compatibility playback under More", async ({ page }) => {
+test("@desktop player keeps speed and the playback mode under More", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApplication(page);
   await seedPlayer(page);
@@ -291,58 +291,56 @@ test("@desktop player keeps speed and compatibility playback under More", async 
     const url = new URL(request.url());
     if (url.pathname.startsWith("/api/media/1/") && request.method() === "GET") mediaRequests.push(request.url());
   });
+  const requested = (match: (url: URL) => boolean) =>
+    expect.poll(() => mediaRequests.some((requestURL) => match(new URL(requestURL)))).toBe(true);
   await page.goto("/");
 
-  await expect
-    .poll(() => mediaRequests.some((requestURL) => new URL(requestURL).pathname === "/api/media/1/stream"))
-    .toBe(true);
+  await requested((url) => url.pathname === "/api/media/1/stream");
   await expect(page.getByRole("button", { name: /Playback speed .* times/ })).toHaveCount(0);
-  const more = page.getByRole("button", { name: "More player options" });
-  await more.click();
-  const speed = page.getByRole("combobox", { name: "Playback speed" });
-  const compatibility = page.getByRole("combobox", { name: "Compatibility playback scope" });
-  await expect(speed).toHaveText("1×");
-  await expect(compatibility).toHaveText("Direct playback");
+  await page.getByRole("button", { name: "More player options" }).click();
+  const options = page.getByRole("dialog", { name: "More player options" });
+  const speed = options.getByRole("group", { name: "Playback speed" });
+  const mode = options.getByRole("group", { name: "Playback mode" });
+  const scope = options.getByRole("group", { name: "Applies to" });
+  await expect(speed.getByRole("button")).toHaveText(["0.75", "1", "1.25", "1.5", "2"]);
+  await expect(speed.getByRole("button", { name: "1", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(mode.getByRole("button")).toHaveText(["Auto", "Compatible", "Direct"]);
+  await expect(mode.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+  // Automatic mode says how the track plays, and offers no scope.
+  await expect(options.getByText("Original file", { exact: true })).toBeVisible();
+  await expect(scope).toHaveCount(0);
 
-  await speed.click();
-  await page.getByRole("option", { name: "1.25×", exact: true }).click();
-  await expect(speed).toHaveText("1.25×");
+  await speed.getByRole("button", { name: "1.25", exact: true }).click();
+  await expect(speed.getByRole("button", { name: "1.25", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(options.getByText("1.25×", { exact: true })).toBeVisible();
+  await expect(page.locator("audio")).toHaveJSProperty("playbackRate", 1.25);
 
-  await compatibility.click();
-  await expect(page.getByRole("listbox", { name: "Compatibility playback scope" }).getByRole("option")).toHaveText([
-    "Direct playback",
-    "Only current track",
-    "Current queue",
-    "Always enabled",
-  ]);
-  await page.getByRole("option", { name: "Only current track", exact: true }).click();
-  await expect(compatibility).toHaveText("Only current track");
-  await expect
-    .poll(() => mediaRequests.some((requestURL) => new URL(requestURL).pathname === "/api/media/1/hls/index.m3u8"))
-    .toBe(true);
+  await mode.getByRole("button", { name: "Compatible" }).click();
+  await requested((url) => url.pathname === "/api/media/1/hls/index.m3u8");
+  await expect(scope.getByRole("button", { name: "This track" })).toHaveAttribute("aria-pressed", "true");
 
-  await compatibility.click();
-  await page.getByRole("option", { name: "Current queue", exact: true }).click();
-  await expect(compatibility).toHaveText("Current queue");
-  await compatibility.click();
-  await page.getByRole("option", { name: "Always enabled", exact: true }).click();
-  await expect(compatibility).toHaveText("Always enabled");
+  await mode.getByRole("button", { name: "Direct" }).click();
+  await requested((url) => url.pathname === "/api/media/1/stream" && url.searchParams.get("original") === "1");
+
+  await scope.getByRole("button", { name: "This queue" }).click();
+  await expect(scope.getByRole("button", { name: "This queue" })).toHaveAttribute("aria-pressed", "true");
+  await mode.getByRole("button", { name: "Compatible" }).click();
+  await scope.getByRole("button", { name: "Always" }).click();
   await expect
     .poll(() =>
       page.evaluate(() => {
         const key = `kikoto:player-compatibility:v1:${encodeURIComponent(window.location.origin)}:anonymous`;
-        return JSON.parse(localStorage.getItem(key) ?? "null")?.scope;
+        return JSON.parse(localStorage.getItem(key) ?? "null");
       }),
     )
-    .toBe("always");
+    .toEqual({ version: 2, mode: "compatible", scope: "always" });
 
   mediaRequests.length = 0;
   await page.reload();
-  await expect
-    .poll(() => mediaRequests.some((requestURL) => new URL(requestURL).pathname === "/api/media/1/hls/index.m3u8"))
-    .toBe(true);
+  await requested((url) => url.pathname === "/api/media/1/hls/index.m3u8");
   await page.getByRole("button", { name: "More player options" }).click();
-  await expect(page.getByRole("combobox", { name: "Compatibility playback scope" })).toHaveText("Always enabled");
+  await expect(mode.getByRole("button", { name: "Compatible" })).toHaveAttribute("aria-pressed", "true");
+  await expect(scope.getByRole("button", { name: "Always" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Volume" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Play", exact: true })).not.toHaveClass(/shadow-primary/);
 });
@@ -358,10 +356,9 @@ test("@desktop playback speed carries over to the next track", async ({ page }) 
 
   const audio = page.locator("audio");
   await page.getByRole("button", { name: "More player options" }).click();
-  const speed = page.getByRole("combobox", { name: "Playback speed" });
-  await speed.click();
-  await page.getByRole("option", { name: "1.5×", exact: true }).click();
-  await expect(speed).toHaveText("1.5×");
+  const speed = page.getByRole("group", { name: "Playback speed" });
+  await speed.getByRole("button", { name: "1.5", exact: true }).click();
+  await expect(speed.getByRole("button", { name: "1.5", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.playbackRate)).toBe(1.5);
   await page.keyboard.press("Escape");
 
@@ -372,7 +369,7 @@ test("@desktop playback speed carries over to the next track", async ({ page }) 
   await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThan(0);
   expect(await audio.evaluate((element: HTMLAudioElement) => element.playbackRate)).toBe(1.5);
   await page.getByRole("button", { name: "More player options" }).click();
-  await expect(page.getByRole("combobox", { name: "Playback speed" })).toHaveText("1.5×");
+  await expect(speed.getByRole("button", { name: "1.5", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("@desktop player scrolls overflowing metadata and closes queue options outside the menu", async ({ page }) => {
@@ -825,7 +822,7 @@ test("failed prepared audio retries without repeated compatibility conversion or
   await page.goto("/");
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
-  await expect(page.getByRole("button", { name: "Compatibility playback", exact: true })).toHaveCount(0);
+  await expect(page.getByText(/could not play as it is/)).toHaveCount(0);
   expect(requests.every((url) => !new URL(url).searchParams.has("forceTranscode"))).toBe(true);
   fail = false;
   await retry.click();
@@ -886,7 +883,7 @@ test("replaying the same audio cancels stale failure diagnostics", async ({ page
     await expect.poll(() => headAborted).toBe(true);
     await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Compatibility playback", exact: true })).toHaveCount(0);
+    await expect(page.getByText(/could not play as it is/)).toHaveCount(0);
   } finally {
     releaseHead();
   }
@@ -910,8 +907,8 @@ test("source switching and fallback stay off until the listener enables them", a
   });
   await page.goto("/");
 
-  await expect(page.getByText("Playback failed for Test track.wav.")).toBeVisible();
-  await page.getByRole("button", { name: "Compatibility playback", exact: true }).click();
+  // The file fails in automatic mode and plays converted; the conversion fails too.
+  await expect(page.getByText("Test track.wav could not play as it is and now plays converted.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(page.getByText("Playback source failed. Switched to Remote.")).toHaveCount(0);
   await page.getByText("Test track.wav", { exact: true }).click();
@@ -919,7 +916,7 @@ test("source switching and fallback stay off until the listener enables them", a
   await expect(page.getByRole("button", { name: "Choose playback source" })).toHaveCount(0);
 });
 
-test("failed direct playback offers compatibility before source fallback and the sleep timer survives a reload", async ({
+test("failed automatic playback turns to compatibility before source fallback and the sleep timer survives a reload", async ({
   page,
 }) => {
   const mediaRequests: string[] = [];
@@ -945,11 +942,10 @@ test("failed direct playback offers compatibility before source fallback and the
   });
   await page.goto("/");
 
-  await expect(page.getByText("Playback failed for Test track.wav.")).toBeVisible();
+  await expect(page.getByText("Test track.wav could not play as it is and now plays converted.")).toBeVisible();
   await expect
     .poll(() => mediaRequests.some((requestURL) => new URL(requestURL).pathname === "/api/media/1/stream"))
     .toBe(true);
-  await page.getByRole("button", { name: "Compatibility playback", exact: true }).click();
   await expect
     .poll(() => mediaRequests.some((requestURL) => new URL(requestURL).pathname === "/api/media/1/hls/index.m3u8"))
     .toBe(true);

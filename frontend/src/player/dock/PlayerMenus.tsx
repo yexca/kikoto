@@ -1,18 +1,17 @@
-import { Check, Gauge, RefreshCw, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useEffect, useId, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
-import { FloatingSelect } from "@/components/ui/floating-select";
+import { filterChipClassName, segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { cn } from "@/lib/tailwindClassNames";
-import { isPlaybackCompatibilityScope } from "@/player/playerPersistence";
-import { usePlayerTime, type usePlayer } from "@/player/PlayerProvider";
+import { PLAYBACK_RATES, usePlayerTime, type usePlayer } from "@/player/PlayerProvider";
 import { supportsCompatibilityPlayback } from "@/player/playerTrackMedia";
-import type { PlayerTrack, PlayerTrackLocation } from "@/player/playerTypes";
+import type { PlaybackMode, PlaybackModeScope, PlayerTrack, PlayerTrackLocation } from "@/player/playerTypes";
 import { parseSleepRewindDraft, SLEEP_REWIND_MINUTES_MAX, SLEEP_REWIND_MINUTES_MIN } from "@/player/sleepRewind";
 
 import { formatSleepRemaining, validSleepMinutes } from "./playerFormat";
@@ -199,6 +198,58 @@ export function SleepTimerMenu({
   );
 }
 
+const PLAYBACK_MODES: readonly PlaybackMode[] = ["auto", "compatible", "direct"];
+const PLAYBACK_MODE_SCOPES: readonly PlaybackModeScope[] = ["track", "queue", "always"];
+
+/** A row of mutually exclusive buttons, each pressed while chosen. */
+function ChoiceRow<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+  disabled = false,
+  className,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className={segmentedListClassName(cn("grid w-full", className))}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className={segmentedItemClassName(option.value === value, "h-9 justify-center px-1 tabular-nums")}
+          aria-pressed={option.value === value}
+          disabled={disabled}
+          onClick={() => {
+            if (option.value !== value) onChange(option.value);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The line under the playback mode that says what the mode leaves unsaid: how
+ * the automatic choice plays the track, that a failure chose compatibility, a
+ * source the mode does not reach, or what direct mode risks for a video file.
+ */
+function playbackModeStatus(player: PlayerState, track: PlayerTrack, t: TFunction) {
+  if (!supportsCompatibilityPlayback(track)) return t("player.playbackModeFixed");
+  if (player.playbackModeAfterFailure) return t("player.playbackModeAfterFailure");
+  if (player.currentPlaybackMode === "direct" && track.kind === "video") return t("player.playbackModeDirectVideo");
+  if (player.currentPlaybackMode !== "auto" || player.currentPlaybackDelivery === null) return null;
+  return t(`player.playbackDelivery.${player.currentPlaybackDelivery}`);
+}
+
 export function MoreOptionsMenu({
   open,
   anchorRef,
@@ -213,6 +264,10 @@ export function MoreOptionsMenu({
   track: PlayerTrack;
 }) {
   const { t } = useTranslation();
+  const speedId = useId();
+  const modeId = useId();
+  const modeAvailable = supportsCompatibilityPlayback(track);
+  const status = playbackModeStatus(player, track, t);
   return (
     <AnchoredPopover
       open={open}
@@ -222,37 +277,60 @@ export function MoreOptionsMenu({
       ariaLabel={t("player.moreOptions")}
       className={cn("w-[min(19rem,calc(100vw-1.5rem))] p-3", menuSurface)}
     >
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 px-1 text-xs font-semibold text-muted-foreground">
-          <Gauge className="h-4 w-4" />
-          <span>{t("player.playbackSpeed")}</span>
-        </div>
-        <FloatingSelect
-          value={String(player.playbackRate)}
-          options={[0.75, 1, 1.25, 1.5, 2].map((rate) => ({ value: String(rate), label: `${rate}×` }))}
-          onValueChange={(value) => player.setPlaybackRate(Number(value))}
-          ariaLabel={t("player.playbackSpeed")}
-          className="h-10 rounded-xl"
-        />
-        <div className="flex items-center gap-2 px-1 text-xs font-semibold text-muted-foreground">
-          <RefreshCw className="h-4 w-4" />
-          <span>{t("player.compatibility")}</span>
-        </div>
-        <FloatingSelect
-          value={player.playbackCompatibilityScope}
-          options={[
-            { value: "off", label: t("player.directPlayback") },
-            { value: "track", label: t("player.onlyCurrentTrack") },
-            { value: "queue", label: t("player.currentQueue") },
-            { value: "always", label: t("player.alwaysEnabled") },
-          ]}
-          onValueChange={(value) => {
-            if (isPlaybackCompatibilityScope(value)) player.setPlaybackCompatibility(value);
-          }}
-          ariaLabel={t("player.compatibilityScope")}
-          disabled={!supportsCompatibilityPlayback(track)}
-          className="h-10 rounded-xl"
-        />
+      <div className="space-y-4">
+        <section aria-labelledby={speedId} className="space-y-2">
+          <div className="flex items-center justify-between gap-2 px-1 text-xs font-semibold">
+            <span id={speedId} className="text-muted-foreground">
+              {t("player.playbackSpeed")}
+            </span>
+            <span className={cn("tabular-nums", player.playbackRate === 1 ? "text-muted-foreground" : "text-primary")}>
+              {`${player.playbackRate}×`}
+            </span>
+          </div>
+          <ChoiceRow
+            label={t("player.playbackSpeed")}
+            className="grid-cols-5"
+            options={PLAYBACK_RATES.map((rate) => ({ value: rate, label: String(rate) }))}
+            value={player.playbackRate}
+            onChange={player.setPlaybackRate}
+          />
+        </section>
+        <div className="h-px bg-border/70" />
+        <section aria-labelledby={modeId} className="space-y-2">
+          <div id={modeId} className="px-1 text-xs font-semibold text-muted-foreground">
+            {t("player.playbackMode")}
+          </div>
+          <ChoiceRow
+            label={t("player.playbackMode")}
+            className="grid-cols-3"
+            options={PLAYBACK_MODES.map((mode) => ({ value: mode, label: t(`player.playbackModes.${mode}`) }))}
+            value={modeAvailable ? player.playbackMode : "auto"}
+            disabled={!modeAvailable}
+            onChange={(mode) => player.setPlaybackMode({ mode })}
+          />
+          {status && <p className="px-1 text-xs text-muted-foreground">{status}</p>}
+          {modeAvailable && player.playbackMode !== "auto" && (
+            <div className="space-y-1.5 pt-1">
+              <div className="px-1 text-xs text-muted-foreground">{t("player.playbackModeAppliesTo")}</div>
+              <div role="group" aria-label={t("player.playbackModeAppliesTo")} className="grid grid-cols-3 gap-1.5">
+                {PLAYBACK_MODE_SCOPES.map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    className={filterChipClassName(
+                      player.playbackModeScope === scope,
+                      "min-w-0 shrink justify-center truncate px-2",
+                    )}
+                    aria-pressed={player.playbackModeScope === scope}
+                    onClick={() => player.setPlaybackMode({ scope })}
+                  >
+                    {t(`player.playbackModeScopes.${scope}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     </AnchoredPopover>
   );

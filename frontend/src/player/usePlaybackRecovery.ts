@@ -18,7 +18,7 @@ import { audioSourceCheckURL, forgetAudioSource } from "./audioPlaybackSource";
 import { supportsCompatibilityPlayback } from "./playerTrackMedia";
 import { playerTrackTitle } from "./playerTrackTitle";
 import { probePlaybackStorageOffline, type PlaybackStorageOfflineCode } from "./playbackStorageOffline";
-import type { PlaybackCompatibilityScope, PlayerTrack } from "./playerTypes";
+import type { PlayerTrack } from "./playerTypes";
 import {
   applyTrackLocation,
   createTrackLocationFailureState,
@@ -26,24 +26,27 @@ import {
   resetTrackLocationFailures,
 } from "./trackLocations";
 import type { PlaybackEngine } from "./usePlaybackEngine";
+import type { PlaybackModeChange, PlaybackModeChangeOptions } from "./usePlaybackMode";
 
 /**
  * Handles a failed source: a file on an offline library or storage pool pauses
  * with a notice that says so, when source fallback is enabled a missing file
- * moves to the item's next location, a local file the browser cannot decode offers compatibility playback, and a
- * track with no usable location stops with a retry action.
+ * moves to the item's next location, a file the server reads that the browser
+ * cannot decode plays converted on its own in automatic mode and offers
+ * automatic mode back in direct mode, and a track with no usable location
+ * stops with a retry action.
  */
 export function usePlaybackRecovery(
   engine: PlaybackEngine,
   {
     setQueue,
     flushProgress,
-    setPlaybackCompatibility,
+    setPlaybackMode,
     sourceFallback,
   }: {
     setQueue: Dispatch<SetStateAction<PlayerTrack[]>>;
     flushProgress: () => void;
-    setPlaybackCompatibility: (scope: PlaybackCompatibilityScope, resume?: boolean) => void;
+    setPlaybackMode: (change: PlaybackModeChange, options?: PlaybackModeChangeOptions) => void;
     sourceFallback: boolean;
   },
 ) {
@@ -186,16 +189,19 @@ export function usePlaybackRecovery(
     // the check then asks with the media ticket its sections carry, which may
     // be older than the one held now.
     const elementSource = audio.currentSrc.startsWith("blob:") ? "" : audio.currentSrc;
-    const compatibility = refs.compatibilityPlaybackEnabledRef.current;
+    const playbackMode = refs.playbackModeRef.current;
+    // A playlist or a prepared file is already a conversion, which converting again would repeat.
+    const convertedSource =
+      refs.loadedSourceDeliveryRef.current !== null && refs.loadedSourceDeliveryRef.current !== "direct";
     const sourceURL =
       elementSource ||
       withTicket(
-        assetURL(audioSourceCheckURL(failedTrack, compatibility)),
+        assetURL(audioSourceCheckURL(failedTrack, playbackMode)),
         mediaTicketOf(refs.loadedSourceURLRef.current),
       );
     const wasPlaying = refs.isPlayingRef.current;
     // A retry asks the server again rather than reuse a decision that just failed.
-    forgetAudioSource(failedTrack, compatibility);
+    forgetAudioSource(failedTrack, playbackMode);
     refs.sourceLoadingRef.current = false;
     setIsBuffering(false);
     updatePlayingState(false);
@@ -260,21 +266,26 @@ export function usePlaybackRecovery(
         switchAfterLocationFailure(failedTrack, instanceKey);
         return;
       }
-      if (
-        supportsCompatibilityPlayback(failedTrack) &&
-        !alreadyTranscoded &&
-        !refs.compatibilityPlaybackEnabledRef.current
-      ) {
-        toast.notify({
-          kind: "error",
-          message: t("player.trackFailed", { title: playerTrackTitle(failedTrack, originalFileNamesShown()) }),
-          actionLabel: t("player.compatibility"),
-          onAction: () => {
-            if (refs.currentPlaybackInstanceKeyRef.current !== instanceKey) return;
-            setPlaybackCompatibility("track", true);
-          },
-        });
-        return;
+      if (supportsCompatibilityPlayback(failedTrack) && !alreadyTranscoded && !convertedSource) {
+        const title = playerTrackTitle(failedTrack, originalFileNamesShown());
+        // The file itself failed in automatic mode: this track plays converted.
+        if (playbackMode === "auto") {
+          setPlaybackMode({ mode: "compatible", scope: "track" }, { resume: wasPlaying, afterFailure: true });
+          toast.info(t("player.compatibilityFallback", { title }));
+          return;
+        }
+        if (playbackMode === "direct") {
+          toast.notify({
+            kind: "error",
+            message: t("player.trackFailed", { title }),
+            actionLabel: t("player.playbackModes.auto"),
+            onAction: () => {
+              if (refs.currentPlaybackInstanceKeyRef.current !== instanceKey) return;
+              setPlaybackMode({ mode: "auto" }, { resume: true });
+            },
+          });
+          return;
+        }
       }
       switchAfterLocationFailure(failedTrack, instanceKey);
     })();
@@ -284,7 +295,7 @@ export function usePlaybackRecovery(
     refs,
     reloadPlayback,
     setIsBuffering,
-    setPlaybackCompatibility,
+    setPlaybackMode,
     switchAfterLocationFailure,
     t,
     toast,

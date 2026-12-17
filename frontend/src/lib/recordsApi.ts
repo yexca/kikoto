@@ -172,17 +172,18 @@ export const recordsApi = {
   /**
    * How a record video or audio file plays, as library playback info answers:
    * directly, as a remux, or as a transcode. The audio profile plays only the
-   * audio of a video.
+   * audio of a video. A video's `forceDirect` asks for the file itself.
    */
   getRecordPlayback: (
     id: number,
-    options: { capabilities: string[]; profile?: "audio"; forceTranscode?: boolean },
+    options: { capabilities: string[]; profile?: "audio"; forceTranscode?: boolean; forceDirect?: boolean },
     signal?: AbortSignal,
   ) => {
     const query = new URLSearchParams();
     if (options.capabilities.length > 0) query.set("capabilities", options.capabilities.join(","));
     if (options.profile) query.set("profile", options.profile);
     if (options.forceTranscode) query.set("forceTranscode", "1");
+    if (options.forceDirect) query.set("forceDirect", "1");
     const suffix = query.size > 0 ? `?${query.toString()}` : "";
     return getJSON<VideoPlaybackInfo>(`/api/records/assets/${id}/playback${suffix}`, signal);
   },
