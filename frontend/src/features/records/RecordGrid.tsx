@@ -102,7 +102,11 @@ function FolderProgressBar({ counts }: { counts: FolderProgressCounts }) {
   const share = (count: number) =>
     count > 0 ? { width: `${(count / counts.total) * 100}%`, minWidth: "2px" } : { width: 0 };
   return (
-    <span role="img" aria-label={label} title={label} className="absolute inset-x-0 bottom-0 flex h-1.5 overflow-hidden bg-foreground/15"
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="absolute inset-x-0 bottom-0 flex h-1.5 overflow-hidden bg-foreground/15"
     >
       <span className="block h-full shrink-0 bg-primary" style={share(counts.finished)} />
       <span className="block h-full shrink-0 bg-primary/40" style={share(counts.started)} />
