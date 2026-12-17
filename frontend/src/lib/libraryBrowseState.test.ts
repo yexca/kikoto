@@ -11,8 +11,8 @@ import {
 } from "./libraryBrowseState";
 
 describe("library browse state", () => {
-  it("defaults new library views to recommendation ordering", () => {
-    expect(defaultLibraryBrowseState.sort).toBe("recommend");
+  it("defaults new library views to the most recently added works", () => {
+    expect(defaultLibraryBrowseState.sort).toBe("recent");
     expect(defaultLibraryBrowseState.direction).toBe("desc");
     expect(defaultLibraryBrowseState.mobileColumns).toBe("auto");
     expect(defaultLibraryBrowseState.desktopColumns).toBe("auto");

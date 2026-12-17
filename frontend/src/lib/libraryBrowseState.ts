@@ -29,7 +29,7 @@ export const defaultLibraryBrowseState: LibraryBrowseState = {
   page: 1,
   pageSize: 24,
   status: "all",
-  sort: "recommend",
+  sort: "recent",
   direction: "desc",
   randomSeed: 1,
   mobileColumns: "auto",

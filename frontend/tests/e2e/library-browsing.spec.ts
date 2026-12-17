@@ -248,7 +248,7 @@ test("toolbar popovers stay anchored below their trigger and inside the mobile v
   await mockApplication(page);
   await page.goto("/");
 
-  const trigger = page.getByRole("button", { name: "Sort: Recommended" });
+  const trigger = page.getByRole("button", { name: "Sort: Recently added" });
   const popover = await openLibrarySort(page);
   const [triggerBox, popoverBox, viewport] = await Promise.all([
     trigger.boundingBox(),
@@ -262,7 +262,7 @@ test("toolbar popovers stay anchored below their trigger and inside the mobile v
   expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(viewport.width);
   expect(popoverBox!.y + popoverBox!.height).toBeLessThanOrEqual(viewport.height);
 
-  const selectedSort = popover.getByRole("menuitemradio", { name: "Recommended", exact: true });
+  const selectedSort = popover.getByRole("menuitemradio", { name: "Recently added", exact: true });
   await expect(selectedSort).toHaveAttribute("aria-checked", "true");
   // The menu holds only the orders; the direction and reshuffle sit beside the sort button.
   await expect(popover.getByRole("menuitemradio")).toHaveText([
@@ -294,7 +294,7 @@ test("the phone header holds the source menu and the toolbar fits one row inside
     [header.getByAltText("Kikoto"), source, count],
     [
       librarySortButton(page),
-      page.getByRole("button", { name: "Refresh recommendations", exact: true }),
+      page.getByRole("button", { name: "Descending", exact: true }),
       page.getByRole("button", { name: "Mark filter", exact: true }),
       page.getByRole("button", { name: "Search", exact: true }),
       page.getByRole("button", { name: "Recently played", exact: true }),
@@ -319,7 +319,7 @@ test("the phone header holds the source menu and the toolbar fits one row inside
 test("recommended sorting refreshes its stable seed", async ({ page }) => {
   const requestedSeeds: string[] = [];
   await mockApplication(page, (url) => requestedSeeds.push(url.searchParams.get("seed") ?? ""), false, 8);
-  await page.goto("/");
+  await page.goto("/?sort=recommend");
 
   const refresh = page.getByRole("button", { name: "Refresh recommendations", exact: true });
   await expect(refresh).toBeVisible();
@@ -348,11 +348,12 @@ test("@desktop the wide toolbar sorts from one labeled control", async ({ page }
   await expect(page.getByRole("button", { name: "Recently played", exact: true })).toBeVisible();
   await expect(libraryViewButton(page)).toBeVisible();
 
-  // A seeded order's one action beside the sort button is its refresh.
-  const sort = page.getByRole("button", { name: "Sort: Recommended", exact: true });
-  await expect(sort).toHaveText("Recommended");
-  await expect(page.getByRole("button", { name: "Refresh recommendations", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Descending", exact: true })).toHaveCount(0);
+  // A new Library view lists the newest additions first; the order's one action flips its direction.
+  const sort = page.getByRole("button", { name: "Sort: Recently added", exact: true });
+  await expect(sort).toHaveText("Recently added");
+  await expect.poll(() => requests.at(-1)?.searchParams.get("sort")).toBe("recent");
+  await expect(page.getByRole("button", { name: "Descending", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh recommendations", exact: true })).toHaveCount(0);
 
   await chooseLibrarySort(page, "Title");
 
@@ -360,16 +361,17 @@ test("@desktop the wide toolbar sorts from one labeled control", async ({ page }
   await expect(page.getByRole("button", { name: "Sort: Title", exact: true })).toHaveText("Title");
   await expect(page.getByText("Sort: Title", { exact: true })).toHaveCount(0);
   await expect.poll(() => requests.at(-1)?.searchParams.get("sort")).toBe("title");
-  // Any other order's one action flips its direction.
-  await expect(page.getByRole("button", { name: "Refresh recommendations", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Descending", exact: true }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.get("direction")).toBe("asc");
   await expect(page.getByRole("button", { name: "Ascending", exact: true })).toBeVisible();
 
-  // Recommended always lists the best match first, whatever direction the other orders keep.
+  // A seeded order's one action is its refresh, and Recommended always lists the best match
+  // first, whatever direction the other orders keep.
   await chooseLibrarySort(page, "Recommended");
   await expect.poll(() => requests.at(-1)?.searchParams.get("sort")).toBe("recommend");
   expect(requests.at(-1)?.searchParams.get("direction")).toBe("desc");
+  await expect(page.getByRole("button", { name: "Refresh recommendations", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ascending", exact: true })).toHaveCount(0);
 });
 
 test("@desktop library results that fit one page state their count without a page bar", async ({ page }) => {

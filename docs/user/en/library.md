@@ -69,12 +69,12 @@ The Library is the main browsing surface for works.
   collections.
 - Supports stable seeded random ordering. A seed keeps pagination consistent;
   reshuffling creates a new seed rather than reversing an order.
-- Defaults new Library views to personalized recommendation ordering while
+- Defaults new Library views to Recently added, newest first, while
   preserving restored browse choices. Canonical URLs retain the query and
   non-default listening status; explicit browse parameters are also read.
-  Listening and Want receive leading slots, Unmarked is the main discovery
-  pool, Relisten and Finished receive bounded insertions, and zero-slot states
-  follow scheduled states. Each state shows a bounded set of recommendation
+- The Recommended order is personalized. Listening and Want receive leading
+  slots, Unmarked is the main discovery pool, Relisten and Finished receive
+  bounded insertions, and zero-slot states follow scheduled states. Each state shows a bounded set of recommendation
   candidates first, then every remaining matching work in stable seeded
   exploration order. Exact search matches still lead, totals include all
   matches, and changing page size does not change the order. This order does
