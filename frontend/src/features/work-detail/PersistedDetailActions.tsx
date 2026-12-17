@@ -73,22 +73,19 @@ function identityActionsBusy(props: PersistedDetailActionsProps) {
   return props.isSyncingDetail || props.fetchBusy || props.cleanupBusy || props.isResuming;
 }
 
-/** Play or Resume, then Mark, rating, List, and Metadata. */
+/** Play or Resume, then Mark, rating, List, Download in the apps, and Metadata. */
 export function PersistedHeroActions(props: PersistedDetailActionsProps) {
   if (!props.work) return <DetailSkeletonActions />;
   const busy = identityActionsBusy(props);
   return (
     <HeroActionGroups
       primary={
-        <>
-          <HeroPrimaryAction
-            playback={props.heroPlayback}
-            busy={props.isResuming}
-            onResume={props.onResume}
-            onPlay={props.onPlay}
-          />
-          <WorkOfflineAction work={props.work} />
-        </>
+        <HeroPrimaryAction
+          playback={props.heroPlayback}
+          busy={props.isResuming}
+          onResume={props.onResume}
+          onPlay={props.onPlay}
+        />
       }
     >
       <WorkIdentityActionBar
@@ -103,6 +100,7 @@ export function PersistedHeroActions(props: PersistedDetailActionsProps) {
         userRating={props.work.userRating}
         onRate={props.onRate}
       />
+      <WorkOfflineAction work={props.work} />
       {props.onEditMetadata && <EditMetadataButton disabled={busy} onClick={props.onEditMetadata} />}
     </HeroActionGroups>
   );

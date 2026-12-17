@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { DownloadLocationDialog } from "@/components/offline-downloads/DownloadLocationDialog";
+import { WorkCardActionButton } from "@/components/work-card/WorkCardShell";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -55,7 +56,7 @@ export function WorkOfflineAction({ work }: { work: WorkDetail | null }) {
   return <WorkDownloadAction work={work} />;
 }
 
-/** The work detail's Download button beside Play, and the dialog that picks what to download. */
+/** The work detail's Download button, quiet like Mark and the rating, and the dialog that picks what to download. */
 function WorkDownloadAction({ work }: { work: WorkDetail }) {
   const { t } = useTranslation();
   const player = useLibraryPlayer();
@@ -78,16 +79,17 @@ function WorkDownloadAction({ work }: { work: WorkDetail }) {
   const Icon = complete ? CheckCircle2 : active ? LoaderCircle : Download;
   return (
     <>
-      <Button
-        variant="outline"
-        size="icon"
-        className="max-sm:h-10 max-sm:w-10"
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen(true)}
-      >
-        <Icon className={complete ? "h-4 w-4 text-success" : active ? "h-4 w-4 motion-safe:animate-spin" : "h-4 w-4"} />
-      </Button>
+      <WorkCardActionButton title={label} popup="dialog" expanded={open} onClick={() => setOpen(true)}>
+        <Icon
+          className={
+            complete
+              ? "h-4 w-4 text-success"
+              : active
+                ? "h-4 w-4 text-muted-foreground motion-safe:animate-spin"
+                : "h-4 w-4 text-muted-foreground"
+          }
+        />
+      </WorkCardActionButton>
       {open && <DownloadDialog work={work} playingItem={playingItem} onClose={() => setOpen(false)} />}
     </>
   );

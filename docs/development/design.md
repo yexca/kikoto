@@ -540,15 +540,15 @@ Mobile:
 - Work detail closes the Hero with its actions, on one horizontally
   scrollable row right above the Info and Directory row, after the credits,
   tags, and stat strip: the primary action, sized to its label, then
-  Mark, your rating, List, and Manage as icons, with List naming its list as
-  on desktop. Each icon keeps a 44px touch area beyond its smaller face. The
-  Info and Directory switch is one slim underline row that ends with the
-  shown source's short name and the directory name toggles as icons; the
-  source opens a popover listing every source by name, then Check sources, so
-  the Directory has no source row of its own and needs no source visibility
-  choices. The Info tab shows the description,
-  Credits, and Source info, which lists the selected source's actions, in the
-  side column's order.
+  Mark, your rating, List, Download in the Android and iOS apps, and Manage
+  as icons, with List naming its list as on desktop. Each icon keeps a 44px
+  touch area beyond its smaller face. The Info and Directory switch is one
+  slim underline row that ends with the shown source's short name and the
+  directory name toggles as icons; the source opens a popover listing every
+  source by name, then Check sources, so the Directory has no source row of
+  its own and needs no source visibility choices. The Info tab shows the
+  description, Credits, and Source info, which lists the selected source's
+  actions, in the side column's order.
 - Circle and voice actor detail keep the summary's order, with the counts and
   the icon action row below the portrait and name. The works toolbar puts a
   circle's tabs on their own row, then one row with the result caption and
