@@ -7,3 +7,10 @@
   Recommended. A sort you already chose is kept.
 
 </details>
+
+<details>
+<summary><strong>Development and docs</strong></summary>
+
+- The build toolchain is updated to Node.js 24.24.0 with npm 11.21.3.
+
+</details>

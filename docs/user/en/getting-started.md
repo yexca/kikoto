@@ -6,7 +6,7 @@
 - Docker and Docker Compose.
 - Optional for local development:
   - Go 1.26.12.
-  - Node.js 24.22.1 with npm 11.19.1.
+  - Node.js 24.24.0 with npm 11.21.3.
 
 ## Run With Docker
 

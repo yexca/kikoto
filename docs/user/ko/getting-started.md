@@ -6,7 +6,7 @@
 - Docker 및 Docker Compose.
 - 로컬 개발용(선택 사항):
   - Go 1.26.12.
-  - Node.js 24.22.1 및 npm 11.19.1.
+  - Node.js 24.24.0 및 npm 11.21.3.
 
 ## Docker로 실행
 

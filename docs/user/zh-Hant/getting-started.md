@@ -6,7 +6,7 @@
 - Docker 與 Docker Compose。
 - 本機開發時另需（選用）：
   - Go 1.26.12。
-  - Node.js 24.22.1 與 npm 11.19.1。
+  - Node.js 24.24.0 與 npm 11.21.3。
 
 ## 使用 Docker 執行
 

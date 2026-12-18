@@ -1,7 +1,7 @@
 # Both build stages run on the builder's own platform: the web assets are
 # platform-independent and Go cross-compiles, so a multi-platform build
 # emulates only the runtime stage.
-FROM --platform=$BUILDPLATFORM node:24.22.1@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a AS frontend-build
+FROM --platform=$BUILDPLATFORM node:24.24.0@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624 AS frontend-build
 
 WORKDIR /src/frontend
 COPY frontend/package*.json frontend/.npmrc ./
