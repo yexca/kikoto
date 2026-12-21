@@ -44,7 +44,7 @@
     "@capacitor/android": "^9.1.0",
     "@capacitor/cli": "^9.1.0",
     "@capacitor/ios": "^9.1.0",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
