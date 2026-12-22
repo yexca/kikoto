@@ -206,7 +206,7 @@ func (s *Server) startRemoteBulkWorkflow(ctx context.Context, payload remoteBulk
 			return 0, 0, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return 0, 0, err
 	}
 	return runID, jobID, nil

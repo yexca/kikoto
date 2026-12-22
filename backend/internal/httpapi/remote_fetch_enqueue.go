@@ -177,7 +177,7 @@ func (s *Server) enqueuePreparedRemoteWorkSave(ctx context.Context, prep remoteW
 	if err != nil {
 		return remoteWorkSaveResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return remoteWorkSaveResult{}, err
 	}
 	return result, nil

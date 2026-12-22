@@ -11,6 +11,8 @@
 <details>
 <summary><strong>Sources and remote fetch</strong></summary>
 
+- Track and Fetch jobs from an OpenList source are retried when the server
+  answers HTTP 429 or 5xx, or code 429, instead of failing at once.
 - The server no longer stops when DLsite refuses the request for a card on a
   page you browse. Card requests pause for a while instead.
 
@@ -19,6 +21,9 @@
 <details>
 <summary><strong>Operations and reliability</strong></summary>
 
+- Queued workflow jobs start as soon as a worker is free instead of up to two
+  seconds later, and an idle server no longer writes to its database every two
+  seconds.
 - A server log line for a failed request names its method, route, status, and
   a request id, which the response returns in `X-Kikoto-Request-Id`. A request
   that takes 5 seconds or more to start its response is logged as a warning.

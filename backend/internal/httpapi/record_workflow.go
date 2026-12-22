@@ -98,7 +98,7 @@ func (s *Server) enqueueRecordScan(ctx context.Context, actorUserID int64, trigg
 	if _, err := tx.ExecContext(ctx, `UPDATE record_root SET last_scan_run_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=1`, runID); err != nil {
 		return recordScanQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return recordScanQueuedResult{}, err
 	}
 	return recordScanQueuedResult{RunID: runID, JobID: jobID, Status: "queued"}, nil

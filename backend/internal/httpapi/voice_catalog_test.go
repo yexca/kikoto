@@ -907,3 +907,28 @@ func TestVoiceCatalogDiscoveryHonorsCancellation(t *testing.T) {
 		t.Fatal("remote catalog discovery did not stop after cancellation")
 	}
 }
+
+func TestVoiceRemoteSourceErrorStatusNamesWhatWentWrong(t *testing.T) {
+	t.Parallel()
+	answer := func(status int, body string) string {
+		remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(remote.Close)
+		return remote.URL
+	}
+	stopped := httptest.NewServer(http.NotFoundHandler())
+	stopped.Close()
+	for _, test := range []struct{ name, url, want string }{
+		{"no address", "", "misconfigured"},
+		{"HTTP 503", answer(http.StatusServiceUnavailable, ""), "unavailable"},
+		{"nothing listens", stopped.URL, "unavailable"},
+		{"not JSON", answer(http.StatusOK, "<html>"), "invalid_response"},
+	} {
+		_, _, err := kikoeru.NewClient(test.url, http.DefaultClient).WorkInfo(t.Context(), "RJ00000000")
+		if status, _ := voiceRemoteSourceErrorStatus(err, nil); status != test.want {
+			t.Errorf("%s: status = %q for %v, want %q", test.name, status, err, test.want)
+		}
+	}
+}

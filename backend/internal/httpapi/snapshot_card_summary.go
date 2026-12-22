@@ -93,28 +93,12 @@ type pendingSnapshotCardSummary struct {
 }
 
 // backfillSnapshotCardSummaries writes card summaries for at most limit
-// queued snapshots and returns how many it wrote. Summaries of another
-// version are queued again first. A snapshot changed after it was read keeps
-// its queue entry and is summarized on a later pass.
+// queued snapshots and returns how many it wrote, without taking the writer
+// when none is queued. A snapshot changed after it was read keeps its queue
+// entry and is summarized on a later pass.
 func (s *Server) backfillSnapshotCardSummaries(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		return 0, nil
-	}
-	version := library.SnapshotCardSummaryVersion
-	if err := withDatabaseBusyRetry(ctx, func() error {
-		_, err := s.db.ExecContext(ctx, `
-			INSERT INTO metadata_snapshot_card_summary_dirty (snapshot_id)
-			SELECT summary.snapshot_id
-			FROM metadata_snapshot_card_summary AS summary
-			WHERE (summary.version < ? OR summary.version > ?)
-				AND NOT EXISTS (
-					SELECT 1 FROM metadata_snapshot_card_summary_dirty AS dirty
-					WHERE dirty.snapshot_id = summary.snapshot_id
-				)
-		`, version, version)
-		return err
-	}); err != nil {
-		return 0, fmt.Errorf("queue outdated snapshot card summaries: %w", err)
 	}
 	pending, err := s.loadPendingSnapshotCardSummaries(ctx, limit)
 	if err != nil || len(pending) == 0 {
@@ -141,7 +125,7 @@ func (s *Server) backfillSnapshotCardSummaries(ctx context.Context, limit int) (
 				INSERT INTO metadata_snapshot_card_summary (snapshot_id, version, summary_json)
 				SELECT id, ?, ? FROM metadata_snapshot WHERE id = ? AND snapshot_json = ?
 				ON CONFLICT(snapshot_id) DO UPDATE SET version = excluded.version, summary_json = excluded.summary_json
-			`, version, summaries[index], item.snapshotID, item.snapshot)
+			`, library.SnapshotCardSummaryVersion, summaries[index], item.snapshotID, item.snapshot)
 			if err != nil {
 				return err
 			}

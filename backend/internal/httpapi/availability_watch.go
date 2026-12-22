@@ -647,7 +647,7 @@ func (s *Server) enqueueAvailabilityWatch(ctx context.Context, userID int64, tri
 	if err != nil {
 		return availabilityWatchRunResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return availabilityWatchRunResult{}, err
 	}
 	result.RunID = runID

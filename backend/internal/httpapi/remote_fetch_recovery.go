@@ -183,5 +183,5 @@ func (s *Server) requeueRemoteFetchManifest(ctx context.Context, manifest remote
 	`, manifest.WorkflowJobID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.workflowStore.CommitQueuedJob(tx)
 }

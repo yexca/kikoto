@@ -197,7 +197,7 @@ func (s *Server) enqueueLocalMediaIndex(ctx context.Context, trigger workflowRun
 	if err != nil {
 		return localMediaIndexQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return localMediaIndexQueuedResult{}, err
 	}
 	return localMediaIndexQueuedResult{RunID: runID, JobID: jobID, Status: "queued", Mode: mode}, nil

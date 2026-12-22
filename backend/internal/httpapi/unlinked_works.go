@@ -218,7 +218,7 @@ func (s *Server) enqueueUnlinkedWorkSourceCheck(ctx context.Context, actorUserID
 	`, actorUserID, strconv.FormatInt(runID, 10), mustJSON(map[string]any{"queued": len(canonicalIDs), "skipped": len(skipped)})); err != nil {
 		return unlinkedWorkSourceCheckResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return unlinkedWorkSourceCheckResult{}, err
 	}
 	return unlinkedWorkSourceCheckResult{RunID: runID, JobID: jobID, Status: "queued", Queued: len(canonicalIDs), Skipped: skipped}, nil

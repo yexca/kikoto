@@ -185,7 +185,7 @@ func (s *Server) enqueueRemoteWorkTrack(ctx context.Context, userID int64, sourc
 	if err != nil {
 		return remoteWorkTrackResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return remoteWorkTrackResult{}, err
 	}
 	return result, nil

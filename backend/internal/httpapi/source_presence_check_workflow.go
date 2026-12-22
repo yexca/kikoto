@@ -237,7 +237,7 @@ func (s *Server) enqueueSourcePresenceCheck(ctx context.Context, request sourceP
 	if err != nil {
 		return sourcePresenceCheckQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return sourcePresenceCheckQueuedResult{}, err
 	}
 	return sourcePresenceCheckQueuedResult{RunID: runID, JobID: jobID, Status: "queued"}, nil

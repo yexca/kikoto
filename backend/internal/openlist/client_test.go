@@ -277,6 +277,30 @@ func TestNotFoundIsRecognized(t *testing.T) {
 	}
 }
 
+func TestOnlyAFailureThatMayPassIsTransient(t *testing.T) {
+	signIn := func(err error) error { return &SignInError{Err: err} }
+	for _, test := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"HTTP 503", StatusError{Code: http.StatusServiceUnavailable}, true},
+		{"HTTP 429", StatusError{Code: http.StatusTooManyRequests}, true},
+		{"HTTP 403", StatusError{Code: http.StatusForbidden}, false},
+		{"code 429", &APIError{Code: http.StatusTooManyRequests}, true},
+		{"code 500 for a missing path", &APIError{Code: http.StatusInternalServerError, Message: "failed get objs: object not found"}, false},
+		{"code 500 for a storage", &APIError{Code: http.StatusInternalServerError, Message: "failed get storage"}, false},
+		{"origin asked to retry later", fmt.Errorf("list: %w", ErrRateLimited), true},
+		{"sign-in while the server fails", signIn(StatusError{Code: http.StatusBadGateway}), true},
+		{"sign-in blocked after wrong passwords", signIn(&APIError{Code: http.StatusTooManyRequests}), false},
+		{"missing path whose parent then fails", errors.Join(&APIError{Code: http.StatusInternalServerError}, StatusError{Code: http.StatusBadGateway}), true},
+	} {
+		if got := IsTransient(test.err); got != test.want {
+			t.Errorf("%s: IsTransient = %v, want %v", test.name, got, test.want)
+		}
+	}
+}
+
 func TestDownloadURLEscapesEachSegmentBelowTheBasePath(t *testing.T) {
 	client, err := NewClient("https://files.example.test/openlist/", http.DefaultClient, Credentials{}, nil, "")
 	if err != nil {

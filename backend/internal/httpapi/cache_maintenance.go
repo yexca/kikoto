@@ -427,7 +427,7 @@ func (s *Server) insertCacheOrphanCleanupWorkflow(ctx context.Context, payload c
 	if err != nil {
 		return cacheMaintenanceResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return cacheMaintenanceResult{}, err
 	}
 	return cacheMaintenanceResult{RunID: runID, JobID: jobID, Status: "queued", Queued: total}, nil

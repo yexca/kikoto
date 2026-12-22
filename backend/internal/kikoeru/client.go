@@ -39,6 +39,16 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &status) && status.Code == http.StatusNotFound
 }
 
+// IsTransient reports an answer that a later request may not get: the source
+// asked for fewer requests or failed on its side.
+func IsTransient(err error) bool {
+	var status StatusError
+	return errors.As(err, &status) && (status.Code == http.StatusTooManyRequests || status.Code >= 500)
+}
+
+// ErrNotConfigured reports a client without an API URL.
+var ErrNotConfigured = errors.New("remote source API URL is not configured")
+
 // ErrWorkNotFound reports that the source's search, or else its listing, holds
 // no work with the requested code. A search or listing that could not be read
 // is not this error.
@@ -526,7 +536,7 @@ func WorkCode(work Work) string {
 
 func (c *Client) get(ctx context.Context, path string, params url.Values, target any) error {
 	if c.baseURL == "" {
-		return fmt.Errorf("remote source API URL is not configured")
+		return ErrNotConfigured
 	}
 	endpoint := c.baseURL + path
 	if len(params) > 0 {
@@ -562,7 +572,7 @@ func (c *Client) get(ctx context.Context, path string, params url.Values, target
 
 func (c *Client) postJSON(ctx context.Context, path string, payload any, target any) error {
 	if c.baseURL == "" {
-		return fmt.Errorf("remote source API URL is not configured")
+		return ErrNotConfigured
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

@@ -11,12 +11,14 @@ import (
 
 type Store struct {
 	db *sqlutil.DB
+	// jobWake holds at most one pending wake for the job workers.
+	jobWake chan struct{}
 }
 
 const DemoShowcaseTriggerReason = "Demo example"
 
 func NewStore(db *sqlutil.DB) *Store {
-	return &Store{db: db}
+	return &Store{db: db, jobWake: make(chan struct{}, 1)}
 }
 
 type ListRunsOptions struct {

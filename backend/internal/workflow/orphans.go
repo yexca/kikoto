@@ -49,30 +49,32 @@ func (r OrphanSweepResult) Changed() int64 {
 // spending one resume, and fails an orphaned job that cannot resume. Every
 // change is conditioned on the lease the sweep read, so a job that finished or
 // was claimed again meanwhile is left as it is.
+//
+// A sweep that repairs no idle runs first looks for an orphan without the
+// writer, so a periodic sweep writes nothing while every running job has its
+// executor. The sweep itself reads the jobs and leases again.
 func (s *Store) SettleOrphans(ctx context.Context, sweep OrphanSweep) (OrphanSweepResult, error) {
 	sweep.Reason = strings.TrimSpace(sweep.Reason)
 	if sweep.Reason == "" {
 		sweep.Reason = "executor no longer holds the lease"
+	}
+	if !sweep.SettleIdleRuns {
+		orphans, active, err := findOrphans(ctx, s.db, sweep)
+		if err != nil || len(orphans) == 0 {
+			return OrphanSweepResult{Active: active}, err
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return OrphanSweepResult{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	candidates, err := loadRunningLeases(ctx, tx, sweep)
+	orphans, active, err := findOrphans(ctx, tx, sweep)
 	if err != nil {
 		return OrphanSweepResult{}, err
 	}
-	live := map[string]bool{}
-	if sweep.LiveLeases != nil {
-		live = sweep.LiveLeases()
-	}
-	result := OrphanSweepResult{}
-	for _, candidate := range candidates {
-		if candidate.lease.LockedBy != "" && live[candidate.lease.LockedBy] {
-			result.Active++
-			continue
-		}
+	result := OrphanSweepResult{Active: active}
+	for _, candidate := range orphans {
 		settlement := orphanSettlement(candidate.resumable, sweep.Reason)
 		settled, err := settleLeaseTx(ctx, tx, candidate.lease, settlement)
 		if err != nil {
@@ -97,7 +99,35 @@ func (s *Store) SettleOrphans(ctx context.Context, sweep OrphanSweep) (OrphanSwe
 	if err := tx.Commit(); err != nil {
 		return OrphanSweepResult{}, err
 	}
+	if result.Changed() > 0 {
+		// A requeued job may start, and so may a job the orphan held back.
+		s.WakeJobWorker()
+	}
 	return result, nil
+}
+
+// findOrphans returns the running jobs no live executor holds and counts the
+// ones an executor does hold. It reads the jobs before the live leases, the
+// order OrphanSweep.LiveLeases relies on.
+func findOrphans(ctx context.Context, db rowsQuerier, sweep OrphanSweep) ([]runningLease, int64, error) {
+	running, err := loadRunningLeases(ctx, db, sweep)
+	if err != nil {
+		return nil, 0, err
+	}
+	live := map[string]bool{}
+	if sweep.LiveLeases != nil {
+		live = sweep.LiveLeases()
+	}
+	orphans := []runningLease{}
+	var active int64
+	for _, job := range running {
+		if job.lease.LockedBy != "" && live[job.lease.LockedBy] {
+			active++
+			continue
+		}
+		orphans = append(orphans, job)
+	}
+	return orphans, active, nil
 }
 
 type runningLease struct {
@@ -105,9 +135,9 @@ type runningLease struct {
 	resumable bool
 }
 
-func loadRunningLeases(ctx context.Context, tx *sql.Tx, sweep OrphanSweep) ([]runningLease, error) {
+func loadRunningLeases(ctx context.Context, db rowsQuerier, sweep OrphanSweep) ([]runningLease, error) {
 	conditions, args := appendRunVisibility([]string{"job.status = 'running'"}, nil, sweep.ViewerUserID, sweep.CanViewAll)
-	rows, err := tx.QueryContext(ctx, `
+	rows, err := db.QueryContext(ctx, `
 		SELECT job.id, job.workflow_run_id, COALESCE(job.workflow_node_run_id, 0), job.locked_by,
 			job.recoverable = 1 AND job.resume_count < job.max_retries
 		FROM workflow_job AS job

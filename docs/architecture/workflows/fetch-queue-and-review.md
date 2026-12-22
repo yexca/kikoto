@@ -37,6 +37,13 @@ of them in queue order is the only one that could start. Scheduling reads only
 that first job of each, so a long queue of one kind, such as a bulk Fetch from
 one source, never hides the jobs of other workflows queued after it.
 
+Queueing a job wakes an idle job worker once the queueing transaction has
+committed, a worker that claims a job wakes the next one, and a worker whose
+job ended looks for another at once, so a job starts as soon as the running
+jobs admit it. A worker that finds nothing to claim, or whose claim fails,
+waits for a wake or for its poll every two seconds. The poll starts the jobs
+nothing wakes a worker for, such as a retry whose delay has passed.
+
 While a job and an API request both wait to write, the request writes first;
 [Concurrency](../../operations/database.md#concurrency) has the order.
 
@@ -51,16 +58,21 @@ checkpoint when it is claimed again.
 
 Each executor records its own result, but the runner settles the job when the
 executor returns. A transient source failure within the retry budget is
-requeued with a delay. A job still running under the executor's lease after
-any other exit, including an error or panic that recorded nothing, is marked
-failed and its run records a `job.result_missing` event, so one faulty exit
-path cannot hold a job worker or its keys.
+requeued with a delay: a network failure or timeout, HTTP 429 or 5xx from a
+source, or an OpenList answer with code 429. An OpenList answer with code 500
+is not retried, because OpenList gives it for a missing path as well as for a
+storage that is down
+([OpenList Index](source-availability.md#openlist-index)). Neither is a
+sign-in OpenList refuses. A job still running under the executor's lease after any other exit,
+including an error or panic that recorded nothing, is marked failed and its
+run records a `job.result_missing` event, so one faulty exit path cannot hold
+a job worker or its keys.
 
 A short operation an API request queues, such as a local file deletion or a
 cache-limit cleanup, runs within the request only when the executor would start
 its job now, with every free job worker claiming a job in queue order, and
-otherwise waits for a job worker. When the request ends
-before the operation records a result, as when its client disconnects, the job
+otherwise wakes a job worker and waits for it. When the request ends before
+the operation records a result, as when its client disconnects, the job
 returns to the queue without spending a resume and its run records a
 `job.requeued_after_disconnect` event; the executor then runs it.
 
@@ -79,10 +91,12 @@ holds and that record decides whether a running job still has an executor.
 Heartbeats show recent activity but never expire a lease: a busy database or a
 long `VACUUM` can delay them while the job is still working. A lease is
 recorded before the claim that writes it and released only after its job is
-settled. The coordinator settles any running job whose lease is not held,
-such as a job whose own settlement write failed: a recoverable job with resume
-budget returns to the queue from its checkpoint and spends one resume
-(`job.orphan_requeued`), and any other job fails (`job.orphan_failed`).
+settled. Every two seconds the coordinator looks for running jobs whose lease
+is not held, without taking the database writer unless it finds one. It
+settles each one, such as a job whose own settlement write failed: a
+recoverable job with resume budget returns to the queue from its checkpoint
+and spends one resume (`job.orphan_requeued`), and any other job fails
+(`job.orphan_failed`).
 
 **Recover stale runs** on the Workflows page's Needs attention tab
 (`POST /api/workflow-runs/recover-stale`) applies the same rule to the runs

@@ -12,7 +12,8 @@ import (
 	"github.com/yexca/kikoto/backend/internal/workcode"
 )
 
-// Preserve retry classification without exposing upstream URLs or diagnostics.
+// metadataSyncRequestError hides upstream URLs and diagnostics from the job's
+// recorded error. Retry classification reads the wrapped cause, not this text.
 type metadataSyncRequestError struct{ cause error }
 
 func (err metadataSyncRequestError) Error() string {

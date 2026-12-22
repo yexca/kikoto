@@ -247,7 +247,7 @@ func (s *Server) enqueueASRTranscription(ctx context.Context, userID int64, sour
 	if _, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{NodeRunID: nodeID, WorkerType: asrWorkerType, Status: "queued", Priority: workflowJobPriorityForTrigger("manual"), ResourceKey: "asr:transcription", Payload: asrJobPayload{TranscriptionID: id, UserID: userID}, Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true}); err != nil {
 		return "", 0, err
 	}
-	return id, runID, tx.Commit()
+	return id, runID, s.workflowStore.CommitQueuedJob(tx)
 }
 
 type asrTranscriptionResponse struct {

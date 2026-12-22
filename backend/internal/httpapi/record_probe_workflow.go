@@ -139,7 +139,7 @@ func (s *Server) enqueueRecordProbe(ctx context.Context, trigger workflowRunTrig
 	if err != nil {
 		return recordProbeQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return recordProbeQueuedResult{}, err
 	}
 	return recordProbeQueuedResult{RunID: runID, JobID: jobID, Status: "queued"}, nil

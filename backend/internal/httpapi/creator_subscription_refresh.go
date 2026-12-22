@@ -116,7 +116,7 @@ func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger 
 	if err != nil {
 		return creatorSubscriptionRunResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return creatorSubscriptionRunResult{}, err
 	}
 	result.RunID, result.JobID = runID, jobID
