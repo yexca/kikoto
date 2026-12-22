@@ -1,3 +1,8 @@
+// Keeps untranslated UI copy out of the frontend.
+//
+// The baseline lists the literal strings that are allowed to stay. It only
+// moves down with the code: an entry that no longer matches the source fails
+// too, so removed copy cannot come back in the same file unreported.
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -7,11 +12,11 @@ const repositoryRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
 );
 const frontendSource = path.join(repositoryRoot, "frontend", "src");
-const baselinePath = path.join(
-  repositoryRoot,
-  "scripts",
-  "ui-copy-baseline.json",
-);
+const baselinePath =
+  process.argv
+    .find((argument) => argument.startsWith("--baseline="))
+    ?.slice("--baseline=".length) ??
+  path.join(repositoryRoot, "scripts", "ui-copy-baseline.json");
 const update = process.argv.includes("--update");
 
 function walk(directory) {
@@ -59,7 +64,22 @@ function candidates(file) {
   return found;
 }
 
-export { candidates };
+/** The findings the baseline does not allow, and the baseline entries that no longer occur. */
+function compare(actual, baseline) {
+  const missingFrom = (entries, other) =>
+    Object.entries(entries).flatMap(([file, values]) => {
+      const known = new Set(other[file] ?? []);
+      return values
+        .filter((value) => !known.has(value))
+        .map((value) => `${file}: ${value}`);
+    });
+  return {
+    failures: missingFrom(actual, baseline),
+    stale: missingFrom(baseline, actual),
+  };
+}
+
+export { candidates, compare };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const actual = {};
@@ -77,13 +97,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(0);
   }
 
-  const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-  const failures = [];
-  for (const [file, values] of Object.entries(actual)) {
-    const approved = new Set(baseline[file] ?? []);
-    for (const value of values)
-      if (!approved.has(value)) failures.push(`${file}: ${value}`);
-  }
+  const { failures, stale } = compare(
+    actual,
+    JSON.parse(fs.readFileSync(baselinePath, "utf8")),
+  );
   if (failures.length > 0) {
     console.error(
       `Found ${failures.length} new hard-coded UI copy entr${failures.length === 1 ? "y" : "ies"}.`,
@@ -93,7 +110,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       "Translate new user-facing copy or update scripts/ui-copy-baseline.json after review.",
     );
     process.exitCode = 1;
-  } else {
+  }
+  if (stale.length > 0) {
+    console.error(
+      `Found ${stale.length} baseline entr${stale.length === 1 ? "y that no longer matches" : "ies that no longer match"} the source.`,
+    );
+    for (const entry of stale) console.error(`- ${entry}`);
+    console.error(
+      "Remove each entry from scripts/ui-copy-baseline.json, or run node scripts/check-ui-copy.mjs --update once no new copy is reported, and commit it with the change that removed the copy.",
+    );
+    process.exitCode = 1;
+  }
+  if (failures.length === 0 && stale.length === 0) {
     console.log(
       `Checked ${Object.values(actual).flat().length} baseline UI copy entries.`,
     );

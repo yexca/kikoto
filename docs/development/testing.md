@@ -641,7 +641,10 @@ HTTP bodies, request timeouts, polling, and Docker commands are bounded.
 - `scripts/check-ui-copy.mjs`, run by `make ci-style`, reports new
   English-looking JSX text after `>` and new literal `aria-label`, `title`,
   `placeholder`, `alt`, `label`, or `description` attribute strings as
-  untranslated UI copy. Use i18n keys.
+  untranslated UI copy. Use i18n keys. `scripts/ui-copy-baseline.json` lists
+  the strings allowed to stay, and an entry that no longer matches the source,
+  or whose file is gone, fails too: remove it, or run
+  `node scripts/check-ui-copy.mjs --update` once no new copy is reported.
 - E2E specs outside a feature can locate elements by their visible English
   text. When you rename UI copy, search `frontend/tests` for the old string and
   run every matching spec.
