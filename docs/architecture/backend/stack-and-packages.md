@@ -77,9 +77,10 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   shared by `asr` and `llm`.
 - `backend/internal/languageedition`: the key reader of the numeric-keyed
   `language_editions` object, shared by `dlsite` and `kikoeru`.
-- `backend/internal/workflow`: workflow persistence helpers, lease-based
-  settlement of orphaned jobs, and release of jobs interrupted by a service stop
-  (recoverable jobs requeue from their checkpoint, others fail).
+- `backend/internal/workflow`: workflow persistence helpers, the result a job
+  records while it holds its lease (`FinishJobTx`), lease-based settlement of
+  orphaned jobs, and release of jobs interrupted by a service stop (recoverable
+  jobs requeue from their checkpoint, others fail).
 - `backend/internal/personal`: account-owned tag changes, durable listening
   history, and transactional personal data transfer.
 

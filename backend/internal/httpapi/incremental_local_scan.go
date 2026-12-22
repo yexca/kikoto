@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type knownLocalWorkRoot struct {
@@ -81,7 +82,7 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	result, runSummary, _, err := s.persistIncrementalLocalScanResults(
+	result, runSummary, nodes, err := s.persistIncrementalLocalScanResults(
 		ctx, job, payload, scope, workFolders, scanSummary, knownRoots, nodeIDs,
 	)
 	if err != nil {
@@ -99,12 +100,16 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 	s.checkpointJobOrLog(ctx, job, "finishing", map[string]any{
 		"detected_works": result.DetectedWorks, "scan_mode": localScanModeIncremental,
 	}, result.ScannedFiles, result.ScannedFiles)
-	if err := s.finishQueuedLocalScanJob(ctx, job, nodeIDs["sync"], result, runSummary); err != nil {
+	settled, err := s.finishQueuedLocalScanJob(ctx, job, nodeIDs["sync"], result, runSummary, nodes)
+	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
 	if scanSummary.ScannedFiles > 0 {
 		s.requestLocalMediaProbe()
+	}
+	if !settled {
+		return nil
 	}
 	// The incremental scan indexes every work it touched, so it leaves the
 	// file index nothing to follow.
@@ -371,35 +376,29 @@ func (s *Server) persistIncrementalLocalScanResults(
 	scanSummary localfs.Summary,
 	knownRoots []knownLocalWorkRoot,
 	nodeIDs map[string]int64,
-) (localScanResult, map[string]any, int64, error) {
+) (localScanResult, map[string]any, []workflow.NodeResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	fileSourceID, err := s.upsertLocalFileSource(ctx, tx, payload.ScanDepth)
 	if err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	persistence := newIncrementalLocalScanPersistence(s, ctx, tx, payload, scope, fileSourceID, knownRoots)
 	if err := persistence.persistFolders(workFolders); err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	if err := persistence.markMissingRoots(); err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	if err := persistence.markMissingWorks(); err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	runSummary := incrementalLocalScanRunSummary(payload, scanSummary, persistence)
-	if err := completeLocalScanNodes(ctx, tx, nodeIDs, fileSourceID, scanSummary, persistence.state); err != nil {
-		return localScanResult{}, nil, 0, err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET summary_json = ? WHERE id = ?", mustJSON(runSummary), job.RunID); err != nil {
-		return localScanResult{}, nil, 0, err
-	}
 	if err := tx.Commit(); err != nil {
-		return localScanResult{}, nil, 0, err
+		return localScanResult{}, nil, nil, err
 	}
 	s.refreshQueryPlannerStatistics(ctx)
 	return localScanResult{
@@ -407,7 +406,7 @@ func (s *Server) persistIncrementalLocalScanResults(
 		DetectedWorks: scanSummary.DetectedWorks, ScannedFiles: scanSummary.ScannedFiles,
 		UpdatedLocations: persistence.state.updatedLocations, SkippedLocations: persistence.state.skippedLocations,
 		NewWorkCodes: persistence.state.newWorkCodes, Failures: []string{},
-	}, runSummary, fileSourceID, nil
+	}, runSummary, localScanNodeResults(nodeIDs, fileSourceID, scanSummary, persistence.state), nil
 }
 
 func updateIncrementalLocalPresence(ctx context.Context, tx *sql.Tx, workID, fileSourceID int64, folder localfs.WorkFolder) error {

@@ -199,17 +199,21 @@ func (s *Server) executeFullLocalScanJob(ctx context.Context, job workflowJobRec
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	result, runSummary, err := s.persistLocalScanResults(ctx, job, payload, scope, workFolders, scanSummary, nodeIDs)
+	result, runSummary, nodes, err := s.persistLocalScanResults(ctx, job, payload, scope, workFolders, scanSummary, nodeIDs)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "finishing", map[string]any{"detected_works": result.DetectedWorks}, result.ScannedFiles, result.ScannedFiles)
-	if err := s.finishQueuedLocalScanJob(ctx, job, nodeIDs["sync"], result, runSummary); err != nil {
+	settled, err := s.finishQueuedLocalScanJob(ctx, job, nodeIDs["sync"], result, runSummary, nodes)
+	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
 	s.refreshQueryPlannerStatistics(ctx)
+	if !settled {
+		return nil
+	}
 	s.dispatchLocalScanAfterTriggers(ctx, job.RunID, result.NewWorkCodes, true)
 	return nil
 }
@@ -254,10 +258,10 @@ const localScanFolderCommitBatch = 250
 // and marks unseen works missing only in the final one. An interrupted scan
 // therefore leaves found folders recorded and nothing wrongly missing, and
 // its retry repeats the idempotent folder writes.
-func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRecord, payload localScanJobPayload, scope localScanScope, workFolders []localfs.WorkFolder, scanSummary localfs.Summary, nodeIDs map[string]int64) (localScanResult, map[string]any, error) {
+func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRecord, payload localScanJobPayload, scope localScanScope, workFolders []localfs.WorkFolder, scanSummary localfs.Summary, nodeIDs map[string]int64) (localScanResult, map[string]any, []workflow.NodeResult, error) {
 	fileSourceID, err := s.ensureLocalScanFileSource(ctx, payload.ScanDepth)
 	if err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	state := localScanPersistState{scope: scope, duplicateRoots: localScanDuplicateRoots(scanSummary.DuplicateGroups), seenWorkIDs: map[int64]bool{}, reconciledWorkIDs: map[int64]bool{}}
 	seenRoots := map[string]bool{}
@@ -265,7 +269,7 @@ func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRec
 	for start := 0; start < len(workFolders); start += localScanFolderCommitBatch {
 		batch := workFolders[start:min(start+localScanFolderCommitBatch, len(workFolders))]
 		if err := s.persistLocalScanFolderBatch(ctx, fileSourceID, batch, &state, seenRoots); err != nil {
-			return localScanResult{}, nil, err
+			return localScanResult{}, nil, nil, err
 		}
 		for _, folder := range batch {
 			checked, updated, missing, err := s.refreshIndexedLocalScanFolder(ctx, fileSourceID, folder, scope)
@@ -277,7 +281,7 @@ func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRec
 				continue
 			}
 			if err != nil {
-				return localScanResult{}, nil, err
+				return localScanResult{}, nil, nil, err
 			}
 			scanSummary.ScannedFiles += checked
 			state.updatedLocations += updated
@@ -290,28 +294,28 @@ func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRec
 	// either is marked missing.
 	current, err := s.localScanScope(ctx, payload.Root, scope.depth)
 	if err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	scope = scope.withPoolsOfflineIn(current)
 	scope = scope.withUnreadableFolders(append(slices.Clone(scope.unreadable), scope.foldersOnOnlinePools(unseenFolders)...))
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	missingFolderLocations, err := markMissingExternalWorkFolderLocations(ctx, tx, fileSourceID, seenRoots, scope.observes)
 	if err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	state.missingLocations += missingFolderLocations
 	missingWorkIDs, err := markMissingLocalPresence(ctx, tx, fileSourceID, state.seenWorkIDs, scope.observes)
 	if err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	for _, workID := range missingWorkIDs {
 		missing, err := markAvailableLocalLocationsMissingForWork(ctx, tx, workID, fileSourceID, scope)
 		if err != nil {
-			return localScanResult{}, nil, err
+			return localScanResult{}, nil, nil, err
 		}
 		state.missingLocations += missing
 	}
@@ -337,14 +341,8 @@ func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRec
 	if len(scope.unreadable) > 0 {
 		runSummary["unreadable_folders"] = scope.unreadable
 	}
-	if err := completeLocalScanNodes(ctx, tx, nodeIDs, fileSourceID, scanSummary, state); err != nil {
-		return localScanResult{}, nil, err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET summary_json = ? WHERE id = ?", mustJSON(runSummary), job.RunID); err != nil {
-		return localScanResult{}, nil, err
-	}
 	if err := tx.Commit(); err != nil {
-		return localScanResult{}, nil, err
+		return localScanResult{}, nil, nil, err
 	}
 	result := localScanResult{
 		RunID: job.RunID, JobID: job.ID, FileSourceID: fileSourceID, Status: "succeeded",
@@ -354,7 +352,7 @@ func (s *Server) persistLocalScanResults(ctx context.Context, job workflowJobRec
 	}
 	scope.applyOfflineResult(&result)
 	scope.applyUnreadableResult(&result)
-	return result, runSummary, nil
+	return result, runSummary, localScanNodeResults(nodeIDs, fileSourceID, scanSummary, state), nil
 }
 
 func (s *Server) ensureLocalScanFileSource(ctx context.Context, scanDepth int) (int64, error) {
@@ -497,32 +495,23 @@ func (s *Server) persistLocalScanFolder(ctx context.Context, tx *sql.Tx, fileSou
 	return workID, nil
 }
 
-func completeLocalScanNodes(ctx context.Context, tx *sql.Tx, nodeIDs map[string]int64, fileSourceID int64, summary localfs.Summary, state localScanPersistState) error {
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, error_message = '', finished_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, mustJSON(map[string]any{
-		"candidate_folders": summary.CandidateFolders, "detected_works": summary.DetectedWorks,
-		"scanned_files": summary.ScannedFiles, "ambiguous_folders": summary.AmbiguousFolders,
-		"skipped_locations": state.skippedLocations, "missing_locations": state.missingLocations,
-	}), nodeIDs["discover"]); err != nil {
-		return err
+// localScanNodeResults is what a scan that recorded its findings reports on
+// each of its nodes.
+func localScanNodeResults(nodeIDs map[string]int64, fileSourceID int64, summary localfs.Summary, state localScanPersistState) []workflow.NodeResult {
+	return []workflow.NodeResult{
+		{NodeRunID: nodeIDs["discover"], Status: "succeeded", Output: map[string]any{
+			"candidate_folders": summary.CandidateFolders, "detected_works": summary.DetectedWorks,
+			"scanned_files": summary.ScannedFiles, "ambiguous_folders": summary.AmbiguousFolders,
+			"skipped_locations": state.skippedLocations, "missing_locations": state.missingLocations,
+		}},
+		{NodeRunID: nodeIDs["match"], Status: "succeeded", Input: map[string]any{"detected_works": summary.DetectedWorks}, Output: map[string]any{
+			"matched_works": summary.DetectedWorks, "duplicate_groups": len(summary.DuplicateGroups),
+		}},
+		{NodeRunID: nodeIDs["sync"], Status: "succeeded", Input: map[string]any{"file_source_id": fileSourceID}, Output: map[string]any{
+			"updated_locations": state.updatedLocations, "skipped_locations": state.skippedLocations,
+			"missing_locations": state.missingLocations, "new_work_codes": state.newWorkCodes,
+		}},
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run SET status = 'succeeded', input_json = ?, output_json = ?, error_message = '', finished_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, mustJSON(map[string]any{"detected_works": summary.DetectedWorks}), mustJSON(map[string]any{
-		"matched_works": summary.DetectedWorks, "duplicate_groups": len(summary.DuplicateGroups),
-	}), nodeIDs["match"]); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run SET status = 'succeeded', input_json = ?, output_json = ?, error_message = '', finished_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, mustJSON(map[string]any{"file_source_id": fileSourceID}), mustJSON(map[string]any{
-		"updated_locations": state.updatedLocations, "skipped_locations": state.skippedLocations,
-		"missing_locations": state.missingLocations, "new_work_codes": state.newWorkCodes,
-	}), nodeIDs["sync"]); err != nil {
-		return err
-	}
-	return nil
 }
 
 func workIDForCodeInTx(ctx context.Context, tx *sql.Tx, code string) (int64, bool, error) {
@@ -537,35 +526,21 @@ func workIDForCodeInTx(ctx context.Context, tx *sql.Tx, code string) (int64, boo
 	return 0, false, err
 }
 
-func (s *Server) finishQueuedLocalScanJob(ctx context.Context, job workflowJobRecord, completedNodeID int64, result localScanResult, runSummary map[string]any) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	errorMessage := strings.Join(result.Failures, "\n")
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND status <> 'cancelled'
-	`, result.Status, result.ScannedFiles, result.ScannedFiles, errorMessage,
-		mustJSON(map[string]any{"phase": "completed", "detail": runSummary, "progressCurrent": result.ScannedFiles, "progressTotal": result.ScannedFiles}), job.ID); err != nil {
-		return err
-	}
+// finishQueuedLocalScanJob settles a scan whose findings are recorded. It
+// reports false when the run was cancelled before the result; the findings stay
+// recorded, and nothing follows the scan.
+func (s *Server) finishQueuedLocalScanJob(ctx context.Context, job workflowJobRecord, completedNodeID int64, result localScanResult, runSummary map[string]any, nodes []workflow.NodeResult) (bool, error) {
 	runSummary["failures"] = result.Failures
-	if _, err := tx.ExecContext(ctx, `UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'cancelled'`, result.Status, mustJSON(runSummary), job.RunID); err != nil {
-		return err
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: completedNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(result.Status),
-		Type: "local_library_scan.completed", Message: "Local library scan " + result.Status, Detail: runSummary,
-	}); err != nil {
-		return err
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, result.Status, result.Failures); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "\n"), TriggerError: strings.Join(result.Failures, "; "),
+		Progress: &workflow.JobProgress{Current: result.ScannedFiles, Total: result.ScannedFiles}, Summary: runSummary, Nodes: nodes,
+		Checkpoint: map[string]any{"phase": "completed", "detail": runSummary, "progressCurrent": result.ScannedFiles, "progressTotal": result.ScannedFiles},
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: completedNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(result.Status),
+			Type: "local_library_scan.completed", Message: "Local library scan " + result.Status, Detail: runSummary,
+		})
+	})
 }
 
 func (s *Server) enqueueDLsiteMetadataSync(ctx context.Context, triggerType string, triggerReason string) (metasync.DLsiteSyncResult, error) {
@@ -760,11 +735,6 @@ func (s *Server) executeDLsiteMetadataSyncJob(ctx context.Context, job workflowJ
 }
 
 func (s *Server) finishQueuedDLsiteMetadataSyncJob(ctx context.Context, job workflowJobRecord, nodeIDs map[string]int64, result metasync.DLsiteSyncResult) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	summary := map[string]any{
 		"target_works": result.TargetWorks, "synced_works": result.SyncedWorks,
 		"skipped_works": result.SkippedWorks, "failed_works": result.FailedWorks,
@@ -772,45 +742,31 @@ func (s *Server) finishQueuedDLsiteMetadataSyncJob(ctx context.Context, job work
 		"review_candidates": result.ReviewCandidates, "failures": result.Failures,
 	}
 	errorMessage := strings.Join(result.Failures, "\n")
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, error_message = '', finished_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, mustJSON(map[string]any{"target_works": result.TargetWorks}), nodeIDs["select"]); err != nil {
+	targets := map[string]any{"target_works": result.TargetWorks}
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: result.Status, ErrorMessage: errorMessage, TriggerError: strings.Join(result.Failures, "; "),
+		Progress: &workflow.JobProgress{Current: result.SyncedWorks, Total: result.TargetWorks}, Summary: summary,
+		Checkpoint: map[string]any{"phase": "completed", "detail": summary, "progressCurrent": result.SyncedWorks, "progressTotal": result.TargetWorks},
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: nodeIDs["select"], Status: "succeeded", Output: targets},
+			{NodeRunID: nodeIDs["sync"], Input: targets, Output: summary, ErrorMessage: errorMessage},
+		},
+	}, func(tx *sql.Tx) error {
+		if err := insertDLsiteReviewCandidates(ctx, tx, job.RunID, nodeIDs["sync"], result.ReviewCandidates); err != nil {
+			return err
+		}
+		if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: nodeIDs["sync"], JobID: job.ID, Level: eventLevelForWorkflowStatus(result.Status),
+			Type: "metadata_sync.completed", Message: "Metadata sync " + result.Status, Detail: summary,
+		}); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE workflow_notification
+			SET status = CASE WHEN ? = 'succeeded' THEN 'succeeded' ELSE 'failed' END
+			WHERE workflow_run_id = ? AND notification_type = 'metadata_onboarding'`, result.Status, job.RunID)
 		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run SET status = ?, input_json = ?, output_json = ?, error_message = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, result.Status, mustJSON(map[string]any{"target_works": result.TargetWorks}), mustJSON(summary), errorMessage, nodeIDs["sync"]); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND status <> 'cancelled'
-	`, result.Status, result.SyncedWorks, result.TargetWorks, errorMessage,
-		mustJSON(map[string]any{"phase": "completed", "detail": summary, "progressCurrent": result.SyncedWorks, "progressTotal": result.TargetWorks}), job.ID); err != nil {
-		return err
-	}
-	if err := insertDLsiteReviewCandidates(ctx, tx, job.RunID, nodeIDs["sync"], result.ReviewCandidates); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'cancelled'`, result.Status, mustJSON(summary), job.RunID); err != nil {
-		return err
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: nodeIDs["sync"], JobID: job.ID, Level: eventLevelForWorkflowStatus(result.Status),
-		Type: "metadata_sync.completed", Message: "Metadata sync " + result.Status, Detail: summary,
-	}); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE workflow_notification
-		SET status = CASE WHEN ? = 'succeeded' THEN 'succeeded' ELSE 'failed' END
-		WHERE workflow_run_id = ? AND notification_type = 'metadata_onboarding'`, result.Status, job.RunID); err != nil {
-		return err
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, result.Status, result.Failures); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
+	return err
 }
 
 func insertDLsiteReviewCandidates(ctx context.Context, tx *sql.Tx, runID int64, nodeRunID int64, candidates []metasync.DLsiteReviewCandidate) error {
@@ -829,34 +785,12 @@ func insertDLsiteReviewCandidates(ctx context.Context, tx *sql.Tx, runID int64, 
 	return nil
 }
 
-// runTriggersSQL selects the trigger that queued a run and every trigger whose
-// request joined it.
-const runTriggersSQL = `(
-	SELECT trigger_id FROM workflow_run WHERE id = ?
-	UNION
-	SELECT joined.value FROM workflow_run, json_each(workflow_run.input_json, '$.joined_trigger_ids') AS joined
-	WHERE workflow_run.id = ? AND json_valid(workflow_run.input_json)
-)`
-
 func updateTriggerForQueuedSystemRun(ctx context.Context, tx *sql.Tx, runID int64, status string, failures []string) error {
 	// A cancelled run leaves its triggers as the cancellation left them.
 	if cancelled, err := workflowRunCancelledTx(ctx, tx, runID); err != nil || cancelled {
 		return err
 	}
-	if status == "succeeded" {
-		_, err := tx.ExecContext(ctx, `
-			UPDATE workflow_trigger SET last_success_at = CURRENT_TIMESTAMP, last_error_message = '', updated_at = CURRENT_TIMESTAMP
-			WHERE id IN `+runTriggersSQL, runID, runID)
-		return err
-	}
-	message := strings.Join(failures, "; ")
-	if message == "" {
-		message = "workflow completed with status " + status
-	}
-	_, err := tx.ExecContext(ctx, `
-		UPDATE workflow_trigger SET last_error_message = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id IN `+runTriggersSQL, message, runID, runID)
-	return err
+	return workflow.RecordTriggerResultTx(ctx, tx, runID, status, strings.Join(failures, "; "))
 }
 
 // joinQueuedLocalScanTx adds a joining request's trigger to a queued complete

@@ -270,7 +270,7 @@ func (s *Server) executeRemoteMediaCacheJob(ctx context.Context, job workflowJob
 	}
 	releaseCacheLock, err := s.acquireCachePathLock(ctx, target.CachePath)
 	if err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	defer releaseCacheLock()
@@ -278,7 +278,7 @@ func (s *Server) executeRemoteMediaCacheJob(ctx context.Context, job workflowJob
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	} else if ok {
-		if err := s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", target.CachePath, "", 0); err != nil {
+		if err := s.finishMediaCacheRun(ctx, job, "succeeded", target.CachePath, "", 0); err != nil {
 			return err
 		}
 		releaseCacheLock()
@@ -287,20 +287,20 @@ func (s *Server) executeRemoteMediaCacheJob(ctx context.Context, job workflowJob
 	}
 	targetPath, err := safeCachePath(s.cfg.CacheRoot, target.CachePath)
 	if err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	if info, statErr := os.Stat(targetPath); statErr == nil && fileMatchesKnownSize(targetPath, sqlutil.Int64(target.SizeBytes), s.recordedFileSize(ctx, "cache", target.SourceID, target.CachePath)) {
 		cacheLocationID, upsertErr := s.upsertCacheLocation(ctx, target.MediaItemID, target.SourceID, target.CachePath, target.RemoteHash, sqlutil.Int64(target.SizeBytes), sqlutil.Int64(target.DurationSeconds), info.Size())
 		if upsertErr != nil {
-			logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, upsertErr.Error(), 0))
+			logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, upsertErr.Error(), 0))
 			return upsertErr
 		}
-		if finishErr := s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", target.CachePath, "", info.Size()); finishErr != nil {
+		if finishErr := s.finishMediaCacheRun(ctx, job, "succeeded", target.CachePath, "", info.Size()); finishErr != nil {
 			return finishErr
 		}
 		releaseCacheLock()
@@ -309,7 +309,7 @@ func (s *Server) executeRemoteMediaCacheJob(ctx context.Context, job workflowJob
 	}
 	source, err := s.loadRemoteSourceForUse(ctx, target.SourceID)
 	if err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "download", map[string]any{"cachePath": target.CachePath}, 0, 1)
@@ -317,16 +317,16 @@ func (s *Server) executeRemoteMediaCacheJob(ctx context.Context, job workflowJob
 		MaxBytes: s.remoteMediaDownloadLimitBytes(ctx),
 	})
 	if err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	cacheLocationID, err := s.upsertCacheLocation(ctx, target.MediaItemID, target.SourceID, target.CachePath, target.RemoteHash, sqlutil.Int64(target.SizeBytes), sqlutil.Int64(target.DurationSeconds), written)
 	if err != nil {
-		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "failed", target.CachePath, err.Error(), 0))
+		logWorkflowWriteError(ctx, "finish media cache run", job, s.finishMediaCacheRun(ctx, job, "failed", target.CachePath, err.Error(), 0))
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "register", map[string]any{"cachePath": target.CachePath, "bytes": written}, 1, 1)
-	if err := s.finishMediaCacheRun(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", target.CachePath, "", written); err != nil {
+	if err := s.finishMediaCacheRun(ctx, job, "succeeded", target.CachePath, "", written); err != nil {
 		return err
 	}
 	releaseCacheLock()
@@ -454,46 +454,17 @@ func (s *Server) upsertCacheLocation(ctx context.Context, mediaItemID int64, sou
 	return id, nil
 }
 
-func (s *Server) finishMediaCacheRun(ctx context.Context, runID int64, nodeID int64, jobID int64, status string, cacheRelPath string, errorMessage string, written int64) error {
-	output := mustJSON(map[string]any{"cache_path": cacheRelPath, "bytes": written})
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE workflow_node_run
-		SET status = ?,
-			output_json = ?,
-			error_message = ?,
-			finished_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, status, output, errorMessage, nodeID); err != nil {
-		return err
+func (s *Server) finishMediaCacheRun(ctx context.Context, job workflowJobRecord, status string, cacheRelPath string, errorMessage string, written int64) error {
+	output := map[string]any{"cache_path": cacheRelPath, "bytes": written}
+	progress := workflow.JobProgress{Total: 1}
+	if status == "succeeded" {
+		progress.Current = 1
 	}
-	progress := 1
-	if status != "succeeded" {
-		progress = 0
-	}
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = ?,
-			progress_current = ?,
-			progress_total = 1,
-			error_message = ?,
-			locked_by = '',
-			locked_at = NULL,
-			heartbeat_at = NULL,
-			updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, status, progress, errorMessage, jobID); err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE workflow_run
-		SET status = ?,
-			summary_json = ?,
-			finished_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, status, output, runID); err != nil {
-		return err
-	}
-	return nil
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: errorMessage, Progress: &progress, Summary: output,
+		Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: output, ErrorMessage: errorMessage}},
+	}, nil)
+	return err
 }
 
 func cacheMediaRelPath(sourceCode string, workCode string, remotePath string) string {

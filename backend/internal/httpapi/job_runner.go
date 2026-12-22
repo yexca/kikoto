@@ -36,6 +36,11 @@ type workflowJobRecord struct {
 	ResourceKey    string
 }
 
+// lease is the claim the executor holds on the job.
+func (job workflowJobRecord) lease() workflow.JobLease {
+	return workflow.JobLease{JobID: job.ID, RunID: job.RunID, NodeRunID: job.NodeRunID, LockedBy: job.LockedBy}
+}
+
 // StartJobRunner runs the background workers until ctx ends. A worker that
 // panics starts again, so one defect does not stop the queue.
 func (s *Server) StartJobRunner(ctx context.Context) {
@@ -183,17 +188,9 @@ func changesLibraryFolders(resourceKey, workerType string) bool {
 	return resourceKey == mediaCleanupResourceKey || workerType == "local_library_scan"
 }
 
-func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobRecord) (runErr error) {
-	// A panicking executor becomes a failed job instead of stopping the
-	// service; the runner then settles the lease it left behind.
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			slog.Error("workflow job panicked", "run_id", job.RunID, "job_id", job.ID, "worker_type", job.WorkerType, "panic", recovered, "stack", string(debug.Stack()))
-			runErr = errWorkflowJobPanicked
-		}
-	}()
-	ctx = metasync.WithWorkflowRun(ctx, job.RunID)
-	executors := map[string]func(context.Context, workflowJobRecord) error{
+// workflowJobExecutors maps each worker type to the executor of its jobs.
+func (s *Server) workflowJobExecutors() map[string]func(context.Context, workflowJobRecord) error {
+	return map[string]func(context.Context, workflowJobRecord) error{
 		"llm_translation":             s.stopLLMTranslationJob,
 		aiTranslationWorkerType:       s.executeAITranslationJob,
 		asrWorkerType:                 s.executeASRTranscriptionJob,
@@ -226,7 +223,19 @@ func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobR
 		databaseOptimizeWorkerType:    s.executeDatabaseOptimizeJob,
 		databaseBackupWorkerType:      s.executeDatabaseBackupJob,
 	}
-	executor := executors[job.WorkerType]
+}
+
+func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobRecord) (runErr error) {
+	// A panicking executor becomes a failed job instead of stopping the
+	// service; the runner then settles the lease it left behind.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			slog.Error("workflow job panicked", "run_id", job.RunID, "job_id", job.ID, "worker_type", job.WorkerType, "panic", recovered, "stack", string(debug.Stack()))
+			runErr = errWorkflowJobPanicked
+		}
+	}()
+	ctx = metasync.WithWorkflowRun(ctx, job.RunID)
+	executor := s.workflowJobExecutors()[job.WorkerType]
 	if executor != nil {
 		return executor(ctx, job)
 	}
@@ -411,9 +420,7 @@ func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobReco
 func (s *Server) releaseDisconnectedInlineJob(ctx context.Context, job workflowJobRecord) bool {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workflowJobSettleTimeout)
 	defer cancel()
-	released, err := s.workflowStore.ReleaseDisconnectedJob(releaseCtx, workflow.JobLease{
-		JobID: job.ID, RunID: job.RunID, NodeRunID: job.NodeRunID, LockedBy: job.LockedBy,
-	})
+	released, err := s.workflowStore.ReleaseDisconnectedJob(releaseCtx, job.lease())
 	if err != nil {
 		slog.Error("requeue workflow job after its request ended", "run_id", job.RunID, "job_id", job.ID, "error", err)
 		return false
@@ -677,6 +684,9 @@ func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecor
 	return settled, err
 }
 
+// failWorkflowRunTx fails an active run and its unfinished nodes and shows the
+// failure on the run's trigger. A run that already ended, such as a cancelled
+// one, keeps its result, and so does its trigger.
 func failWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID int64, message string) error {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE workflow_node_run
@@ -689,14 +699,18 @@ func failWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID int64, message str
 	`, message, runID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
+	result, err := tx.ExecContext(ctx, `
 		UPDATE workflow_run
 		SET status = 'failed',
 			summary_json = ?,
 			finished_at = CURRENT_TIMESTAMP
 		WHERE id = ?
 			AND status IN ('queued', 'running')
-	`, mustJSON(map[string]any{"error": message}), runID); err != nil {
+	`, mustJSON(map[string]any{"error": message}), runID)
+	if err != nil {
+		return err
+	}
+	if failed, err := result.RowsAffected(); err != nil || failed == 0 {
 		return err
 	}
 	return updateWorkflowTriggerFailure(ctx, tx, runID, message)

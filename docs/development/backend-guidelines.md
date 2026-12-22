@@ -14,6 +14,12 @@
   request body goes through `decodeOptionalJSONBody`, which answers 400 for a
   malformed body. A stored JSON read that tolerates an unreadable value says
   why in a comment and has an entry in `scripts/check-go-dropped-errors.go`.
+- A new executor records its result through `finishClaimedJob`, or through
+  `workflow.FinishJobTx` in the transaction that writes its domain state, and
+  starts nothing that follows from the result when either reports false. Add the
+  result to `lateResults` in `job_late_result_test.go`, which fails for a worker
+  type it does not cover
+  ([Service Stop and Restart](../architecture/workflows/fetch-queue-and-review.md#service-stop-and-restart)).
 - A panic in a goroutine outside a request ends the process, and the recover of
   a workflow job does not reach the goroutines that job starts. A new goroutine
   handles its own panic through `internal/panicguard`: work someone waits for

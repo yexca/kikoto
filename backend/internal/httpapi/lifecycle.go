@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/panicguard"
-	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // ErrShuttingDown is the cancellation cause of work interrupted by a service
@@ -95,9 +94,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 func (s *Server) releaseShutdownInterruptedJob(ctx context.Context, job workflowJobRecord) bool {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), interruptedJobReleaseTimeout)
 	defer cancel()
-	released, err := s.workflowStore.ReleaseInterruptedJob(releaseCtx, workflow.JobLease{
-		JobID: job.ID, RunID: job.RunID, NodeRunID: job.NodeRunID, LockedBy: job.LockedBy,
-	}, "interrupted by service stop")
+	released, err := s.workflowStore.ReleaseInterruptedJob(releaseCtx, job.lease(), "interrupted by service stop")
 	if err != nil {
 		// Startup recovery still settles the job from its expired lease.
 		slog.Error("release interrupted workflow job", "run_id", job.RunID, "job_id", job.ID, "error", err)

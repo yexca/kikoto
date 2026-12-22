@@ -27,6 +27,9 @@
 - Queued workflow jobs start as soon as a worker is free instead of up to two
   seconds later, and an idle server no longer writes to its database every two
   seconds.
+- A run cancelled just as its job finishes stays cancelled. Some jobs, such as
+  Track, media caching, and metadata refresh, could turn it into a finished run
+  or leave its trigger showing a result.
 - A server log line for a failed request names its method, route, status, and
   a request id, which the response returns in `X-Kikoto-Request-Id`. A request
   that takes 5 seconds or more to start its response is logged as a warning.

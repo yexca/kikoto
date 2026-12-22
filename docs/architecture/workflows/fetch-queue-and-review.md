@@ -148,13 +148,15 @@ archive moved before its review candidate was saved is recovered on retry.
 The completed manifest, retired remote-stream identities, node results, job
 lease release, and run result commit together. Rollback backups are removed
 only after that commit. Startup also repairs a completed manifest whose job or
-run result was left unfinished. Simple workflow result writes likewise commit
-their node, job, and run states in one transaction, so an interrupted write
-keeps the lease for the runner's settlement path. A run cancelled before its
-job records a result keeps its cancellation, as do its job and nodes. A Fetch
-is cancelled only until its publication starts placing files; a cancellation
-that arrives later leaves it to publish, register its files, succeed, and
-queue its follow-up.
+run result was left unfinished. Every other job likewise commits its node, job,
+and run states in one transaction, so an interrupted write keeps the lease for
+the runner's settlement path. A run cancelled before its job records a result
+keeps its cancellation, as do its job and nodes, and its trigger's last result
+stays as it was. State that is true whatever became of the run is still
+recorded, such as the folders a scan found or the files a cleanup deleted. A
+Fetch is cancelled only until its publication starts placing files; a
+cancellation that arrives later leaves it to publish, register its files,
+succeed, and queue its follow-up.
 
 ### Fetch Publication
 

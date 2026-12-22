@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func workflowNodeIDsByNodeID(ctx context.Context, db *sqlutil.DB, runID int64) (map[string]int64, error) {
@@ -73,6 +74,33 @@ func finishWorkflowRunSimple(ctx context.Context, db *sqlutil.DB, runID int64, n
 		return err
 	}
 	return tx.Commit()
+}
+
+// finishClaimedJob commits a claimed job's result in one transaction with what
+// record adds to it, such as the run's completion event; record may be nil. It
+// reports false, having written nothing, when the job no longer holds its lease
+// or its run was cancelled, and the executor then starts nothing that follows
+// from the result. New finishes use it, or workflow.FinishJobTx when they write
+// domain state before the result, instead of the helpers below.
+func (s *Server) finishClaimedJob(ctx context.Context, job workflowJobRecord, result workflow.JobResult, record func(tx *sql.Tx) error) (bool, error) {
+	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), result)
+	if err != nil || !settled {
+		return false, err
+	}
+	if record != nil {
+		if err := record(tx); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // workflowJobResult is the final result a job records for its node, itself,
