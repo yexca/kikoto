@@ -174,9 +174,8 @@ func (s *Server) settleJobCancelledWhileWaitingForLibrary(ctx context.Context, j
 	if cancelled, err := s.mediaCleanupRunCancelled(ctx, job.RunID); err != nil || !cancelled {
 		return
 	}
-	if job.WorkerType == workFolderEditWorkerType {
-		// A settlement that does not start here runs at the next start.
-		s.Go(func(ctx context.Context) { s.settleCancelledWorkFolderEdit(ctx, job.RunID) })
+	if after := s.workflowJobTypes()[job.WorkerType].AfterCancel; after != nil {
+		after(ctx, job.RunID, false)
 		return
 	}
 	logWorkflowWriteError(ctx, "restore cleanup folders", job, s.restoreMediaCleanupFolders(ctx, job.RunID))
@@ -186,43 +185,6 @@ func (s *Server) settleJobCancelledWhileWaitingForLibrary(ctx context.Context, j
 // and so holds Server.mediaCleanupMu while it runs.
 func changesLibraryFolders(resourceKey, workerType string) bool {
 	return resourceKey == mediaCleanupResourceKey || workerType == "local_library_scan"
-}
-
-// workflowJobExecutors maps each worker type to the executor of its jobs.
-func (s *Server) workflowJobExecutors() map[string]func(context.Context, workflowJobRecord) error {
-	return map[string]func(context.Context, workflowJobRecord) error{
-		"llm_translation":             s.stopLLMTranslationJob,
-		aiTranslationWorkerType:       s.executeAITranslationJob,
-		asrWorkerType:                 s.executeASRTranscriptionJob,
-		"remote_source_track":         s.executeRemoteWorkTrackJob,
-		"remote_bulk_action":          s.executeRemoteBulkActionJob,
-		"remote_work_fetch":           s.executeRemoteWorkFetchJob,
-		"remote_media_cache":          s.executeRemoteMediaCacheJob,
-		"local_library_scan":          s.executeLocalScanJob,
-		recordScanWorkerType:          s.executeRecordScanJob,
-		recordProbeWorkerType:         s.executeRecordProbeJob,
-		localMediaIndexWorkerType:     s.executeLocalMediaIndexJob,
-		sourcePresenceCheckWorkerType: s.executeSourcePresenceCheckJob,
-		"metadata_sync":               s.executeDLsiteMetadataSyncJob,
-		"metadata_family_sync":        s.executeWorkMetadataSyncJob,
-		genreNameWorkerType:           s.executeGenreNameLearningJob,
-		"media_cache_limit_cleanup":   s.executeMediaCacheLimitCleanupJob,
-		"media_cache_cleanup":         s.executeMediaCacheCleanupJob,
-		"local_media_delete":          s.executeLocalMediaDeleteJob,
-		"local_location_cleanup":      s.executeLocalLocationCleanupJob,
-		"media_location_cleanup":      s.executeMediaLocationCleanupJob,
-		workFolderEditWorkerType:      s.executeWorkFolderEditJob,
-		"cache_orphan_cleanup":        s.executeCacheOrphanCleanupJob,
-		"unlinked_work_source_check":  s.executeUnlinkedWorkSourceCheckJob,
-		"custom_workflow":             s.executeWorkflowGraphJob,
-		"availability_watch":          s.executeAvailabilityWatchJob,
-		creatorSubscriptionWorkerType: s.executeCreatorSubscriptionRefreshJob,
-		rankingPullWorkerType:         s.executeRankingPullJob,
-		"shown_works_metadata_sync":   s.executeShownWorksMetadataSyncJob,
-		"shown_works_source_check":    s.executeShownWorksSourceCheckJob,
-		databaseOptimizeWorkerType:    s.executeDatabaseOptimizeJob,
-		databaseBackupWorkerType:      s.executeDatabaseBackupJob,
-	}
 }
 
 func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobRecord) (runErr error) {
@@ -235,9 +197,8 @@ func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobR
 		}
 	}()
 	ctx = metasync.WithWorkflowRun(ctx, job.RunID)
-	executor := s.workflowJobExecutors()[job.WorkerType]
-	if executor != nil {
-		return executor(ctx, job)
+	if run := s.workflowJobTypes()[job.WorkerType].Run; run != nil {
+		return run(ctx, job)
 	}
 	message := "unsupported workflow job type: " + job.WorkerType
 	if err := s.failClaimedWorkflowJob(ctx, job, message); err != nil {
@@ -247,8 +208,8 @@ func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobR
 }
 
 func (s *Server) handleWorkflowJobResult(ctx context.Context, jobCtx context.Context, job workflowJobRecord, runErr error) error {
-	if job.WorkerType == rankingPullWorkerType {
-		defer s.reconcileInterruptedRankingSchedulesBestEffort(ctx)
+	if after := s.workflowJobTypes()[job.WorkerType].AfterAttempt; after != nil {
+		defer after(ctx)
 	}
 	if shutdownInterrupted(jobCtx) && s.releaseShutdownInterruptedJob(ctx, job) {
 		return nil
@@ -276,7 +237,7 @@ func (s *Server) handleWorkflowJobResult(ctx context.Context, jobCtx context.Con
 	if s.settleUnfinishedWorkflowJob(settleCtx, jobCtx, job, runErr) && runErr == nil {
 		runErr = errWorkflowJobResultMissing
 	}
-	s.notifyWorkflowJobCompletion(settleCtx, job, runErr)
+	s.afterWorkflowJobEnd(settleCtx, job, runErr)
 	if runErr != nil {
 		var runStatus string
 		if statusErr := s.db.QueryRowContext(context.WithoutCancel(ctx), "SELECT status FROM workflow_run WHERE id = ?", job.RunID).Scan(&runStatus); statusErr == nil && runStatus == "cancelled" {
@@ -286,36 +247,10 @@ func (s *Server) handleWorkflowJobResult(ctx context.Context, jobCtx context.Con
 	return runErr
 }
 
-func (s *Server) notifyWorkflowJobCompletion(ctx context.Context, job workflowJobRecord, runErr error) {
-	status := "succeeded"
-	if runErr != nil {
-		status = "failed"
-	}
-	switch job.WorkerType {
-	case "metadata_sync", "metadata_family_sync", "custom_workflow", shownWorksMetadataSyncWorkflowCode:
-		// A sync may have learned new genre ids; learn their preferred-language
-		// names in the background without delaying this job's settlement.
-		s.queueGenreNameLearning(ctx, "metadata_sync")
-	case "remote_work_fetch":
-		var payload remoteWorkFetchJobPayload
-		if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err == nil {
-			if err := s.createRemoteFetchNotification(ctx, job.RunID, status, payload); err != nil {
-				slog.Error("create remote fetch notification", "run_id", job.RunID, "error", err)
-			}
-		}
-	case "remote_source_track":
-		var payload remoteWorkTrackJobPayload
-		if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err == nil {
-			if err := s.createRemoteTrackNotification(ctx, job.RunID, status, payload); err != nil {
-				slog.Error("create remote track notification", "run_id", job.RunID, "error", err)
-			}
-		}
-	}
-}
-
 var (
 	errWorkflowJobQueued        = errors.New("workflow job is queued")
 	errWorkflowJobPanicked      = errors.New("workflow job stopped unexpectedly")
+	errWorkflowJobLeaseLost     = errors.New("workflow job no longer holds its lease")
 	errWorkflowJobResultMissing = errors.New("workflow job ended without recording its result")
 )
 
@@ -354,33 +289,37 @@ func (s *Server) settleUnfinishedWorkflowJob(ctx context.Context, jobCtx context
 // it is settled, like a claimed job; while another job, a Fetch publication, or
 // a custom work holds it, the operation stays queued for the background worker.
 // Its caller queues the job without waking a worker, so no worker claims it
-// first; an operation that stays queued wakes one here.
-func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobRecord) (_ context.Context, _ context.CancelFunc, err error) {
+// first; an operation that stays queued wakes one here. It returns the claimed
+// job, whose lease the operation records its result under.
+func (s *Server) leaseInlineWorkflowJob(ctx context.Context, jobID int64) (_ workflowJobRecord, _ context.Context, _ context.CancelFunc, err error) {
 	defer func() {
 		if err != nil {
 			s.workflowStore.WakeJobWorker()
 		}
 	}()
+	refuse := func(err error) (workflowJobRecord, context.Context, context.CancelFunc, error) {
+		return workflowJobRecord{}, ctx, func() {}, err
+	}
 	s.layoutMigrationMu.Lock()
 	defer s.layoutMigrationMu.Unlock()
 	if s.layoutMigrationActive.Load() {
-		return ctx, func() {}, errWorkflowJobQueued
+		return refuse(errWorkflowJobQueued)
 	}
 	s.workflowClaimMu.Lock()
 	defer s.workflowClaimMu.Unlock()
-	next, ok, err := s.startableWorkflowJobLocked(ctx, job.ID)
+	next, ok, err := s.startableWorkflowJobLocked(ctx, jobID)
 	if err != nil {
-		return ctx, func() {}, err
+		return refuse(err)
 	}
 	if !ok {
-		return ctx, func() {}, errWorkflowJobQueued
+		return refuse(errWorkflowJobQueued)
 	}
 	holdsLibrary := changesLibraryFolders(next.ResourceKey, next.WorkerType)
 	if holdsLibrary && !s.mediaCleanupMu.TryLock() {
-		return ctx, func() {}, errWorkflowJobQueued
+		return refuse(errWorkflowJobQueued)
 	}
 	lease := s.workflowLeases.reserve()
-	claimed, ok, err := s.claimWorkflowJobLocked(ctx, lease, job.ID)
+	job, ok, err := s.claimWorkflowJobLocked(ctx, lease, jobID)
 	if err != nil || !ok {
 		s.workflowLeases.release(lease)
 		if holdsLibrary {
@@ -389,12 +328,11 @@ func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobReco
 		if err == nil {
 			err = errWorkflowJobQueued
 		}
-		return ctx, func() {}, err
+		return refuse(err)
 	}
-	job = claimed
 	jobCtx, stop := s.startWorkflowJobHeartbeat(ctx, job)
 	s.workflowLeases.activate(lease, job.RunID, job.ID, stop)
-	return jobCtx, func() {
+	return job, jobCtx, func() {
 		// A queued job this one held back may start once it is settled.
 		defer s.workflowStore.WakeJobWorker()
 		if holdsLibrary {
@@ -480,8 +418,8 @@ func (s *Server) requeueWorkflowJob(ctx context.Context, job workflowJobRecord, 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if job.WorkerType == "remote_work_fetch" {
-		if err := prepareRemoteFetchRetry(ctx, tx, job, reason); err != nil {
+	if prepare := s.workflowJobTypes()[job.WorkerType].OnRequeueTx; prepare != nil {
+		if err := prepare(ctx, tx, job, reason); err != nil {
 			return err
 		}
 	}
@@ -612,39 +550,15 @@ func (s *Server) updateWorkflowJobCheckpoint(ctx context.Context, jobID int64, p
 	})
 }
 
+// failClaimedWorkflowJob is workflow.Store.FailJob for a job this runner
+// claimed.
 func (s *Server) failClaimedWorkflowJob(ctx context.Context, job workflowJobRecord, message string) error {
-	message = strings.TrimSpace(message)
-	if message == "" {
-		message = "workflow job failed"
-	}
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = 'failed',
-			error_message = ?,
-			locked_by = '',
-			locked_at = NULL,
-			heartbeat_at = NULL,
-			updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-			AND status = 'running'
-			AND NOT EXISTS (SELECT 1 FROM workflow_run WHERE id = ? AND status = 'cancelled')
-	`, message, job.ID, job.RunID); err != nil {
-		return err
-	}
-	if err := failWorkflowRunTx(ctx, tx, job.RunID, message); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.workflowStore.FailJob(ctx, job.lease(), message)
 }
 
-// failLeasedWorkflowJob fails the job and its run only while the job is still
-// running under the lease in job.LockedBy. It reports false without changing
-// anything when the job already left that state.
+// failLeasedWorkflowJob fails a job its executor left running and notes that
+// no result was recorded. It reports false without changing anything when the
+// job already left that state.
 func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecord, message string) (bool, error) {
 	settled := false
 	err := withDatabaseBusyRetry(ctx, func() error {
@@ -653,20 +567,7 @@ func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecor
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		result, err := tx.ExecContext(ctx, `
-			UPDATE workflow_job
-			SET status = 'failed', error_message = ?, locked_by = '', locked_at = NULL, heartbeat_at = NULL,
-				updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running' AND locked_by = ?
-		`, message, job.ID, job.LockedBy)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
-		if err != nil || affected == 0 {
-			return err
-		}
-		if err := failWorkflowRunTx(ctx, tx, job.RunID, message); err != nil {
+		if failed, err := workflow.FailJobTx(ctx, tx, job.lease(), message); err != nil || !failed {
 			return err
 		}
 		if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
@@ -682,38 +583,6 @@ func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecor
 		return nil
 	})
 	return settled, err
-}
-
-// failWorkflowRunTx fails an active run and its unfinished nodes and shows the
-// failure on the run's trigger. A run that already ended, such as a cancelled
-// one, keeps its result, and so does its trigger.
-func failWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID int64, message string) error {
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run
-		SET status = 'failed',
-			error_message = CASE WHEN error_message <> '' THEN error_message ELSE ? END,
-			finished_at = CURRENT_TIMESTAMP
-		WHERE workflow_run_id = ?
-			AND status IN ('queued', 'running')
-			AND NOT EXISTS (SELECT 1 FROM workflow_run AS run WHERE run.id = workflow_node_run.workflow_run_id AND run.status = 'cancelled')
-	`, message, runID); err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, `
-		UPDATE workflow_run
-		SET status = 'failed',
-			summary_json = ?,
-			finished_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-			AND status IN ('queued', 'running')
-	`, mustJSON(map[string]any{"error": message}), runID)
-	if err != nil {
-		return err
-	}
-	if failed, err := result.RowsAffected(); err != nil || failed == 0 {
-		return err
-	}
-	return updateWorkflowTriggerFailure(ctx, tx, runID, message)
 }
 
 func (s *Server) startWorkflowJobHeartbeat(ctx context.Context, job workflowJobRecord) (context.Context, context.CancelFunc) {

@@ -118,7 +118,7 @@ func (s *Server) enqueueLocalScanWithPayload(ctx context.Context, triggerType st
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: discoverNodeID, WorkerType: "local_library_scan", Status: "queued",
-		Priority: workflowJobPriorityForTrigger(triggerType), ResourceKey: "local:scan", Payload: payload,
+		Priority: workflow.JobPriorityForTrigger(triggerType), ResourceKey: "local:scan", Payload: payload,
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 3,
 	})
 	if err != nil {
@@ -194,7 +194,7 @@ func (s *Server) executeFullLocalScanJob(ctx context.Context, job workflowJobRec
 	scope = scope.withUnreadableFolders(scanSummary.UnreadableFolders)
 	workFolders = scope.filterFolders(workFolders)
 	scanSummary.DetectedWorks = len(workFolders)
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -650,7 +650,7 @@ func (s *Server) enqueueDLsiteMetadataSyncWithInput(ctx context.Context, trigger
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: selectNodeID, WorkerType: "metadata_sync", Status: "queued",
-		Priority: workflowJobPriorityForTrigger(triggerType), ResourceKey: "metadata:provider",
+		Priority: workflow.JobPriorityForTrigger(triggerType), ResourceKey: "metadata:provider",
 		// MaxRetries counts requeues after the first attempt: timeout/failure
 		// therefore gets at most two retries, for three total attempts.
 		Payload: input, Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 2,
@@ -665,12 +665,12 @@ func (s *Server) enqueueDLsiteMetadataSyncWithInput(ctx context.Context, trigger
 }
 
 func (s *Server) executeDLsiteMetadataSyncJob(ctx context.Context, job workflowJobRecord) error {
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE workflow_node_run SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?`, nodeIDs["sync"]); err != nil {
+	if err := s.startJobNode(ctx, job, nodeIDs["sync"]); err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
@@ -783,14 +783,6 @@ func insertDLsiteReviewCandidates(ctx context.Context, tx *sql.Tx, runID int64, 
 		}
 	}
 	return nil
-}
-
-func updateTriggerForQueuedSystemRun(ctx context.Context, tx *sql.Tx, runID int64, status string, failures []string) error {
-	// A cancelled run leaves its triggers as the cancellation left them.
-	if cancelled, err := workflowRunCancelledTx(ctx, tx, runID); err != nil || cancelled {
-		return err
-	}
-	return workflow.RecordTriggerResultTx(ctx, tx, runID, status, strings.Join(failures, "; "))
 }
 
 // joinQueuedLocalScanTx adds a joining request's trigger to a queued complete

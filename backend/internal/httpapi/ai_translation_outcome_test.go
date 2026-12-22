@@ -186,9 +186,12 @@ func TestAITranslationCancellationKeepsTheUnknownResultOfAFailedAnswer(t *testin
 			t.Error(err)
 			return
 		}
-		run, err := fixture.server.loadWorkflowRunTx(ctx, tx, runID)
+		types, err := fixture.server.runJobTypes(ctx, tx, runID)
 		if err == nil {
-			_, err = fixture.server.cancelWorkflowRunTx(ctx, tx, run, runID)
+			var run workflowRunRecord
+			if run, err = fixture.server.loadWorkflowRunTx(ctx, tx, runID); err == nil {
+				_, err = cancelWorkflowRunTx(ctx, tx, run, runID, types)
+			}
 		}
 		if err == nil {
 			err = tx.Commit()

@@ -113,7 +113,7 @@ func (s *Server) queueGenreNameLearning(ctx context.Context, reason string) {
 // the job runs. Each answered request is committed as it completes, so a
 // retried or resumed job continues from the remaining unnamed genres.
 func (s *Server) executeGenreNameLearningJob(ctx context.Context, job workflowJobRecord) error {
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -175,36 +175,16 @@ func (s *Server) startGenreNameLearning(ctx context.Context, job workflowJobReco
 }
 
 func (s *Server) finishGenreNameLearningJob(ctx context.Context, job workflowJobRecord, learnNodeID int64, status string, pending int, result metasync.GenreNameLearningResult) error {
-	output := mustJSON(result)
 	done := max(0, pending-result.Remaining)
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	// Guards keep a run that was cancelled while learning cancelled.
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{`UPDATE workflow_node_run SET status = ?, output_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, learnNodeID}},
-		{`UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running'`, []any{status, done, pending, strings.Join(result.Failures, "\n"),
-			mustJSON(map[string]any{"phase": "completed", "detail": result, "progressCurrent": done, "progressTotal": pending}), job.ID}},
-		{`UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: learnNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
-		Type: "metadata.genre_names_learned", Message: "Tag name learning " + status, Detail: result,
-	}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: strings.Join(result.Failures, "\n"),
+		Nodes:    []workflow.NodeResult{{NodeRunID: learnNodeID, Output: result}},
+		Progress: &workflow.JobProgress{Current: done, Total: pending}, Checkpoint: completedJobCheckpoint(result, done, pending), Summary: result,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: learnNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
+			Type: "metadata.genre_names_learned", Message: "Tag name learning " + status, Detail: result,
+		})
+	})
+	return err
 }

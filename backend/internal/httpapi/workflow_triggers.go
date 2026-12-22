@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/ranking"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -70,8 +71,8 @@ var systemWorkflowSpecs = []systemWorkflowSpec{
 		Description: creatorSubscriptionDescription,
 		Nodes:       creatorSubscriptionNodes(),
 	},
-	rankingWorkflowSpec(dlsiteRankingWorkflowCode),
-	rankingWorkflowSpec(remoteRankingWorkflowCode),
+	systemWorkflowSpec(ranking.WorkflowSpecFor(ranking.DLsiteWorkflowCode)),
+	systemWorkflowSpec(ranking.WorkflowSpecFor(ranking.RemoteWorkflowCode)),
 	shownWorksWorkflowSpec(shownWorksMetadataSyncWorkflowCode),
 	shownWorksWorkflowSpec(shownWorksSourceCheckWorkflowCode),
 	recordScanWorkflowSpec(),
@@ -354,7 +355,7 @@ func (s *Server) prepareWorkflowTriggerUpdate(ctx context.Context, actor current
 	if currentDefinition.Code == creatorSubscriptionWorkflowCode {
 		return workflowTriggerRecord{}, preparedWorkflowTrigger{}, false, workflowTriggerUpdateHTTPErrorf(http.StatusConflict, "the subscription refresh schedule is configured on the Subscriptions page")
 	}
-	if isRankingWorkflowCode(currentDefinition.Code) {
+	if ranking.IsWorkflowCode(currentDefinition.Code) {
 		return workflowTriggerRecord{}, preparedWorkflowTrigger{}, false, workflowTriggerUpdateHTTPErrorf(http.StatusConflict, "ranking pulls are scheduled in the Rankings settings of the Subscriptions page")
 	}
 	if current.TriggerType == "filesystem_event" && !isFixedFilesystemTriggerUpdate(currentDefinition, current, payload) {
@@ -500,7 +501,7 @@ func (s *Server) deleteWorkflowTrigger(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusConflict, "conflict", "the subscription refresh schedule cannot be deleted", false)
 		return
 	}
-	if isRankingWorkflowCode(definition.Code) {
+	if ranking.IsWorkflowCode(definition.Code) {
 		writeAPIError(w, http.StatusConflict, "conflict", "the ranking pull schedule cannot be deleted", false)
 		return
 	}

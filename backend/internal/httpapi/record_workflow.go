@@ -89,7 +89,7 @@ func (s *Server) enqueueRecordScan(ctx context.Context, actorUserID int64, trigg
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: nodeID, WorkerType: recordScanWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "record:scan", Payload: payload,
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "record:scan", Payload: payload,
 		Checkpoint: map[string]any{}, Recoverable: false, MaxRetries: 2, ProgressTotal: 1,
 	})
 	if err != nil {
@@ -158,28 +158,11 @@ func (s *Server) runRecordScan(ctx context.Context, progress record.ScanProgress
 // run started by hand or on an interval, or by the media details After
 // trigger when files are left pending on an online root.
 func (s *Server) finishRecordScanJob(ctx context.Context, job workflowJobRecord, _ recordScanPayload, result record.ScanResult) error {
-	output := mustJSON(result)
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status='succeeded', output_json=?, finished_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','running')", []any{output, job.NodeRunID}},
-		{"UPDATE workflow_job SET status='succeeded', progress_current=?, progress_total=?, locked_by='', locked_at=NULL, heartbeat_at=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='running'", []any{result.Assets, result.Assets, job.ID}},
-		{"UPDATE workflow_run SET status='succeeded', summary_json=?, finished_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('queued','running')", []any{output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, "succeeded", nil); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+	settled, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: result}},
+		Progress: &workflow.JobProgress{Current: result.Assets, Total: result.Assets}, Summary: result,
+	}, nil)
+	if err != nil || !settled {
 		return err
 	}
 	s.dispatchRecordScanAfterTriggers(ctx, job.RunID, result.PendingProbes)

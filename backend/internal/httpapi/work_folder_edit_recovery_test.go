@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/storagepool"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // stageFolderEditForRecovery leaves the real job at its durable collection
@@ -20,7 +21,7 @@ func stageFolderEditForRecovery(t *testing.T, fixture folderEditFixture, job wor
 		t.Fatal(err)
 	}
 	var err error
-	execution.nodes, err = workflowNodeIDsByNodeID(context.Background(), fixture.db, job.RunID)
+	execution.nodes, err = workflow.NodeRunIDs(context.Background(), fixture.db, job.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}

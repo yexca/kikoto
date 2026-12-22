@@ -136,12 +136,12 @@ func TestMetadataSyncCompletionQueuesGenreNameLearning(t *testing.T) {
 	t.Parallel()
 	server, db, _ := newGenreNameFixture(t, `["ko-kr","origin"]`)
 	ctx := context.Background()
-	server.notifyWorkflowJobCompletion(ctx, workflowJobRecord{WorkerType: "local_library_scan"}, nil)
+	server.afterWorkflowJobEnd(ctx, workflowJobRecord{WorkerType: "local_library_scan"}, nil)
 	var runs int
 	if err := db.QueryRow("SELECT COUNT(*) FROM workflow_run WHERE workflow_code = ?", genreNameWorkflowCode).Scan(&runs); err != nil || runs != 0 {
 		t.Fatalf("unrelated job queued learning: %d %v", runs, err)
 	}
-	server.notifyWorkflowJobCompletion(ctx, workflowJobRecord{WorkerType: "metadata_family_sync"}, nil)
+	server.afterWorkflowJobEnd(ctx, workflowJobRecord{WorkerType: "metadata_family_sync"}, nil)
 	var reason string
 	if err := db.QueryRow("SELECT trigger_reason FROM workflow_run WHERE workflow_code = ?", genreNameWorkflowCode).Scan(&reason); err != nil || reason != "metadata_sync" {
 		t.Fatalf("metadata sync did not queue learning: %q %v", reason, err)

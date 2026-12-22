@@ -231,7 +231,7 @@ func (s *Server) enqueueSourcePresenceCheck(ctx context.Context, request sourceP
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: selectNodeID, WorkerType: sourcePresenceCheckWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "remote:availability", Payload: options,
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "remote:availability", Payload: options,
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 3,
 	})
 	if err != nil {
@@ -254,7 +254,7 @@ func (s *Server) executeSourcePresenceCheckJob(ctx context.Context, job workflow
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -483,64 +483,19 @@ func (s *Server) advanceSourcePresenceCheckNode(ctx context.Context, job workflo
 // it; later nodes of a failed run are skipped.
 func (s *Server) finishSourcePresenceCheckJob(ctx context.Context, job workflowJobRecord, nodeIDs map[string]int64, endNodeID, status string,
 	checkpoint sourcePresenceCheckCheckpoint, summary map[string]any, failure string) error {
-	output := mustJSON(summary)
-	failures := []string{}
-	if failure != "" {
-		failures = append(failures, failure)
-	}
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	ended := false
-	// Guards keep a run that was cancelled while checking cancelled.
-	for _, node := range sourcePresenceCheckNodes {
-		nodeID := nodeIDs[node["id"]]
-		switch {
-		case node["id"] == endNodeID:
-			ended = true
-			if _, err := tx.ExecContext(ctx, `
-				UPDATE workflow_node_run SET status = ?, output_json = ?, error_message = ?,
-					started_at = COALESCE(started_at, CURRENT_TIMESTAMP), finished_at = CURRENT_TIMESTAMP
-				WHERE id = ? AND status IN ('queued', 'running')
-			`, status, output, failure, nodeID); err != nil {
-				return err
-			}
-		case ended:
-			if _, err := tx.ExecContext(ctx, `
-				UPDATE workflow_node_run SET status = 'skipped', finished_at = CURRENT_TIMESTAMP
-				WHERE id = ? AND status IN ('queued', 'running')
-			`, nodeID); err != nil {
-				return err
-			}
-		}
-	}
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{`UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running'`, []any{status, checkpoint.Next, len(checkpoint.WorkIDs), failure,
-			mustJSON(map[string]any{"phase": "completed", "detail": checkpoint, "progressCurrent": checkpoint.Next, "progressTotal": len(checkpoint.WorkIDs)}), job.ID}},
-		{`UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: nodeIDs[endNodeID], JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
-		Type: "source_presence_check.completed", Message: "Source presence check " + status, Detail: summary,
-	}); err != nil {
-		return err
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, status, failures); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: failure,
+		Nodes:           []workflow.NodeResult{{NodeRunID: nodeIDs[endNodeID], Output: summary, ErrorMessage: failure}},
+		UnfinishedNodes: workflow.NodeOutcome{Status: "skipped"},
+		Progress:        &workflow.JobProgress{Current: checkpoint.Next, Total: len(checkpoint.WorkIDs)},
+		Checkpoint:      completedJobCheckpoint(checkpoint, checkpoint.Next, len(checkpoint.WorkIDs)), Summary: summary,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: nodeIDs[endNodeID], JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
+			Type: "source_presence_check.completed", Message: "Source presence check " + status, Detail: summary,
+		})
+	})
+	return err
 }
 
 func (s *Server) executeSourcePresenceCheckSystemTrigger(ctx context.Context, trigger workflowTriggerRecord, triggerType, triggerReason string) (string, []string, error) {

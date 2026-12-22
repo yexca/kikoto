@@ -11,6 +11,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/agerating"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -63,11 +64,6 @@ type RawPage struct {
 	RecommendationContext     string
 	RecommendationUnavailable bool
 }
-
-// ManualFavoriteListKindsSQL names the favorite list kinds whose
-// favorite_list_item rows a user added by hand. Those works are favorites; a
-// smart list's rule matches are not.
-const ManualFavoriteListKindsSQL = "('user', 'smart')"
 
 type MatchingListOptions struct {
 	UserID     int64
@@ -217,7 +213,7 @@ func matchingListSelectSQL(where string, options MatchingListOptions) (string, [
 				FROM favorite_list_item AS shelf_list_item
 				INNER JOIN favorite_list AS shelf_list ON shelf_list.id = shelf_list_item.list_id
 				WHERE shelf_list.user_id = ?
-					AND shelf_list.kind IN ` + ManualFavoriteListKindsSQL + `
+					AND shelf_list.kind IN ` + personal.ManualListKindsSQL + `
 					AND shelf_list_item.work_id = work.id
 			), ''),
 			work.created_at
@@ -235,7 +231,7 @@ func matchingListSelectSQL(where string, options MatchingListOptions) (string, [
 				FROM favorite_list_item AS shelf_list_item
 				INNER JOIN favorite_list AS shelf_list ON shelf_list.id = shelf_list_item.list_id
 				WHERE shelf_list.user_id = ?
-					AND shelf_list.kind IN ` + ManualFavoriteListKindsSQL + `
+					AND shelf_list.kind IN ` + personal.ManualListKindsSQL + `
 					AND shelf_list_item.work_id = work.id
 			), '')
 		)`
@@ -878,7 +874,7 @@ func userShelfClause(negated bool) string {
 			FROM favorite_list_item AS search_shelf_item
 			INNER JOIN favorite_list AS search_shelf_list ON search_shelf_list.id = search_shelf_item.list_id
 			WHERE search_shelf_list.user_id = ?
-				AND search_shelf_list.kind IN ` + ManualFavoriteListKindsSQL + `
+				AND search_shelf_list.kind IN ` + personal.ManualListKindsSQL + `
 				AND search_shelf_item.work_id = work.id
 		))`
 }

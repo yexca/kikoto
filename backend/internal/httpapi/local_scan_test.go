@@ -1225,22 +1225,9 @@ func TestLocalScanRequestJoinsActiveCompleteScan(t *testing.T) {
 	if queued.RunID != first.RunID || queued.JobID != first.JobID || queued.Status != "queued" {
 		t.Fatalf("request while queued = %#v, want run %d", queued, first.RunID)
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, first.RunID, "failed", []string{"example failure"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	var triggerError string
-	if err := db.QueryRow("SELECT last_error_message FROM workflow_trigger WHERE id = 5").Scan(&triggerError); err != nil || triggerError != "example failure" {
-		t.Fatalf("joining trigger result = %q, %v", triggerError, err)
-	}
 
-	if _, ok, err := server.claimNextQueuedWorkflowJob(ctx, "local-scan-single-flight"); err != nil || !ok {
+	running, ok, err := server.claimNextQueuedWorkflowJob(ctx, "local-scan-single-flight")
+	if err != nil || !ok {
 		t.Fatalf("claim = %t, %v", ok, err)
 	}
 	recovery, err := server.enqueueLocalScanWithPayload(ctx, "filesystem_event", "data_directories_changed", 0, localScanJobPayload{
@@ -1267,5 +1254,13 @@ func TestLocalScanRequestJoinsActiveCompleteScan(t *testing.T) {
 	}
 	if incremental.RunID == first.RunID || incremental.RunID == recovery.RunID {
 		t.Fatal("watcher changes joined a complete scan")
+	}
+
+	if err := server.failClaimedWorkflowJob(ctx, running, "example failure"); err != nil {
+		t.Fatal(err)
+	}
+	var triggerError string
+	if err := db.QueryRow("SELECT last_error_message FROM workflow_trigger WHERE id = 5").Scan(&triggerError); err != nil || triggerError != "example failure" {
+		t.Fatalf("joining trigger result = %q, %v", triggerError, err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/ranking"
 	"github.com/yexca/kikoto/backend/internal/record"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
@@ -27,7 +28,10 @@ type lateResult struct {
 	finish func(ctx context.Context, server *Server, job workflowJobRecord, nodes map[string]int64) error
 	// refuses names a result that reports the cancelled job as an error.
 	refuses bool
-	check   func(t *testing.T, db *sqlutil.DB)
+	// continues names a write the job goes on after, so it settles nothing. An
+	// executor whose package tests its interrupted result sets it too.
+	continues bool
+	check     func(t *testing.T, db *sqlutil.DB)
 }
 
 func lateResults() []lateResult {
@@ -47,7 +51,7 @@ func lateResults() []lateResult {
 			},
 		},
 		{
-			name: "transcription", workerType: asrWorkerType, nodes: []string{"transcribe"}, refuses: true,
+			name: "transcription", workerType: asrWorkerType, nodes: []string{"transcribe"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
 				return s.finishASRTranscriptionJob(ctx, job, "example")
 			},
@@ -80,7 +84,19 @@ func lateResults() []lateResult {
 			// TestRunningFetchSucceedsAfterALateCancel.
 			name: "failed fetch", workerType: "remote_work_fetch", nodes: []string{"cache"}, refuses: true,
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.failRemoteWorkFetchPhase(ctx, job.RunID, job.NodeRunID, job.ID, 0, 1, remoteWorkSaveSummary{}, errWorkflowJobPanicked)
+				return s.failRemoteWorkFetchPhase(ctx, job, job.NodeRunID, 0, 1, remoteWorkSaveSummary{}, errWorkflowJobPanicked)
+			},
+		},
+		{
+			name: "fetch paused for a source policy review", workerType: "remote_work_fetch", nodes: []string{"cache"},
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
+				return s.pauseRemoteFetchForOriginReview(ctx, job, job.NodeRunID, 0, remoteSourceForUse{ID: 1}, "https://media.example.invalid:443", 0, 1, remoteWorkSaveSummary{})
+			},
+			check: func(t *testing.T, db *sqlutil.DB) {
+				var candidates int
+				if err := db.QueryRow("SELECT COUNT(*) FROM workflow_candidate").Scan(&candidates); err != nil || candidates != 0 {
+					t.Fatalf("a cancelled Fetch asks for %d reviews: %v", candidates, err)
+				}
 			},
 		},
 		{
@@ -168,19 +184,19 @@ func lateResults() []lateResult {
 		{
 			name: "cache limit cleanup", workerType: "media_cache_limit_cleanup", nodes: []string{"cleanup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishCacheLimitCleanup(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", remoteCacheLimitResult{}, "")
+				return s.finishCacheLimitCleanup(ctx, job, "succeeded", remoteCacheLimitResult{}, "")
 			},
 		},
 		{
 			name: "cache cleanup", workerType: "media_cache_cleanup", nodes: []string{"cleanup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishMediaCacheCleanup(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", 7, "example/track.mp3", true, "")
+				return s.finishMediaCacheCleanup(ctx, job, "succeeded", 7, "example/track.mp3", true, "")
 			},
 		},
 		{
 			name: "local file delete", workerType: "local_media_delete", nodes: []string{"delete"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishLocalMediaDelete(ctx, job.RunID, job.NodeRunID, job.ID, "succeeded", 7, code+"/track.mp3", true, "")
+				return s.finishLocalMediaDelete(ctx, job, "succeeded", 7, code+"/track.mp3", true, "")
 			},
 		},
 		{
@@ -219,7 +235,7 @@ func lateResults() []lateResult {
 		{
 			name: "cache orphan cleanup", workerType: "cache_orphan_cleanup", nodes: []string{"cleanup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishCacheOrphanCleanup(ctx, job, cacheOrphanCleanupCheckpoint{}, finishCancelled)
+				return s.finishCacheOrphanCleanup(ctx, job, cacheOrphanCleanupCheckpoint{}, 1, finishCancelled)
 			},
 		},
 		{
@@ -247,9 +263,9 @@ func lateResults() []lateResult {
 			},
 		},
 		{
-			name: "ranking pull", workerType: rankingPullWorkerType, nodes: []string{"pull", "record"}, refuses: true,
-			finish: func(ctx context.Context, s *Server, job workflowJobRecord, nodes map[string]int64) error {
-				return s.finishRankingPullJob(ctx, job, nodes, rankingRunResult{Status: "succeeded"}, 1, nil, nil, true)
+			name: "ranking pull", workerType: ranking.WorkerType, nodes: []string{"pull", "record"}, refuses: true, continues: true,
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
+				return s.executeRankingPullJob(ctx, job)
 			},
 		},
 		{
@@ -273,7 +289,31 @@ func lateResults() []lateResult {
 		{
 			name: "database backup", workerType: databaseBackupWorkerType, nodes: []string{"backup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishDatabaseBackupJob(ctx, job, databaseBackupPayload{}, "{}")
+				return s.finishDatabaseBackupJob(ctx, job, databaseBackupPayload{}, map[string]any{})
+			},
+		},
+		{
+			name: "custom workflow failure", workerType: "custom_workflow", nodes: []string{"select", "sync"},
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
+				return s.failWorkflowGraphJob(ctx, job, job.NodeRunID, "example failure")
+			},
+		},
+		{
+			name: "node start", workerType: "metadata_sync", nodes: []string{"select", "sync"}, continues: true,
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, nodes map[string]int64) error {
+				return s.startJobNode(ctx, job, nodes["sync"])
+			},
+		},
+		{
+			name: "custom workflow node start", workerType: "custom_workflow", nodes: []string{"select"}, refuses: true, continues: true,
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
+				return s.startWorkflowGraphNode(ctx, job, job.NodeRunID, workflowGraphNode{}, nil)
+			},
+		},
+		{
+			name: "custom workflow node result", workerType: "custom_workflow", nodes: []string{"select"}, refuses: true, continues: true,
+			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
+				return s.completeWorkflowGraphNode(ctx, job, job.NodeRunID, workflowGraphNode{}, "succeeded", nil, nil)
 			},
 		},
 		{
@@ -315,7 +355,7 @@ func TestEveryLateJobResultKeepsTheCancellation(t *testing.T) {
 		})
 	}
 	server := NewServer(openMigratedTestDB(t), config.Config{})
-	for workerType := range server.workflowJobExecutors() {
+	for workerType := range server.workflowJobTypes() {
 		if !covered[workerType] {
 			t.Errorf("no late result of worker type %q is tested; add it to lateResults", workerType)
 		}
@@ -327,6 +367,9 @@ func TestEveryLateJobResultKeepsTheCancellation(t *testing.T) {
 func TestEveryInterruptedJobResultKeepsTheLease(t *testing.T) {
 	t.Parallel()
 	for _, test := range lateResults() {
+		if test.continues {
+			continue
+		}
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			server, job, nodes := seedLateResult(t, test)
@@ -408,6 +451,18 @@ func claimTriggeredTestJob(t *testing.T, server *Server, workerType string, node
 	return job, nodes
 }
 
+// claimTestJob claims a queued job as an executor does before it runs it.
+func claimTestJob(t *testing.T, server *Server, jobID int64) workflowJobRecord {
+	t.Helper()
+	server.workflowClaimMu.Lock()
+	defer server.workflowClaimMu.Unlock()
+	job, ok, err := server.claimWorkflowJobLocked(context.Background(), "example-lease", jobID)
+	if err != nil || !ok {
+		t.Fatalf("claim job %d = %t, %v", jobID, ok, err)
+	}
+	return job
+}
+
 func cancelWorkflowRunForTest(t *testing.T, server *Server, runID int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -420,7 +475,11 @@ func cancelWorkflowRunForTest(t *testing.T, server *Server, runID int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := server.cancelWorkflowRunTx(ctx, tx, run, runID); err != nil || !changed {
+	types, err := server.runJobTypes(ctx, tx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := cancelWorkflowRunTx(ctx, tx, run, runID, types); err != nil || !changed {
 		t.Fatalf("cancel = %t, %v", changed, err)
 	}
 	if err := tx.Commit(); err != nil {

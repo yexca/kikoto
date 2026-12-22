@@ -27,14 +27,7 @@ func (s *Server) dltreeListedAmong(ctx context.Context, codes []string) (map[str
 // source lists and those already in the library, and counts what is left.
 // Each item keeps its rank in the whole list.
 func (s *Server) keepListedRanking(ctx context.Context, page *rankingPage) error {
-	codes := make([]string, 0, len(page.Items)+len(page.Dropped))
-	for _, item := range page.Items {
-		codes = append(codes, item.Code)
-	}
-	for _, item := range page.Dropped {
-		codes = append(codes, item.Code)
-	}
-	listed, err := s.dltreeListedAmong(ctx, codes)
+	listed, err := s.dltreeListedAmong(ctx, page.codes())
 	if err != nil {
 		return err
 	}
@@ -44,16 +37,7 @@ func (s *Server) keepListedRanking(ctx context.Context, page *rankingPage) error
 		if !item.InLibrary && !listed[item.Code] {
 			continue
 		}
-		switch item.Change.Kind {
-		case "new":
-			page.Counts.New++
-		case "reentered":
-			page.Counts.Reentered++
-		case "up":
-			page.Counts.Up++
-		case "down":
-			page.Counts.Down++
-		}
+		page.Counts.Add(item.Change)
 		if !item.InLibrary {
 			page.Counts.NotInLibrary++
 		}

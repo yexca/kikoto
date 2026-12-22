@@ -517,7 +517,7 @@ func (s *Server) executeCacheOrphanCleanupJob(ctx context.Context, job workflowJ
 	} else {
 		checkpoint.DeletedFiles += removed
 	}
-	return s.finishCacheOrphanCleanup(statusCtx, job, checkpoint, finishCancelled)
+	return s.finishCacheOrphanCleanup(statusCtx, job, checkpoint, total, finishCancelled)
 }
 
 func decodeCacheOrphanCleanupExecution(job workflowJobRecord) (cacheOrphanCleanupPayload, cacheOrphanCleanupCheckpoint, error) {
@@ -625,55 +625,16 @@ func (s *Server) recordCacheCleanupCheckpoint(
 	return nil
 }
 
-func (s *Server) finishCacheOrphanCleanup(ctx context.Context, job workflowJobRecord, checkpoint cacheOrphanCleanupCheckpoint, finishCancelled func() error) error {
-	output := mustJSON(map[string]any{"deleted_files": checkpoint.DeletedFiles, "freed_bytes": checkpoint.FreedBytes})
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
+func (s *Server) finishCacheOrphanCleanup(ctx context.Context, job workflowJobRecord, checkpoint cacheOrphanCleanupCheckpoint, total int, finishCancelled func() error) error {
+	output := map[string]any{"deleted_files": checkpoint.DeletedFiles, "freed_bytes": checkpoint.FreedBytes}
+	settled, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: output}},
+		Progress: &workflow.JobProgress{Current: total, Total: total}, Summary: output,
+	}, nil)
+	if err != nil || settled {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
-	var runStatus string
-	if err := tx.QueryRowContext(ctx, "SELECT status FROM workflow_run WHERE id = ?", job.RunID).Scan(&runStatus); err != nil {
-		return err
-	}
-	if runStatus == "cancelled" {
-		_ = tx.Rollback()
-		return finishCancelled()
-	}
-	updated, err := updateCacheCleanupStep(ctx, tx, "UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", output, job.NodeRunID)
-	if err != nil {
-		return err
-	}
-	if !updated {
-		_ = tx.Rollback()
-		return finishCancelled()
-	}
-	updated, err = updateCacheCleanupStep(ctx, tx, "UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total, locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'", job.ID)
-	if err != nil {
-		return err
-	}
-	if !updated {
-		_ = tx.Rollback()
-		return finishCancelled()
-	}
-	updated, err = updateCacheCleanupStep(ctx, tx, "UPDATE workflow_run SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", output, job.RunID)
-	if err != nil {
-		return err
-	}
-	if !updated {
-		_ = tx.Rollback()
-		return finishCancelled()
-	}
-	return tx.Commit()
-}
-
-func updateCacheCleanupStep(ctx context.Context, tx *sql.Tx, query string, args ...any) (bool, error) {
-	result, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return false, err
-	}
-	affected, err := result.RowsAffected()
-	return affected > 0, err
+	return s.settleRefusedMediaCleanup(ctx, job, finishCancelled)
 }
 
 func (s *Server) deleteOrphanCacheFile(ctx context.Context, relPath string) (bool, int64, error) {

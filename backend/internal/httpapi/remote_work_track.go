@@ -603,7 +603,7 @@ func (s *Server) executeRemoteWorkTrackJob(ctx context.Context, job workflowJobR
 // transaction. It reports false, with nothing tracked, when the run was
 // cancelled before the result.
 func (s *Server) finishRemoteWorkTrackJob(ctx context.Context, job workflowJobRecord, payload remoteWorkTrackJobPayload, prepared preparedRemoteWorkTrack) (remoteWorkSyncResult, bool, error) {
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		return remoteWorkSyncResult{}, false, err
 	}

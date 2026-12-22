@@ -255,7 +255,7 @@ func TestWriteUpstreamErrorHidesInternalMessage(t *testing.T) {
 func TestWriteErrorClassifiesDatabaseBusy(t *testing.T) {
 	t.Parallel()
 	response := httptest.NewRecorder()
-	writeError(response, sqliteCodeError{code: 5, message: "database is locked (5)"})
+	writeError(response, databaseLockedError{})
 	body := response.Body.String()
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", response.Code)
@@ -267,3 +267,11 @@ func TestWriteErrorClassifiesDatabaseBusy(t *testing.T) {
 		t.Fatalf("body exposed driver error: %q", body)
 	}
 }
+
+// databaseLockedError stands in for a driver error, which carries SQLite's
+// result code.
+type databaseLockedError struct{}
+
+func (databaseLockedError) Error() string { return "database is locked (5)" }
+
+func (databaseLockedError) Code() int { return 5 }

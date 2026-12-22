@@ -14,6 +14,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/ranking"
 )
 
 // failingFamilySyncer fails the listed codes and syncs the rest as the fake
@@ -43,7 +44,7 @@ func (env subscriptionTestEnv) shownWorksAction(t *testing.T, userID int64, targ
 	return response.Code, result
 }
 
-func (env subscriptionTestEnv) rankingAction(t *testing.T, userID int64, list rankingList, snapshotID int64, handler func(http.ResponseWriter, *http.Request)) (int, shownWorksActionResult) {
+func (env subscriptionTestEnv) rankingAction(t *testing.T, userID int64, list ranking.List, snapshotID int64, handler func(http.ResponseWriter, *http.Request)) (int, shownWorksActionResult) {
 	t.Helper()
 	id := strconv.FormatInt(list.ID, 10)
 	return env.shownWorksAction(t, userID, "/api/rankings/"+id+"/action", map[string]int64{"snapshotId": snapshotID}, handler, "id", id)
@@ -81,8 +82,8 @@ func TestRankingMetadataSyncTakesTheShownOrderWhenAsked(t *testing.T) {
 	env := newSubscriptionTestEnv(t)
 	contributor := env.addUser(t, "ranking-contributor", "contributor")
 	now := time.Now().UTC().Truncate(time.Second)
-	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
-	week := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
+	day := env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true)
+	week := env.addRankingList(t, ranking.ProviderDLsite, nil, "week", true)
 	env.record(t, day, rankingItems("RJ00000010", "RJ00000011", "RJ00000012", "RJ00000013", "RJ00000014"), now)
 	env.record(t, week, rankingItems("RJ00000015"), now)
 	if works := env.scalar(t, "SELECT COUNT(*) FROM work"); works.String != "0" {
@@ -181,7 +182,7 @@ func TestShownWorksSourceCheckAsksOnlyAboutWorksNotKnownAvailable(t *testing.T) 
 	env := newSubscriptionTestEnv(t)
 	viewer := env.addUser(t, "ranking-viewer", "user")
 	contributor := env.addUser(t, "ranking-contributor", "contributor")
-	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
+	day := env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true)
 	env.record(t, day, rankingItems("RJ00000020", "RJ00000021", "RJ00000022", "RJ00000023", "RJ00000024"), time.Now().UTC())
 	// RJ00000023 has local files and the source was asked about RJ00000024
 	// an hour ago, so neither needs a check.
@@ -286,7 +287,7 @@ func TestRankingAndFeedStateWatchedCodesToWatchAccounts(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
 	viewer := env.addUser(t, "ranking-viewer", "user")
-	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
+	day := env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true)
 	env.record(t, day, rankingItems("RJ00000030", "RJ00000031", "RJ00000032"), time.Now().UTC())
 	// RJ00000033 is a translation of RJ00000032; watching it watches the family.
 	for code, canonical := range map[string]bool{"RJ00000032": true, "RJ00000033": false} {

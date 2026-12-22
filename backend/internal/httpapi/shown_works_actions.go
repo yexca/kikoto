@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/ranking"
 	"github.com/yexca/kikoto/backend/internal/workcode"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -37,10 +38,7 @@ const (
 	shownWorksSourceCheckMaxFailureStreak = 5
 )
 
-var (
-	errRankingPageSnapshotNotFound = errors.New("the ranking order is not recorded")
-	errShownWorksNoRemoteSource    = errors.New("no remote source can be checked")
-)
+var errShownWorksNoRemoteSource = errors.New("no remote source can be checked")
 
 func shownWorksWorkflowSpec(code string) systemWorkflowSpec {
 	if code == shownWorksSourceCheckWorkflowCode {
@@ -245,14 +243,11 @@ func (s *Server) writeRankingShownWorksAction(w http.ResponseWriter, r *http.Req
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "snapshotId is required", false)
 		return
 	}
-	if _, err := s.loadVisibleRankingList(r.Context(), actor, id); errors.Is(err, errRankingListNotFound) {
-		writeAPIError(w, http.StatusNotFound, "not_found", err.Error(), false)
-		return
-	} else if err != nil {
-		writeError(w, err)
+	if _, err := s.loadVisibleRankingList(r.Context(), actor, id); err != nil {
+		writeRankingError(w, err)
 		return
 	}
-	codes, err := rankingPageCodes(r.Context(), s.db, id, request.SnapshotID)
+	codes, err := s.rankings.SnapshotCodes(r.Context(), id, request.SnapshotID)
 	if err != nil {
 		s.writeShownWorksActionResult(w, shownWorksActionResult{}, err)
 		return
@@ -307,7 +302,7 @@ func decodeShownWorksRequest(w http.ResponseWriter, r *http.Request, request any
 
 func (s *Server) writeShownWorksActionResult(w http.ResponseWriter, result shownWorksActionResult, err error) {
 	switch {
-	case errors.Is(err, errRankingPageSnapshotNotFound):
+	case errors.Is(err, ranking.ErrOrderNotRecorded):
 		writeAPIError(w, http.StatusNotFound, "not_found", err.Error(), false)
 	case errors.Is(err, errShownWorksNoRemoteSource):
 		writeAPIError(w, http.StatusConflict, "no_remote_source", err.Error(), false)
@@ -318,38 +313,6 @@ func (s *Server) writeShownWorksActionResult(w http.ResponseWriter, result shown
 	default:
 		writeJSON(w, http.StatusAccepted, result)
 	}
-}
-
-// rankingPageCodes lists a recorded order's codes in rank order, or
-// errRankingPageSnapshotNotFound when the snapshot is not one of the list's.
-func rankingPageCodes(ctx context.Context, q workflowTriggerQueryer, listID, snapshotID int64) ([]string, error) {
-	var found bool
-	if err := q.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM ranking_snapshot AS snapshot
-			INNER JOIN ranking_variant AS variant ON variant.id = snapshot.ranking_variant_id
-			WHERE snapshot.id = ? AND variant.ranking_list_id = ?
-		)
-	`, snapshotID, listID).Scan(&found); err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, errRankingPageSnapshotNotFound
-	}
-	rows, err := q.QueryContext(ctx, "SELECT UPPER(primary_code) FROM ranking_snapshot_item WHERE snapshot_id = ? ORDER BY rank", snapshotID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	codes := []string{}
-	for rows.Next() {
-		var code string
-		if err := rows.Scan(&code); err != nil {
-			return nil, err
-		}
-		codes = append(codes, code)
-	}
-	return codes, rows.Err()
 }
 
 // enqueueShownWorksAction queues a run over the shown codes that still need
@@ -608,34 +571,9 @@ func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workfl
 		failure, "shown_works.sources_checked", fmt.Sprintf("%d of %d shown works are on a source", checkpoint.Available, checkpoint.Next))
 }
 
-// finishShownWorksJob settles the job, its node, and its run. Guards keep a
-// run that was cancelled meanwhile cancelled.
+// finishShownWorksJob records the result on the job, its node, and its run.
 func (s *Server) finishShownWorksJob(ctx context.Context, job workflowJobRecord, status string, checkpoint any, current, total int,
 	summary map[string]any, failure, eventType, message string) error {
-	output := mustJSON(summary)
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{`UPDATE workflow_node_run SET status = ?, output_json = ?, error_message = ?,
-			started_at = COALESCE(started_at, CURRENT_TIMESTAMP), finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, failure, job.NodeRunID}},
-		{`UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running'`, []any{status, current, total, failure,
-			mustJSON(map[string]any{"phase": "completed", "detail": checkpoint, "progressCurrent": current, "progressTotal": total}), job.ID}},
-		{`UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
 	// The event states the counts; each code's answer stays in the summary.
 	detail := map[string]any{}
 	for key, value := range summary {
@@ -643,11 +581,15 @@ func (s *Server) finishShownWorksJob(ctx context.Context, job workflowJobRecord,
 			detail[key] = value
 		}
 	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: job.NodeRunID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
-		Type: eventType, Message: message, Detail: detail,
-	}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: failure,
+		Nodes:    []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: summary, ErrorMessage: failure}},
+		Progress: &workflow.JobProgress{Current: current, Total: total}, Checkpoint: completedJobCheckpoint(checkpoint, current, total), Summary: summary,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: job.NodeRunID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
+			Type: eventType, Message: message, Detail: detail,
+		})
+	})
+	return err
 }

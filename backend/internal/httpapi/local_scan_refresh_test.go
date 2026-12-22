@@ -13,6 +13,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func TestFullLocalScanRefreshesIndexedFilesAfterRestart(t *testing.T) {
@@ -338,7 +339,7 @@ func TestFullLocalScanSkipsAnIndexedTreeWithAnUnreadableDescendant(t *testing.T)
 		t.Fatal(err)
 	}
 	scope = scope.withUnreadableFolders(summary.UnreadableFolders)
-	nodes, err := workflowNodeIDsByNodeID(ctx, db, job.RunID)
+	nodes, err := workflow.NodeRunIDs(ctx, db, job.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +505,7 @@ func TestFullLocalScanSkipsAPoolThatGoesOfflineDuringTheScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	folders = scope.filterFolders(folders)
-	nodes, err := workflowNodeIDsByNodeID(ctx, db, job.RunID)
+	nodes, err := workflow.NodeRunIDs(ctx, db, job.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}

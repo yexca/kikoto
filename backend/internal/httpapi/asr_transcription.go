@@ -244,7 +244,7 @@ func (s *Server) enqueueASRTranscription(ctx context.Context, userID int64, sour
 	if err != nil {
 		return "", 0, err
 	}
-	if _, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{NodeRunID: nodeID, WorkerType: asrWorkerType, Status: "queued", Priority: workflowJobPriorityForTrigger("manual"), ResourceKey: "asr:transcription", Payload: asrJobPayload{TranscriptionID: id, UserID: userID}, Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true}); err != nil {
+	if _, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{NodeRunID: nodeID, WorkerType: asrWorkerType, Status: "queued", Priority: workflow.JobPriorityForTrigger("manual"), ResourceKey: "asr:transcription", Payload: asrJobPayload{TranscriptionID: id, UserID: userID}, Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true}); err != nil {
 		return "", 0, err
 	}
 	return id, runID, s.workflowStore.CommitQueuedJob(tx)

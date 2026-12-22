@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -72,5 +73,41 @@ func (s *Server) handler(ctx context.Context, tx *sql.Tx, link *url.URL) {
 	}
 	if len(helpers) != 3 {
 		t.Fatalf("helpers = %v, want execQuietly, touch, and exec", helpers)
+	}
+}
+
+// A statement that names an owned table is found wherever its text is, while a
+// longer name, an identifier, a comment, and a test file are not mentions.
+func TestOwnedTablesAreFoundInStatementText(t *testing.T) {
+	dir := t.TempDir()
+	source := `package api
+
+// The chart_list table is described here.
+const chart_list = "chart_list_retention_days"
+
+const where = "id IN (SELECT chart_id FROM Chart_Entry)"
+
+var query = ` + "`" + `SELECT item.id
+	FROM item
+	JOIN chart_list AS list ON list.id = item.list_id
+	JOIN chart_list AS other ON other.id = list.other_id` + "`" + `
+`
+	if err := os.WriteFile(filepath.Join(dir, "api.go"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "api_test.go"), []byte("package api\n\nconst seed = \"DELETE FROM chart_list\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found, err := ownedTableMentions(dir, map[string][]string{"chart": {"chart_list", "chart_entry"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.ToSlash(filepath.Join(dir, "api.go"))
+	want := []string{
+		path + ":6 names the table chart_entry, which internal/chart owns.",
+		path + ":10 names the table chart_list, which internal/chart owns.",
+	}
+	if !slices.Equal(found, want) {
+		t.Fatalf("mentions = %q, want %q", found, want)
 	}
 }

@@ -189,7 +189,7 @@ func moveWorkState(ctx context.Context, tx *sql.Tx, from, to int64) error {
 	if err := moveListening(ctx, tx, from, to); err != nil {
 		return err
 	}
-	return refreshFavoriteFlags(ctx, tx, to)
+	return refreshFavoriteFlagsTx(ctx, tx, favoriteFlagScope{workIDs: []int64{to}})
 }
 
 func loadWorkStateRows(ctx context.Context, tx *sql.Tx, workID int64) (map[int64]workStateRow, error) {
@@ -227,8 +227,8 @@ func moveUserWorkState(ctx context.Context, tx *sql.Tx, from, to int64) error {
 			merged = mergeWorkState(target, source)
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO user_work_state (user_id, work_id, listening_status, favorite, rating, note, last_played_at, created_at, updated_at)
-			VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)
+			INSERT INTO user_work_state (user_id, work_id, listening_status, rating, note, last_played_at, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(user_id, work_id) DO UPDATE SET
 				listening_status = excluded.listening_status, rating = excluded.rating, note = excluded.note,
 				last_played_at = excluded.last_played_at, created_at = excluded.created_at, updated_at = excluded.updated_at
@@ -361,27 +361,4 @@ func movePlaybackCursor(ctx context.Context, tx *sql.Tx, from, to int64) error {
 		}
 	}
 	return nil
-}
-
-// refreshFavoriteFlags sets user_work_state.favorite for the work to whether
-// the account holds it in a user or smart list.
-func refreshFavoriteFlags(ctx context.Context, tx *sql.Tx, workID int64) error {
-	const listed = `EXISTS (
-		SELECT 1 FROM favorite_list_item AS item
-		INNER JOIN favorite_list AS list ON list.id = item.list_id
-		WHERE list.user_id = %s AND list.kind IN ('user', 'smart') AND item.work_id = ?1
-	)`
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO user_work_state (user_id, work_id, listening_status, favorite)
-		SELECT DISTINCT list.user_id, ?1, 'none', 1
-		FROM favorite_list_item AS item
-		INNER JOIN favorite_list AS list ON list.id = item.list_id
-		WHERE item.work_id = ?1 AND list.kind IN ('user', 'smart')
-		ON CONFLICT(user_id, work_id) DO NOTHING
-	`, workID); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE user_work_state SET favorite = `+fmt.Sprintf(listed, "user_work_state.user_id")+`
-		WHERE work_id = ?1`, workID)
-	return err
 }

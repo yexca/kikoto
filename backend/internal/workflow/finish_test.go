@@ -112,6 +112,20 @@ func TestFinishJobRecordsTheResultEverywhere(t *testing.T) {
 				`example failure 0, example failure 0`,
 			},
 		},
+		{
+			name: "a failure that skips the rest and adds to what its node recorded",
+			result: func(selectID, _ int64) JobResult {
+				return JobResult{
+					Status: "failed", ErrorMessage: "example failure",
+					Nodes:           []NodeResult{{NodeRunID: selectID, OutputPatch: map[string]any{"error": "example failure"}, ErrorMessage: "example failure"}},
+					UnfinishedNodes: NodeOutcome{Status: "skipped", ErrorMessage: "not run"},
+				}
+			},
+			want: [5]string{
+				`failed example failure 1/2 {"phase":"sync"} `, `failed example failure {"works":2} {"error":"example failure"} 1`, `skipped not run {} {} 1`,
+				`failed {"works":2} 1`, `example failure 0, example failure 0`,
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			inFinishTx(t, db, func(ctx context.Context, tx *sql.Tx) {
@@ -157,6 +171,104 @@ func TestFinishJobNeedsTheLease(t *testing.T) {
 					t.Fatalf("refused result changed the run:\n got %q\nwant %q", after, before)
 				}
 			})
+		})
+	}
+}
+
+func TestFailJobFailsEveryUnfinishedNode(t *testing.T) {
+	t.Parallel()
+	inFinishTx(t, openWorkflowTestDB(t), func(ctx context.Context, tx *sql.Tx) {
+		lease, _ := insertRunningJobTx(ctx, t, tx)
+		if settled, err := FailJobTx(ctx, tx, lease, "example failure"); err != nil || !settled {
+			t.Fatalf("fail = %t, %v", settled, err)
+		}
+		want := [5]string{
+			`failed example failure 1/2 {"phase":"sync"} `, `failed example failure {"works":2} {} 1`, `failed example failure {} {} 1`,
+			`failed {"error":"example failure"} 1`, `example failure 0, example failure 0`,
+		}
+		if got := finishState(ctx, t, tx); got != want {
+			t.Fatalf("failed state:\n got %q\nwant %q", got, want)
+		}
+	})
+}
+
+// Only a published result outlasts a cancellation; startup recovery, which
+// holds no lease, keeps one too.
+func TestFinishWithoutALeaseKeepsACancellation(t *testing.T) {
+	t.Parallel()
+	db := openWorkflowTestDB(t)
+	result := JobResult{Status: "succeeded"}
+	unclaimed := func(ctx context.Context, tx *sql.Tx, lease JobLease) (bool, error) {
+		return FinishUnclaimedJobTx(ctx, tx, lease.RunID, lease.JobID, result)
+	}
+	published := func(ctx context.Context, tx *sql.Tx, lease JobLease) (bool, error) {
+		return true, FinishPublishedJobTx(ctx, tx, lease.RunID, lease.JobID, result)
+	}
+	for _, test := range []struct {
+		name, runStatus string
+		finish          func(context.Context, *sql.Tx, JobLease) (bool, error)
+		settles         bool
+	}{
+		{name: "recovery of an interrupted run", runStatus: "running", finish: unclaimed, settles: true},
+		{name: "recovery of a cancelled run", runStatus: "cancelled", finish: unclaimed},
+		{name: "a published result of a cancelled run", runStatus: "cancelled", finish: published, settles: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			inFinishTx(t, db, func(ctx context.Context, tx *sql.Tx) {
+				lease, _ := insertRunningJobTx(ctx, t, tx)
+				if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status = ?", test.runStatus); err != nil {
+					t.Fatal(err)
+				}
+				if settled, err := test.finish(ctx, tx, lease); err != nil || settled != test.settles {
+					t.Fatalf("finish = %t, %v; want %t", settled, err, test.settles)
+				}
+				want := test.runStatus
+				if test.settles {
+					want = "succeeded"
+				}
+				var got string
+				if err := tx.QueryRowContext(ctx, "SELECT status FROM workflow_run").Scan(&got); err != nil || got != want {
+					t.Fatalf("run = %q, %v; want %q", got, err, want)
+				}
+			})
+		})
+	}
+}
+
+// A node written while its job goes on follows the job's lease.
+func TestNodeWritesNeedTheLease(t *testing.T) {
+	t.Parallel()
+	db := openWorkflowTestDB(t)
+	for _, cancelled := range []bool{false, true} {
+		inFinishTx(t, db, func(ctx context.Context, tx *sql.Tx) {
+			lease, syncID := insertRunningJobTx(ctx, t, tx)
+			if cancelled {
+				if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status = 'cancelled'"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := finishState(ctx, t, tx)
+			started, err := StartNodeTx(ctx, tx, lease, syncID, map[string]any{"works": 3})
+			if err != nil || started == cancelled {
+				t.Fatalf("start with cancelled=%t = %t, %v", cancelled, started, err)
+			}
+			want := before
+			if started {
+				want[2] = `running  {"works":3} {} 0`
+			}
+			if got := finishState(ctx, t, tx); got != want {
+				t.Fatalf("started state:\n got %q\nwant %q", got, want)
+			}
+			finished, err := FinishNodeTx(ctx, tx, lease, NodeResult{NodeRunID: syncID, Status: "partial", Output: map[string]any{"failed": 1}})
+			if err != nil || finished == cancelled {
+				t.Fatalf("finish with cancelled=%t = %t, %v", cancelled, finished, err)
+			}
+			if finished {
+				want[2] = `partial  {"works":3} {"failed":1} 1`
+			}
+			if got := finishState(ctx, t, tx); got != want {
+				t.Fatalf("finished state:\n got %q\nwant %q", got, want)
+			}
 		})
 	}
 }

@@ -66,10 +66,7 @@ func TestCacheMaintenanceScansAndExecutesRecoverableCleanup(t *testing.T) {
 	if queued.Status != "queued" || queued.Queued != 2 {
 		t.Fatalf("cleanup result = %+v, want one file and one empty directory", queued)
 	}
-	job := loadCacheMaintenanceJob(t, server, queued.JobID)
-	if _, err := db.Exec("UPDATE workflow_job SET status = 'running' WHERE id = ?", job.ID); err != nil {
-		t.Fatal(err)
-	}
+	job := claimTestJob(t, server, queued.JobID)
 	if err := server.executeCacheOrphanCleanupJob(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}

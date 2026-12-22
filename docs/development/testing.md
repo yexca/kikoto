@@ -132,9 +132,10 @@ another one. `make backend-test-container` uses the Go of `GO_IMAGE`.
 `make ci-backend` runs the full test suite with coverage and then with the race
 detector, alongside formatting, lint, module verification, vulnerability checks,
 vet, and `make backend-sql-ratchet`, which fails when `internal/httpapi` runs
-more SQL directly than its recorded baseline or less without lowering it
-([Layering](../../backend/AGENTS.md#layering)). It omits a third plain test run because coverage already executes the
-full suite. CI runs `ci-backend-static`, `ci-backend-coverage`, and the race
+more SQL directly than its recorded baseline or less without lowering it, or
+names a table that another package owns
+([Layering](../../backend/AGENTS.md#layering)). It omits a third plain test run
+because coverage already executes the full suite. CI runs `ci-backend-static`, `ci-backend-coverage`, and the race
 suite as independent matrix jobs that `ci-backend` composes locally.
 `make backend-test` remains available for fast local feedback.
 

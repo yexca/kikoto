@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -18,261 +17,18 @@ import (
 // queue actions; a rule can match a large part of the library.
 const maxSmartListWorkIDs = 2000
 
-// favoriteListScope is the membership predicate of one Favorites shelf: the
-// whole shelf (ID 0), the marked list, a user list, or a smart list.
-type favoriteListScope struct {
-	ID    int64
-	Kind  string
-	Where string
-	Args  []any
-	// Match is the compiled rule of a smart list.
-	Match personal.SmartMatch
-}
-
-// favoriteShelfScope is every work the user marked or put in one of their
-// own lists. Smart list rule matches are not favorites and stay out of it.
-func favoriteShelfScope(userID int64) favoriteListScope {
-	return favoriteListScope{Where: `(
-		COALESCE(user_work_state.listening_status, 'none') <> 'none'
-		OR EXISTS (
-			SELECT 1
-			FROM favorite_list_item AS favorite_item
-			INNER JOIN favorite_list AS favorite_list ON favorite_list.id = favorite_item.list_id
-			WHERE favorite_item.work_id = work.id
-				AND favorite_list.user_id = ?
-				AND favorite_list.kind IN ` + library.ManualFavoriteListKindsSQL + `
-		)
-	)`, Args: []any{userID}}
-}
-
-func (s *Server) loadFavoriteListScope(ctx context.Context, q personal.Querier, userID, listID int64) (favoriteListScope, error) {
-	if listID <= 0 {
-		return favoriteShelfScope(userID), nil
-	}
-	scope := favoriteListScope{ID: listID}
-	err := q.QueryRowContext(ctx, "SELECT kind FROM favorite_list WHERE id = ? AND user_id = ?", listID, userID).Scan(&scope.Kind)
-	if errors.Is(err, sql.ErrNoRows) {
-		scope.Where = "0"
-		return scope, nil
-	}
-	if err != nil {
-		return scope, err
-	}
-	switch scope.Kind {
-	case "marked":
-		scope.Where = "COALESCE(user_work_state.listening_status, 'none') <> 'none'"
-	case "smart":
-		rules, err := personal.LoadSmartRules(ctx, q, []int64{listID})
-		if err != nil {
-			return scope, err
-		}
-		if scope.Match, err = personal.CompileSmartRule(ctx, q, userID, rules[listID]); err != nil {
-			return scope, err
-		}
-		scope.Where, scope.Args = smartListMemberWhere(listID, scope.Match)
-	default:
-		scope.Where = "EXISTS (SELECT 1 FROM favorite_list_item AS selected_item WHERE selected_item.list_id = ? AND selected_item.work_id = work.id)"
-		scope.Args = []any{listID}
-	}
-	return scope, nil
-}
-
-// smartListMemberWhere is a smart list's membership: the works added by hand,
-// and the rule matches that were not removed by hand.
-func smartListMemberWhere(listID int64, match personal.SmartMatch) (string, []any) {
-	args := append([]any{listID}, match.Args...)
-	args = append(args, listID)
-	return `(
-		EXISTS (SELECT 1 FROM favorite_list_item AS smart_item WHERE smart_item.list_id = ? AND smart_item.work_id = work.id)
-		OR (` + match.Where + ` AND NOT EXISTS (
-			SELECT 1 FROM favorite_list_smart_exclusion AS smart_exclusion
-			WHERE smart_exclusion.list_id = ? AND smart_exclusion.work_id = work.id
-		))
-	)`, args
-}
-
-// smartListNewWhere selects the rule matches the owner has not seen yet. A
-// work added by hand is never new: the owner put it there.
-func smartListNewWhere(listID int64, match personal.SmartMatch) (string, []any) {
-	args := append([]any{}, match.Args...)
-	args = append(args, listID, listID, listID)
-	return `(` + match.Where + `
-		AND NOT EXISTS (SELECT 1 FROM favorite_list_smart_exclusion AS smart_exclusion WHERE smart_exclusion.list_id = ? AND smart_exclusion.work_id = work.id)
-		AND NOT EXISTS (SELECT 1 FROM favorite_list_item AS smart_item WHERE smart_item.list_id = ? AND smart_item.work_id = work.id)
-		AND NOT EXISTS (SELECT 1 FROM favorite_list_smart_seen AS smart_seen WHERE smart_seen.list_id = ? AND smart_seen.work_id = work.id)
-	)`, args
-}
-
-// markSmartListSeenTx records the current rule matches as seen and forgets
-// works that no longer match, so the seen set stays as large as the list.
-func markSmartListSeenTx(ctx context.Context, tx *sql.Tx, listID int64, match personal.SmartMatch) error {
-	args := append([]any{listID}, match.Args...)
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO favorite_list_smart_seen (list_id, work_id)
-		SELECT ?, work.id FROM work WHERE `+match.Where+`
-		ON CONFLICT(list_id, work_id) DO NOTHING
-	`, args...); err != nil {
-		return err
-	}
-	args = append([]any{listID}, match.Args...)
-	_, err := tx.ExecContext(ctx, `
-		DELETE FROM favorite_list_smart_seen
-		WHERE list_id = ? AND work_id NOT IN (SELECT work.id FROM work WHERE `+match.Where+`)
-	`, args...)
-	return err
-}
-
-// saveSmartRuleTx stores a list's rule and records its current matches as
-// seen, so a rule its owner just wrote shows no new works.
-func (s *Server) saveSmartRuleTx(ctx context.Context, tx *sql.Tx, userID, listID int64, rule personal.SmartRule) error {
-	if err := personal.SaveSmartRuleTx(ctx, tx, listID, rule); err != nil {
-		return err
-	}
-	match, err := personal.CompileSmartRule(ctx, tx, userID, rule)
-	if err != nil {
-		return err
-	}
-	return markSmartListSeenTx(ctx, tx, listID, match)
-}
-
-// editableFavoriteList is a list a user can add works to and remove works
-// from: a user list or a smart list.
-type editableFavoriteList struct {
-	ID    int64
-	Kind  string
-	Match personal.SmartMatch
-}
-
-func loadEditableFavoriteLists(ctx context.Context, q personal.Querier, userID int64) (map[int64]editableFavoriteList, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, kind FROM favorite_list WHERE user_id = ? AND kind IN "+library.ManualFavoriteListKindsSQL, userID)
-	if err != nil {
-		return nil, err
-	}
-	lists := map[int64]editableFavoriteList{}
-	smartIDs := []int64{}
-	for rows.Next() {
-		var list editableFavoriteList
-		if err := rows.Scan(&list.ID, &list.Kind); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		lists[list.ID] = list
-		if list.Kind == "smart" {
-			smartIDs = append(smartIDs, list.ID)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	rules, err := personal.LoadSmartRules(ctx, q, smartIDs)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range smartIDs {
-		list := lists[id]
-		if list.Match, err = personal.CompileSmartRule(ctx, q, userID, rules[id]); err != nil {
-			return nil, err
-		}
-		lists[id] = list
-	}
-	return lists, nil
-}
-
-func smartRuleMatchesWork(ctx context.Context, q personal.Querier, match personal.SmartMatch, workID int64) (bool, error) {
-	var matches bool
-	args := append([]any{workID}, match.Args...)
-	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM work WHERE work.id = ? AND "+match.Where+")", args...).Scan(&matches)
-	return matches, err
-}
-
-// favoriteListContainsWork reports whether the work is in the list as the
-// list shows it.
-func favoriteListContainsWork(ctx context.Context, q personal.Querier, list editableFavoriteList, workID int64) (bool, error) {
-	var contains bool
-	if list.Kind != "smart" {
-		err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM favorite_list_item WHERE list_id = ? AND work_id = ?)", list.ID, workID).Scan(&contains)
-		return contains, err
-	}
-	where, args := smartListMemberWhere(list.ID, list.Match)
-	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM work WHERE work.id = ? AND "+where+")", append([]any{workID}, args...)...).Scan(&contains)
-	return contains, err
-}
-
-// addWorkToFavoriteListTx puts a work in a list. In a smart list, a rule match
-// the owner removed earlier returns without becoming a favorite, and any
-// other work is added by hand.
-func addWorkToFavoriteListTx(ctx context.Context, tx *sql.Tx, list editableFavoriteList, workID int64) error {
-	if list.Kind == "smart" {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM favorite_list_smart_exclusion WHERE list_id = ? AND work_id = ?", list.ID, workID); err != nil {
-			return err
-		}
-		matches, err := smartRuleMatchesWork(ctx, tx, list.Match, workID)
-		if err != nil {
-			return err
-		}
-		if matches {
-			_, err = tx.ExecContext(ctx, "INSERT INTO favorite_list_smart_seen (list_id, work_id) VALUES (?, ?) ON CONFLICT DO NOTHING", list.ID, workID)
-			return err
-		}
-	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO favorite_list_item (list_id, work_id) VALUES (?, ?) ON CONFLICT(list_id, work_id) DO NOTHING", list.ID, workID)
-	return err
-}
-
-// removeWorkFromFavoriteListTx takes a work out of a list. In a smart list, a
-// rule match stays out through an exclusion.
-func removeWorkFromFavoriteListTx(ctx context.Context, tx *sql.Tx, list editableFavoriteList, workID int64) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM favorite_list_item WHERE list_id = ? AND work_id = ?", list.ID, workID); err != nil {
-		return err
-	}
-	if list.Kind != "smart" {
-		return nil
-	}
-	matches, err := smartRuleMatchesWork(ctx, tx, list.Match, workID)
-	if err != nil || !matches {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO favorite_list_smart_exclusion (list_id, work_id) VALUES (?, ?) ON CONFLICT DO NOTHING", list.ID, workID)
-	return err
-}
-
-// refreshWorkFavoriteFlagTx keeps user_work_state.favorite equal to whether the
-// work was put in any of the user's lists by hand.
-func refreshWorkFavoriteFlagTx(ctx context.Context, tx *sql.Tx, userID, workID int64) (bool, error) {
-	var favorite bool
-	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM favorite_list_item AS item
-			INNER JOIN favorite_list AS list ON list.id = item.list_id
-			WHERE list.user_id = ? AND list.kind IN `+library.ManualFavoriteListKindsSQL+` AND item.work_id = ?
-		)
-	`, userID, workID).Scan(&favorite); err != nil {
-		return false, err
-	}
-	return favorite, syncWorkFavoriteFlag(ctx, tx, userID, workID, favorite)
-}
-
 // loadSmartListCounts counts each smart list the way its shelf shows it, and
 // the new works among them.
 func (s *Server) loadSmartListCounts(ctx context.Context, userID int64) (map[int64]int, map[int64]int, error) {
-	lists, err := loadEditableFavoriteLists(ctx, s.db, userID)
+	scopes, err := s.personalStore().SmartListScopes(ctx, userID)
 	if err != nil {
 		return nil, nil, err
 	}
 	counts, newCounts := map[int64]int{}, map[int64]int{}
-	for _, list := range lists {
-		if list.Kind != "smart" {
-			continue
-		}
-		scope := favoriteListScope{ID: list.ID, Kind: list.Kind, Match: list.Match}
-		scope.Where, scope.Args = smartListMemberWhere(list.ID, list.Match)
+	for _, scope := range scopes {
 		where, args := favoriteWorksWhere("all", "all", "", userID, scope, nil)
 		where = s.demoWorkWhere(where, "work")
-		newWhere, newArgs := smartListNewWhere(list.ID, list.Match)
+		newWhere, newArgs := scope.NewWhere()
 		queryArgs := append(append([]any{}, newArgs...), userID)
 		queryArgs = append(queryArgs, args...)
 		var count, fresh int
@@ -283,44 +39,17 @@ func (s *Server) loadSmartListCounts(ctx context.Context, userID int64) (map[int
 			WHERE `+where, queryArgs...).Scan(&count, &fresh); err != nil {
 			return nil, nil, err
 		}
-		counts[list.ID] = count
+		counts[scope.ID] = count
 		if fresh > 0 {
-			newCounts[list.ID] = fresh
+			newCounts[scope.ID] = fresh
 		}
 	}
 	return counts, newCounts, nil
 }
 
-// smartListNewWorkIDs returns which of the given works are new in the list.
-func (s *Server) smartListNewWorkIDs(ctx context.Context, scope favoriteListScope, workIDs []int64) ([]int64, error) {
-	result := []int64{}
-	if scope.Kind != "smart" || len(workIDs) == 0 {
-		return result, nil
-	}
-	where, args := smartListNewWhere(scope.ID, scope.Match)
-	queryArgs := append(int64Args(workIDs), args...)
-	rows, err := s.db.QueryContext(ctx, "SELECT work.id FROM work WHERE work.id IN ("+sqlPlaceholders(len(workIDs))+") AND "+where, queryArgs...)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		result = append(result, id)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	return result, rows.Close()
-}
-
 // attachSmartRuleViews names the rules of the smart lists among lists in the
 // viewer's metadata language.
-func (s *Server) attachSmartRuleViews(ctx context.Context, userID int64, lists []favoriteListResponse) error {
+func (s *Server) attachSmartRuleViews(ctx context.Context, userID int64, lists []personal.FavoriteList) error {
 	smartIDs := []int64{}
 	for _, list := range lists {
 		if list.Kind == "smart" {
@@ -374,24 +103,6 @@ func writeSmartRuleError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// existingSmartRuleTags lists the conditions the user's stored rule holds; a
-// list of another account holds none.
-func existingSmartRuleTags(ctx context.Context, q personal.Querier, userID, listID int64) (map[personal.SmartRuleTag]bool, error) {
-	allowed := map[personal.SmartRuleTag]bool{}
-	var owned bool
-	if err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM favorite_list WHERE id = ? AND user_id = ? AND kind = 'smart')", listID, userID).Scan(&owned); err != nil || !owned {
-		return allowed, err
-	}
-	rules, err := personal.LoadSmartRules(ctx, q, []int64{listID})
-	if err != nil {
-		return nil, err
-	}
-	for _, tag := range rules[listID].Tags() {
-		allowed[tag] = true
-	}
-	return allowed, nil
-}
-
 func (s *Server) previewSmartRule(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requirePermission(w, r, "library:read")
 	if !ok {
@@ -405,21 +116,9 @@ func (s *Server) previewSmartRule(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid JSON body", false)
 		return
 	}
-	rule, err := personal.NormalizeSmartRule(payload.Rule)
-	if err == nil {
-		allowed := map[personal.SmartRuleTag]bool{}
-		if payload.ListID > 0 {
-			if allowed, err = existingSmartRuleTags(r.Context(), s.db, user.ID, payload.ListID); err != nil {
-				writeError(w, err)
-				return
-			}
-		}
-		err = personal.ValidateSmartRuleTags(r.Context(), s.db, user.ID, rule, allowed)
-	}
+	rule, err := s.personalStore().CheckSmartRule(r.Context(), user.ID, payload.ListID, payload.Rule)
 	if err != nil {
-		if !writeSmartRuleError(w, err) {
-			writeError(w, err)
-		}
+		writeFavoriteListError(w, err)
 		return
 	}
 	match, err := personal.CompileSmartRule(r.Context(), s.db, user.ID, rule)
@@ -427,7 +126,7 @@ func (s *Server) previewSmartRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	scope := favoriteListScope{Kind: "smart", Where: match.Where, Args: match.Args, Match: match}
+	scope := personal.FavoriteScope{Kind: personal.ListKindSmart, Where: match.Where, Args: match.Args}
 	where, args := favoriteWorksWhere("all", "all", "", user.ID, scope, nil)
 	where = s.demoWorkWhere(where, "work")
 	var total int
@@ -539,115 +238,41 @@ func (s *Server) listSmartRuleTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tags": tags, "total": total, "page": page, "pageSize": size})
 }
 
-// loadOwnSmartList loads one of the user's smart lists for a write.
-func (s *Server) loadOwnSmartList(ctx context.Context, q personal.Querier, w http.ResponseWriter, r *http.Request, userID int64) (editableFavoriteList, bool) {
-	listID, err := parseInt64PathValue(r, "id")
-	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid favorite list id", false)
-		return editableFavoriteList{}, false
-	}
-	scope, err := s.loadFavoriteListScope(ctx, q, userID, listID)
-	if err != nil {
-		writeError(w, err)
-		return editableFavoriteList{}, false
-	}
-	switch scope.Kind {
-	case "":
-		writeAPIError(w, http.StatusNotFound, "not_found", "favorite list not found", false)
-		return editableFavoriteList{}, false
-	case "smart":
-		return editableFavoriteList{ID: listID, Kind: scope.Kind, Match: scope.Match}, true
-	default:
-		writeAPIError(w, http.StatusBadRequest, "not_smart_list", "favorite list is not a smart list", false)
-		return editableFavoriteList{}, false
-	}
-}
-
 // markFavoriteListSeen acknowledges every new work of a smart list.
 func (s *Server) markFavoriteListSeen(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requirePermission(w, r, "favorites:write")
 	if !ok {
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	listID, err := parseInt64PathValue(r, "id")
 	if err != nil {
-		writeError(w, err)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid favorite list id", false)
 		return
 	}
-	defer func() { _ = tx.Rollback() }()
-	list, ok := s.loadOwnSmartList(r.Context(), tx, w, r, user.ID)
-	if !ok {
+	if err := s.personalStore().MarkSmartListSeen(r.Context(), user.ID, listID); err != nil {
+		writeFavoriteListError(w, err)
 		return
 	}
-	if err := markSmartListSeenTx(r.Context(), tx, list.ID, list.Match); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"listId": list.ID, "newCount": 0})
+	writeJSON(w, http.StatusOK, map[string]any{"listId": listID, "newCount": 0})
 }
 
 // convertFavoriteList turns a smart list into a user list that holds exactly
-// the works the smart list shows now. Every one of them becomes a favorite.
+// the works the smart list shows now.
 func (s *Server) convertFavoriteList(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requirePermission(w, r, "favorites:write")
 	if !ok {
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	listID, err := parseInt64PathValue(r, "id")
 	if err != nil {
-		writeError(w, err)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid favorite list id", false)
 		return
 	}
-	defer func() { _ = tx.Rollback() }()
-	list, ok := s.loadOwnSmartList(r.Context(), tx, w, r, user.ID)
-	if !ok {
+	if err := s.personalStore().ConvertSmartList(r.Context(), user.ID, listID); err != nil {
+		writeFavoriteListError(w, err)
 		return
 	}
-	scope := favoriteListScope{ID: list.ID, Kind: list.Kind, Match: list.Match}
-	scope.Where, scope.Args = smartListMemberWhere(list.ID, list.Match)
-	where, args := favoriteWorksWhere("all", "all", "", user.ID, scope, nil)
-	insertArgs := append([]any{list.ID, user.ID}, args...)
-	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO favorite_list_item (list_id, work_id)
-		SELECT ?, work.id FROM work
-		LEFT JOIN user_work_state ON user_work_state.work_id = work.id AND user_work_state.user_id = ?
-		WHERE `+where+`
-		ON CONFLICT(list_id, work_id) DO NOTHING
-	`, insertArgs...); err != nil {
-		writeError(w, err)
-		return
-	}
-	for _, statement := range []string{
-		"DELETE FROM favorite_list_smart_tag WHERE list_id = ?",
-		"DELETE FROM favorite_list_smart_exclusion WHERE list_id = ?",
-		"DELETE FROM favorite_list_smart_seen WHERE list_id = ?",
-	} {
-		if _, err := tx.ExecContext(r.Context(), statement, list.ID); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
-	if _, err := tx.ExecContext(r.Context(), "UPDATE favorite_list SET kind = 'user', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?", list.ID, user.ID); err != nil {
-		writeError(w, err)
-		return
-	}
-	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO user_work_state (user_id, work_id, listening_status, favorite)
-		SELECT ?, item.work_id, 'none', 1 FROM favorite_list_item AS item WHERE item.list_id = ?
-		ON CONFLICT(user_id, work_id) DO UPDATE SET favorite = 1 WHERE user_work_state.favorite <> 1
-	`, user.ID, list.ID); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		writeError(w, err)
-		return
-	}
-	item, err := s.loadFavoriteList(r.Context(), user.ID, list.ID)
+	item, err := s.loadFavoriteList(r.Context(), user.ID, listID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -657,7 +282,7 @@ func (s *Server) convertFavoriteList(w http.ResponseWriter, r *http.Request) {
 
 // listSmartListWorkIDs is the work-ids answer for a smart list, newest library
 // works first and bounded by maxSmartListWorkIDs.
-func (s *Server) listSmartListWorkIDs(ctx context.Context, userID int64, scope favoriteListScope) ([]int64, bool, error) {
+func (s *Server) listSmartListWorkIDs(ctx context.Context, userID int64, scope personal.FavoriteScope) ([]int64, bool, error) {
 	where, args := favoriteWorksWhere("all", "all", "", userID, scope, nil)
 	where = s.demoWorkWhere(where, "work")
 	queryArgs := append([]any{userID}, args...)

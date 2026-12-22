@@ -77,7 +77,7 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 		scanSummary.ScannedFiles += len(files)
 	}
 
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err

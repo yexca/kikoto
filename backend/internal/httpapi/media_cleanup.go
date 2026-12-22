@@ -845,7 +845,7 @@ func (s *Server) finishMediaCleanupExecution(
 		if len(checkpoint.ChangedLocations) > 0 {
 			status = "partial"
 		}
-		return s.finishMediaCleanupFilesOnly(ctx, tx, job, status, fileOutput, finishCancelled)
+		return s.finishMediaCleanupFilesOnly(ctx, tx, job, status, fileOutput, len(payload.Targets), finishCancelled)
 	}
 	return s.finishMediaCleanupForget(ctx, tx, job, payload, checkpoint, workIDs, fileOutput, finishCancelled)
 }
@@ -856,27 +856,27 @@ func (s *Server) finishMediaCleanupFilesOnly(
 	job workflowJobRecord,
 	runStatus string,
 	fileOutput map[string]any,
+	targets int,
 	finishCancelled func() error,
 ) error {
-	output := mustJSON(fileOutput)
-	updates := []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{output, job.NodeRunID}},
-		{"UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total, locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'", []any{job.ID}},
-		{"UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{runStatus, output, job.RunID}},
+	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: runStatus, JobStatus: "succeeded",
+		Nodes:    []workflow.NodeResult{{NodeRunID: job.NodeRunID, Status: "succeeded", Output: fileOutput}},
+		Progress: &workflow.JobProgress{Current: targets, Total: targets}, Summary: fileOutput,
+	})
+	if err != nil {
+		return err
 	}
-	for _, update := range updates {
-		affected, err := execMediaCleanupUpdate(ctx, tx, update.query, update.args...)
-		if err != nil {
-			return err
-		}
-		if !affected {
-			_ = tx.Rollback()
-			return finishCancelled()
-		}
+	if !settled {
+		_ = tx.Rollback()
+		return s.settleRefusedMediaCleanup(ctx, job, finishCancelled)
 	}
+	return s.commitMediaCleanupResult(ctx, tx, job)
+}
+
+// commitMediaCleanupResult commits a finished cleanup. When the commit fails,
+// the folders the run claimed go back to their works and the run fails.
+func (s *Server) commitMediaCleanupResult(ctx context.Context, tx *sql.Tx, job workflowJobRecord) error {
 	if err := tx.Commit(); err != nil {
 		logWorkflowWriteError(ctx, "restore cleanup folders", job, s.restoreMediaCleanupFolders(ctx, job.RunID))
 		s.failJobOrLog(ctx, job, err.Error())
@@ -885,13 +885,18 @@ func (s *Server) finishMediaCleanupFilesOnly(
 	return nil
 }
 
-func execMediaCleanupUpdate(ctx context.Context, tx *sql.Tx, query string, args ...any) (bool, error) {
-	result, err := tx.ExecContext(ctx, query, args...)
+// settleRefusedMediaCleanup ends a cleanup whose result was refused. A
+// cancelled run is settled as every cancelled cleanup is; a job that lost its
+// lease otherwise belongs to whoever holds it now.
+func (s *Server) settleRefusedMediaCleanup(ctx context.Context, job workflowJobRecord, finishCancelled func() error) error {
+	cancelled, err := s.mediaCleanupRunCancelled(ctx, job.RunID)
 	if err != nil {
-		return false, err
+		return err
 	}
-	affected, err := result.RowsAffected()
-	return affected > 0, err
+	if !cancelled {
+		return errWorkflowJobLeaseLost
+	}
+	return finishCancelled()
 }
 
 type mediaCleanupForgetResult struct {
@@ -974,32 +979,20 @@ func (s *Server) finishMediaCleanupForget(
 	if err != nil {
 		return err
 	}
-	updates := []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{mustJSON(fileOutput), job.NodeRunID}},
-		{"UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total, locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'", []any{job.ID}},
+	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: result.runStatus, JobStatus: "succeeded",
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: job.NodeRunID, Status: "succeeded", Output: fileOutput},
+			{NodeRunID: result.forgetNodeID, Status: result.status, Output: result.forgetOutput},
+		},
+		Progress: &workflow.JobProgress{Current: len(payload.Targets), Total: len(payload.Targets)}, Summary: result.combinedOutput,
+	})
+	if err != nil {
+		return err
 	}
-	for _, update := range updates {
-		affected, err := execMediaCleanupUpdate(ctx, tx, update.query, update.args...)
-		if err != nil {
-			return err
-		}
-		if !affected {
-			_ = tx.Rollback()
-			return finishCancelled()
-		}
-	}
-	if result.forgetNodeID > 0 {
-		affected, err := execMediaCleanupUpdate(ctx, tx, "UPDATE workflow_node_run SET status = ?, output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", result.status, mustJSON(result.forgetOutput), result.forgetNodeID)
-		if err != nil {
-			return err
-		}
-		if !affected {
-			_ = tx.Rollback()
-			return finishCancelled()
-		}
+	if !settled {
+		_ = tx.Rollback()
+		return s.settleRefusedMediaCleanup(ctx, job, finishCancelled)
 	}
 	if len(result.purge.Skipped) > 0 {
 		if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
@@ -1010,20 +1003,7 @@ func (s *Server) finishMediaCleanupForget(
 			return err
 		}
 	}
-	affected, err := execMediaCleanupUpdate(ctx, tx, "UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", result.runStatus, mustJSON(result.combinedOutput), job.RunID)
-	if err != nil {
-		return err
-	}
-	if !affected {
-		_ = tx.Rollback()
-		return finishCancelled()
-	}
-	if err := tx.Commit(); err != nil {
-		logWorkflowWriteError(ctx, "restore cleanup folders", job, s.restoreMediaCleanupFolders(ctx, job.RunID))
-		s.failJobOrLog(ctx, job, err.Error())
-		return err
-	}
-	return nil
+	return s.commitMediaCleanupResult(ctx, tx, job)
 }
 
 func (s *Server) clearLocalWorkRoot(ctx context.Context, target mediaCleanupTarget) (bool, error) {

@@ -68,7 +68,8 @@ func (s *Server) reconcileRemoteFetchManifest(ctx context.Context, runID int64, 
 	if err != nil {
 		return err
 	}
-	if _, resumed, err := s.resumeRemoteFetchPublication(ctx, manifest); resumed || err != nil {
+	job := workflowJobRecord{ID: manifest.WorkflowJobID, RunID: manifest.WorkflowRunID}
+	if _, resumed, err := s.resumeRemoteFetchPublication(ctx, job, manifest); resumed || err != nil {
 		return err
 	}
 	if !workflowRunCanResume(runStatus) {

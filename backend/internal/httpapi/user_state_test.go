@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
 func TestListFavoriteWorksFiltersByAnySelectedFileSourceAcrossLogicalFamily(t *testing.T) {
@@ -359,7 +360,7 @@ func TestFavoriteListEndpointsProtectMarkedAndPreserveListSummaries(t *testing.T
 	if listResponse.Code != http.StatusOK {
 		t.Fatalf("get work lists status = %d, body = %s", listResponse.Code, listResponse.Body.String())
 	}
-	var lists []favoriteListResponse
+	var lists []personal.FavoriteList
 	if err := json.Unmarshal(listResponse.Body.Bytes(), &lists); err != nil {
 		t.Fatal(err)
 	}
@@ -511,9 +512,9 @@ func TestFavoriteListIconsAreValidatedStoredAndNeverShownOnMarked(t *testing.T) 
 	}
 	server := NewServer(db, config.Config{})
 	user := currentUser{ID: 1, Permissions: []string{"library:read", "favorites:write"}}
-	decode := func(response *httptest.ResponseRecorder) favoriteListResponse {
+	decode := func(response *httptest.ResponseRecorder) personal.FavoriteList {
 		t.Helper()
-		var list favoriteListResponse
+		var list personal.FavoriteList
 		if err := json.Unmarshal(response.Body.Bytes(), &list); err != nil {
 			t.Fatal(err)
 		}
@@ -554,7 +555,7 @@ func TestFavoriteListIconsAreValidatedStoredAndNeverShownOnMarked(t *testing.T) 
 
 	listed := httptest.NewRecorder()
 	server.listFavoriteLists(listed, favoriteStateRequest(http.MethodGet, "/api/favorite-lists", "", user))
-	var lists []favoriteListResponse
+	var lists []personal.FavoriteList
 	if err := json.Unmarshal(listed.Body.Bytes(), &lists); err != nil {
 		t.Fatal(err)
 	}

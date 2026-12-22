@@ -29,6 +29,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/proxyconfig"
+	"github.com/yexca/kikoto/backend/internal/ranking"
 	"github.com/yexca/kikoto/backend/internal/record"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/storage"
@@ -56,6 +57,7 @@ type Server struct {
 	recordThumbnails           *record.Thumbnailer
 	mediaThumbnails            map[string]*record.Thumbnailer
 	workflowStore              *workflow.Store
+	rankings                   *ranking.Store
 	cfg                        config.Config
 	dlsiteEndpoints            dlsite.Endpoints
 	dlsiteClient               metasync.DLsiteClient
@@ -198,11 +200,8 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	server.openListIndex.OnAdded = server.autoFillOpenListCards
 	server.dltree.OnNewCodes = server.autoFillDLTreeCards
 	server.codeCards = server.newCodeCardFiller()
+	server.rankings = ranking.NewStore(db, server.workflowStore, server.remoteSourceResourceKey)
 	return server
-}
-
-func (s *Server) newDLsiteClient() *dlsite.Client {
-	return s.dlsiteEndpoints.NewClient(s.metadataHTTPClient)
 }
 
 // RunSearchIndexWorker keeps Library search documents current in the
@@ -700,7 +699,7 @@ func (s *Server) RunStartupWorkflows(ctx context.Context) error {
 	if err := s.ensureCreatorSubscriptionSchedule(ctx); err != nil {
 		return err
 	}
-	if err := s.ensureRankingDispatchers(ctx); err != nil {
+	if err := s.rankings.EnsureDispatchers(ctx); err != nil {
 		return err
 	}
 	if err := s.dispatchStartupSystemWorkflowTriggers(ctx); err != nil {

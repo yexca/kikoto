@@ -376,17 +376,8 @@ func TestWorkFolderEditPutsMovedFilesBackWhenItStops(t *testing.T) {
 	if err := fixture.server.retryFailedWorkflowJob(context.Background(), job.RunID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.db.QueryRow(`SELECT payload_json, checkpoint_json, retry_count, max_retries FROM workflow_job WHERE id = ?`, job.ID).Scan(
-		&job.PayloadJSON, &job.CheckpointJSON, &job.RetryCount, &job.MaxRetries,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Exec("UPDATE workflow_job SET status = 'running' WHERE id = ?", job.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Exec("UPDATE workflow_run SET status = 'running' WHERE id = ?", job.RunID); err != nil {
-		t.Fatal(err)
-	}
+	job = claimTestJob(t, fixture.server, job.ID)
+
 	if err := fixture.server.executeWorkFolderEditJob(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
@@ -478,20 +469,8 @@ func TestWorkFolderEditRetryFinishesAfterAMergedSourceWasCleared(t *testing.T) {
 	if err := fixture.server.retryFailedWorkflowJob(ctx, job.RunID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.db.QueryRow(`SELECT payload_json, checkpoint_json, retry_count, max_retries FROM workflow_job WHERE id = ?`, job.ID).Scan(
-		&job.PayloadJSON, &job.CheckpointJSON, &job.RetryCount, &job.MaxRetries,
-	); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{"UPDATE workflow_job SET status = 'running' WHERE id = ?", "UPDATE workflow_run SET status = 'running' WHERE id = ?"} {
-		id := job.ID
-		if strings.Contains(statement, "workflow_run") {
-			id = job.RunID
-		}
-		if _, err := fixture.db.Exec(statement, id); err != nil {
-			t.Fatal(err)
-		}
-	}
+	job = claimTestJob(t, fixture.server, job.ID)
+
 	if err := fixture.server.executeWorkFolderEditJob(ctx, job); err != nil {
 		t.Fatalf("retrying an edit whose merged source is gone: %v", err)
 	}

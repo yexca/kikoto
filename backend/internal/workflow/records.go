@@ -44,6 +44,29 @@ const (
 	JobPriorityPlayback      = 100
 )
 
+// JobPriorityForTrigger ranks a run's jobs by what started the run.
+func JobPriorityForTrigger(triggerType string) int {
+	switch strings.ToLower(strings.TrimSpace(triggerType)) {
+	case "playback":
+		return JobPriorityPlayback
+	case "manual":
+		return JobPriorityUserInitiated
+	default:
+		return JobPriorityBackground
+	}
+}
+
+// RunTrigger is what started a run. ID is zero unless a stored trigger did.
+type RunTrigger struct {
+	Type   string
+	Reason string
+	ID     int64
+}
+
+// RunRequesterKey is the run input field that records the account that started
+// a run, directly or as the owner of the trigger that fired it.
+const RunRequesterKey = "requested_by_user_id"
+
 type EventSpec struct {
 	NodeRunID int64
 	JobID     int64
@@ -213,6 +236,43 @@ func InsertJob(ctx context.Context, tx *sql.Tx, runID int64, spec JobSpec) (int6
 		return 0, err
 	}
 	return jobID, nil
+}
+
+// RunWorkerTypes returns the distinct worker types of the jobs a run queued.
+func RunWorkerTypes(ctx context.Context, tx *sql.Tx, runID int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT DISTINCT worker_type FROM workflow_job WHERE workflow_run_id = ? ORDER BY worker_type", runID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var types []string
+	for rows.Next() {
+		var workerType string
+		if err := rows.Scan(&workerType); err != nil {
+			return nil, err
+		}
+		types = append(types, workerType)
+	}
+	return types, rows.Err()
+}
+
+// NodeRunIDs maps the ids of a run's nodes in its definition to their records.
+func NodeRunIDs(ctx context.Context, db rowsQuerier, runID int64) (map[string]int64, error) {
+	rows, err := db.QueryContext(ctx, "SELECT node_id, id FROM workflow_node_run WHERE workflow_run_id = ?", runID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	result := map[string]int64{}
+	for rows.Next() {
+		var nodeID string
+		var id int64
+		if err := rows.Scan(&nodeID, &id); err != nil {
+			return nil, err
+		}
+		result[nodeID] = id
+	}
+	return result, rows.Err()
 }
 
 func InsertEvent(ctx context.Context, tx *sql.Tx, runID int64, spec EventSpec) error {

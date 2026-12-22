@@ -133,7 +133,7 @@ func (s *Server) enqueueRecordProbe(ctx context.Context, trigger workflowRunTrig
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: selectNodeID, WorkerType: recordProbeWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "record:probe", Payload: map[string]any{},
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "record:probe", Payload: map[string]any{},
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 2,
 	})
 	if err != nil {
@@ -151,7 +151,7 @@ func (s *Server) executeRecordProbeJob(ctx context.Context, job workflowJobRecor
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -253,45 +253,18 @@ func (s *Server) finishRecordProbeJob(ctx context.Context, job workflowJobRecord
 		"probed": checkpoint.Probed, "failed": checkpoint.Failed, "timed_out": checkpoint.TimedOut,
 		"remaining": result.Remaining, "unavailable": result.Unavailable,
 	}
-	output := mustJSON(summary)
 	done := checkpoint.done()
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	// Guards keep a run that was cancelled while probing cancelled.
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{`UPDATE workflow_node_run SET status = ?, output_json = ?, error_message = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, message, probeNodeID}},
-		{`UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running'`, []any{status, done, done, message,
-			mustJSON(map[string]any{"phase": "completed", "detail": checkpoint, "progressCurrent": done, "progressTotal": done}), job.ID}},
-		{`UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: probeNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
-		Type: "record_media_probe.completed", Message: "Record media details " + status, Detail: summary,
-	}); err != nil {
-		return err
-	}
-	var failures []string
-	if message != "" {
-		failures = []string{message}
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, status, failures); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: message,
+		Nodes:    []workflow.NodeResult{{NodeRunID: probeNodeID, Output: summary, ErrorMessage: message}},
+		Progress: &workflow.JobProgress{Current: done, Total: done}, Checkpoint: completedJobCheckpoint(checkpoint, done, done), Summary: summary,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: probeNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
+			Type: "record_media_probe.completed", Message: "Record media details " + status, Detail: summary,
+		})
+	})
+	return err
 }
 
 // normalizeRecordTriggerConfig accepts the empty configuration, the only one

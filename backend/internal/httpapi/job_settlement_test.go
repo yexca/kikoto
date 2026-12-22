@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/yexca/kikoto/backend/internal/account"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // seedQueuedCacheJobs inserts one queued media cache run per id. Each job
@@ -98,7 +99,7 @@ func TestWorkflowResultWriteKeepsNodeJobAndRunAtomic(t *testing.T) {
 	}
 	execFetchTestStatements(t, db, `CREATE TRIGGER fail_result BEFORE UPDATE OF status ON workflow_run
 		WHEN NEW.status = 'succeeded' BEGIN SELECT RAISE(ABORT, 'synthetic result write failure'); END`)
-	runErr := finishWorkflowRunSimple(ctx, db, job.RunID, job.NodeRunID, job.ID, "succeeded", "", 1, 1, remoteWorkSaveSummary{})
+	_, runErr := server.finishClaimedJob(ctx, job, workflow.JobResult{Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID}}}, nil)
 	if runErr == nil {
 		t.Fatal("completion unexpectedly succeeded")
 	}

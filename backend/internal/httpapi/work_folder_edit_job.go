@@ -264,7 +264,7 @@ func (s *Server) workFolderEditStagingExists(runID int64, payloadJSON string) bo
 
 func (e *workFolderEditExecution) run(ctx context.Context) error {
 	s := e.server
-	nodes, err := workflowNodeIDsByNodeID(ctx, s.db, e.job.RunID)
+	nodes, err := workflow.NodeRunIDs(ctx, s.db, e.job.RunID)
 	if err != nil {
 		return err
 	}
@@ -1140,7 +1140,6 @@ func mkdirPlainDirectories(base string, directory string) error {
 }
 
 func (e *workFolderEditExecution) finish(ctx context.Context) error {
-	s := e.server
 	ctx = context.WithoutCancel(ctx)
 	summary := map[string]any{
 		"plan":      summarizeWorkFolderEditPayload(e.payload),
@@ -1154,32 +1153,21 @@ func (e *workFolderEditExecution) finish(ctx context.Context) error {
 	if unbound > 0 {
 		summary["lyrics_bindings_not_stored"] = unbound
 	}
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_node_run
-		SET status = 'succeeded', error_message = '', finished_at = COALESCE(finished_at, CURRENT_TIMESTAMP)
-		WHERE workflow_run_id = ? AND status IN ('queued', 'running')
-	`, e.job.RunID); err != nil {
-		return err
-	}
-	if err := finishWorkflowRunResultTx(ctx, tx, e.job.RunID, e.job.ID, "succeeded", "", e.total, e.total, mustJSON(summary)); err != nil {
-		return err
-	}
-	if unbound > 0 {
-		if err := workflow.InsertEvent(ctx, tx, e.job.RunID, workflow.EventSpec{
+	if _, err := e.server.finishClaimedJob(ctx, e.job, workflow.JobResult{
+		Status: "succeeded", UnfinishedNodes: workflow.NodeOutcome{Status: "succeeded"},
+		Progress: &workflow.JobProgress{Current: e.total, Total: e.total}, Summary: summary,
+	}, func(tx *sql.Tx) error {
+		if unbound == 0 {
+			return nil
+		}
+		return workflow.InsertEvent(ctx, tx, e.job.RunID, workflow.EventSpec{
 			JobID: e.job.ID, Level: "warn", Type: "work_folder_edit.lyrics_bindings_not_stored",
 			Message: fmt.Sprintf("The lyrics were added, but %d track bindings chosen before the update were not stored; bind lyrics to tracks in Lyrics files", unbound),
-		}); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
+		})
+	}); err != nil {
 		return err
 	}
+	// The files are in place whatever became of the run.
 	e.removeStaging()
 	return nil
 }
@@ -1327,30 +1315,20 @@ func (e *workFolderEditExecution) fail(ctx context.Context, runErr error) error 
 		logWorkflowWriteError(statusCtx, "restore cleanup folders", e.job, s.restoreMediaCleanupFolders(statusCtx, e.job.RunID))
 	}
 	slog.Error("work folder edit failed", "run_id", e.job.RunID, "job_id", e.job.ID, "step", e.node, "error", runErr)
-	tx, err := beginTxWithDatabaseBusyRetry(statusCtx, s.db)
-	if err != nil {
-		return runErr
-	}
-	defer func() { _ = tx.Rollback() }()
 	message := runErr.Error()
 	if kept > 0 {
 		message = fmt.Sprintf("%s; %d moved or removed files could not return to their place and wait in the edit's staging folder for a retry", message, kept)
 	}
-	if _, err := tx.ExecContext(statusCtx, `
-		UPDATE workflow_node_run
-		SET status = 'failed', error_message = ?, finished_at = CURRENT_TIMESTAMP
-		WHERE workflow_run_id = ? AND node_id = ?
-	`, message, e.job.RunID, e.node); err != nil {
-		return runErr
-	}
-	summary := mustJSON(map[string]any{
-		"plan": summarizeWorkFolderEditPayload(e.payload), "error": message,
-		"added": len(e.checkpoint.Published), "removed": len(e.checkpoint.Removed),
-	})
-	if err := finishWorkflowRunResultTx(statusCtx, tx, e.job.RunID, e.job.ID, "failed", message, e.progress, e.total, summary); err != nil {
-		return runErr
-	}
-	_ = tx.Commit()
+	_, err := s.finishClaimedJob(statusCtx, e.job, workflow.JobResult{
+		Status: "failed", ErrorMessage: message,
+		Nodes:    []workflow.NodeResult{{NodeRunID: e.nodes[e.node], ErrorMessage: message}},
+		Progress: &workflow.JobProgress{Current: e.progress, Total: e.total},
+		Summary: map[string]any{
+			"plan": summarizeWorkFolderEditPayload(e.payload), "error": message,
+			"added": len(e.checkpoint.Published), "removed": len(e.checkpoint.Removed),
+		},
+	}, nil)
+	logWorkflowWriteError(statusCtx, "fail work folder edit", e.job, err)
 	return runErr
 }
 

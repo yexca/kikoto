@@ -532,42 +532,23 @@ func (s *Server) finishLocalWorkCleanup(
 	if nodeStatus == "partial" {
 		nodeStatus = "succeeded"
 	}
-	output := mustJSON(summary)
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
+	settled, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, JobStatus: nodeStatus, ErrorMessage: errorMessage,
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: job.NodeRunID, Status: nodeStatus, Output: summary, ErrorMessage: errorMessage},
+			{NodeRunID: payload.ForgetNodeID, Output: summary},
+		},
+		Progress: &workflow.JobProgress{Current: len(payload.Works), Total: len(payload.Works)}, Summary: summary,
+	}, func(tx *sql.Tx) error {
+		if len(checkpoint.Retained) == 0 {
+			return nil
+		}
+		return insertLocalWorkRetainedEvent(ctx, tx, job, payload, checkpoint)
+	})
+	if err != nil || settled {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
-	updates := []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status = ?, output_json = ?, error_message = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{nodeStatus, output, errorMessage, job.NodeRunID}},
-		{"UPDATE workflow_job SET status = ?, progress_current = progress_total, error_message = ?, locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'", []any{nodeStatus, errorMessage, job.ID}},
-		{"UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{status, output, job.RunID}},
-	}
-	if payload.ForgetNodeID > 0 {
-		updates = append(updates, struct {
-			query string
-			args  []any
-		}{"UPDATE workflow_node_run SET status = ?, output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{status, output, payload.ForgetNodeID}})
-	}
-	for _, update := range updates {
-		affected, err := execMediaCleanupUpdate(ctx, tx, update.query, update.args...)
-		if err != nil {
-			return err
-		}
-		if !affected {
-			_ = tx.Rollback()
-			return finishCancelled()
-		}
-	}
-	if len(checkpoint.Retained) > 0 {
-		if err := insertLocalWorkRetainedEvent(ctx, tx, job, payload, checkpoint); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return s.settleRefusedMediaCleanup(ctx, job, finishCancelled)
 }
 
 func insertLocalWorkRetainedEvent(ctx context.Context, tx *sql.Tx, job workflowJobRecord, payload mediaCleanupJobPayload, checkpoint mediaCleanupCheckpoint) error {

@@ -364,11 +364,7 @@ func (s *Server) runLocalCandidateCleanup(ctx context.Context, candidateID int64
 	if err := tx.Commit(); err != nil {
 		return localCandidateCleanupResult{}, err
 	}
-	job := workflowJobRecord{
-		ID: jobID, RunID: runID, NodeRunID: cleanupNodeID,
-		PayloadJSON: mustJSON(input), CheckpointJSON: mustJSON(initialCheckpoint),
-	}
-	jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, job)
+	job, jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, jobID)
 	if errors.Is(err, errWorkflowJobQueued) {
 		initialResult.Status = "queued"
 		return initialResult, nil
@@ -599,15 +595,19 @@ func (s *Server) finishLocalCandidateCleanup(ctx context.Context, job workflowJo
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	status := result.Status
-	if err := finishWorkflowNodeRunTx(ctx, tx, job.NodeRunID, status, mustJSON(result), ""); err != nil {
-		return err
-	}
 	reviewStatus := "resolved"
 	if result.Failed > 0 {
 		reviewStatus = "pending"
 	}
-	if err := finishWorkflowNodeRunTx(ctx, tx, reviewNodeID, "succeeded", mustJSON(map[string]any{"candidate_id": candidateID, "candidate_status": reviewStatus}), ""); err != nil {
+	processed := result.Deleted + result.Marked + result.Failed
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "; "),
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: job.NodeRunID, Output: result},
+			{NodeRunID: reviewNodeID, Status: "succeeded", Output: map[string]any{"candidate_id": candidateID, "candidate_status": reviewStatus}},
+		},
+		Progress: &workflow.JobProgress{Current: processed, Total: processed}, Summary: result,
+	}); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -619,15 +619,11 @@ func (s *Server) finishLocalCandidateCleanup(ctx context.Context, job workflowJo
 	`, reviewStatus, mustJSON(result), candidateID); err != nil {
 		return err
 	}
-	processed := result.Deleted + result.Marked + result.Failed
-	if err := finishWorkflowRunResultTx(ctx, tx, job.RunID, job.ID, status, strings.Join(result.Failures, "; "), processed, processed, mustJSON(result)); err != nil {
-		return err
-	}
 	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
 		NodeRunID: reviewNodeID,
 		Level:     eventLevelForCleanupResult(result),
 		Type:      "candidate.local_cleanup",
-		Message:   "Local cleanup " + status,
+		Message:   "Local cleanup " + result.Status,
 		Detail:    result,
 	}); err != nil {
 		return err

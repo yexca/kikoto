@@ -260,7 +260,7 @@ func (s *Server) countDatabaseCleanupTask(ctx context.Context, key string) (int,
 		records, err := s.staleMissingFileLocations(ctx)
 		return len(records), err
 	case databaseCleanupTaskOldRankings:
-		return s.countOldRankingSnapshots(ctx, time.Now())
+		return s.rankings.CountOldSnapshots(ctx, s.rankingRetention(ctx), time.Now())
 	case databaseCleanupTaskCodeCards:
 		return codecard.Count(ctx, s.db)
 	}
@@ -294,7 +294,7 @@ func (s *Server) runDatabaseCleanupTask(ctx context.Context, key string) (int, e
 	case databaseCleanupTaskEmptyMediaItems:
 		return s.deleteEmptyMediaItems(ctx)
 	case databaseCleanupTaskOldRankings:
-		return s.cleanupOldRankingSnapshots(ctx, time.Now())
+		return s.rankings.RemoveOldSnapshots(ctx, s.rankingRetention(ctx), time.Now())
 	case databaseCleanupTaskCodeCards:
 		removed, err := s.clearCodeCards(ctx)
 		// The card counts a running fill keeps would outlast the cards.

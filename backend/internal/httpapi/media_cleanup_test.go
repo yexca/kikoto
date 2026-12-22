@@ -121,14 +121,7 @@ func TestMediaLocationCleanupQueuesAndExecutesMixedTargets(t *testing.T) {
 	if queued.Status != "queued" || queued.Queued != 3 {
 		t.Fatalf("queued result = %#v, want three unique queued targets", queued)
 	}
-	var job workflowJobRecord
-	if err := db.QueryRow(`SELECT id, workflow_run_id, workflow_node_run_id, worker_type, payload_json, checkpoint_json,
-		'', resume_count, retry_count, max_retries FROM workflow_job WHERE id = ?`, queued.JobID).Scan(
-		&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType, &job.PayloadJSON, &job.CheckpointJSON,
-		&job.LockedBy, &job.ResumeCount, &job.RetryCount, &job.MaxRetries,
-	); err != nil {
-		t.Fatal(err)
-	}
+	job := claimTestJob(t, server, queued.JobID)
 	if job.WorkerType != "media_location_cleanup" {
 		t.Fatalf("worker type = %q", job.WorkerType)
 	}
@@ -136,9 +129,6 @@ func TestMediaLocationCleanupQueuesAndExecutesMixedTargets(t *testing.T) {
 		t.Fatalf("seed completed local cleanup = deleted %t, error %v", deleted, err)
 	}
 	job.CheckpointJSON = mustJSON(mediaCleanupCheckpoint{CompletedKeys: []string{mediaCleanupTargetKey(mediaCleanupTarget{Kind: "local", LocationID: localID})}, Deleted: 1})
-	if _, err := db.Exec("UPDATE workflow_job SET status = 'running' WHERE id = ?", job.ID); err != nil {
-		t.Fatal(err)
-	}
 	if err := server.executeMediaLocationCleanupJob(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
@@ -800,17 +790,8 @@ func TestMediaLocationCleanupLeavesAMovedLocationAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var job workflowJobRecord
-	if err := db.QueryRow(`SELECT id, workflow_run_id, workflow_node_run_id, worker_type, payload_json, checkpoint_json,
-		'', resume_count, retry_count, max_retries FROM workflow_job WHERE id = ?`, queued.JobID).Scan(
-		&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType, &job.PayloadJSON, &job.CheckpointJSON,
-		&job.LockedBy, &job.ResumeCount, &job.RetryCount, &job.MaxRetries,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec("UPDATE workflow_job SET status = 'running' WHERE id = ?", job.ID); err != nil {
-		t.Fatal(err)
-	}
+	job := claimTestJob(t, server, queued.JobID)
+
 	if err := server.executeMediaLocationCleanupJob(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
