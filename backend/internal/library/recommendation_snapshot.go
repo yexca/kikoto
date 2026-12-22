@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 type RecommendationSessionSnapshot struct {
@@ -153,10 +155,13 @@ func (s *Store) joinRecommendationPreparation(ctx context.Context, key string, u
 	}
 }
 
-func (s *Store) prepareRecommendationGeneration(ctx context.Context, userID, epoch, revision int64, config RecommendationConfig, configJSON string) (RecommendationSessionSnapshot, error) {
-	snapshot := RecommendationSessionSnapshot{UserID: userID, CatalogEpoch: epoch, Config: config}
+// prepareRecommendationGeneration runs apart from the requests that wait for
+// it, so a panic is the error they receive.
+func (s *Store) prepareRecommendationGeneration(ctx context.Context, userID, epoch, revision int64, config RecommendationConfig, configJSON string) (snapshot RecommendationSessionSnapshot, err error) {
+	defer panicguard.Recover("recommendation generation", &err)
+	snapshot = RecommendationSessionSnapshot{UserID: userID, CatalogEpoch: epoch, Config: config}
 	var reusable int64
-	err := s.db.QueryRowContext(ctx, `SELECT g.id,COALESCE(json_extract(p.profile_json,'$.contextSigningKey'),'') FROM recommendation_generation AS g JOIN recommendation_generation_profile AS p ON p.generation_id=g.id WHERE g.user_id = ? AND g.algorithm_version = ? AND g.catalog_epoch = ? AND g.user_revision = ? AND g.ready = 1 AND g.config_json = ? ORDER BY g.id DESC LIMIT 1`, userID, RecommendationAlgorithmVersion, epoch, revision, configJSON).Scan(&reusable, &snapshot.contextSigningKey)
+	err = s.db.QueryRowContext(ctx, `SELECT g.id,COALESCE(json_extract(p.profile_json,'$.contextSigningKey'),'') FROM recommendation_generation AS g JOIN recommendation_generation_profile AS p ON p.generation_id=g.id WHERE g.user_id = ? AND g.algorithm_version = ? AND g.catalog_epoch = ? AND g.user_revision = ? AND g.ready = 1 AND g.config_json = ? ORDER BY g.id DESC LIMIT 1`, userID, RecommendationAlgorithmVersion, epoch, revision, configJSON).Scan(&reusable, &snapshot.contextSigningKey)
 	if err == nil {
 		snapshot.GenerationID = reusable
 		return s.ensureRecommendationContextKey(ctx, snapshot)

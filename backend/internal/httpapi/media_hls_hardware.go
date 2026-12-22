@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 // Transcoded video can be encoded by an Intel GPU through Quick Sync Video or
@@ -190,7 +192,7 @@ func (s *Server) RefreshVideoHardware(ctx context.Context) {
 	if probe == nil {
 		probe = probeVideoHardware
 	}
-	status := probe(ctx, mode, device)
+	status := checkVideoHardware(ctx, probe, mode, device)
 	if ctx.Err() != nil {
 		return
 	}
@@ -200,6 +202,19 @@ func (s *Server) RefreshVideoHardware(ctx context.Context) {
 		state.status = status
 	}
 	slog.Info("video hardware acceleration checked", "mode", mode, "device", device, "state", status.State, "reason", status.Reason, "low_power", status.LowPower)
+}
+
+// checkVideoHardware runs a probe. One that panics reports the acceleration
+// unavailable, so its state does not stay "checking".
+func checkVideoHardware(ctx context.Context, probe func(context.Context, string, string) videoHardwareStatus, mode, device string) (status videoHardwareStatus) {
+	var err error
+	defer func() {
+		if err != nil {
+			status = videoHardwareStatus{State: "unavailable", Reason: "encode_failed"}
+		}
+	}()
+	defer panicguard.Recover("video hardware check", &err)
+	return probe(ctx, mode, device)
 }
 
 // readyVideoHardwareEncoder returns the encoder playback uses, if the check of

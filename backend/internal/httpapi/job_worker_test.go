@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -152,6 +154,27 @@ func TestJobWorkerWaitsWhenItClaimsNothing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The worker that panicked starts again, so what its claim held must be free.
+func TestJobClaimThatPanicsReleasesItsLocksAndLease(t *testing.T) {
+	t.Parallel()
+	server := NewServer(openMigratedTestDB(t), config.Config{})
+	server.workflowStore = nil
+	err := func() (err error) {
+		defer panicguard.Recover("job claim", &err)
+		_, err = server.runQueuedWorkflowJob(context.Background())
+		return err
+	}()
+	if !errors.Is(err, panicguard.ErrPanicked) {
+		t.Fatalf("claim without a store = %v, want a panic", err)
+	}
+	if !server.layoutMigrationMu.TryLock() || !server.workflowClaimMu.TryLock() {
+		t.Fatal("the claim still holds a mutex")
+	}
+	if live := server.workflowLeases.live(); len(live) != 0 {
+		t.Fatalf("leases still held = %v", live)
 	}
 }
 

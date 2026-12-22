@@ -11,6 +11,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/filesource"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/workcode"
 )
 
@@ -199,8 +200,11 @@ func (s *Server) syncDLTreeSourceNow(w http.ResponseWriter, r *http.Request) {
 	}
 	outcome := make(chan syncOutcome, 1)
 	if !s.Go(func(lifetime context.Context) {
-		result, err := s.syncDLTreeSource(lifetime, id)
-		outcome <- syncOutcome{result, err}
+		var finished syncOutcome
+		// The request waits for an outcome, also of a sync that panics.
+		defer func() { outcome <- finished }()
+		defer panicguard.Recover("dltree sync now", &finished.err)
+		finished.result, finished.err = s.syncDLTreeSource(lifetime, id)
 	}) {
 		writeAPIError(w, http.StatusServiceUnavailable, "service_stopping", "The server is stopping.", true)
 		return

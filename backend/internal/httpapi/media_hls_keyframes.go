@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 const (
@@ -265,13 +267,21 @@ func (s *Server) runVideoKeyframePrefetch(lifetime context.Context) {
 		delete(prefetch.queued, video.key)
 		prefetch.mu.Unlock()
 
-		source, err := video.load(lifetime)
-		if err != nil || source.Profile != playbackProfileVideo || !videoRemuxCandidate(source) {
-			continue
-		}
-		if _, err := s.prefetchVideoKeyframeIndex(lifetime, source); err != nil &&
+		if err := s.prefetchQueuedVideoKeyframes(lifetime, video); err != nil &&
 			!errors.Is(err, context.Canceled) && !errors.Is(err, errVideoKeyframeIndexUnusable) {
 			slog.Debug("video keyframe prefetch failed", "source", video.key, "error", err)
 		}
 	}
+}
+
+// prefetchQueuedVideoKeyframes scans one queued video when a client may get a
+// remux of it. A panic fails only this video, so the queue goes on.
+func (s *Server) prefetchQueuedVideoKeyframes(ctx context.Context, video videoKeyframePrefetchItem) (err error) {
+	defer panicguard.Recover("video keyframe prefetch", &err)
+	source, loadErr := video.load(ctx)
+	if loadErr != nil || source.Profile != playbackProfileVideo || !videoRemuxCandidate(source) {
+		return nil
+	}
+	_, err = s.prefetchVideoKeyframeIndex(ctx, source)
+	return err
 }

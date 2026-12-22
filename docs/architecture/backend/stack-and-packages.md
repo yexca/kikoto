@@ -69,6 +69,8 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   per-scope proxy resolution.
 - `backend/internal/storage`: database opening and migrations.
 - `backend/internal/sqlutil`: shared `database/sql` helpers with no application imports.
+- `backend/internal/panicguard`: panic recovery and restart for background
+  goroutines, with no application imports.
 - `backend/internal/textvalue`: shared string helpers with no application
   imports.
 - `backend/internal/modellist`: validation of the enabled and default models,

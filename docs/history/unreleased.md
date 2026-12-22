@@ -21,6 +21,9 @@
 <details>
 <summary><strong>Operations and reliability</strong></summary>
 
+- A defect in a background task no longer stops the server and everyone's
+  playback. The task that failed is logged, waiting requests get an error, and
+  long-running workers start again by themselves.
 - Queued workflow jobs start as soon as a worker is free instead of up to two
   seconds later, and an idle server no longer writes to its database every two
   seconds.

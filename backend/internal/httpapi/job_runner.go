@@ -16,6 +16,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/openlist"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -35,6 +36,8 @@ type workflowJobRecord struct {
 	ResourceKey    string
 }
 
+// StartJobRunner runs the background workers until ctx ends. A worker that
+// panics starts again, so one defect does not stop the queue.
 func (s *Server) StartJobRunner(ctx context.Context) {
 	if s.cfg.IsDemo() {
 		return
@@ -55,18 +58,18 @@ func (s *Server) StartJobRunner(ctx context.Context) {
 	var workers sync.WaitGroup
 	loops := []func(context.Context){
 		s.runLocalMediaProbeWorker, s.runWorkflowCoordinator, s.runFilesystemTriggerCoordinator,
-		s.runMetadataTagQueueWorker, s.runDLTreeSyncWorker, s.runOpenListIndexStartup,
+		s.runMetadataTagQueueWorker, s.runDLTreeSyncWorker,
 	}
 	for range workflowJobCapacity {
 		loops = append(loops, s.runWorkflowJobWorker)
 	}
 	for _, worker := range loops {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			worker(ctx)
-		}()
+		workers.Go(func() { panicguard.Loop(ctx, panicguard.TaskName(worker), worker) })
 	}
+	workers.Go(func() {
+		defer panicguard.Recover("openlist index startup", nil)
+		s.runOpenListIndexStartup(ctx)
+	})
 	workers.Wait()
 }
 
@@ -108,22 +111,26 @@ func (s *Server) runQueuedWorkflowJob(ctx context.Context) (bool, error) {
 	if s.cfg.IsDemo() {
 		return false, nil
 	}
-	s.layoutMigrationMu.Lock()
-	if s.layoutMigrationActive.Load() && !s.layoutMigrationScan.Load() {
-		s.layoutMigrationMu.Unlock()
-		return false, nil
-	}
-	lease := s.workflowLeases.reserve()
-	defer s.workflowLeases.release(lease)
+	var lease string
+	defer func() { s.workflowLeases.release(lease) }()
 	var job workflowJobRecord
 	var ok bool
-	err := withDatabaseBusyRetry(ctx, func() error {
-		var err error
-		job, ok, err = s.claimNextQueuedWorkflowJob(ctx, lease)
-		return err
-	})
-	s.layoutMigrationMu.Unlock()
-	if err != nil || !ok {
+	claim := func() error {
+		// Deferred, so a claim that panics does not leave the restarted worker
+		// waiting for the mutex.
+		s.layoutMigrationMu.Lock()
+		defer s.layoutMigrationMu.Unlock()
+		if s.layoutMigrationActive.Load() && !s.layoutMigrationScan.Load() {
+			return nil
+		}
+		lease = s.workflowLeases.reserve()
+		return withDatabaseBusyRetry(ctx, func() error {
+			var err error
+			job, ok, err = s.claimNextQueuedWorkflowJob(ctx, lease)
+			return err
+		})
+	}
+	if err := claim(); err != nil || !ok {
 		return false, err
 	}
 	jobCtx, stopHeartbeat := s.startWorkflowJobHeartbeat(ctx, job)
@@ -697,12 +704,12 @@ func failWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID int64, message str
 
 func (s *Server) startWorkflowJobHeartbeat(ctx context.Context, job workflowJobRecord) (context.Context, context.CancelFunc) {
 	jobCtx, cancel := context.WithCancel(ctx)
-	go func() {
+	go panicguard.Loop(jobCtx, "workflow job heartbeat", func(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-jobCtx.Done():
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				s.execBestEffort(context.Background(), "workflow job heartbeat", `
@@ -715,7 +722,7 @@ func (s *Server) startWorkflowJobHeartbeat(ctx context.Context, job workflowJobR
 				`, job.ID, job.LockedBy)
 			}
 		}
-	}()
+	})
 	return jobCtx, cancel
 }
 

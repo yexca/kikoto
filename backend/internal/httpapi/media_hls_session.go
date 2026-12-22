@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 // HLS segments come from one continuous FFmpeg encode per source revision
@@ -419,20 +421,25 @@ func (s *Server) startHLSSession(ctx context.Context, profile *hlsEncodeProfile,
 	if err != nil {
 		return nil, err
 	}
+	releaseResources, started := releaseSlot, false
+	// A start that fails or panics keeps neither the slot nor the reservation.
+	defer func() {
+		if !started {
+			releaseResources()
+		}
+	}()
 	s.transcodeCacheActivityMu.RLock()
 	defer s.transcodeCacheActivityMu.RUnlock()
 	reservation := profile.reservation(source, index)
 	releaseReservation, err := s.reserveTranscodeCache(ctx, reservation)
 	if err != nil {
-		releaseSlot()
 		return nil, err
 	}
-	releaseResources := func() {
+	releaseResources = func() {
 		releaseReservation()
 		releaseSlot()
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		releaseResources()
 		return nil, err
 	}
 	// A playlist left by an interrupted process would misreport progress.
@@ -460,9 +467,9 @@ func (s *Server) startHLSSession(ctx context.Context, profile *hlsEncodeProfile,
 	}
 	if err := command.Start(); err != nil {
 		cancel()
-		releaseResources()
 		return nil, fmt.Errorf("%w: command failed to start", errHLSTranscodeUnavailable)
 	}
+	started = true
 	s.hlsSessions.put(session)
 	if !s.goTracked(func() {
 		s.runHLSSession(sessionContext, session, command, diagnostics, failureKey, releaseResources)
@@ -479,6 +486,16 @@ func (s *Server) startHLSSession(ctx context.Context, profile *hlsEncodeProfile,
 	return session, nil
 }
 
+// hlsEncoderExit reports the end of a session's FFmpeg process: err is set
+// before done closes.
+type hlsEncoderExit struct {
+	done chan struct{}
+	err  error
+}
+
+// runHLSSession follows a session's encoder to its end, then releases what the
+// session holds and reports how it ended. An encode whose supervision panics
+// ends as a failed session.
 func (s *Server) runHLSSession(
 	ctx context.Context,
 	session *hlsSession,
@@ -487,38 +504,17 @@ func (s *Server) runHLSSession(
 	failureKey string,
 	releaseResources func(),
 ) {
-	waitResult := make(chan error, 1)
-	go func() { waitResult <- command.Wait() }()
-	ticker := time.NewTicker(hlsSessionPollInterval)
-	var waitErr, failure error
-wait:
-	for {
-		select {
-		case waitErr = <-waitResult:
-			break wait
-		case now := <-ticker.C:
-			if stop, err := advanceHLSSession(session, now, false); stop {
-				failure = err
-				session.cancel()
-			}
-		}
-	}
-	ticker.Stop()
-	// Only an encode that reached the end of the input completed its last segment.
-	completed := waitErr == nil && ctx.Err() == nil && failure == nil
-	if _, err := advanceHLSSession(session, time.Now(), completed); failure == nil {
-		failure = err
-	}
-
-	state, err := hlsSessionFinished, error(nil)
-	switch {
-	case failure != nil:
-		state, err = hlsSessionFailed, failure
-	case ctx.Err() != nil:
-		state, err = hlsSessionStopped, errHLSSessionStopped
-	case waitErr != nil:
-		state = hlsSessionFailed
-		err = fmt.Errorf("%w: command failed: %s", errHLSTranscodeUnavailable, diagnostics.String())
+	exit := &hlsEncoderExit{done: make(chan struct{})}
+	go func() {
+		exit.err = command.Wait()
+		close(exit.done)
+	}()
+	state, err := followHLSEncoder(ctx, session, exit, diagnostics)
+	// A panic leaves the encoder running, and it writes the files removed below.
+	session.cancel()
+	<-exit.done
+	if errors.Is(err, panicguard.ErrPanicked) {
+		err = fmt.Errorf("%w: %w", errHLSTranscodeUnavailable, err)
 	}
 	if state == hlsSessionFailed {
 		session.mu.Lock()
@@ -531,13 +527,49 @@ wait:
 			s.mediaPreparationFailures.remember(failureKey)
 		}
 	}
-	session.cancel()
 	removeHLSSessionPartials(session.profile, session.dir)
 	s.hlsSessions.remove(session)
 	// Release before reporting the exit, so a replacing session finds the slot free.
 	releaseResources()
 	session.finish(state, err)
 	close(session.exited)
+}
+
+// followHLSEncoder publishes the session's segments until its encoder exits and
+// returns how the session ended. A panic returns a failed session whose encoder
+// may still run.
+func followHLSEncoder(ctx context.Context, session *hlsSession, exit *hlsEncoderExit, diagnostics *transcodeDiagnosticOutput) (state hlsSessionState, err error) {
+	state = hlsSessionFailed
+	defer panicguard.Recover("hls session", &err)
+	ticker := time.NewTicker(hlsSessionPollInterval)
+	defer ticker.Stop()
+	var failure error
+wait:
+	for {
+		select {
+		case <-exit.done:
+			break wait
+		case now := <-ticker.C:
+			if stop, err := advanceHLSSession(session, now, false); stop {
+				failure = err
+				session.cancel()
+			}
+		}
+	}
+	// Only an encode that reached the end of the input completed its last segment.
+	completed := exit.err == nil && ctx.Err() == nil && failure == nil
+	if _, err := advanceHLSSession(session, time.Now(), completed); failure == nil {
+		failure = err
+	}
+	switch {
+	case failure != nil:
+		return hlsSessionFailed, failure
+	case ctx.Err() != nil:
+		return hlsSessionStopped, errHLSSessionStopped
+	case exit.err != nil:
+		return hlsSessionFailed, fmt.Errorf("%w: command failed: %s", errHLSTranscodeUnavailable, diagnostics.String())
+	}
+	return hlsSessionFinished, nil
 }
 
 // advanceHLSSession records the segments FFmpeg has published and reports

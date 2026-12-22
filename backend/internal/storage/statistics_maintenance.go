@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -38,6 +39,10 @@ func (m *StatisticsMaintainer) Request(ctx context.Context) {
 // gets a pass after settle; later bursts get at most one pass per cooldown.
 // The settle window does not reset, so continuous imports cannot starve it.
 func (m *StatisticsMaintainer) Run(ctx context.Context, period time.Duration) {
+	panicguard.Loop(ctx, "statistics maintenance", func(ctx context.Context) { m.maintain(ctx, period) })
+}
+
+func (m *StatisticsMaintainer) maintain(ctx context.Context, period time.Duration) {
 	refresh := func() {
 		passCtx, cancel := context.WithTimeout(ctx, m.budget)
 		defer cancel()

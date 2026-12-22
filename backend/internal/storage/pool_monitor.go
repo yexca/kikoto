@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -100,6 +101,10 @@ func (r poolReport) log(logger *slog.Logger, pool string) {
 // MonitorPool samples db's reader and writer pools until ctx ends and logs
 // sustained saturation, recovery, and slow connection waits of each.
 func MonitorPool(ctx context.Context, db *sqlutil.DB, interval time.Duration) {
+	panicguard.Loop(ctx, "database pool monitor", func(ctx context.Context) { watchPools(ctx, db, interval) })
+}
+
+func watchPools(ctx context.Context, db *sqlutil.DB, interval time.Duration) {
 	type sampledPool struct {
 		name    string
 		stats   func() sql.DBStats

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
@@ -43,6 +44,10 @@ func (s *Store) publishedRecommendationEpoch(ctx context.Context) (int64, error)
 // RunRecommendationWorker owns durable projection repair and bounded cache
 // reclamation. A failed/cancelled batch retains every queued change.
 func (s *Store) RunRecommendationWorker(ctx context.Context) {
+	panicguard.Loop(ctx, "recommendation worker", s.maintainRecommendationCatalog)
+}
+
+func (s *Store) maintainRecommendationCatalog(ctx context.Context) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	batchSize, successes := 32, 0

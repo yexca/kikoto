@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -74,6 +75,10 @@ func (s *Store) RefreshSearchIndex(ctx context.Context) error {
 // queue, and at least every searchIndexPollInterval. Each batch commits
 // separately, so the worker never holds the write lock for the whole backlog.
 func (s *Store) RunSearchIndexWorker(ctx context.Context) {
+	panicguard.Loop(ctx, "search index worker", s.maintainSearchIndex)
+}
+
+func (s *Store) maintainSearchIndex(ctx context.Context) {
 	ticker := time.NewTicker(searchIndexPollInterval)
 	defer ticker.Stop()
 	for {

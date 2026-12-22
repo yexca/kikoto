@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
 
@@ -94,7 +95,11 @@ func (s *Server) executeLibraryMigration(ctx context.Context, plan layoutMigrati
 	}
 }
 
-func (s *Server) runLibraryMigration(ctx context.Context, plan layoutMigrationPlan) error {
+// runLibraryMigration runs the saved plan from the phase it reached. A panic
+// is an error like any other, so the migration reads as failed and an
+// administrator can retry it.
+func (s *Server) runLibraryMigration(ctx context.Context, plan layoutMigrationPlan) (err error) {
+	defer panicguard.Recover("library migration", &err)
 	phase, _, err := s.libraryMigrationPhase(ctx)
 	if err != nil {
 		return err

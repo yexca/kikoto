@@ -214,6 +214,8 @@ func (s *Store) Sync(ctx context.Context, sourceID int64, reader Reader, now tim
 // after that epoch was read.
 func (s *Store) SyncAt(ctx context.Context, sourceID int64, reader Reader, now time.Time, epoch uint64) (Result, error) {
 	done := s.BeginSync(sourceID)
+	// Also when the sync panics; State below reads the source as synced.
+	defer done()
 	result, err := s.syncLocked(ctx, sourceID, reader, now, epoch)
 	done()
 	if err != nil {

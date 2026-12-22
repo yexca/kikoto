@@ -14,6 +14,11 @@
   request body goes through `decodeOptionalJSONBody`, which answers 400 for a
   malformed body. A stored JSON read that tolerates an unreadable value says
   why in a comment and has an entry in `scripts/check-go-dropped-errors.go`.
+- A panic in a goroutine outside a request ends the process, and the recover of
+  a workflow job does not reach the goroutines that job starts. A new goroutine
+  handles its own panic through `internal/panicguard`: work someone waits for
+  returns an error, a loop runs through `Loop`, and a one-shot task on
+  `Server.Go` releases what it holds in deferred calls.
 - Treat source-returned URLs and redirects as untrusted even when an
   administrator configured the source endpoint
   ([Outbound HTTP](security.md#outbound-http)), and sanitize user-facing source

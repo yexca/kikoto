@@ -11,6 +11,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/demopresentation"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 const (
@@ -165,6 +166,10 @@ func (s *Server) RunDemoListeningRefresh(ctx context.Context) {
 	if !s.cfg.IsDemo() {
 		return
 	}
+	panicguard.Loop(ctx, "demo listening refresh", s.refreshDemoListeningHourly)
+}
+
+func (s *Server) refreshDemoListeningHourly(ctx context.Context) {
 	ticker := time.NewTicker(demoListeningRefreshInterval)
 	defer ticker.Stop()
 	seeded := time.Now().UTC().Truncate(time.Hour)

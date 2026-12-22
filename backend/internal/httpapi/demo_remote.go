@@ -22,6 +22,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/openlist"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -625,7 +626,8 @@ func (s *Server) serveDemoSourceFile(w http.ResponseWriter, r *http.Request, sou
 
 // demoRemoteTransport hands a request for a simulated source to its handler
 // and streams the handler's response back through a pipe, so large media is
-// never buffered. Every other destination fails before any I/O.
+// never buffered. Every other destination fails before any I/O. A handler that
+// panics answers 500, or breaks off the response it had started.
 type demoRemoteTransport struct {
 	handler http.Handler
 }
@@ -641,13 +643,19 @@ func (transport demoRemoteTransport) RoundTrip(request *http.Request) (*http.Res
 	reader, writer := io.Pipe()
 	response := &demoRemoteResponseWriter{header: http.Header{}, body: writer, ready: make(chan struct{})}
 	go func() {
+		var panicErr error
 		defer func() {
-			response.WriteHeader(http.StatusOK)
-			_ = writer.Close()
+			status := http.StatusOK
+			if panicErr != nil {
+				status = http.StatusInternalServerError
+			}
+			response.WriteHeader(status)
+			_ = writer.CloseWithError(panicErr)
 			if request.Body != nil {
 				_ = request.Body.Close()
 			}
 		}()
+		defer panicguard.Recover("demo remote request", &panicErr)
 		transport.handler.ServeHTTP(response, request)
 	}()
 	select {
