@@ -31,6 +31,8 @@
   Track, media caching, and metadata refresh, could turn it into a finished
   run, start the workflows that follow it, or leave its trigger showing a
   result.
+- The Kikoeru import options no longer fail for an account that is not an
+  administrator while the server is busy with other requests.
 - A server log line for a failed request names its method, route, status, and
   a request id, which the response returns in `X-Kikoto-Request-Id`. A request
   that takes 5 seconds or more to start its response is logged as a warning.

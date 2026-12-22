@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/config"
@@ -109,6 +110,23 @@ func TestKikoeruAccountImportFromConfiguredSource(t *testing.T) {
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "kikoeru_unauthorized") ||
 		strings.Contains(response.Body.String(), "synthetic upstream detail") || strings.Contains(response.Body.String(), upstream.URL) {
 		t.Fatalf("rejected sign-in = %d %s", response.Code, response.Body.String())
+	}
+}
+
+// The test database has one reader connection, so a setting read while the
+// source rows are open waits until the request ends.
+func TestKikoeruImportOptionsNeedOneReaderConnection(t *testing.T) {
+	db := openMigratedTestDB(t)
+	if _, err := db.Exec(`INSERT INTO app_setting (key, value_json) VALUES (?, 'true')`, kikoeruImportPrivateAddressesSetting); err != nil {
+		t.Fatal(err)
+	}
+	s := NewServer(db, config.Config{})
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), currentUserKey, kikoeruImportUser), 2*time.Second)
+	defer cancel()
+	response := httptest.NewRecorder()
+	s.getKikoeruImportOptions(response, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/user-data/kikoeru/options", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"privateAddressesAllowed":true`) {
+		t.Fatalf("options = %d %s", response.Code, response.Body.String())
 	}
 }
 
