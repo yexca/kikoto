@@ -7,7 +7,11 @@ import { serviceWorkerBuildId, stampServiceWorker } from "@/pwa/serviceWorkerBui
 const worker = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
 const origin = "https://app.example.test";
 
-type WorkerFetchEvent = { request: Request; respondWith: ReturnType<typeof vi.fn> };
+type WorkerFetchEvent = {
+  request: Request;
+  respondWith: ReturnType<typeof vi.fn>;
+  waitUntil: ReturnType<typeof vi.fn>;
+};
 
 function workerFetch(request: Request) {
   const listeners = new Map<string, (event: WorkerFetchEvent) => void>();
@@ -24,7 +28,7 @@ function workerFetch(request: Request) {
     caches: cache,
   });
   const respondWith = vi.fn();
-  listeners.get("fetch")!({ request, respondWith });
+  listeners.get("fetch")!({ request, respondWith, waitUntil: vi.fn() });
   return { respondWith, network, cache, response };
 }
 
@@ -54,6 +58,140 @@ describe("service worker request boundary", () => {
     await expect(respondWith.mock.calls[0][0]).resolves.toBe(response);
     expect(cache.match).toHaveBeenCalledWith(request);
     expect(network).toHaveBeenCalledWith(request);
+  });
+});
+
+type RuntimeFetchOptions = {
+  path: string;
+  navigate?: boolean;
+  contentType?: string;
+  cached?: Record<string, string>;
+  offline?: boolean;
+  put?: () => Promise<void>;
+};
+
+/**
+ * Runs one request through the stamped worker against an in-memory cache. The
+ * cache opens only once `openCache` is called, so a test can let the page read
+ * the whole body before the worker gets to write its copy.
+ */
+function runtimeFetch({ path, navigate, contentType, cached = {}, offline, put }: RuntimeFetchOptions) {
+  const listeners = new Map<string, (event: unknown) => void>();
+  const stored = new Map<string, string>(Object.entries(cached));
+  const keyOf = (key: Request | string) => new URL(typeof key === "string" ? key : key.url, origin).pathname;
+  let openCache = () => {};
+  const opened = new Promise<void>((resolve) => (openCache = resolve));
+  const open = vi.fn(async (_name: string) => {
+    await opened;
+    return {
+      put: async (key: Request | string, response: Response) => {
+        await put?.();
+        stored.set(keyOf(key), await response.text());
+      },
+    };
+  });
+  const network = vi.fn(async () => {
+    if (offline) throw new TypeError("Failed to fetch");
+    const response = new Response("Network body", { headers: { "Content-Type": contentType ?? "text/javascript" } });
+    Object.defineProperty(response, "type", { value: "basic" });
+    return response;
+  });
+  runInNewContext(stampServiceWorker(worker, "example-build"), {
+    self: {
+      location: { origin },
+      addEventListener: (name: string, handler: (event: unknown) => void) => listeners.set(name, handler),
+    },
+    URL,
+    fetch: network,
+    caches: {
+      match: async (key: Request | string) => {
+        const body = stored.get(keyOf(key));
+        return body === undefined ? undefined : new Response(body);
+      },
+      open,
+    },
+  });
+  const request = new Request(new URL(path, origin));
+  if (navigate) Object.defineProperty(request, "mode", { value: "navigate" });
+  let response: Promise<Response> = Promise.reject(new Error("The worker did not respond"));
+  response.catch(() => undefined);
+  const lifetime: Promise<unknown>[] = [];
+  listeners.get("fetch")!({
+    request,
+    respondWith: (answer: Promise<Response>) => (response = answer),
+    waitUntil: (work: Promise<unknown>) => lifetime.push(work),
+  });
+  // Work the worker adds while earlier work is pending also counts.
+  const settleLifetime = async () => {
+    for (let index = 0; index < lifetime.length; index++) await lifetime[index];
+  };
+  return { response, lifetime, settleLifetime, openCache, open, stored };
+}
+
+describe("service worker runtime cache", () => {
+  it.each([
+    { branch: "static asset", path: "/assets/index-example.js", key: "/assets/index-example.js" },
+    {
+      branch: "navigation",
+      path: "/library",
+      navigate: true,
+      contentType: "text/html; charset=utf-8",
+      key: "/",
+    },
+  ])("stores a $branch response the page has already read", async ({ key, ...request }) => {
+    const { response, settleLifetime, openCache, open, stored } = runtimeFetch(request);
+    await expect(response.then((answer) => answer.text())).resolves.toBe("Network body");
+    openCache();
+    await settleLifetime();
+    expect(open).toHaveBeenCalledWith("kikoto-app-example-build");
+    expect([...stored]).toEqual([[key, "Network body"]]);
+  });
+
+  it.each([
+    { branch: "static asset", path: "/assets/index-example.js" },
+    { branch: "navigation", path: "/library", navigate: true, contentType: "text/html" },
+  ])("keeps a $branch response intact when the cache write fails", async (request) => {
+    const put = vi.fn().mockRejectedValue(new Error("Quota exceeded"));
+    const { response, settleLifetime, openCache } = runtimeFetch({ ...request, put });
+    openCache();
+    await expect(response.then((answer) => answer.text())).resolves.toBe("Network body");
+    await expect(settleLifetime()).resolves.toBeUndefined();
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves a cached asset and absorbs its failed background refresh", async () => {
+    const path = "/assets/index-example.js";
+    const { response, lifetime, settleLifetime } = runtimeFetch({
+      path,
+      cached: { [path]: "Cached body" },
+      offline: true,
+    });
+    await expect(response.then((answer) => answer.text())).resolves.toBe("Cached body");
+    expect(lifetime).not.toHaveLength(0);
+    await expect(settleLifetime()).resolves.toBeUndefined();
+  });
+
+  it("answers an offline navigation with the stored app shell", async () => {
+    const { response } = runtimeFetch({
+      path: "/library",
+      navigate: true,
+      cached: { "/": "App shell", "/offline.html": "Offline page" },
+      offline: true,
+    });
+    await expect(response.then((answer) => answer.text())).resolves.toBe("App shell");
+  });
+
+  it("does not replace the app shell with a file opened in its own tab", async () => {
+    const { response, settleLifetime, openCache, stored } = runtimeFetch({
+      path: "/kikoto-icon-192.png",
+      navigate: true,
+      contentType: "image/png",
+      cached: { "/": "App shell" },
+    });
+    openCache();
+    await response;
+    await settleLifetime();
+    expect(stored.get("/")).toBe("App shell");
   });
 });
 

@@ -1,14 +1,10 @@
 // The production build stamps a per-build id here, so activation of a new
 // build drops the previous build's cached assets.
 const CACHE_NAME = "kikoto-app-__KIKOTO_SERVICE_WORKER_BUILD__";
-const APP_SHELL = [
-  "/",
-  "/index.html",
-  "/offline.html",
-  "/manifest.webmanifest",
-  "/kikoto-icon-64.png",
-  "/kikoto-icon-192.png",
-];
+// The server redirects /index.html to /, and a redirected response cannot answer
+// a navigation, so the app shell is kept under the address that serves it.
+const SHELL_PAGE = "/";
+const APP_SHELL = [SHELL_PAGE, "/offline.html", "/manifest.webmanifest", "/kikoto-icon-64.png", "/kikoto-icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
@@ -26,6 +22,25 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
 });
+
+// Stores a copy in this build's cache. The copy is taken before returning,
+// because the page may read the body while the cache is still opening. A failed
+// write only leaves the entry out.
+function store(event, key, response) {
+  const copy = response.clone();
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.put(key, copy))
+      .catch(() => undefined),
+  );
+}
+
+// A file opened in its own tab is a navigation too, but only a page can stand
+// in for the app shell.
+function isAppShell(response) {
+  return response.ok && (response.headers.get("content-type") ?? "").startsWith("text/html");
+}
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
@@ -47,10 +62,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) void caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", response.clone()));
+          if (isAppShell(response)) store(event, SHELL_PAGE, response);
           return response;
         })
-        .catch(async () => (await caches.match("/index.html")) ?? (await caches.match("/offline.html"))),
+        .catch(async () => (await caches.match(SHELL_PAGE)) ?? (await caches.match("/offline.html"))),
     );
     return;
   }
@@ -58,10 +73,12 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request).then((response) => {
-        if (response.ok && response.type === "basic")
-          void caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+        if (response.ok && response.type === "basic") store(event, request, response);
         return response;
       });
+      // A cached answer ends the event before the refresh does, and nothing
+      // else handles the refresh when the server is unreachable.
+      event.waitUntil(network.catch(() => undefined));
       return cached ?? network;
     }),
   );

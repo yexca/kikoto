@@ -331,10 +331,11 @@ request; update the image tag and digest in that pull request.
 
 Queue parsing, legacy-state migration, and timer normalization are unit tests
 of `playerPersistence`; Playwright retains real owner/server isolation and
-reload/playback workflows. Service-worker request exclusions execute the actual
-worker fetch handler in a unit harness, while production Smoke verifies the
-served manifest, icons, and worker asset. These tests do not claim to verify
-browser installation or offline lifecycle behavior.
+reload/playback workflows. Service-worker request exclusions and runtime cache
+writes execute the actual worker fetch handler in a unit harness, while
+production Smoke verifies the served manifest, icons, and worker asset. These
+tests do not claim to verify browser installation or offline lifecycle
+behavior.
 
 Android JVM tests live under `frontend/android/app/src/test` and run through:
 
