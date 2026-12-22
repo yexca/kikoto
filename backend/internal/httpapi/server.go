@@ -17,7 +17,6 @@ import (
 	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/asr"
 	"github.com/yexca/kikoto/backend/internal/auththrottle"
-	"github.com/yexca/kikoto/backend/internal/buildinfo"
 	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/demorecord"
@@ -618,10 +617,6 @@ func (s *Server) registerRoutes(mux routeRegistrar) map[string]bool {
 	mux.HandleFunc("POST /api/rankings/{id}/metadata-sync", s.createRankingMetadataSyncRun)
 	mux.HandleFunc("POST /api/rankings/{id}/source-check", s.createRankingSourceCheckRun)
 	return slowFirstResponsePatterns
-}
-
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": buildinfo.Version})
 }
 
 func (s *Server) RunStartupWorkflows(ctx context.Context) error {

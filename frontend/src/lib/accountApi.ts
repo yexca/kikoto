@@ -74,8 +74,9 @@ export type AccessPolicy = {
 export type HealthStatus = {
   status: string;
   version: string;
-  minClientVersion?: string;
-  minAndroidClientVersion?: string;
+  /** The API levels the server speaks and still accepts; absent on servers that declare none. */
+  apiLevel?: number;
+  minClientApiLevel?: number;
 };
 
 async function login(username: string, password: string) {

@@ -42,7 +42,8 @@ const (
 
 // mediaTicketRoute lists the media streams a ticket reads: direct file
 // streams, HLS playlists and their sections, and remote-source media streams.
-// The frontend and the Android shell keep the same list.
+// The frontend and the Android shell keep the same list, and
+// contract/native-routes.json holds all three to it.
 var mediaTicketRoute = regexp.MustCompile(`^/api/(?:(?:media|records/assets)/[1-9][0-9]*/(?:stream|hls/(?:index\.m3u8|init\.m4s|segment-[0-9]{6}\.(?:ts|m4s)))|remote-sources/[1-9][0-9]*/works/[^/]+/media)$`)
 
 // mediaTicketSigner holds the ticket key. The key lives only in this process,

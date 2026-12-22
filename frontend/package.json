@@ -67,7 +67,8 @@
     "rimraf": {
       "glob": "14.0.7"
     },
-    "tar": "8.0.5"
+    "tar": "8.0.5",
+    "plist": "5.2.2"
   },
   "allowScripts": {
     "fsevents": false

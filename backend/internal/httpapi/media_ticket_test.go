@@ -205,31 +205,16 @@ func TestMediaTicketReadsOnlyMediaStreams(t *testing.T) {
 	}
 }
 
-func TestMediaTicketRouteAllowlist(t *testing.T) {
+// contract/native-routes.json covers the shared list; these are paths only the
+// server sees.
+func TestMediaTicketRouteRefusesUnroutedPaths(t *testing.T) {
 	t.Parallel()
-	for path, want := range map[string]bool{
-		"/api/media/7/stream":                                  true,
-		"/api/records/assets/7/stream":                         true,
-		"/api/media/7/hls/index.m3u8":                          true,
-		"/api/records/assets/7/hls/init.m4s":                   true,
-		"/api/media/7/hls/segment-000042.ts":                   true,
-		"/api/records/assets/7/hls/segment-000042.m4s":         true,
-		"/api/remote-sources/7/works/RJ00000000/media":         true,
-		"/api/media/0/stream":                                  false,
-		"/api/media/7/download":                                false,
-		"/api/media/7/asset":                                   false,
-		"/api/media/7/subtitles/0.vtt":                         false,
-		"/api/media/7/hls/segment-42.ts":                       false,
-		"/api/records/assets/7/thumbnail":                      false,
-		"/api/remote-sources/7/works/RJ00000000/text":          false,
-		"/api/remote-sources/7/works/RJ00000000/media/extra":   false,
-		"/api/remote-sources/7/images/example":                 false,
-		"/kikoto/api/media/7/stream":                           false,
-		"/api/media/7/stream/":                                 false,
-		"/api/media/7/hls/index.m3u8/../../../works/7/details": false,
+	for _, path := range []string{
+		"/kikoto/api/media/7/stream",
+		"/api/media/7/hls/index.m3u8/../../../works/7/details",
 	} {
-		if got := mediaTicketRoute.MatchString(path); got != want {
-			t.Errorf("mediaTicketRoute(%q) = %v, want %v", path, got, want)
+		if mediaTicketRoute.MatchString(path) {
+			t.Errorf("mediaTicketRoute accepts %q", path)
 		}
 	}
 }

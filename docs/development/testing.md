@@ -362,8 +362,12 @@ make ios-build
 The target synchronizes Capacitor through `ios-sync` and writes an unsigned
 `kikoto-<version>-unsigned.ipa` under `frontend/ios/App/build`. The IPA is not
 installable as built; a sideloading tool re-signs it with the installing
-user's identity. The iOS shell has no unit-test suite. CI runs the same target
-on a macOS runner.
+user's identity.
+
+`make ios-test` checks the shell's route policies against the
+[shared contract](api-compatibility.md#shared-contract). It compiles them for
+macOS, so it needs the Swift toolchain but no simulator. The iOS shell has no
+other unit tests. CI runs both targets on a macOS runner.
 
 ## Continuous Integration
 
@@ -404,6 +408,7 @@ checked-out merge result, including both sides of renames and deleted paths:
 | Android project only | Android |
 | iOS project only | iOS |
 | Capacitor configuration | Frontend, E2E, Android, iOS, production Smoke |
+| The shared `contract/` | All backend checks, Frontend, Android, iOS |
 | Production `Dockerfile` | Production Smoke |
 | `.dockerignore` | Production Smoke, Development Compose |
 | Development Dockerfiles, Nginx, or Compose | Development Compose |

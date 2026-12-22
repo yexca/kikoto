@@ -47,8 +47,20 @@
 </details>
 
 <details>
+<summary><strong>Android and iOS apps</strong></summary>
+
+- The apps decide whether they work with a server by the API level both
+  declare instead of comparing release versions, so an app and a server of
+  different versions show no notice while they are compatible. A server too
+  old for the app is named as such.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
+- `contract/` records the API routes and the native app boundary that the
+  server, the web app, and both apps test themselves against.
 - The build toolchain is updated to Node.js 24.24.0 with npm 11.21.3.
 - The Android and iOS apps use Capacitor 9.2, whose native bridge answers
   only the app's own top-level page (GHSA-7h4g-wwcm-g79w).

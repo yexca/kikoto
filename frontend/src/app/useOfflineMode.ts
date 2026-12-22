@@ -14,6 +14,7 @@ const reachableKinds: ReadonlySet<MobileConnectionKind> = new Set([
   "client-update-available",
   "client-update-required",
   "server-update-available",
+  "server-update-required",
 ]);
 
 /**

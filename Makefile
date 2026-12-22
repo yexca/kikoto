@@ -1,4 +1,4 @@
-.PHONY: backend-format backend-lint backend-verify backend-vuln backend-test backend-test-container backend-coverage backend-vet backend-race backend-build backend-run frontend-install frontend-dev frontend-build frontend-coverage frontend-format frontend-lint frontend-docs frontend-i18n frontend-audit frontend-audit-signatures dependency-audit frontend-playwright-install frontend-e2e-smoke frontend-e2e android-sync android-test android-build ios-sync ios-build docker-build docker-up docker-down docker-status docker-logs smoke smoke-api smoke-up smoke-down smoke-status smoke-logs sensitive-check sensitive-check-test privacy-check ci-style ci-backend ci-frontend ci-local ci
+.PHONY: backend-format backend-lint backend-verify backend-vuln backend-test backend-test-container backend-coverage backend-vet backend-race backend-build backend-run frontend-install frontend-dev frontend-build frontend-coverage frontend-format frontend-lint frontend-docs frontend-i18n frontend-audit frontend-audit-signatures dependency-audit frontend-playwright-install frontend-e2e-smoke frontend-e2e android-sync android-test android-build ios-sync ios-test ios-build docker-build docker-up docker-down docker-status docker-logs smoke smoke-api smoke-up smoke-down smoke-status smoke-logs sensitive-check sensitive-check-test privacy-check ci-style ci-backend ci-frontend ci-local ci
 .PHONY: ci-plan ci-plan-test ci-results ci-backend-static ci-backend-coverage ci-backend-race ci-production production-smoke production-e2e
 .PHONY: backend-race-shard backend-race-parallel backend-race-durations go-test-shard-test
 .PHONY: frontend-e2e-container frontend-e2e-linux playwright-image-check
@@ -140,7 +140,7 @@ playback-performance: frontend-build
 	$(NODE) scripts/run-browse-performance.mjs playback
 
 backend-test-container:
-	$(DOCKER) run --rm -v "$(CURDIR)/backend:/src" -w /src $(GO_IMAGE) $(GO) test ./...
+	$(DOCKER) run --rm -v "$(CURDIR):/src" -w /src/backend $(GO_IMAGE) $(GO) test ./...
 
 backend-coverage:
 	cd backend && $(GO) test -count=1 -covermode atomic -coverpkg ./... -coverprofile coverage.out ./...
@@ -193,6 +193,13 @@ frontend-i18n:
 duplicate-helper-check:
 	$(NODE) --test scripts/check-duplicate-helpers.test.mjs
 	$(NODE) scripts/check-duplicate-helpers.mjs
+
+# The app-local Capacitor plugins of both shells and the web app against
+# contract/native-plugins.json.
+.PHONY: native-plugins-check
+native-plugins-check:
+	$(NODE) --test scripts/check-native-plugins.test.mjs
+	$(NODE) scripts/check-native-plugins.mjs
 
 .PHONY: file-size-ratchet file-size-ratchet-lower
 
@@ -278,6 +285,15 @@ IOS_BUILD_DIR := frontend/ios/App/build
 
 ios-sync: frontend-build
 	cd frontend && $(NPX) cap sync ios
+
+# Checks the iOS route policies against contract/native-routes.json. They need
+# only Foundation, so the check builds for macOS and starts no simulator.
+IOS_CONTRACT_TESTS := $(IOS_BUILD_DIR)/contract-tests
+IOS_CONTRACT_SOURCES := $(addprefix frontend/ios/App/App/,KikotoAssetRequestPolicy.swift KikotoOfflineRoots.swift KikotoOfflineTypes.swift) frontend/ios/ContractTests/main.swift
+ios-test:
+	mkdir -p $(IOS_BUILD_DIR)
+	xcrun swiftc -o $(IOS_CONTRACT_TESTS) $(IOS_CONTRACT_SOURCES)
+	$(IOS_CONTRACT_TESTS) contract/native-routes.json
 
 # Builds an unsigned device IPA on macOS with Xcode. Sideloading tools re-sign
 # it with the installing user's identity.
@@ -384,7 +400,7 @@ ci-metrics:
 ci-metrics-test:
 	$(NODE) --test scripts/ci-metrics.test.mjs
 
-ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check file-size-ratchet sensitive-check-test commit-check-test ci-plan-test go-test-shard-test playwright-image-check pr-description-test ci-metrics-test actionlint
+ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check native-plugins-check file-size-ratchet sensitive-check-test commit-check-test ci-plan-test go-test-shard-test playwright-image-check pr-description-test ci-metrics-test actionlint
 
 .PHONY: backend-sql-ratchet backend-sql-ratchet-lower
 

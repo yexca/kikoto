@@ -54,6 +54,7 @@ Developers should read:
 - [Testing](development/testing.md)
 - [Browsing performance validation](development/browse-performance.md)
 - [Secure development](development/security.md)
+- [API compatibility](development/api-compatibility.md)
 - [Commit and release](development/commit-and-release.md)
 
 Security reporters should read:

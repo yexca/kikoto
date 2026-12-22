@@ -50,7 +50,7 @@ Run the smallest sufficient target, not an aggregate, for a narrow change.
 | Public docs | `make frontend-docs` |
 | Frontend style / frontend / backend behavior | `make ci-style` / `ci-frontend` / `ci-backend` |
 | Browser workflow / Docker runtime | `make frontend-e2e` / `make smoke` |
-| Android / iOS (macOS) | `make android-test android-build` / `make ios-build` |
+| Android / iOS (macOS) | `make android-test android-build` / `make ios-test ios-build` |
 | Production image | `make DOCKER_IMAGE=kikoto:ci docker-build` |
 | Everything portable / plus Android | `make ci-local` / `make ci` |
 

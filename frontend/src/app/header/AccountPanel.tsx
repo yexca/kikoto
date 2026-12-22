@@ -329,6 +329,7 @@ const connectionTone: Record<string, string> = {
   checking: "bg-info",
   reconnecting: "bg-warning",
   "client-update-required": "bg-error",
+  "server-update-required": "bg-error",
   offline: "bg-error",
 };
 

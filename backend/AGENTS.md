@@ -76,6 +76,7 @@ Full policy, proxy handling, and per-feature boundaries:
 | Change | Section |
 | --- | --- |
 | HTTP routes, error shape | [API Shape](../docs/architecture/backend/api-shape.md#api-shape), [HTTP Responses](../docs/architecture/backend/http-responses.md#http-responses) |
+| Adding, changing, or removing a route or field | [Changing the API](../docs/development/api-compatibility.md#changing-the-api) |
 | Auth, permissions, mutations | [Authentication and Mutations](../docs/development/security.md#authentication-and-mutations) |
 | Filesystem moves, fetch, trash | [Filesystem Operations](../docs/development/security.md#filesystem-operations), [Fetch Publication](../docs/architecture/workflows/fetch-queue-and-review.md#fetch-publication) |
 | Scan, pools, availability | [Library Layout and Onboarding](../docs/architecture/workflows/library-layout-and-onboarding.md#library-layout-and-onboarding), [Source Presence Check](../docs/architecture/workflows/source-availability.md#source-presence-check) |

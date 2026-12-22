@@ -1,0 +1,95 @@
+{
+  "assets": {
+    "allowed": [
+      "/api/assets/covers/example.jpg",
+      "/api/assets/covers/RJ00000000/main.jpg",
+      "/api/assets/manual/example.png",
+      "/api/media/7/stream",
+      "/api/media/7/asset",
+      "/api/media/7/thumbnail",
+      "/api/media/7/text",
+      "/api/media/7/download",
+      "/api/media/7/subtitles/2.vtt",
+      "/api/media/7/hls/index.m3u8",
+      "/api/media/7/hls/init.m4s",
+      "/api/media/7/hls/segment-000042.ts",
+      "/api/media/7/hls/segment-000042.m4s",
+      "/api/records/assets/7/stream",
+      "/api/records/assets/7/thumbnail",
+      "/api/records/assets/7/subtitle",
+      "/api/records/assets/7/download",
+      "/api/records/assets/7/subtitles/0.vtt",
+      "/api/records/assets/7/hls/index.m3u8",
+      "/api/records/assets/7/hls/init.m4s",
+      "/api/records/assets/7/hls/segment-000042.ts",
+      "/api/records/assets/7/hls/segment-000042.m4s",
+      "/api/records/folders/7/artwork/poster",
+      "/api/records/folders/7/artwork/backdrop",
+      "/api/remote-sources/7/works/RJ00000000/media",
+      "/api/remote-sources/7/works/RJ00000000/text",
+      "/api/remote-sources/7/images/AbCd0123_-"
+    ],
+    "refused": [
+      "/api/works",
+      "/api/works/1",
+      "/api/assets/covers/",
+      "/api/assets/manual/",
+      "/api/assets/manual/nested/example.png",
+      "/api/media/0/stream",
+      "/api/media/7/stream/extra",
+      "/api/media/7/hls/segment-42.ts",
+      "/api/media/7/hls/other.ts",
+      "/api/records/tree",
+      "/api/records/assets/7",
+      "/api/records/assets/7/progress",
+      "/api/records/folders/7/artwork/other",
+      "/api/remote-sources/0/works/RJ00000000/media",
+      "/api/remote-sources/7/works/RJ00000000/media/extra",
+      "/api/remote-sources/7/images/"
+    ]
+  },
+  "mediaTickets": {
+    "allowed": [
+      "/api/media/7/stream",
+      "/api/media/7/hls/index.m3u8",
+      "/api/media/7/hls/init.m4s",
+      "/api/media/7/hls/segment-000042.ts",
+      "/api/media/7/hls/segment-000042.m4s",
+      "/api/records/assets/7/stream",
+      "/api/records/assets/7/hls/index.m3u8",
+      "/api/records/assets/7/hls/init.m4s",
+      "/api/records/assets/7/hls/segment-000042.ts",
+      "/api/records/assets/7/hls/segment-000042.m4s",
+      "/api/remote-sources/7/works/RJ00000000/media"
+    ],
+    "refused": [
+      "/api/assets/covers/example.jpg",
+      "/api/media/0/stream",
+      "/api/media/7/stream/",
+      "/api/media/7/asset",
+      "/api/media/7/download",
+      "/api/media/7/subtitles/2.vtt",
+      "/api/media/7/thumbnail",
+      "/api/media/7/hls/segment-42.ts",
+      "/api/records/assets/7/thumbnail",
+      "/api/remote-sources/7/works/RJ00000000/text",
+      "/api/remote-sources/7/works/RJ00000000/media/extra",
+      "/api/remote-sources/7/images/AbCd0123_-"
+    ]
+  },
+  "downloads": {
+    "file": ["/api/media/201/download"],
+    "lyrics": ["/api/media/202/text?format=lyrics"],
+    "cover": [
+      "/api/assets/covers/RJ00000000.jpg",
+      "/api/assets/covers/RJ00000000/main.jpg?v=1"
+    ],
+    "refused": [
+      "/api/media/0/download",
+      "/api/media/201/stream",
+      "/api/media/202/text",
+      "/api/assets/covers/../manual/example.png",
+      "https://source.example.invalid/api/media/201/download"
+    ]
+  }
+}

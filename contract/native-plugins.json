@@ -1,0 +1,130 @@
+{
+  "KikotoAssetTransport": {
+    "android": {
+      "methods": ["clear", "configure"],
+      "events": []
+    },
+    "ios": {
+      "methods": ["clear", "configure"],
+      "events": []
+    }
+  },
+  "KikotoEdgeBack": {
+    "ios": {
+      "methods": [],
+      "events": ["edgeBack"]
+    }
+  },
+  "KikotoLyricsPictureInPicture": {
+    "ios": {
+      "methods": ["hide", "show", "status", "update"],
+      "events": ["closed", "playbackControl", "seek"]
+    }
+  },
+  "KikotoMedia": {
+    "android": {
+      "methods": [
+        "abandonAudioFocus",
+        "hideLyricsOverlay",
+        "lyricsOverlayStatus",
+        "requestAudioFocus",
+        "requestLyricsOverlayPermission",
+        "showLyricsOverlay",
+        "stop",
+        "update",
+        "updateLyricsOverlay"
+      ],
+      "events": ["audioFocus", "lyricsOverlayClosed", "mediaControl"]
+    }
+  },
+  "KikotoOfflineStore": {
+    "android": {
+      "methods": [
+        "cancelMove",
+        "enqueue",
+        "list",
+        "locations",
+        "move",
+        "options",
+        "pause",
+        "pickTree",
+        "remap",
+        "remove",
+        "resume",
+        "setLocation",
+        "setOptions",
+        "setOwner",
+        "setServerUnavailable",
+        "usage",
+        "work"
+      ],
+      "events": ["locationUnavailable", "progress"]
+    },
+    "ios": {
+      "methods": [
+        "cancelMove",
+        "enqueue",
+        "list",
+        "locations",
+        "move",
+        "options",
+        "pause",
+        "pickTree",
+        "remap",
+        "remove",
+        "resume",
+        "setLocation",
+        "setOptions",
+        "setOwner",
+        "setServerUnavailable",
+        "usage",
+        "work"
+      ],
+      "events": ["locationUnavailable", "progress"]
+    }
+  },
+  "KikotoPersonalData": {
+    "android": {
+      "methods": ["saveExport"],
+      "events": []
+    },
+    "ios": {
+      "methods": ["saveExport"],
+      "events": []
+    }
+  },
+  "KikotoPrivacy": {
+    "android": {
+      "methods": [
+        "getSettings",
+        "outputStatus",
+        "setSettings",
+        "setUnlockLabels",
+        "status"
+      ],
+      "events": ["outputChanged"]
+    },
+    "ios": {
+      "methods": [
+        "getSettings",
+        "outputStatus",
+        "setSettings",
+        "setUnlockLabels",
+        "status"
+      ],
+      "events": ["outputChanged", "outputLost"]
+    }
+  },
+  "KikotoSessionCredential": {
+    "ios": {
+      "methods": ["clear", "read", "write"],
+      "events": []
+    }
+  },
+  "KikotoVideoFullscreen": {
+    "android": {
+      "methods": ["lockLandscape", "unlockOrientation"],
+      "events": []
+    }
+  }
+}

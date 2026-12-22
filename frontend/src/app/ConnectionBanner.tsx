@@ -86,8 +86,8 @@ function MobileConnectionBanner({
   const { t } = useTranslation();
   const [dismissedNotice, setDismissedNotice] = useState(() => localStore.read(DISMISSED_VERSION_NOTICE_KEY) ?? "");
   const isClientUpdate = kind === "client-update-available" || kind === "client-update-required";
-  const isServerUpdate = kind === "server-update-available";
-  const isRequired = kind === "client-update-required";
+  const isServerUpdate = kind === "server-update-available" || kind === "server-update-required";
+  const isRequired = kind === "client-update-required" || kind === "server-update-required";
   const isDismissed = !isRequired && noticeKey && dismissedNotice === noticeKey;
   if (!isNativeApp() || !message || ["online", "idle", "checking", "reconnecting"].includes(kind)) return null;
   if (isDismissed) return null;
