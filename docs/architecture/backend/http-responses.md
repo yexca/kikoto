@@ -99,9 +99,12 @@ Every API response carries an `X-Kikoto-Request-Id` header with an id the
 server generates; an id sent by the client is ignored. Request log lines name a
 request by `method`, registered route `pattern`, `request_id`, and `status`
 once one is known, never by URL, query, headers, body, or path values, which
-can hold media tickets, tokens, search text, and file paths. An unexpected
-error answered through the shared server-error or upstream-error response is
-logged with its cause. A request that takes 5 seconds or more to start its
+can hold media tickets, tokens, search text, and file paths. A handler that
+answers a failure logs its cause with `writeError`, `writeUpstreamError`, or,
+for a code of its own, `writeAPIFailure`; a failure line may add the id or path
+of the media it worked on. A server error no line explained is logged as a
+warning when the request ends, except a 503: refusals such as a busy encoder
+or a stopping server answer with it on purpose. A request that takes 5 seconds or more to start its
 response is logged as a warning with its `duration`. A route registered with
 `handleSlowFirstResponse` is allowed the 60-second budget, and sign-in is
 allowed its deliberate delay on top of the 5 seconds. Time spent streaming

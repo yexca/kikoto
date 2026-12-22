@@ -175,14 +175,14 @@ func (s *Server) createWorkMetadataPreview(w http.ResponseWriter, r *http.Reques
 	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			writeAPIError(w, http.StatusGatewayTimeout, "metadata_preview_timeout", "metadata preview timed out", true)
+			writeAPIFailure(w, err, http.StatusGatewayTimeout, "metadata_preview_timeout", "metadata preview timed out", true)
 			return
 		}
 		if errors.Is(err, dlsite.ErrNoProduct) || errors.Is(err, remotemetadata.ErrInvalidWork) || kikoeru.IsNotFound(err) {
 			writeAPIError(w, http.StatusNotFound, "metadata_preview_not_found", "metadata was not found", false)
 			return
 		}
-		writeAPIError(w, http.StatusBadGateway, "metadata_preview_failed", "metadata preview failed", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "metadata_preview_failed", "metadata preview failed", true)
 		return
 	}
 
@@ -313,7 +313,7 @@ func (s *Server) applyWorkMetadataPreview(w http.ResponseWriter, r *http.Request
 				writeAPIError(w, http.StatusNotFound, "metadata_preview_not_found", "metadata was not found", false)
 				return
 			}
-			writeAPIError(w, http.StatusBadGateway, "metadata_preview_failed", "metadata could not be saved", true)
+			writeAPIFailure(w, err, http.StatusBadGateway, "metadata_preview_failed", "metadata could not be saved", true)
 			return
 		}
 	}

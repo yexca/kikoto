@@ -68,7 +68,7 @@ func (s *Server) deleteRecordAsset(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusConflict, "record_asset_not_deletable", "This record file cannot be deleted.", false)
 		return
 	case err != nil:
-		slog.Error("record file deletion failed", "asset_id", id, "error", err)
+		logRequestFailure(w, slog.LevelError, "record file deletion failed", http.StatusInternalServerError, err, "asset_id", id)
 		writeAPIError(w, http.StatusInternalServerError, "record_delete_failed", "The record file could not be deleted.", true)
 		return
 	}
@@ -114,7 +114,7 @@ func (s *Server) deleteRecordFolder(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusConflict, "record_folder_not_deletable", "This record folder cannot be deleted.", false)
 		return
 	case err != nil:
-		slog.Error("record folder deletion failed", "folder_id", id, "error", err)
+		logRequestFailure(w, slog.LevelError, "record folder deletion failed", http.StatusInternalServerError, err, "folder_id", id)
 		writeAPIError(w, http.StatusInternalServerError, "record_delete_failed", "The record folder could not be deleted.", true)
 		return
 	}

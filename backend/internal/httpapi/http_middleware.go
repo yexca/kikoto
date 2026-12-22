@@ -130,6 +130,21 @@ func writeAPIError(w http.ResponseWriter, status int, code string, message strin
 	writeAPIErrorDetails(w, status, code, message, retryable, nil)
 }
 
+// writeAPIFailure is writeAPIError for a request that failed on err. The cause
+// goes to the server log only, named by the request, with details as further
+// attributes.
+func writeAPIFailure(w http.ResponseWriter, err error, status int, code string, message string, retryable bool, details ...any) {
+	level, line := slog.LevelError, "http request failed"
+	switch {
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		level, line = slog.LevelWarn, "http request interrupted"
+	case status == http.StatusBadGateway:
+		line = "upstream request failed"
+	}
+	logRequestFailure(w, level, line, status, err, details...)
+	writeAPIError(w, status, code, message, retryable)
+}
+
 // writeAPIErrorDetails answers with the shared error shape plus fields that
 // tell the client more about the refusal, such as the permission it lacks.
 // details cannot replace error, code, or retryable.

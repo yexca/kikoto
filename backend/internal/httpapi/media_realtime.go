@@ -602,7 +602,7 @@ func (s *Server) serveAutomaticLocalPlayback(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := s.streamFFmpegFile(w, r, path, profile); err != nil {
-		slog.Warn("realtime media transcode failed", "path", path, "profile", profile, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "realtime media transcode failed", 0, err, "path", path, "profile", profile)
 	}
 }
 

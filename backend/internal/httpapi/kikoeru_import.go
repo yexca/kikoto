@@ -183,7 +183,7 @@ func (s *Server) importKikoeruAccount(w http.ResponseWriter, r *http.Request) {
 	client := kikoeru.NewAccountClient(baseURL, httpClient)
 	response, err := readKikoeruAccount(ctx, client, payload)
 	if err != nil {
-		slog.Warn("kikoeru account import failed", "manual_url", manual, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "kikoeru account import failed", 0, err, "manual_url", manual)
 		writeKikoeruImportError(w, err)
 		return
 	}
@@ -346,7 +346,7 @@ func (s *Server) importKikoeruDatabase(w http.ResponseWriter, r *http.Request) {
 	reviews, err := kikoeru.ReadDatabaseReviews(ctx, file.Name(), userName, personal.MaxKikoeruWorks)
 	if err != nil {
 		if !errors.Is(err, kikoeru.ErrDatabaseUserNotFound) {
-			slog.Warn("kikoeru database import failed", "error", err)
+			logRequestFailure(w, slog.LevelWarn, "kikoeru database import failed", 0, err)
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = errKikoeruDatabaseTimeout

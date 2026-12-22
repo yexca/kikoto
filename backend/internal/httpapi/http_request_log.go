@@ -58,7 +58,8 @@ type requestLogWriter struct {
 }
 
 // withRequestLog gives each request an id, returns it in requestIDHeader, and
-// warns about a request that is slow to begin its response. Only the time to
+// warns about a request that is slow to begin its response or that ends with
+// a server error nothing else logged. Only the time to
 // the first response counts, so playback and event streams are not slow for
 // staying open.
 func withRequestLog(next http.Handler, mux *http.ServeMux, threshold time.Duration, routeThresholds map[string]time.Duration) http.Handler {
@@ -71,6 +72,7 @@ func withRequestLog(next http.Handler, mux *http.ServeMux, threshold time.Durati
 		next.ServeHTTP(logged, r)
 		// A handler that wrote nothing answers 200 as it returns.
 		logged.began(http.StatusOK)
+		logged.ended()
 	})
 }
 
@@ -96,9 +98,11 @@ func requestLogOf(w http.ResponseWriter) *requestLogWriter {
 	return nil
 }
 
-// logRequestFailure records why a request is being answered with status,
-// naming the request when w came through withRequestLog.
-func logRequestFailure(w http.ResponseWriter, level slog.Level, message string, status int, err error) {
+// logRequestFailure records why a request failed, naming the request when w
+// came through withRequestLog. status is the one it is being answered with, or
+// zero when that is not decided yet or was already sent. details are further
+// attributes, such as the id of what the request worked on.
+func logRequestFailure(w http.ResponseWriter, level slog.Level, message string, status int, err error, details ...any) {
 	var attrs []any
 	if logged := requestLogOf(w); logged != nil {
 		// A response that already began keeps the status it sent.
@@ -108,7 +112,7 @@ func logRequestFailure(w http.ResponseWriter, level slog.Level, message string, 
 		logged.reported.Store(true)
 		attrs = append(logged.attrs(status), "duration", time.Since(logged.start))
 	}
-	slog.Log(context.Background(), level, message, append(attrs, "error", err)...)
+	slog.Log(context.Background(), level, message, append(append(attrs, details...), "error", err)...)
 }
 
 func (w *requestLogWriter) pattern() string {
@@ -117,7 +121,23 @@ func (w *requestLogWriter) pattern() string {
 }
 
 func (w *requestLogWriter) attrs(status int) []any {
-	return []any{"method", w.request.Method, "pattern", w.pattern(), "status", status, "request_id", w.id}
+	attrs := []any{"method", w.request.Method, "pattern", w.pattern(), "request_id", w.id}
+	if status != 0 {
+		attrs = append(attrs, "status", status)
+	}
+	return attrs
+}
+
+// ended warns about a server error no other line explained. A 503 is left
+// out: refusals such as a busy encoder or a stopping server answer with it on
+// purpose, and a handler that answers it for a failure logs that failure.
+func (w *requestLogWriter) ended() {
+	if w.status < http.StatusInternalServerError || w.status == http.StatusServiceUnavailable {
+		return
+	}
+	if w.reported.CompareAndSwap(false, true) {
+		slog.Warn("http request answered with a server error", append(w.attrs(w.status), "duration", time.Since(w.start))...)
+	}
 }
 
 // began notes the first response and warns when it was slow.

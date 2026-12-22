@@ -217,7 +217,7 @@ func (s *Server) streamRemoteURL(w http.ResponseWriter, r *http.Request, source 
 	}
 	parsed, err := remotePlaybackURLAllowed(remoteURL, source)
 	if err != nil {
-		writeAPIError(w, http.StatusBadGateway, "remote_media_blocked", "remote media source is not allowed", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_media_blocked", "remote media source is not allowed", true)
 		return
 	}
 	method := r.Method
@@ -239,7 +239,7 @@ func (s *Server) streamRemoteURL(w http.ResponseWriter, r *http.Request, source 
 		return
 	}
 	if err := s.serveRemotePlaybackResponse(w, r, response, path, maxBytes); err != nil {
-		slog.Warn("remote media proxy failed", "path", path, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "remote media proxy failed", 0, err, "path", path)
 	}
 }
 

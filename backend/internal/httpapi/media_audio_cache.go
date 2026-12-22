@@ -39,7 +39,7 @@ func (s *Server) serveCompatibleAudio(w http.ResponseWriter, r *http.Request, in
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
-		slog.Warn("compatible audio preparation failed", "path", input, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "compatible audio preparation failed", 0, err, "path", input)
 		if errors.Is(err, errRealtimeResourceBusy) {
 			w.Header().Set("Retry-After", "1")
 			writeAPIError(w, http.StatusServiceUnavailable, "media_transcode_busy", "media playback is temporarily busy", true)

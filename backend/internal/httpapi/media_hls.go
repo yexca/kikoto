@@ -354,7 +354,7 @@ func (s *Server) serveHLSResource(w http.ResponseWriter, r *http.Request, source
 	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			slog.Warn("playback segment preparation failed", "location_id", source.LocationID, "profile", source.Profile, "segment", segmentIndex, "error", err)
+			logRequestFailure(w, slog.LevelWarn, "playback segment preparation failed", 0, err, "location_id", source.LocationID, "profile", source.Profile, "segment", segmentIndex)
 		}
 		if errors.Is(err, errRealtimeResourceBusy) {
 			w.Header().Set("Retry-After", "1")
@@ -416,7 +416,7 @@ func (s *Server) writeHLSPlaybackError(w http.ResponseWriter, err error, noun st
 		w.Header().Set("Retry-After", "1")
 		writeAPIError(w, http.StatusServiceUnavailable, "media_probe_busy", "media playback inspection is temporarily busy", true)
 	default:
-		writeAPIError(w, http.StatusServiceUnavailable, "media_playback_unavailable", noun+" playback preparation is unavailable", true)
+		writeAPIFailure(w, err, http.StatusServiceUnavailable, "media_playback_unavailable", noun+" playback preparation is unavailable", true)
 	}
 }
 

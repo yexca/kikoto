@@ -229,7 +229,7 @@ func writeLyricsEditError(w http.ResponseWriter, workID int64, err error) {
 	if writeLibraryStorageError(w, err) {
 		return
 	}
-	slog.Warn("lyrics edit failed", "work_id", workID, "error", err)
+	logRequestFailure(w, slog.LevelWarn, "lyrics edit failed", http.StatusBadGateway, err, "work_id", workID)
 	writeAPIError(w, http.StatusBadGateway, "upstream_unavailable", "the lyrics could not be changed", true)
 }
 
