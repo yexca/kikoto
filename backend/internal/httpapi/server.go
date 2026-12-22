@@ -119,7 +119,6 @@ type Server struct {
 	localMediaIndexes              map[string]*localMediaIndexCall
 	localMediaWriteSlot            chan struct{}
 	localMediaProbeWake            chan struct{}
-	mediaStreamCache               sync.Map
 	realtimeResourceMu             sync.Mutex
 	realtimeProbes                 *realtimeLimiter
 	realtimeProbeCacheMu           sync.Mutex
@@ -600,10 +599,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/rankings/{id}/seen", s.markRankingSeen)
 	mux.HandleFunc("POST /api/rankings/{id}/metadata-sync", s.createRankingMetadataSyncRun)
 	mux.HandleFunc("POST /api/rankings/{id}/source-check", s.createRankingSourceCheckRun)
-	apiHandler := s.withCORS(withFirstResponseDeadline(
+	apiHandler := withRequestLog(s.withCORS(withFirstResponseDeadline(
 		withInteractiveWrites(limitRequestBody(s.authMiddleware(s.anonymousAccessMiddleware(s.demoReadOnlyMiddleware(s.demoContentMiddleware(s.libraryMigrationMiddleware(mux))))), maxJSONRequestBytes)),
 		mux, apiFirstResponseBudget, slowFirstResponsePatterns,
-	))
+	)), mux, slowResponseThreshold, routeSlowResponseThresholds(slowFirstResponsePatterns))
 	if strings.TrimSpace(s.cfg.StaticDir) == "" {
 		return withBrowserSecurityHeaders(withGzip(apiHandler))
 	}

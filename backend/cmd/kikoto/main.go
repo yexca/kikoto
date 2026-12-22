@@ -32,6 +32,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}
+	// Sets the level of the default logger without changing its line format.
+	slog.SetLogLoggerLevel(cfg.LogLevel)
 	account.SetPasswordCheckConcurrency(cfg.LoginConcurrency)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

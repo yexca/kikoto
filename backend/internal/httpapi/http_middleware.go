@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/library"
+	"github.com/yexca/kikoto/backend/internal/storage"
 )
 
 const maxJSONRequestBytes int64 = 1 << 20
@@ -92,15 +93,16 @@ func writeError(w http.ResponseWriter, err error) {
 	// its first-response budget, typically while waiting for a database
 	// connection. Either way the work can be retried.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		slog.Warn("http request interrupted", "error", err)
+		logRequestFailure(w, slog.LevelWarn, "http request interrupted", http.StatusServiceUnavailable, err)
 		writeAPIError(w, http.StatusServiceUnavailable, "service_unavailable", "request did not complete in time; please retry", true)
 		return
 	}
-	slog.Error("http request failed", "error", err)
 	if isDatabaseBusyError(err) {
+		logRequestFailure(w, slog.LevelError, "http request failed", http.StatusServiceUnavailable, err)
 		writeAPIError(w, http.StatusServiceUnavailable, "database_busy", "database is busy; please retry", true)
 		return
 	}
+	logRequestFailure(w, slog.LevelError, "http request failed", http.StatusInternalServerError, err)
 	writeAPIError(w, http.StatusInternalServerError, "internal_error", "internal server error", false)
 }
 
@@ -115,7 +117,7 @@ func writeUpstreamError(w http.ResponseWriter, err error) {
 		writeError(w, err)
 		return
 	}
-	slog.Error("upstream request failed", "error", err)
+	logRequestFailure(w, slog.LevelError, "upstream request failed", http.StatusBadGateway, err)
 	writeAPIError(w, http.StatusBadGateway, "upstream_unavailable", "remote source request failed", true)
 }
 
@@ -166,19 +168,7 @@ func jsonBodyErrorMessage(err error) string {
 }
 
 func isDatabaseBusyError(err error) bool {
-	if err == nil {
-		return false
-	}
-	for current := err; current != nil; current = errors.Unwrap(current) {
-		message := strings.ToLower(current.Error())
-		if strings.Contains(message, "database is locked") ||
-			strings.Contains(message, "database table is locked") ||
-			strings.Contains(message, "database is busy") ||
-			strings.Contains(message, "sqlite_busy") {
-			return true
-		}
-	}
-	return false
+	return storage.IsBusyError(err)
 }
 
 func mustJSON(value any) string {
@@ -240,7 +230,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Kikoto-Mobile, X-Kikoto-Metadata-Languages")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Expose-Headers", "X-Kikoto-Playback-Delivery")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Kikoto-Playback-Delivery, "+requestIDHeader)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return

@@ -124,7 +124,7 @@ func (s *Server) enqueueLocalScanWithPayload(ctx context.Context, triggerType st
 	if err != nil {
 		return localScanResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return localScanResult{}, err
 	}
 	return localScanResult{
@@ -683,7 +683,7 @@ func (s *Server) enqueueDLsiteMetadataSyncWithInput(ctx context.Context, trigger
 	if err != nil {
 		return metasync.DLsiteSyncResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return metasync.DLsiteSyncResult{}, err
 	}
 	return metasync.DLsiteSyncResult{RunID: runID, JobID: jobID, Status: "queued", ReviewCandidates: []metasync.DLsiteReviewCandidate{}, Failures: []string{}}, nil

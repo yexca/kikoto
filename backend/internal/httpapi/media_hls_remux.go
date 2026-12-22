@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 // Remuxed video HLS copies an H.264 or HEVC stream the client decodes into the
@@ -409,8 +411,10 @@ func (indexes *videoKeyframeIndexes) evictLocked() {
 }
 
 // buildVideoKeyframeIndex returns the stored index of a source revision, or
-// scans the file and stores the index it finds.
-func (s *Server) buildVideoKeyframeIndex(parent context.Context, source hlsPlaybackSource) (*videoKeyframeIndex, error) {
+// scans the file and stores the index it finds. A panic is a failed build, so
+// the playbacks waiting for it are answered.
+func (s *Server) buildVideoKeyframeIndex(parent context.Context, source hlsPlaybackSource) (index *videoKeyframeIndex, err error) {
+	defer panicguard.Recover("video keyframe index", &err)
 	if index := s.loadStoredVideoKeyframeIndex(parent, source); index != nil {
 		return index, nil
 	}

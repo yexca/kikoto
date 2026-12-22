@@ -646,7 +646,7 @@ func (s *Server) resendTranslationItems(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -771,7 +771,7 @@ func (s *Server) retryAITranslationRun(ctx context.Context, actor currentUser, r
 	if err := requeueAITranslationJobTx(ctx, tx, runID); err != nil {
 		return workflowRetryDispatchResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return workflowRetryDispatchResult{}, err
 	}
 	for _, id := range reaccept {

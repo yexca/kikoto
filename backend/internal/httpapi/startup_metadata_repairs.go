@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -35,7 +36,7 @@ func (s *Server) startStartupMetadataRepairs() {
 			s.Go(func(ctx context.Context) {
 				s.recordStartupRepair(ctx, repair.key, "running")
 				status := "complete"
-				if err := repair.run(ctx); err != nil {
+				if err := runStartupRepair(ctx, repair.key, repair.run); err != nil {
 					status = "failed"
 					slog.Error("startup metadata repair failed", "repair", repair.key, "error", err)
 				}
@@ -45,6 +46,13 @@ func (s *Server) startStartupMetadataRepairs() {
 			})
 		}
 	})
+}
+
+// runStartupRepair reports a repair that panics as failed, so it does not stay
+// recorded as running and the next start tries it again.
+func runStartupRepair(ctx context.Context, key string, run func(context.Context) error) (err error) {
+	defer panicguard.Recover(key, &err)
+	return run(ctx)
 }
 
 // retireInstanceMetadataLanguage removes the instance default metadata

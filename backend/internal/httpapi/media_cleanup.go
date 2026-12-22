@@ -294,7 +294,7 @@ func (s *Server) insertMediaCleanupWorkflow(ctx context.Context, targets []media
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return 0, 0, err
 	}
 	return runID, jobID, nil

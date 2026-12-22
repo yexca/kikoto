@@ -127,7 +127,12 @@ func (s *Server) claimNextQueuedWorkflowJob(ctx context.Context, runnerID string
 	if err != nil || !ok {
 		return workflowJobRecord{}, false, err
 	}
-	return s.claimWorkflowJobLocked(ctx, runnerID, next.JobID)
+	job, ok, err := s.claimWorkflowJobLocked(ctx, runnerID, next.JobID)
+	if ok {
+		// Another queued job may start beside this one.
+		s.workflowStore.WakeJobWorker()
+	}
+	return job, ok, err
 }
 
 // claimWorkflowJobLocked claims the job when the running jobs still admit it

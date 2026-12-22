@@ -250,7 +250,7 @@ func (s *Server) enqueueRemoteMediaCache(ctx context.Context, requestedByUserID 
 	if err != nil {
 		return mediaCacheResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return mediaCacheResult{}, err
 	}
 	return mediaCacheResult{RunID: runID, JobID: jobID, CachePath: target.CachePath, Status: "queued"}, nil

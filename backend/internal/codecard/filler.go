@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 const (
@@ -497,9 +499,18 @@ type work struct {
 }
 
 func (f *Filler) run(ctx context.Context) {
+	ended := false
+	defer func() {
+		// A worker whose context ended, or that panicked, drops both lanes, so
+		// the next fill starts a new one.
+		if !ended {
+			f.stop()
+		}
+	}()
 	for {
 		item, ok := f.next(ctx)
 		if !ok {
+			ended = true
 			return
 		}
 		options := FillOptions{CacheCover: true}
@@ -507,13 +518,18 @@ func (f *Filler) run(ctx context.Context) {
 			options = FillOptions{CacheCover: item.job.spec.CacheCovers, Refresh: item.job.spec.Refresh || item.job.spec.codes[item.code]}
 		}
 		started := f.now()
-		err := f.fill(ctx, item.code, options)
+		err := f.fillGuarded(ctx, item.code, options)
 		f.done(item, err, f.now().Sub(started))
 		if ctx.Err() != nil {
-			f.stop()
 			return
 		}
 	}
+}
+
+// fillGuarded fills one code; a fill that panics fails only its code.
+func (f *Filler) fillGuarded(ctx context.Context, code string, options FillOptions) (err error) {
+	defer panicguard.Recover("code card fill", &err)
+	return f.fill(ctx, code, options)
 }
 
 // next takes the page lane's first code, else the first job's next code,
@@ -584,13 +600,7 @@ func (f *Filler) read(ctx context.Context, current *job) {
 		current.added = current.added[size:]
 	}
 	f.mu.Unlock()
-	var codes []string
-	var err error
-	if spec.Auto {
-		codes, err = spec.Keep(ctx, batch)
-	} else {
-		codes, err = spec.Next(ctx, cursor, jobBatch)
-	}
+	codes, err := spec.readBatch(ctx, cursor, batch)
 	f.mu.Lock()
 	switch {
 	case f.jobOf(spec.SourceID) != current:
@@ -623,6 +633,15 @@ func (f *Filler) read(ctx context.Context, current *job) {
 	}
 }
 
+// readBatch reads a job's next codes; a read that panics is one that failed.
+func (spec Job) readBatch(ctx context.Context, cursor string, handed []string) (codes []string, err error) {
+	defer panicguard.Recover("code card batch", &err)
+	if spec.Auto {
+		return spec.Keep(ctx, handed)
+	}
+	return spec.Next(ctx, cursor, jobBatch)
+}
+
 func (f *Filler) done(item work, err error, took time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -638,7 +657,7 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 	heldAside := item.job != nil && item.code == item.job.refused
 	// A refusal with no answer since the code was held aside proves nothing
 	// about the code.
-	unproven := errors.Is(err, ErrProviderRefused) && f.answers <= item.job.refusedAt
+	unproven := item.job != nil && errors.Is(err, ErrProviderRefused) && f.answers <= item.job.refusedAt
 	if heldAside && !errors.Is(err, context.Canceled) && !unproven {
 		// The code held aside is settled by this answer; refused again after
 		// the provider answered another request, it fails below on its own.

@@ -88,5 +88,5 @@ func (s *Store) ReleaseDisconnectedJob(ctx context.Context, lease JobLease) (boo
 	if err != nil || !settled {
 		return false, err
 	}
-	return true, tx.Commit()
+	return true, s.CommitQueuedJob(tx)
 }

@@ -882,7 +882,7 @@ func (s *Server) enqueueWorkFolderEdit(ctx context.Context, workID int64, payloa
 		RunID: runID, JobID: jobID, WorkID: plan.WorkID, PrimaryCode: plan.PrimaryCode, Status: "queued",
 		SaveRoot: plan.SaveRoot, Plan: plan.Summary, RequestID: payload.RequestID,
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return workFolderEditResult{}, err
 	}
 	return result, nil

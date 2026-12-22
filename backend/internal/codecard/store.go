@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -173,9 +174,10 @@ const foldBatch = 500
 
 // FoldPending folds the search text of every card stored before cards kept
 // one, in batches, and returns how many it folded. A card not folded yet is
-// one a search cannot match by its text.
-func FoldPending(ctx context.Context, db *sqlutil.DB) (int, error) {
-	total := 0
+// one a search cannot match by its text. It runs ahead of the search index
+// worker, so a panic is an error.
+func FoldPending(ctx context.Context, db *sqlutil.DB) (total int, err error) {
+	defer panicguard.Recover("fold code card search text", &err)
 	for {
 		folded, err := foldPendingBatch(ctx, db)
 		total += folded
@@ -191,6 +193,7 @@ func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	defer func() { _ = rows.Close() }()
 	type pending struct {
 		code   string
 		folded foldedCard

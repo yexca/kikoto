@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 // RunLister is what a run asks the server.
@@ -303,7 +305,10 @@ func (s *Store) start(ctx context.Context, source RunSource, request RunRequest,
 	spawn := s.Spawn
 	if spawn == nil {
 		spawn = func(fn func(context.Context)) bool {
-			go fn(context.Background())
+			go func() {
+				defer panicguard.Recover("openlist index run", nil)
+				fn(context.Background())
+			}()
 			return true
 		}
 	}
@@ -385,21 +390,7 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 		store: s, source: source, request: request, run: run, resumedAt: resumedAt,
 		refresh: request.Kind == RunRefresh || request.Kind == RunRebuild,
 	}
-	// Only an index that was complete before the run has codes to mark
-	// added: the codes a first listing, or the listing after a scope change
-	// or a deeper folder depth (see changeDepth), finds are the index being
-	// built, not works added to the server.
-	if state, ok, err := s.current(ctx, source.Scope); err == nil && ok && state.lastCompleteAt.Valid {
-		work.markAdded = true
-	}
-	var outcome runOutcome
-	switch {
-	case request.Recursive:
-		outcome = work.sweep(ctx, depth)
-	default:
-		s.update(run, func(run *activeRun) { run.progress.DirsPending = 1 })
-		outcome = work.listOne(ctx, request.Path, depth, false)
-	}
+	outcome := work.listRequested(ctx, depth)
 	// The run reads as active until it has recorded its end and reported a
 	// source change waiting for a complete index.
 	finishCtx := context.WithoutCancel(ctx)
@@ -422,9 +413,29 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 	}
 }
 
+// listRequested lists what the run was asked for. A panic is an error that
+// ends the run as failed.
+func (r *runner) listRequested(ctx context.Context, depth int) (outcome runOutcome) {
+	defer panicguard.Recover("openlist index listing", &outcome.err)
+	// Only an index that was complete before the run has codes to mark
+	// added: the codes a first listing, or the listing after a scope change
+	// or a deeper folder depth (see changeDepth), finds are the index being
+	// built, not works added to the server.
+	if state, ok, err := r.store.current(ctx, r.source.Scope); err == nil && ok && state.lastCompleteAt.Valid {
+		r.markAdded = true
+	}
+	if r.request.Recursive {
+		return r.sweep(ctx, depth)
+	}
+	r.store.update(r.run, func(run *activeRun) { run.progress.DirsPending = 1 })
+	return r.listOne(ctx, r.request.Path, depth, false)
+}
+
 // end records how a run ended and settles a source change waiting for a
-// complete index.
+// complete index. A panic is only logged, so the run still stops reading as
+// active.
 func (s *Store) end(ctx, runCtx context.Context, source RunSource, outcome runOutcome) {
+	defer panicguard.Recover("openlist index run end", nil)
 	if err := s.finish(ctx, source, runCtx, outcome); err != nil {
 		slog.Error("openlist index run was not recorded", "source_id", source.SourceID, "error", err)
 		return

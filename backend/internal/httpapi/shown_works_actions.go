@@ -440,7 +440,7 @@ func (s *Server) enqueueShownWorksAction(ctx context.Context, action shownWorksA
 	if err != nil {
 		return shownWorksActionResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return shownWorksActionResult{}, err
 	}
 	result.RunID, result.JobID, result.Status = runID, jobID, "queued"

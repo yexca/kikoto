@@ -99,7 +99,7 @@ func (s *Server) enqueueGenreNameLearning(ctx context.Context, reason string) (i
 	}); err != nil {
 		return 0, err
 	}
-	return runID, tx.Commit()
+	return runID, s.workflowStore.CommitQueuedJob(tx)
 }
 
 // queueGenreNameLearning is the best-effort hook used after metadata changes.

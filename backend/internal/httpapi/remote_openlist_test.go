@@ -32,6 +32,8 @@ type fakeOpenListServer struct {
 	logins   atomic.Int32
 	password string
 	failRoot atomic.Bool
+	// failStatus, when set, is the HTTP status every listing answers.
+	failStatus atomic.Int32
 }
 
 func newFakeOpenListServer(t *testing.T) *fakeOpenListServer {
@@ -79,6 +81,10 @@ func newFakeOpenListServer(t *testing.T) *fakeOpenListServer {
 			PerPage int    `json:"per_page"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if status := fake.failStatus.Load(); status != 0 {
+			w.WriteHeader(int(status))
+			return
+		}
 		if fake.failRoot.Load() {
 			envelope(w, 500, nil)
 			return
@@ -430,6 +436,37 @@ func TestOpenListWorkStaysIndexedWhileTheFolderAboveItStillListsIt(t *testing.T)
 	status, total, codes, index := listOpenListSourceWorks(t, server, actor, id)
 	if status != "ok" || total != 2 || strings.Join(codes, ",") != "RJ00000001,RJ00000002" || index == nil || index.Status != openlist.IndexComplete {
 		t.Fatalf("after the failed read: status %q, total %d, codes %v, index %+v", status, total, codes, index)
+	}
+}
+
+// A Track of an OpenList work waits for a retry when the server fails for a
+// while, and fails at once when the server says its folder is missing.
+func TestOpenListTrackRetriesOnlyAPassingFailure(t *testing.T) {
+	t.Parallel()
+	upstream, server, _, id := indexedOpenListSource(t)
+	execFetchTestStatements(t, server.db, `INSERT INTO user_account (id, username, role) VALUES (1, 'synthetic-user', 'user')`)
+	track := func(code string) (status string, retries int) {
+		t.Helper()
+		queued, err := server.enqueueRemoteWorkTrack(t.Context(), 1, id, code, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = server.runNextQueuedWorkflowJob(t.Context())
+		status, _, _, _, retries = loadJobState(t, server.db, queued.JobID)
+		return status, retries
+	}
+
+	// The parent folder still lists the work folder, so it is not gone.
+	upstream.mu.Lock()
+	delete(upstream.dirs, "/Media/ASMR/RJ00000001 First Work")
+	upstream.mu.Unlock()
+	if status, retries := track("RJ00000001"); status != "failed" || retries != 0 {
+		t.Fatalf("missing folder: job %s after %d retries, want it failed at once", status, retries)
+	}
+
+	upstream.failStatus.Store(http.StatusServiceUnavailable)
+	if status, retries := track("RJ00000002"); status != "queued" || retries != 1 {
+		t.Fatalf("HTTP 503: job %s with %d retries, want it queued for its first retry", status, retries)
 	}
 }
 

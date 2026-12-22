@@ -170,7 +170,7 @@ func (s *Server) enqueueRankingPull(ctx context.Context, target rankingPullTarge
 	if err != nil {
 		return rankingRunResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return rankingRunResult{}, err
 	}
 	result.RunID, result.JobID = runID, jobID

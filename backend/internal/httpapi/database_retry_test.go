@@ -6,13 +6,24 @@ import (
 	"testing"
 )
 
+// sqliteCodeError stands in for a driver error, which carries its SQLite
+// result code.
+type sqliteCodeError struct {
+	code    int
+	message string
+}
+
+func (err sqliteCodeError) Error() string { return err.message }
+
+func (err sqliteCodeError) Code() int { return err.code }
+
 func TestWithDatabaseBusyRetryRetriesBusyErrors(t *testing.T) {
 	t.Parallel()
 	attempts := 0
 	err := withDatabaseBusyRetry(context.Background(), func() error {
 		attempts++
 		if attempts < 3 {
-			return errors.New("database is busy")
+			return sqliteCodeError{code: 5, message: "database is busy"}
 		}
 		return nil
 	})

@@ -7,15 +7,16 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"net/http"
 	"runtime/debug"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/openlist"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -35,6 +36,8 @@ type workflowJobRecord struct {
 	ResourceKey    string
 }
 
+// StartJobRunner runs the background workers until ctx ends. A worker that
+// panics starts again, so one defect does not stop the queue.
 func (s *Server) StartJobRunner(ctx context.Context) {
 	if s.cfg.IsDemo() {
 		return
@@ -55,126 +58,80 @@ func (s *Server) StartJobRunner(ctx context.Context) {
 	var workers sync.WaitGroup
 	loops := []func(context.Context){
 		s.runLocalMediaProbeWorker, s.runWorkflowCoordinator, s.runFilesystemTriggerCoordinator,
-		s.runMetadataTagQueueWorker, s.runDLTreeSyncWorker, s.runOpenListIndexStartup,
+		s.runMetadataTagQueueWorker, s.runDLTreeSyncWorker,
 	}
 	for range workflowJobCapacity {
 		loops = append(loops, s.runWorkflowJobWorker)
 	}
 	for _, worker := range loops {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			worker(ctx)
-		}()
+		workers.Go(func() { panicguard.Loop(ctx, panicguard.TaskName(worker), worker) })
 	}
+	workers.Go(func() {
+		defer panicguard.Recover("openlist index startup", nil)
+		s.runOpenListIndexStartup(ctx)
+	})
 	workers.Wait()
 }
 
-func (s *Server) runWorkflowCoordinator(ctx context.Context) {
-	ticker := time.NewTicker(2 * time.Second)
-	defer ticker.Stop()
-	stagingCleanupTicker := time.NewTicker(remoteFetchStagingCleanupPeriod)
-	defer stagingCleanupTicker.Stop()
-	followUpRetryTicker := time.NewTicker(remoteFetchFollowUpRetryPeriod)
-	defer followUpRetryTicker.Stop()
-	databaseCleanupTimer := time.NewTimer(databaseAutoCleanupInitialDelay)
-	defer databaseCleanupTimer.Stop()
-	databaseBackupTimer := time.NewTimer(databaseBackupCheckInitialDelay)
-	defer databaseBackupTimer.Stop()
-	for {
-		if s.layoutMigrationActive.Load() {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				continue
-			}
-		}
-		if err := s.dispatchDueScheduledWorkflowTrigger(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			slog.Error("dispatch scheduled custom workflow", "error", err)
-		}
-		s.settleOrphanedWorkflowJobs(ctx)
-		s.reconcileInterruptedRankingSchedulesBestEffort(ctx)
-		if _, err := s.backfillSnapshotCardSummaries(ctx, snapshotCardSummaryBackfillBatch); err != nil && !errors.Is(err, context.Canceled) {
-			slog.Error("backfill snapshot card summaries", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-stagingCleanupTicker.C:
-			if _, err := s.cleanupExpiredRemoteFetchStaging(ctx, time.Now()); err != nil && !errors.Is(err, context.Canceled) {
-				slog.Error("clean expired remote Fetch staging", "error", err)
-			}
-		case <-followUpRetryTicker.C:
-			s.retryRemoteFetchFollowUps(ctx)
-		case <-databaseCleanupTimer.C:
-			s.runAutomaticDatabaseCleanup(ctx)
-			databaseCleanupTimer.Reset(databaseAutoCleanupPeriod)
-		case <-databaseBackupTimer.C:
-			s.queueDueDatabaseBackup(ctx, time.Now())
-			databaseBackupTimer.Reset(databaseBackupCheckPeriod)
-		}
-	}
-}
-
-// settleOrphanedWorkflowJobs settles running jobs whose lease no executor in
-// this process holds, such as a job whose executor exited and whose own
-// settlement write failed. Jobs with a live executor are never touched,
-// however long their heartbeat has been delayed.
-func (s *Server) settleOrphanedWorkflowJobs(ctx context.Context) {
-	result, err := s.workflowStore.SettleOrphans(ctx, workflow.OrphanSweep{
-		Reason: "executor no longer holds the lease", LiveLeases: s.workflowLeases.live, CanViewAll: true,
-	})
-	if err != nil {
-		// A job that settled while the sweep read it makes the sweep's write
-		// conflict with its snapshot; the next tick sees the settled state.
-		if !errors.Is(err, context.Canceled) && !isDatabaseBusyError(err) {
-			slog.Error("settle orphaned workflow jobs", "error", err)
-		}
-		return
-	}
-	if result.Changed() > 0 {
-		slog.Warn("settled orphaned workflow jobs", "requeued", result.Requeued, "failed", result.Failed)
-	}
-}
+// workflowJobPollInterval is how often an idle job worker looks for a due job
+// without being woken, such as one whose retry delay has passed.
+const workflowJobPollInterval = 2 * time.Second
 
 func (s *Server) runWorkflowJobWorker(ctx context.Context) {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(workflowJobPollInterval)
 	defer ticker.Stop()
+	s.runQueuedWorkflowJobs(ctx, ticker.C)
+}
+
+// runQueuedWorkflowJobs runs queued jobs one after another until ctx ends.
+// After a job it looks for the next one at once, which may be a job the
+// finished one held back; with none to claim, or after a failed claim, it
+// waits for a wake or the next poll.
+func (s *Server) runQueuedWorkflowJobs(ctx context.Context, poll <-chan time.Time) {
 	for {
-		if err := s.runNextQueuedWorkflowJob(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		claimed, err := s.runQueuedWorkflowJob(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("run queued workflow job", "error", err)
+		}
+		if claimed && ctx.Err() == nil {
+			continue
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-poll:
+		case <-s.workflowStore.JobWake():
 		}
 	}
 }
 
-func (s *Server) runNextQueuedWorkflowJob(ctx context.Context) error {
+// runQueuedWorkflowJob claims the next queued job the running jobs admit and
+// runs it to its settlement. It reports whether it claimed one.
+func (s *Server) runQueuedWorkflowJob(ctx context.Context) (bool, error) {
 	if s.cfg.IsDemo() {
-		return nil
+		return false, nil
 	}
-	s.layoutMigrationMu.Lock()
-	if s.layoutMigrationActive.Load() && !s.layoutMigrationScan.Load() {
-		s.layoutMigrationMu.Unlock()
-		return nil
-	}
-	lease := s.workflowLeases.reserve()
-	defer s.workflowLeases.release(lease)
+	var lease string
+	defer func() { s.workflowLeases.release(lease) }()
 	var job workflowJobRecord
 	var ok bool
-	err := withDatabaseBusyRetry(ctx, func() error {
-		var err error
-		job, ok, err = s.claimNextQueuedWorkflowJob(ctx, lease)
-		return err
-	})
-	s.layoutMigrationMu.Unlock()
-	if err != nil || !ok {
-		return err
+	claim := func() error {
+		// Deferred, so a claim that panics does not leave the restarted worker
+		// waiting for the mutex.
+		s.layoutMigrationMu.Lock()
+		defer s.layoutMigrationMu.Unlock()
+		if s.layoutMigrationActive.Load() && !s.layoutMigrationScan.Load() {
+			return nil
+		}
+		lease = s.workflowLeases.reserve()
+		return withDatabaseBusyRetry(ctx, func() error {
+			var err error
+			job, ok, err = s.claimNextQueuedWorkflowJob(ctx, lease)
+			return err
+		})
+	}
+	if err := claim(); err != nil || !ok {
+		return false, err
 	}
 	jobCtx, stopHeartbeat := s.startWorkflowJobHeartbeat(ctx, job)
 	defer stopHeartbeat()
@@ -182,7 +139,7 @@ func (s *Server) runNextQueuedWorkflowJob(ctx context.Context) error {
 	// Nobody waits on a queued job's writes, so they yield the writer to
 	// requests and other background writes; its settlement keeps the default.
 	runErr := s.executeClaimedWorkflowJobWithResources(sqlutil.WithWritePriority(jobCtx, sqlutil.WritePriorityBackground), job)
-	return s.handleWorkflowJobResult(ctx, jobCtx, job, runErr)
+	return true, s.handleWorkflowJobResult(ctx, jobCtx, job, runErr)
 }
 
 // executeClaimedWorkflowJobWithResources runs a job that changes library
@@ -387,7 +344,14 @@ func (s *Server) settleUnfinishedWorkflowJob(ctx context.Context, jobCtx context
 // An operation that changes library folders holds Server.mediaCleanupMu until
 // it is settled, like a claimed job; while another job, a Fetch publication, or
 // a custom work holds it, the operation stays queued for the background worker.
-func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobRecord) (context.Context, context.CancelFunc, error) {
+// Its caller queues the job without waking a worker, so no worker claims it
+// first; an operation that stays queued wakes one here.
+func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobRecord) (_ context.Context, _ context.CancelFunc, err error) {
+	defer func() {
+		if err != nil {
+			s.workflowStore.WakeJobWorker()
+		}
+	}()
 	s.layoutMigrationMu.Lock()
 	defer s.layoutMigrationMu.Unlock()
 	if s.layoutMigrationActive.Load() {
@@ -422,6 +386,8 @@ func (s *Server) leaseInlineWorkflowJob(ctx context.Context, job workflowJobReco
 	jobCtx, stop := s.startWorkflowJobHeartbeat(ctx, job)
 	s.workflowLeases.activate(lease, job.RunID, job.ID, stop)
 	return jobCtx, func() {
+		// A queued job this one held back may start once it is settled.
+		defer s.workflowStore.WakeJobWorker()
 		if holdsLibrary {
 			defer s.mediaCleanupMu.Unlock()
 		}
@@ -469,25 +435,14 @@ func isRetryableWorkflowError(runErr error) bool {
 	if errors.As(runErr, &downloadErr) {
 		return downloadErr.Retryable
 	}
-	if dlsite.IsRetryableHTTPError(runErr) || errors.Is(runErr, context.DeadlineExceeded) || errors.Is(runErr, errSourceRequestQueueFull) {
+	if dlsite.IsRetryableHTTPError(runErr) || kikoeru.IsTransient(runErr) || openlist.IsTransient(runErr) {
+		return true
+	}
+	if errors.Is(runErr, context.DeadlineExceeded) || errors.Is(runErr, errSourceRequestQueueFull) {
 		return true
 	}
 	var networkErr net.Error
-	if errors.As(runErr, &networkErr) {
-		return true
-	}
-	const marker = "remote source returned http "
-	message := strings.ToLower(runErr.Error())
-	index := strings.Index(message, marker)
-	if index < 0 {
-		return false
-	}
-	fields := strings.Fields(message[index+len(marker):])
-	if len(fields) == 0 {
-		return false
-	}
-	status, err := strconv.Atoi(fields[0])
-	return err == nil && (status == http.StatusTooManyRequests || status >= 500)
+	return errors.As(runErr, &networkErr)
 }
 
 // workflowRetryDelay grows linearly with the retry count and never schedules
@@ -526,7 +481,7 @@ func (s *Server) requeueWorkflowJob(ctx context.Context, job workflowJobRecord, 
 	if err := requeueWorkflowJobTx(ctx, tx, job, availableAt, reason, countRetry); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.workflowStore.CommitQueuedJob(tx)
 }
 
 func prepareRemoteFetchRetry(ctx context.Context, tx *sql.Tx, job workflowJobRecord, reason string) error {
@@ -749,12 +704,12 @@ func failWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID int64, message str
 
 func (s *Server) startWorkflowJobHeartbeat(ctx context.Context, job workflowJobRecord) (context.Context, context.CancelFunc) {
 	jobCtx, cancel := context.WithCancel(ctx)
-	go func() {
+	go panicguard.Loop(jobCtx, "workflow job heartbeat", func(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-jobCtx.Done():
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				s.execBestEffort(context.Background(), "workflow job heartbeat", `
@@ -767,7 +722,7 @@ func (s *Server) startWorkflowJobHeartbeat(ctx context.Context, job workflowJobR
 				`, job.ID, job.LockedBy)
 			}
 		}
-	}()
+	})
 	return jobCtx, cancel
 }
 

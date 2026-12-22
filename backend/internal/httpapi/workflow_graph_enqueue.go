@@ -90,7 +90,7 @@ func (s *Server) enqueueWorkflowGraph(ctx context.Context, definition workflowDe
 	}); err != nil {
 		return 0, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return 0, err
 	}
 	return runID, nil

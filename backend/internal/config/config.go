@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -57,7 +58,9 @@ type Config struct {
 	TrustedProxies      []netip.Prefix
 	LoginConcurrency    int
 	ShutdownTimeout     time.Duration
-	RootAccountMode     RootAccountMode
+	// LogLevel is the least severe server log record that is written.
+	LogLevel        slog.Level
+	RootAccountMode RootAccountMode
 	// RootUsername is the explicitly configured administrator username, or
 	// empty. Development mode authenticates as it, and the environment-managed
 	// account and an environment password reset use it.
@@ -87,6 +90,10 @@ type RemoteSourceSeed struct {
 
 func Load() (Config, error) {
 	mode, err := parseMode(os.Getenv("KIKOTO_MODE"))
+	if err != nil {
+		return Config{}, err
+	}
+	logLevel, err := parseLogLevel(os.Getenv("KIKOTO_LOG_LEVEL"))
 	if err != nil {
 		return Config{}, err
 	}
@@ -138,6 +145,7 @@ func Load() (Config, error) {
 		TrustedProxies:      trustedProxies,
 		LoginConcurrency:    envInt("KIKOTO_LOGIN_CONCURRENCY", 8),
 		ShutdownTimeout:     time.Duration(envInt("KIKOTO_SHUTDOWN_TIMEOUT_SECONDS", 20)) * time.Second,
+		LogLevel:            logLevel,
 		RootAccountMode:     rootMode,
 		RootUsername:        strings.TrimSpace(os.Getenv("KIKOTO_ROOT_USERNAME")),
 		RootPassword:        rootPassword,
@@ -245,6 +253,21 @@ func parseMode(value string) (Mode, error) {
 		return mode, nil
 	default:
 		return "", fmt.Errorf("invalid KIKOTO_MODE %q: expected development, production, or demo", value)
+	}
+}
+
+func parseLogLevel(value string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "", "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return 0, fmt.Errorf("invalid KIKOTO_LOG_LEVEL %q: expected debug, info, warn, or error", value)
 	}
 }
 

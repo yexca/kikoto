@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
@@ -153,7 +154,10 @@ func (s *Store) recommendationContext(ctx context.Context, snapshot Recommendati
 	}
 }
 
-func (s *Store) prepareRecommendationContext(ctx context.Context, id string, snapshot RecommendationSessionSnapshot, options ListOptions) ([]recommendationPrefixWork, error) {
+// prepareRecommendationContext runs apart from the requests that wait for it,
+// so a panic is the error they receive.
+func (s *Store) prepareRecommendationContext(ctx context.Context, id string, snapshot RecommendationSessionSnapshot, options ListOptions) (prepared []recommendationPrefixWork, err error) {
+	defer panicguard.Recover("recommendation context", &err)
 	// Preparation waits without a borrowed SQLite connection. Duplicate cold
 	// preparations produce the same prefix; only the first publishes it.
 	select {

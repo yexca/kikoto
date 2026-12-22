@@ -4,12 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -978,36 +976,4 @@ func mergeVoiceSourceStats(left []circleSourceStat, right []circleSourceStat) []
 		result = append(result, item)
 	}
 	return result
-}
-
-func voiceRemoteSourceErrorStatus(err error, ctxErr error) (string, string) {
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctxErr, context.DeadlineExceeded) {
-		return "timeout", "Remote source timed out."
-	}
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return "timeout", "Remote source timed out."
-	}
-	var syntaxErr *json.SyntaxError
-	if errors.As(err, &syntaxErr) {
-		return "invalid_response", "Remote source returned an invalid response."
-	}
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) {
-		return "invalid_response", "Remote source returned an invalid response."
-	}
-	message := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(message, "api url is not configured"):
-		return "misconfigured", "Remote source API endpoint is not configured."
-	case strings.Contains(message, "connection refused"),
-		strings.Contains(message, "no such host"),
-		strings.Contains(message, "network is unreachable"),
-		strings.Contains(message, "server misbehaving"):
-		return "unavailable", "Remote source is unavailable."
-	case strings.Contains(message, "remote source returned http"):
-		return "unavailable", "Remote source is unavailable."
-	default:
-		return "error", "Remote source is unavailable."
-	}
 }

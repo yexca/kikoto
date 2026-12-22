@@ -9,7 +9,7 @@
   "backend/internal/httpapi/ranking_view.go": 903,
   "backend/internal/httpapi/system_workflow_jobs.go": 901,
   "backend/internal/httpapi/voice_catalog_service.go": 840,
-  "backend/internal/httpapi/voice_read_model.go": 1013,
+  "backend/internal/httpapi/voice_read_model.go": 979,
   "backend/internal/httpapi/work_folder_edit_job.go": 1363,
   "backend/internal/httpapi/work_folder_edit_merge.go": 820,
   "backend/internal/httpapi/work_folder_edit.go": 993,

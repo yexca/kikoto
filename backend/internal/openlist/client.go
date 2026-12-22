@@ -78,6 +78,31 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound
 }
 
+// IsTransient reports a failure that a later request may not get: HTTP 429 or
+// 5xx, code 429, or an origin that asked to retry later.
+//
+// Code 500 is not one of them. OpenList answers every failure behind a path
+// with it, a missing path and a storage that is switched off or refuses its
+// credentials as much as a storage that is briefly down, and only the
+// storage driver's own wording tells them apart. A refused sign-in is not one
+// either, whatever its code: OpenList answers 429 after repeated wrong
+// passwords, and another attempt prolongs that block.
+func IsTransient(err error) bool {
+	var signIn *SignInError
+	if errors.As(err, &signIn) && signInRefused(signIn.Err) {
+		return false
+	}
+	if errors.Is(err, ErrRateLimited) {
+		return true
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Code == http.StatusTooManyRequests {
+		return true
+	}
+	var statusErr StatusError
+	return errors.As(err, &statusErr) && (statusErr.Code == http.StatusTooManyRequests || statusErr.Code >= 500)
+}
+
 func isForbidden(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {

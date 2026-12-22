@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -55,7 +56,7 @@ func (w *CommitWatcher) Subscribe() (<-chan struct{}, func()) {
 	if w.stop == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		w.stop = cancel
-		go w.watch(ctx)
+		go panicguard.Loop(ctx, "database commit watch", w.watch)
 	}
 	var once sync.Once
 	return changes, func() {
@@ -157,7 +158,7 @@ func (w *StampWatcher) Subscribe() (<-chan struct{}, func()) {
 	if w.stop == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		w.stop = cancel
-		go w.watch(ctx)
+		go panicguard.Loop(ctx, "database stamp watch", w.watch)
 	}
 	var once sync.Once
 	return changes, func() {

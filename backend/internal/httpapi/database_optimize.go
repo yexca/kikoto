@@ -104,7 +104,7 @@ func (s *Server) enqueueDatabaseOptimize(ctx context.Context, actorUserID int64)
 	if err != nil {
 		return databaseOptimizeQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return databaseOptimizeQueuedResult{}, err
 	}
 	return databaseOptimizeQueuedResult{RunID: runID, JobID: jobID, Status: "queued"}, nil

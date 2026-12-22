@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -46,9 +47,10 @@ const foldBatch = 500
 
 // FoldPending folds the search text of every entry stored before entries
 // kept one, in batches, and returns how many it folded. An entry not folded
-// yet matches no circle or voice actor search and joins no circle group.
-func FoldPending(ctx context.Context, db *sqlutil.DB) (int, error) {
-	total := 0
+// yet matches no circle or voice actor search and joins no circle group. It
+// runs ahead of the search index worker, so a panic is an error.
+func FoldPending(ctx context.Context, db *sqlutil.DB) (total int, err error) {
+	defer panicguard.Recover("fold dltree search text", &err)
 	for {
 		folded, err := foldPendingEntries(ctx, db)
 		total += folded
@@ -66,6 +68,7 @@ func foldPendingEntries(ctx context.Context, db *sqlutil.DB) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	defer func() { _ = rows.Close() }()
 	type pending struct {
 		sourceID int64
 		code     string

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -37,21 +38,31 @@ func newServerLifetime() *serverLifetime {
 
 // Go runs fn in the background with the server lifetime context, which is
 // cancelled with ErrShuttingDown when Shutdown begins. Shutdown waits for fn
-// to return. Work offered after shutdown begins is not started.
+// to return. Work offered after shutdown begins is not started. A panic of fn
+// is logged under its name and ends only fn, so fn releases what it holds and
+// settles what it marked as running in deferred calls; a loop that must go on
+// runs through panicguard.Loop.
 func (s *Server) Go(fn func(context.Context)) bool {
 	ctx := s.lifetime.ctx
-	return s.goTracked(func() { fn(ctx) })
+	return s.goNamed(panicguard.TaskName(fn), func() { fn(ctx) })
 }
 
 // goTracked runs fn in the background and makes Shutdown wait for it without
-// changing the context fn already uses.
+// changing the context fn already uses. It treats a panic of fn as Go does.
 func (s *Server) goTracked(fn func()) bool {
+	return s.goNamed(panicguard.TaskName(fn), fn)
+}
+
+func (s *Server) goNamed(task string, fn func()) bool {
 	s.lifetime.mu.Lock()
 	defer s.lifetime.mu.Unlock()
 	if s.lifetime.stopping {
 		return false
 	}
-	s.lifetime.tasks.Go(fn)
+	s.lifetime.tasks.Go(func() {
+		defer panicguard.Recover(task, nil)
+		fn()
+	})
 	return true
 }
 

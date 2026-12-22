@@ -1,6 +1,6 @@
 # HTTP Responses
 
-Request and response contracts for playback reports and listening history, static asset caching, compression, the error shape, and request time budgets.
+Request and response contracts for playback reports and listening history, static asset caching, compression, the error shape, request time budgets, and request logs.
 
 `POST /api/playback-reports` requires `playback:use`, accepts up to 32 resume
 checkpoints and 64 dated cumulative listening reports, and bounds JSON to
@@ -94,3 +94,16 @@ The server also samples the reader and writer pools every 10 seconds. It logs
 an error, naming the pool, when a pool stays fully checked out while new
 requests keep queueing, logs the recovery afterwards, and warns when completed
 connection waits average a second or more.
+
+Every API response carries an `X-Kikoto-Request-Id` header with an id the
+server generates; an id sent by the client is ignored. Request log lines name a
+request by `method`, registered route `pattern`, `request_id`, and `status`
+once one is known, never by URL, query, headers, body, or path values, which
+can hold media tickets, tokens, search text, and file paths. An unexpected
+error answered through the shared server-error or upstream-error response is
+logged with its cause. A request that takes 5 seconds or more to start its
+response is logged as a warning with its `duration`. A route registered with
+`handleSlowFirstResponse` is allowed the 60-second budget, and sign-in is
+allowed its deliberate delay on top of the 5 seconds. Time spent streaming
+after the response starts does not count. There is no access log: a request
+that succeeds in time writes nothing.

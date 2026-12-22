@@ -29,8 +29,9 @@ What the backend process does at runtime, its background workers, and the limits
   cache files with duration and HTTP Range support for clients without HLS
   playback, preserving original media.
 - Record workflow runs and activity state.
-- Claim durable workflow jobs by priority through one global executor, so only
-  one workflow job runs at a time.
+- Claim durable workflow jobs by priority through one embedded executor, which
+  runs the jobs that can share the server at once
+  ([Queue Ordering](../workflows/fetch-queue-and-review.md#queue-ordering)).
 - Coalesce concurrent local-media indexing for the same work, keep duration
   probes serialized per server, and expose slow index phase timings in logs.
 

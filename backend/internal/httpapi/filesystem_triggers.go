@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
 )
 
@@ -165,7 +166,15 @@ func (s *Server) runFilesystemWatcherSession(ctx context.Context, watcher filesy
 
 // runFilesystemWatcherSessionWith serves one watcher until it must be
 // replaced. It ends with errFilesystemWatcherDisabled when the trigger is off.
-func (s *Server) runFilesystemWatcherSessionWith(ctx context.Context, watcher filesystemWatcher, watchConfig filesystemWatcherConfig, runtime filesystemTriggerRuntime, recoveryFullScan *bool) error {
+// A panic ends only the session, so the coordinator closes the watcher and
+// starts another, whose full scan covers the changes this one had not sent.
+func (s *Server) runFilesystemWatcherSessionWith(ctx context.Context, watcher filesystemWatcher, watchConfig filesystemWatcherConfig, runtime filesystemTriggerRuntime, recoveryFullScan *bool) (err error) {
+	defer func() {
+		if errors.Is(err, panicguard.ErrPanicked) && recoveryFullScan != nil {
+			*recoveryFullScan = true
+		}
+	}()
+	defer panicguard.Recover("filesystem trigger session", &err)
 	trigger, ok, err := s.loadFixedFilesystemTrigger(ctx)
 	if err != nil {
 		return err

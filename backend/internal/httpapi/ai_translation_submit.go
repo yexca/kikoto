@@ -281,7 +281,7 @@ func (s *Server) submitAITranslation(ctx context.Context, actor currentUser, wor
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 3}); err != nil {
 		return response, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return response, err
 	}
 	response.RunID = runID

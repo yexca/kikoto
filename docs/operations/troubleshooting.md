@@ -14,6 +14,14 @@
 - Confirm the `config/` mount is writable.
 - Check the backend container logs.
 
+## A Request Fails Or Is Slow
+
+- Copy the `X-Kikoto-Request-Id` response header from the browser's network
+  tools and search the backend container logs for that value. See
+  [request logs](../architecture/backend/http-responses.md#http-responses).
+- Set [`KIKOTO_LOG_LEVEL`](configuration.md#environment-variables) to `debug`
+  for more detail while reproducing a problem.
+
 ## Local Works Do Not Appear
 
 - Confirm files are under the configured data root.

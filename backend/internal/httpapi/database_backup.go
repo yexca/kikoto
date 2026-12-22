@@ -130,7 +130,7 @@ func (s *Server) enqueueDatabaseBackup(ctx context.Context, kind string, actorUs
 	if err != nil {
 		return databaseOptimizeQueuedResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return databaseOptimizeQueuedResult{}, err
 	}
 	return databaseOptimizeQueuedResult{RunID: runID, JobID: jobID, Status: "queued"}, nil

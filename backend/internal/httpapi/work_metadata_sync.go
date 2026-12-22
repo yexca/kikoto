@@ -202,7 +202,7 @@ func (s *Server) enqueueWorkMetadataSyncForSource(ctx context.Context, workID in
 	if err != nil {
 		return workMetadataSyncRunResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.workflowStore.CommitQueuedJob(tx); err != nil {
 		return workMetadataSyncRunResult{}, err
 	}
 	return workMetadataSyncRunResult{RunID: runID, JobID: jobID, WorkID: workID, PrimaryCode: payload.PrimaryCode, Status: "queued"}, nil

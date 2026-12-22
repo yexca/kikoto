@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/panicguard"
 )
 
 // ProbeFunc reads a media file's ffprobe JSON. The store's probe pass injects
@@ -247,6 +249,9 @@ type probeOutcome struct {
 // group with a file the prober could not read checks the root again before
 // marking it failed, and a root that went offline in the meantime stops the
 // pass the same way, so no file it cannot see is marked failed.
+//
+// A probe that panics marks its file failed too, so the next pass gets past it,
+// but the pass returns panicguard.ErrPanicked once the group is recorded.
 func (s *Store) ProbePending(ctx context.Context, options ProbeOptions) (ProbeResult, error) {
 	return s.probePass(ctx, options, nil)
 }
@@ -290,6 +295,8 @@ func (s *Store) probePass(ctx context.Context, options ProbeOptions, only []int6
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
+				outcomes[index].candidate = candidate
+				defer panicguard.Recover("record media probe", &outcomes[index].err)
 				outcomes[index] = s.probeOne(ctx, s.probe, candidate)
 			}()
 		}
@@ -333,7 +340,11 @@ func (s *Store) probePass(ctx context.Context, options ProbeOptions, only []int6
 				return result, err
 			}
 		}
+		var panicErr error
 		for _, outcome := range outcomes {
+			if errors.Is(outcome.err, panicguard.ErrPanicked) {
+				panicErr = outcome.err
+			}
 			switch {
 			case outcome.err == nil:
 				if err := s.saveProbe(ctx, outcome.candidate, outcome.info); err != nil {
@@ -351,6 +362,9 @@ func (s *Store) probePass(ctx context.Context, options ProbeOptions, only []int6
 				}
 				result.Failed++
 			}
+		}
+		if panicErr != nil {
+			return result, panicErr
 		}
 		if result.Unavailable {
 			break
