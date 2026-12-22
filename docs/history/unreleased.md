@@ -22,6 +22,18 @@
 </details>
 
 <details>
+<summary><strong>Interface</strong></summary>
+
+- The app opens in your language instead of showing English first. If the
+  language fails to load or takes longer than five seconds, the app opens in
+  English.
+- Reloading the web app while the server is down opens the app from the copy
+  the browser keeps. Those copies were never saved, so the reload could show a
+  blank page.
+
+</details>
+
+<details>
 <summary><strong>Operations and reliability</strong></summary>
 
 - A defect in a background task no longer stops the server and everyone's
