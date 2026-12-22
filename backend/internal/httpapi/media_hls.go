@@ -453,7 +453,7 @@ type localPlaybackFile struct {
 // loadLocalPlaybackFile resolves a library location to a readable local or
 // cached audio or video file, or errHLSMediaNotFound.
 func (s *Server) loadLocalPlaybackFile(ctx context.Context, locationID int64) (localPlaybackFile, error) {
-	target, _, err := s.loadMediaStreamTarget(ctx, locationID)
+	target, err := s.loadMediaStreamTarget(ctx, locationID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return localPlaybackFile{}, errHLSMediaNotFound

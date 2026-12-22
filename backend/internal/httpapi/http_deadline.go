@@ -33,8 +33,15 @@ func withFirstResponseDeadline(next http.Handler, mux *http.ServeMux, budget tim
 		}
 		ctx, cancel := context.WithCancelCause(r.Context())
 		defer cancel(nil)
+		logged := requestLogOf(w)
 		timer := time.AfterFunc(budget, func() {
-			slog.Warn("api request exceeded first-response budget", "method", r.Method, "pattern", pattern, "budget", budget)
+			attrs := []any{"method", r.Method, "pattern", pattern, "budget", budget}
+			if logged != nil {
+				// This line stands in for the slow-response warning.
+				logged.reported.Store(true)
+				attrs = append(attrs, "request_id", logged.id)
+			}
+			slog.Warn("api request exceeded first-response budget", attrs...)
 			cancel(errFirstResponseDeadline)
 		})
 		defer timer.Stop()

@@ -34,7 +34,7 @@ func TestCORSRequiresExplicitAllowedOrigin(t *testing.T) {
 	if allowed.Code != http.StatusNoContent || allowed.Header().Get("Access-Control-Allow-Origin") != "http://127.0.0.1:7655" {
 		t.Fatalf("allowed response = %d, origin %q", allowed.Code, allowed.Header().Get("Access-Control-Allow-Origin"))
 	}
-	if !strings.Contains(allowed.Header().Get("Access-Control-Allow-Methods"), "HEAD") || allowed.Header().Get("Access-Control-Expose-Headers") != "X-Kikoto-Playback-Delivery" {
+	if !strings.Contains(allowed.Header().Get("Access-Control-Allow-Methods"), "HEAD") || allowed.Header().Get("Access-Control-Expose-Headers") != "X-Kikoto-Playback-Delivery, X-Kikoto-Request-Id" {
 		t.Fatalf("allowed origin cannot inspect playback delivery: %#v", allowed.Header())
 	}
 }
@@ -255,7 +255,7 @@ func TestWriteUpstreamErrorHidesInternalMessage(t *testing.T) {
 func TestWriteErrorClassifiesDatabaseBusy(t *testing.T) {
 	t.Parallel()
 	response := httptest.NewRecorder()
-	writeError(response, errors.New("database is locked (5)"))
+	writeError(response, sqliteCodeError{code: 5, message: "database is locked (5)"})
 	body := response.Body.String()
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", response.Code)

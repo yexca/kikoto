@@ -83,7 +83,7 @@ func (s *Server) getMediaLoudness(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid media location id", false)
 		return
 	}
-	target, _, err := s.loadMediaStreamTarget(r.Context(), locationID)
+	target, err := s.loadMediaStreamTarget(r.Context(), locationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeAPIError(w, http.StatusNotFound, "not_found", "media location not found", false)
 		return

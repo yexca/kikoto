@@ -22,7 +22,7 @@ func (s *Server) streamMedia(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid media location id", false)
 		return
 	}
-	target, cached, err := s.loadMediaStreamTarget(r.Context(), id)
+	target, err := s.loadMediaStreamTarget(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAPIError(w, http.StatusNotFound, "not_found", "media location not found", false)
@@ -68,7 +68,7 @@ func (s *Server) streamMedia(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid media path", false)
 		return
 	}
-	if !s.cfg.IsDemo() && target.LocationType == "cache" && !cached {
+	if !s.cfg.IsDemo() && target.LocationType == "cache" && target.CheckDue {
 		if _, statErr := os.Stat(path); statErr == nil {
 			s.execBestEffort(r.Context(), "touch cache location check time", `UPDATE media_file_location SET last_checked_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_checked_at IS NULL OR last_checked_at < datetime('now', '-10 minutes'))`, id)
 		}
@@ -168,7 +168,7 @@ func (s *Server) serveMediaText(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "not_found", "media file was not found", false)
 		return
 	}
-	target, _, err := s.loadMediaStreamTarget(r.Context(), id)
+	target, err := s.loadMediaStreamTarget(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAPIError(w, http.StatusNotFound, "not_found", "media file was not found", false)

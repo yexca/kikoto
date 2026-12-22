@@ -12,6 +12,25 @@ import (
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
+// SQLite primary result codes; the low byte of an extended code.
+const (
+	sqliteResultBusy   = 5
+	sqliteResultLocked = 6
+)
+
+// IsBusyError reports whether err is SQLite refusing an operation because of a
+// lock held elsewhere: SQLITE_BUSY or SQLITE_LOCKED, extended codes included.
+// It reads the result code, so an error that only repeats SQLite's words, such
+// as one rebuilt from a stored message, does not count.
+func IsBusyError(err error) bool {
+	var sqliteErr interface{ Code() int }
+	if !errors.As(err, &sqliteErr) {
+		return false
+	}
+	code := sqliteErr.Code() & 0xff
+	return code == sqliteResultBusy || code == sqliteResultLocked
+}
+
 // BeginBoundedTx leases a connection and bounds each SQLite busy wait, because
 // sqlite's busy handler can outlast a Go context deadline. The caller must call
 // release after committing or abandoning the transaction. Other pooled
@@ -59,8 +78,7 @@ func BeginBoundedTx(ctx context.Context, db *sqlutil.DB) (*sql.Tx, func(), error
 			release()
 			return nil, nil, contextErr
 		}
-		var sqliteErr interface{ Code() int }
-		if !errors.As(err, &sqliteErr) || (sqliteErr.Code()&255 != 5 && sqliteErr.Code()&255 != 6) {
+		if !IsBusyError(err) {
 			release()
 			return nil, nil, err
 		}

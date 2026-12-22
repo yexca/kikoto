@@ -17,6 +17,17 @@
 </details>
 
 <details>
+<summary><strong>Operations and reliability</strong></summary>
+
+- A server log line for a failed request names its method, route, status, and
+  a request id, which the response returns in `X-Kikoto-Request-Id`. A request
+  that takes 5 seconds or more to start its response is logged as a warning.
+- `KIKOTO_LOG_LEVEL` sets how much the server logs. A Compose file of your own
+  has to pass it to the container.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - The build toolchain is updated to Node.js 24.24.0 with npm 11.21.3.
