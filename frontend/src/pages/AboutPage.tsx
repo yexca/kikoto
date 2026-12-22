@@ -70,7 +70,8 @@ const aiModelHistory = [
     to: "v0.12.1",
     models: ["Claude Opus 5.5", "Gemini 4 Neon", "GPT-6.2-Sol", "Gemini 4 Hydrogen", "Gemini 4 Carbon"],
   },
-  { from: "v0.13.0", to: null, models: ["Claude Opus 5.5", "Gemini 4 Neon", "GPT-6.3-Astra"] },
+  { from: "v0.13.0", to: "v0.13.0", models: ["Claude Opus 5.5", "Gemini 4 Neon", "GPT-6.3-Astra"] },
+  { from: "v0.13.1", to: null, models: ["Claude Opus 5.6", "Gemini 4 Neon", "GPT-6.3-Astra"] },
 ] as const;
 
 // The projects a user would recognize; build tools and transitive libraries are left out.

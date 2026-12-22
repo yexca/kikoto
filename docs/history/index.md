@@ -21,6 +21,7 @@ is in [Release Notes](../development/commit-and-release.md#release-notes).
 ## Releases
 
 - [Unreleased changes](unreleased.md)
+- [v0.13.1](v0.13.1.md)
 - [v0.13.0](v0.13.0.md)
 - [v0.12.1](v0.12.1.md)
 - [v0.12.0](v0.12.0.md)
