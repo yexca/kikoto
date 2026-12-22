@@ -43,6 +43,11 @@ void i18n.use(initReactI18next).init({
   initAsync: false,
 });
 
+// The document names the language on screen, which stays the previous one while a deferred language loads.
+i18n.on("languageChanged", (language) => {
+  if (typeof document !== "undefined") document.documentElement.lang = language;
+});
+
 export default i18n;
 
 export async function ensureUiLocale(locale: ResolvedUiLocale): Promise<void> {

@@ -138,6 +138,14 @@ is disabled; when it is enabled, the same client enters the read-only-capable
 Library shell. Stored theme mode, style, and color are applied before React
 renders, including on the sign-in and Demo surfaces.
 
+The first render also waits for the startup language: the choice saved on this
+device before sign-in, or else the browser's languages. English is in the
+initial bundle and renders at once. Another language starts loading before
+React renders, so no English text precedes it. If its chunk fails, or takes
+longer than five seconds, the application renders in English and switches when
+the language does arrive. The account's saved language applies once the current
+user loads.
+
 A session can end on the server while the client stays open, by expiry or
 revocation. Any authenticated Kikoto request answered with 401, and a return to
 the foreground at least a minute after the last check, makes a signed-in

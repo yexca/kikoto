@@ -39,14 +39,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         await i18n.changeLanguage(resolvedLocale);
       },
       {
-        onError: () => {
-          document.documentElement.lang = "en";
-          void i18n.changeLanguage("en");
-        },
+        onError: () => void i18n.changeLanguage("en"),
       },
     );
-    document.documentElement.lang =
-      resolvedLocale === "zh-Hans" ? "zh-Hans" : resolvedLocale === "zh-Hant" ? "zh-Hant" : resolvedLocale;
     document.documentElement.dir = "ltr";
     return cancel;
   }, [resolvedLocale]);

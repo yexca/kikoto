@@ -23,6 +23,16 @@ initial bundle despite the dynamic resource entry points. Each deferred locale
 module owns its own copy, and a unit test keeps other scripts out of the English
 modules apart from the language picker's native labels.
 
+`renderInStartupLocale` holds the first render until the startup language is
+loaded; see
+[Startup and Server Connection](app-shell.md#startup-and-server-connection).
+`main.tsx` imports `i18n/startup` before `App`, so the language is requested
+ahead of the current page's chunks instead of queueing behind them.
+`LocaleProvider` always renders its children, so a later language change keeps
+the previous language on screen while the new one loads and never unmounts the
+application or the global player. `document.documentElement.lang` follows the
+language on screen rather than the requested one.
+
 ## Code Organization
 
 New and extracted frontend code follows a downward dependency direction:
