@@ -283,7 +283,9 @@ func (s *Store) start(ctx context.Context, source RunSource, request RunRequest,
 	}
 	startedAt := s.stamp()
 	if resumedAt == "" {
-		resumedAt = startedAt
+		if resumedAt, err = s.stampAfterAttempts(ctx, source.SourceID, startedAt); err != nil {
+			return err
+		}
 	}
 	if request.Recursive && request.Kind != RunContinue {
 		if err := s.markSubtreePending(ctx, source.SourceID, request.Path, resumedAt); err != nil {
@@ -329,6 +331,26 @@ func (s *Store) start(ctx context.Context, source RunSource, request RunRequest,
 		return context.Canceled
 	}
 	return nil
+}
+
+// stampAfterAttempts returns startedAt, or the first stamp after the source's
+// last listing attempt when that is later. A new run lists the folders
+// attempted before it started, so one that starts in the same millisecond as
+// the last attempt, or after the clock was set back, would skip them.
+func (s *Store) stampAfterAttempts(ctx context.Context, sourceID int64, startedAt string) (string, error) {
+	var last sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(attempted_at) FROM openlist_index_dir WHERE file_source_id = ?`,
+		sourceID).Scan(&last); err != nil {
+		return "", err
+	}
+	if !last.Valid || last.String < startedAt {
+		return startedAt, nil
+	}
+	attempted, err := time.Parse(stampFormat, last.String)
+	if err != nil {
+		return "", err
+	}
+	return attempted.Add(time.Millisecond).UTC().Format(stampFormat), nil
 }
 
 // markSubtreePending marks the listed folders of a subtree pending before a
