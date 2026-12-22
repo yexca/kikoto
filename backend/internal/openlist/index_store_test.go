@@ -769,3 +769,31 @@ func TestIndexMarksNothingADeeperDepthFindsOnlyLaterAdditions(t *testing.T) {
 	}
 	added()
 }
+
+// A refresh tells the folders it still has to list from those it listed by
+// time, so one that starts no later than the last listing, as after the
+// server's clock was set back, must still list them all.
+func TestIndexRefreshListsEveryFolderWhenTheClockDidNotAdvance(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for name, start := range map[string]time.Time{"same instant": now, "set back": now.Add(-time.Hour)} {
+		t.Run(name, func(t *testing.T) {
+			store, id := newIndexStore(t)
+			clock := now
+			store.now = func() time.Time { return clock }
+			scope := Scope{SourceID: id, Key: "scope-a", Root: "/", Depth: 3}
+			lister := &blockingLister{entries: map[string][]Entry{"/": {dir("A")}, "/A": {dir("RJ00000001")}}}
+			source := RunSource{Scope: scope, Lister: lister}
+			runAndWait(t, store, source, RunRequest{Kind: RunRebuild})
+
+			clock = start
+			lister.entries = map[string][]Entry{"/": {dir("A")}, "/A": {dir("RJ00000001"), dir("RJ00000002")}}
+			runAndWait(t, store, source, RunRequest{Kind: RunRefresh, Path: "/", Recursive: true})
+			if summary := summaryOf(t, store, scope); summary.Status != IndexComplete {
+				t.Fatalf("after the refresh = %+v, want complete", summary)
+			}
+			if found, _ := lookup(t, store, scope, "RJ00000002"); !found {
+				t.Fatal("the refresh skipped a folder listed before it")
+			}
+		})
+	}
+}

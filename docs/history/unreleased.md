@@ -33,9 +33,14 @@
   result.
 - The Kikoeru import options no longer fail for an account that is not an
   administrator while the server is busy with other requests.
+- Refreshing the index of an OpenList source lists every folder again even
+  when the server's clock was set back since the last listing. It skipped those
+  folders and still reported the index as complete.
 - A server log line for a failed request names its method, route, status, and
-  a request id, which the response returns in `X-Kikoto-Request-Id`. A request
-  that takes 5 seconds or more to start its response is logged as a warning.
+  a request id, which the response returns in `X-Kikoto-Request-Id`. Failures
+  of the Record library, playback preparation, and model services, some of
+  which left no line, are included. A request that takes 5 seconds or more to
+  start its response is logged as a warning.
 - `KIKOTO_LOG_LEVEL` sets how much the server logs. A Compose file of your own
   has to pass it to the container.
 

@@ -85,7 +85,7 @@ func (s *Server) serveHLSInitSection(w http.ResponseWriter, r *http.Request, pro
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return
 	}
-	slog.Warn("playback initialization section preparation failed", "location_id", source.LocationID, "error", err)
+	logRequestFailure(w, slog.LevelWarn, "playback initialization section preparation failed", 0, err, "location_id", source.LocationID)
 	switch {
 	case errors.Is(err, errRealtimeResourceBusy):
 		w.Header().Set("Retry-After", "1")

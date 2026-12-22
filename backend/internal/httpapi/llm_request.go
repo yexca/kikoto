@@ -32,5 +32,5 @@ func writeLLMRequestError(w http.ResponseWriter, err error) {
 		writeAPIError(w, 422, invalid.Code, invalid.Message, false)
 		return
 	}
-	writeAPIError(w, 502, "llm_translation_failed", "Translation failed. Check the configured endpoint and model.", false)
+	writeAPIFailure(w, err, 502, "llm_translation_failed", "Translation failed. Check the configured endpoint and model.", false)
 }

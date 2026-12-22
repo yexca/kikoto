@@ -359,7 +359,7 @@ func writeCustomWorkError(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusConflict, "conflict", errCustomWorkFolderInUse.Error(), false)
 	default:
 		// Filesystem errors name host paths; they stay in the server log.
-		slog.Warn("custom work request failed", "error", err)
+		logRequestFailure(w, slog.LevelWarn, "custom work request failed", http.StatusInternalServerError, err)
 		writeAPIError(w, http.StatusInternalServerError, "internal_error", "the custom work could not be created", false)
 	}
 }

@@ -427,7 +427,7 @@ func (s *Server) acceptASRTranscription(w http.ResponseWriter, r *http.Request) 
 		if writeLibraryStorageError(w, err) {
 			return
 		}
-		slog.Warn("speech transcription publication failed", "transcription", id, "work_id", workID, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "speech transcription publication failed", http.StatusInternalServerError, err, "transcription", id, "work_id", workID)
 		writeAPIError(w, 500, "asr_publish_failed", "The transcription is kept; publication did not finish. Accept it again to retry.", true)
 		return
 	}

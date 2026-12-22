@@ -47,11 +47,11 @@ func (s *Server) resolveWorkEntityLink(w http.ResponseWriter, r *http.Request) {
 	resolution, stage, err := s.resolveWorkEntityLinkRoute(r.Context(), code, request, canFetch)
 	if err != nil {
 		if stage == "metadata" {
-			writeAPIError(w, http.StatusBadGateway, "upstream_unavailable", "Could not load entity metadata for this work.", true)
+			writeAPIFailure(w, err, http.StatusBadGateway, "upstream_unavailable", "Could not load entity metadata for this work.", true)
 			return
 		}
 		if stage == "catalog" {
-			writeAPIError(w, http.StatusBadGateway, "upstream_unavailable", "Could not load the series catalog for this circle.", true)
+			writeAPIFailure(w, err, http.StatusBadGateway, "upstream_unavailable", "Could not load the series catalog for this circle.", true)
 			return
 		}
 		writeError(w, err)

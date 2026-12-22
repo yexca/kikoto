@@ -169,7 +169,7 @@ func (s *Server) serveVideoSubtitleStream(w http.ResponseWriter, r *http.Request
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) && r.Context().Err() != nil {
 			return
 		}
-		slog.Warn("video subtitle extraction failed", "source", source.route(), "stream", stream, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "video subtitle extraction failed", 0, err, "source", source.route(), "stream", stream)
 		switch {
 		case errors.Is(err, errRealtimeResourceBusy):
 			w.Header().Set("Retry-After", "1")

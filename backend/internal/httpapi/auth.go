@@ -380,7 +380,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	if err != nil {
-		slog.Error("logout session revocation failed", "error", err)
+		logRequestFailure(w, slog.LevelError, "logout session revocation failed", http.StatusServiceUnavailable, err)
 		writeAPIError(w, http.StatusServiceUnavailable, "session_revocation_failed", "local sign-out completed, but session revocation failed", true)
 		return
 	}

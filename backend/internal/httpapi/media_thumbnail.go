@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -107,6 +108,9 @@ func (s *Server) serveMediaThumbnail(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		// Busy generation, a timeout, and a cache that cannot make room are
 		// all worth retrying.
+		if !errors.Is(err, record.ErrThumbnailBusy) && r.Context().Err() == nil {
+			logRequestFailure(w, slog.LevelWarn, "thumbnail preparation failed", http.StatusServiceUnavailable, err)
+		}
 		writeAPIError(w, http.StatusServiceUnavailable, "media_thumbnail_busy", "The image thumbnail is not ready yet.", true)
 		return
 	}

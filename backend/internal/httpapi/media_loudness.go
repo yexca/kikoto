@@ -118,7 +118,7 @@ func (s *Server) getMediaLoudness(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, os.ErrNotExist):
 		writeAPIError(w, http.StatusNotFound, "media_not_found", "media file was not found", false)
 	default:
-		slog.Warn("media loudness measurement failed", "location_id", locationID, "error", err)
+		logRequestFailure(w, slog.LevelWarn, "media loudness measurement failed", http.StatusServiceUnavailable, err, "location_id", locationID)
 		writeAPIError(w, http.StatusServiceUnavailable, "media_loudness_unavailable", "loudness could not be measured", true)
 	}
 }

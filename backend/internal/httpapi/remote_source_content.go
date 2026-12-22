@@ -129,7 +129,7 @@ func (err remoteTextError) Error() string { return err.message }
 func writeRemoteTextError(w http.ResponseWriter, err error) {
 	var textErr remoteTextError
 	if errors.As(err, &textErr) {
-		writeAPIError(w, http.StatusBadGateway, "upstream_unavailable", textErr.message, true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "upstream_unavailable", textErr.message, true)
 		return
 	}
 	writeUpstreamError(w, err)

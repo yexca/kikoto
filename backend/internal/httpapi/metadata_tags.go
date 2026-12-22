@@ -32,7 +32,7 @@ type workMetadataTags struct {
 func metadataTagError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		writeAPIError(w, http.StatusServiceUnavailable, "metadata_tag_change_timeout", "tag change timed out; retry the operation", true)
+		writeAPIFailure(w, err, http.StatusServiceUnavailable, "metadata_tag_change_timeout", "tag change timed out; retry the operation", true)
 	case errors.Is(err, metadatatags.ErrHidden):
 		writeAPIError(w, http.StatusConflict, "metadata_tag_hidden", "this name resolves to a hidden tag; unhide it in Metadata before adding it", false)
 	case errors.Is(err, metadatatags.ErrInvalid):

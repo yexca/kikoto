@@ -193,17 +193,17 @@ func (s *Server) fetchASRModels(w http.ResponseWriter, r *http.Request) {
 	}
 	client, closeClient, err := s.asrClient(r.Context(), p, 20*time.Second)
 	if err != nil {
-		writeAPIError(w, 502, "asr_models_failed", "Models could not be fetched.", false)
+		writeAPIFailure(w, err, 502, "asr_models_failed", "Models could not be fetched.", false)
 		return
 	}
 	defer closeClient()
 	models, err := client.Models(r.Context())
 	if errors.Is(err, kikotohelper.ErrNotInstalled) {
-		writeAPIError(w, 502, "service_model_not_installed", "The service has no installed model. Install one in the service first.", false)
+		writeAPIFailure(w, err, 502, "service_model_not_installed", "The service has no installed model. Install one in the service first.", false)
 		return
 	}
 	if err != nil {
-		writeAPIError(w, 502, "asr_models_failed", "Models could not be fetched. Check the endpoint and key.", false)
+		writeAPIFailure(w, err, 502, "asr_models_failed", "Models could not be fetched. Check the endpoint and key.", false)
 		return
 	}
 	p, err = s.asrStore.Models(r.Context(), p, models)

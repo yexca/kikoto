@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -167,14 +168,14 @@ func (s *Server) serveRemoteSourceImage(w http.ResponseWriter, r *http.Request) 
 	}
 	parsed, err := remotePlaybackURLAllowed(rawURL, source)
 	if err != nil {
-		writeAPIError(w, http.StatusBadGateway, "remote_image_blocked", "remote image source is not allowed", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_image_blocked", "remote image source is not allowed", true, "source_id", sourceID)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), remoteImageProxyTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		writeAPIError(w, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true, "source_id", sourceID)
 		return
 	}
 	request.Header.Set("User-Agent", buildinfo.UserAgent()+" Kikoeru-compatible client")
@@ -182,13 +183,12 @@ func (s *Server) serveRemoteSourceImage(w http.ResponseWriter, r *http.Request) 
 	request.Header.Set("Accept-Language", s.remoteSourceAcceptLanguage(r.Context(), source))
 	response, err := s.sourceHTTPClient(source, remoteImageProxyTimeout).Do(request)
 	if err != nil {
-		slog.Warn("remote image proxy request failed", "source_id", sourceID, "error", err)
-		writeAPIError(w, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true, "source_id", sourceID)
 		return
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		writeAPIError(w, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true)
+		writeAPIFailure(w, fmt.Errorf("remote image returned status %d", response.StatusCode), http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true, "source_id", sourceID)
 		return
 	}
 	if response.ContentLength > download.CoverMaxBytes {
@@ -198,13 +198,13 @@ func (s *Server) serveRemoteSourceImage(w http.ResponseWriter, r *http.Request) 
 	prefix := make([]byte, 512)
 	read, err := io.ReadFull(response.Body, prefix)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		writeAPIError(w, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_image_unavailable", "remote image could not be read", true, "source_id", sourceID)
 		return
 	}
 	prefix = prefix[:read]
 	contentType, _, err := download.ImageType(prefix)
 	if err != nil {
-		writeAPIError(w, http.StatusBadGateway, "remote_image_type_unsupported", "remote image type is not supported", false)
+		writeAPIFailure(w, err, http.StatusBadGateway, "remote_image_type_unsupported", "remote image type is not supported", false, "source_id", sourceID)
 		return
 	}
 	w.Header().Set("Content-Type", contentType)

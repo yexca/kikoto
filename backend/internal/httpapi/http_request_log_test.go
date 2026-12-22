@@ -69,13 +69,22 @@ func TestRequestLogNamesAFailedRequestByRouteAndID(t *testing.T) {
 	}{
 		{name: "server", write: writeError, line: `msg="http request failed"`, status: "status=500"},
 		{name: "upstream", write: writeUpstreamError, line: `msg="upstream request failed"`, status: "status=502"},
+		{name: "own code", write: func(w http.ResponseWriter, err error) {
+			writeAPIFailure(w, err, http.StatusServiceUnavailable, "example_unavailable", "Example is unavailable.", true)
+		}, line: `error="synthetic failure"`, status: "status=503"},
+		{name: "no cause", write: func(w http.ResponseWriter, _ error) {
+			writeAPIError(w, http.StatusBadGateway, "example_failed", "Example failed.", true)
+		}, line: `msg="http request answered with a server error"`, status: "status=502"},
+		{name: "cause after the response", write: func(w http.ResponseWriter, err error) {
+			writeAPIError(w, http.StatusBadGateway, "example_failed", "Example failed.", true)
+			logRequestFailure(w, slog.LevelWarn, "example stream failed", 0, err)
+		}, line: `msg="example stream failed"`, status: "status=502"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			logs := captureLogs(t)
-			// A threshold every request passes shows the failure line is the only one.
 			response := loggedRequest("GET /api/example/{id}", func(w http.ResponseWriter, _ *http.Request) {
 				test.write(w, errors.New("synthetic failure"))
-			}, "/api/example/private-value?mediaTicket=private-ticket", time.Nanosecond, nil)
+			}, "/api/example/private-value?mediaTicket=private-ticket", time.Minute, nil)
 
 			id := response.Header().Get(requestIDHeader)
 			if len(id) != 16 || id == "client-chosen-id" {
@@ -94,6 +103,29 @@ func TestRequestLogNamesAFailedRequestByRouteAndID(t *testing.T) {
 			}
 			if strings.Count(output, "\n") != 1 {
 				t.Fatalf("want one line for the request: %s", output)
+			}
+		})
+	}
+}
+
+// A failure line stands in for the slow-response warning, and a refusal to
+// retry later is not a failure.
+func TestRequestLogWritesNoSecondLineAndNoneForARefusal(t *testing.T) {
+	for name, test := range map[string]struct {
+		threshold time.Duration
+		write     func(http.ResponseWriter)
+		lines     int
+	}{
+		"slow failure": {time.Nanosecond, func(w http.ResponseWriter) { writeError(w, errors.New("synthetic failure")) }, 1},
+		"busy refusal": {time.Minute, func(w http.ResponseWriter) {
+			writeAPIError(w, http.StatusServiceUnavailable, "example_busy", "Example is busy.", true)
+		}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			loggedRequest("GET /api/example", func(w http.ResponseWriter, _ *http.Request) { test.write(w) }, "/api/example", test.threshold, nil)
+			if output := logs.String(); strings.Count(output, "\n") != test.lines {
+				t.Fatalf("want %d lines: %s", test.lines, output)
 			}
 		})
 	}

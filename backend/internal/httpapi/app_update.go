@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -49,6 +50,7 @@ func (s *Server) getAppUpdate(w http.ResponseWriter, r *http.Request) {
 
 	result, err := s.fetchAppUpdate(context.WithoutCancel(r.Context()))
 	if err != nil {
+		logRequestFailure(w, slog.LevelWarn, "update check failed", http.StatusServiceUnavailable, err)
 		writeAPIError(w, http.StatusServiceUnavailable, "app_update_unavailable", "Update check unavailable", true)
 		return
 	}
