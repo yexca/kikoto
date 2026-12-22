@@ -191,7 +191,7 @@ func (s *Server) enqueueLocalMediaIndex(ctx context.Context, trigger workflowRun
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: selectNodeID, WorkerType: localMediaIndexWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "local:media-index", Payload: payload,
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "local:media-index", Payload: payload,
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 3,
 	})
 	if err != nil {
@@ -214,7 +214,7 @@ func (s *Server) executeLocalMediaIndexJob(ctx context.Context, job workflowJobR
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -331,40 +331,17 @@ func (s *Server) completeLocalMediaIndexSelection(ctx context.Context, job workf
 }
 
 func (s *Server) finishLocalMediaIndexJob(ctx context.Context, job workflowJobRecord, indexNodeID int64, status string, selected int, summary map[string]any, failures []string) error {
-	output := mustJSON(summary)
-	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	// Guards keep a run that was cancelled while indexing cancelled.
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{`UPDATE workflow_node_run SET status = ?, output_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, indexNodeID}},
-		{`UPDATE workflow_job SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, checkpoint_json = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status = 'running'`, []any{status, selected, selected, strings.Join(failures, "\n"),
-			mustJSON(map[string]any{"phase": "completed", "detail": summary, "progressCurrent": selected, "progressTotal": selected}), job.ID}},
-		{`UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP
-			WHERE id = ? AND status IN ('queued', 'running')`, []any{status, output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
-		NodeRunID: indexNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
-		Type: "local_media_index.completed", Message: "Local work file refresh " + status, Detail: summary,
-	}); err != nil {
-		return err
-	}
-	if err := updateTriggerForQueuedSystemRun(ctx, tx, job.RunID, status, failures); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: status, ErrorMessage: strings.Join(failures, "\n"), TriggerError: strings.Join(failures, "; "),
+		Nodes:    []workflow.NodeResult{{NodeRunID: indexNodeID, Output: summary}},
+		Progress: &workflow.JobProgress{Current: selected, Total: selected}, Checkpoint: completedJobCheckpoint(summary, selected, selected), Summary: summary,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: indexNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(status),
+			Type: "local_media_index.completed", Message: "Local work file refresh " + status, Detail: summary,
+		})
+	})
+	return err
 }
 
 func (s *Server) executeLocalMediaIndexSystemTrigger(ctx context.Context, trigger workflowTriggerRecord, triggerType, triggerReason string) (string, []string, error) {

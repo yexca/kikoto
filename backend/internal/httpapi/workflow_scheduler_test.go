@@ -69,7 +69,7 @@ func TestWorkflowJobsOfDifferentWorkflowsRunAtOnce(t *testing.T) {
 	claim(scan)
 	claim(fetch)
 	claim(0)
-	if _, _, err := server.leaseInlineWorkflowJob(ctx, workflowJobRecord{ID: deletion}); !errors.Is(err, errWorkflowJobQueued) {
+	if _, _, _, err := server.leaseInlineWorkflowJob(ctx, deletion); !errors.Is(err, errWorkflowJobQueued) {
 		t.Fatalf("inline deletion beside a scan = %v, want it queued", err)
 	}
 

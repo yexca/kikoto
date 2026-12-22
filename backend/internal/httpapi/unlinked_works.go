@@ -310,22 +310,11 @@ func unlinkedWorkSourceCheckOutput(checkpoint unlinkedWorkSourceCheckCheckpoint)
 }
 
 func (s *Server) finishUnlinkedWorkSourceCheckJob(ctx context.Context, job workflowJobRecord, output map[string]any) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?", mustJSON(output), job.NodeRunID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total,
-		locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, job.ID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?", mustJSON(output), job.RunID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: "succeeded", Summary: output,
+		Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: output}},
+	}, nil)
+	return err
 }
 
 func (s *Server) deleteUnlinkedWorkFamilies(ctx context.Context, actorUserID int64, workIDs []int64) (unlinkedWorkDeleteResult, error) {

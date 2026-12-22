@@ -369,28 +369,12 @@ func extractASRChunk(ctx context.Context, ffmpeg string, input string, offsetMS 
 
 func (s *Server) finishASRTranscriptionJob(ctx context.Context, job workflowJobRecord, id string) error {
 	summary := map[string]any{"status": "ready_for_review", "transcription_id": id}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, "UPDATE workflow_job SET status='succeeded',locked_by='',locked_at=NULL,heartbeat_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='running'", job.ID)
-	if err != nil {
-		return err
-	}
-	if count, err := result.RowsAffected(); err != nil || count != 1 {
-		return errors.New("transcription job has already settled")
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status='succeeded',output_json=?,finished_at=CURRENT_TIMESTAMP WHERE id=?", mustJSON(summary), job.NodeRunID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status='succeeded',summary_json=?,finished_at=CURRENT_TIMESTAMP WHERE id=? AND status='running'", mustJSON(summary), job.RunID); err != nil {
-		return err
-	}
-	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{NodeRunID: job.NodeRunID, JobID: job.ID, Level: "info", Type: "asr.ready_for_review", Message: "Transcription is ready for review", Detail: summary}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: summary}}, Summary: summary,
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{NodeRunID: job.NodeRunID, JobID: job.ID, Level: "info", Type: "asr.ready_for_review", Message: "Transcription is ready for review", Detail: summary})
+	})
+	return err
 }
 
 // retryASRTranscriptionRun resumes a failed transcription after its last

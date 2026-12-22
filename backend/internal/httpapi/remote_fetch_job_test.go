@@ -461,7 +461,7 @@ func TestRunningFetchSucceedsAfterALateCancel(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	result, err := server.finishRemoteFetchAfterPublication(cancelled, 1, remoteWorkFetchExecution{manifest: manifest, plan: plan}, manifest, 1, remoteFetchMaterializeCounts{})
+	result, err := server.finishRemoteFetchAfterPublication(cancelled, workflowJobRecord{ID: 1, RunID: 1}, remoteWorkFetchExecution{manifest: manifest, plan: plan}, manifest, 1, remoteFetchMaterializeCounts{})
 	if err != nil || result.Status != "succeeded" {
 		t.Fatalf("result = %+v, %v", result, err)
 	}

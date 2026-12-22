@@ -68,11 +68,10 @@ func TestUnavailableRequestedProductCompletesWithoutReviewCandidate(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	var nodeRunID int64
-	if err := db.QueryRow(`SELECT workflow_node_run_id FROM workflow_job WHERE id = ?`, run.JobID).Scan(&nodeRunID); err != nil {
-		t.Fatal(err)
+	job, ok, err := server.claimNextQueuedWorkflowJob(context.Background(), "unavailable-product-test")
+	if err != nil || !ok || job.ID != run.JobID {
+		t.Fatalf("claim = %+v, %t, %v", job, ok, err)
 	}
-	job := workflowJobRecord{ID: run.JobID, RunID: run.RunID, NodeRunID: nodeRunID}
 	payload := workMetadataSyncPayload{WorkID: workID, PrimaryCode: "RJ00000002", FamilyCode: "RJ00000002"}
 	family := metasync.DLsiteFamilySyncResult{
 		RequestedCode: "RJ00000002", CanonicalCode: "RJ00000002", Codes: []string{"RJ00000002"},
@@ -88,7 +87,7 @@ func TestUnavailableRequestedProductCompletesWithoutReviewCandidate(t *testing.T
 	if err := db.QueryRow(`SELECT status FROM workflow_job WHERE id = ?`, run.JobID).Scan(&jobStatus); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT status FROM workflow_node_run WHERE id = ?`, nodeRunID).Scan(&nodeStatus); err != nil {
+	if err := db.QueryRow(`SELECT status FROM workflow_node_run WHERE id = ?`, job.NodeRunID).Scan(&nodeStatus); err != nil {
 		t.Fatal(err)
 	}
 	var candidateCount int

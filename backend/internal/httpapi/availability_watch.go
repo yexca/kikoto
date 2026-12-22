@@ -641,7 +641,7 @@ func (s *Server) enqueueAvailabilityWatch(ctx context.Context, userID int64, tri
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: metadataNodeID, WorkerType: "availability_watch", Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "availability:watch", Payload: payload,
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "availability:watch", Payload: payload,
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: false, MaxRetries: 1, ProgressTotal: len(targets),
 	})
 	if err != nil {
@@ -687,7 +687,7 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 		s.failJobOrLog(ctx, job, "Availability Watch permission is no longer available")
 		return fmt.Errorf("availability watch requires permission %s", missing)
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -895,43 +895,35 @@ func firstAvailableSource(response sourceAvailabilityResponse) *sourceAvailabili
 	return nil
 }
 
+// finishAvailabilityWatchJob records the watch's result. What the watch found
+// available is true whatever became of the run, so a cancelled run still
+// notifies about it.
 func (s *Server) finishAvailabilityWatchJob(ctx context.Context, job workflowJobRecord, nodeIDs map[string]int64, execution availabilityWatchExecution) error {
 	result, metadata := execution.result, execution.metadata
+	// Metadata failures fall back to the known family, so they mark only
+	// their own node partial.
+	metadataStatus, checkStatus := "succeeded", "succeeded"
+	if len(metadata.Failed) > 0 {
+		metadataStatus = "partial"
+	}
+	if len(result.Failures) > 0 {
+		checkStatus = "partial"
+	}
+	errorMessage := strings.Join(result.Failures, "\n")
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	cancelled, err := workflowRunCancelledTx(ctx, tx, job.RunID)
-	if err != nil {
-		return err
-	}
-	// Metadata failures fall back to the known family, so they mark only
-	// their own node partial.
-	metadataStatus := "succeeded"
-	if len(metadata.Failed) > 0 {
-		metadataStatus = "partial"
-	}
-	if err := finishWorkflowNodeRunTx(ctx, tx, nodeIDs["metadata"], metadataStatus, mustJSON(map[string]any{"synced": len(metadata.Synced), "fresh": metadata.Skipped, "failures": metadata.Failed}), strings.Join(metadata.Failed, "\n")); err != nil {
-		return err
-	}
-	errorMessage := strings.Join(result.Failures, "\n")
-	checkStatus := "succeeded"
-	if len(result.Failures) > 0 {
-		checkStatus = "partial"
-	}
-	if err := finishWorkflowNodeRunTx(ctx, tx, nodeIDs["check"], checkStatus, mustJSON(map[string]any{"checked": result.Checked, "failures": result.Failures}), errorMessage); err != nil {
-		return err
-	}
-	if err := finishWorkflowNodeRunTx(ctx, tx, nodeIDs["ready"], "succeeded", mustJSON(map[string]any{"ready": result.Ready, "ready_codes": result.ReadyCodes, "newly_available_codes": result.NewlyAvailableCodes}), ""); err != nil {
-		return err
-	}
-	if err := finishWorkflowRunResultTx(ctx, tx, job.RunID, job.ID, result.Status, errorMessage, result.TargetCount, result.TargetCount, mustJSON(result)); err != nil {
-		return err
-	}
-	// A cancelled run keeps its result; only the observed availability below
-	// is recorded.
-	if err := updateWorkflowTriggerResultTx(ctx, tx, job.RunID, cancelled, result.Status, "Availability Watch completed with some failures"); err != nil {
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: result.Status, ErrorMessage: errorMessage, TriggerError: "Availability Watch completed with some failures",
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: nodeIDs["metadata"], Status: metadataStatus, Output: map[string]any{"synced": len(metadata.Synced), "fresh": metadata.Skipped, "failures": metadata.Failed}, ErrorMessage: strings.Join(metadata.Failed, "\n")},
+			{NodeRunID: nodeIDs["check"], Status: checkStatus, Output: map[string]any{"checked": result.Checked, "failures": result.Failures}, ErrorMessage: errorMessage},
+			{NodeRunID: nodeIDs["ready"], Status: "succeeded", Output: map[string]any{"ready": result.Ready, "ready_codes": result.ReadyCodes, "newly_available_codes": result.NewlyAvailableCodes}},
+		},
+		Progress: &workflow.JobProgress{Current: result.TargetCount, Total: result.TargetCount}, Summary: result,
+	}); err != nil {
 		return err
 	}
 	if len(result.NewlyAvailableCodes) > 0 {

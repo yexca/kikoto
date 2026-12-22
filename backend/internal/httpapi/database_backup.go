@@ -169,33 +169,29 @@ func (s *Server) executeDatabaseBackupJob(ctx context.Context, job workflowJobRe
 	if err != nil {
 		slog.Warn("prune database backups", "kind", payload.Kind, "error", err)
 	}
-	output := mustJSON(map[string]any{"name": name, "kind": payload.Kind, "size_bytes": size, "pruned": pruned})
-	return s.finishDatabaseBackupJob(context.WithoutCancel(ctx), job, payload, output)
+	return s.finishDatabaseBackupJob(context.WithoutCancel(ctx), job, payload,
+		map[string]any{"name": name, "kind": payload.Kind, "size_bytes": size, "pruned": pruned})
 }
 
-func (s *Server) finishDatabaseBackupJob(ctx context.Context, job workflowJobRecord, payload databaseBackupPayload, output string) error {
+// finishDatabaseBackupJob records the backup's result. The file was written
+// even if the run was cancelled meanwhile, so a manual backup is audited
+// either way.
+func (s *Server) finishDatabaseBackupJob(ctx context.Context, job workflowJobRecord, payload databaseBackupPayload, output map[string]any) error {
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{output, job.NodeRunID}},
-		{`UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total, locked_by = '', locked_at = NULL,
-			heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'`, []any{job.ID}},
-		{"UPDATE workflow_run SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{output, job.RunID}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: output}},
+		Progress: &workflow.JobProgress{Current: 1, Total: 1}, Summary: output,
+	}); err != nil {
+		return err
 	}
 	if payload.Kind == storage.BackupKindManual && payload.RequestedByUserID > 0 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO audit_log (actor_user_id, action, target_type, target_id, detail_json)
 			VALUES ((SELECT id FROM user_account WHERE id = ?), 'database.backup', 'database', '', ?)`,
-			payload.RequestedByUserID, output); err != nil {
+			payload.RequestedByUserID, mustJSON(output)); err != nil {
 			return err
 		}
 	}

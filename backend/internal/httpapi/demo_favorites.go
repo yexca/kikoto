@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
 // Demo favorites are disposable presentation data owned by the read-only Demo
@@ -16,7 +17,7 @@ func seedDemoFavorites(ctx context.Context, tx *sql.Tx) error {
 		return fmt.Errorf("find demo account: %w", err)
 	}
 	for _, query := range []string{
-		"DELETE FROM favorite_list WHERE user_id = ? AND kind IN ('user', 'smart')",
+
 		"DELETE FROM user_work_state WHERE user_id = ?",
 		"DELETE FROM user_person_state WHERE user_id = ?",
 		"DELETE FROM user_party_state WHERE user_id = ?",
@@ -41,39 +42,20 @@ func seedDemoFavorites(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	if len(workIDs) > 0 {
-		listNames := []string{"Weekend Picks", "On Repeat"}
-		listIcons := []string{"coffee", "repeat"}
-		listCount := 1
-		if len(workIDs) >= 4 {
-			listCount = 2
+	lists := []personal.FilledList{{Name: "Weekend Picks", Icon: "coffee"}, {Name: "On Repeat", Icon: "repeat"}}
+	switch {
+	case len(workIDs) == 0:
+		lists = nil
+	case len(workIDs) < 4:
+		lists = lists[:1]
+	}
+	for index := range lists {
+		for position := range min(len(workIDs), 5) {
+			lists[index].WorkIDs = append(lists[index].WorkIDs, workIDs[(position+index*3)%len(workIDs)])
 		}
-		for index := 0; index < listCount; index++ {
-			result, err := tx.ExecContext(ctx, `INSERT INTO favorite_list (user_id, name, icon, sort_order, kind)
-				VALUES (?, ?, ?, ?, 'user')`, userID, listNames[index], listIcons[index], index)
-			if err != nil {
-				return err
-			}
-			listID, err := result.LastInsertId()
-			if err != nil {
-				return err
-			}
-			count := len(workIDs)
-			if count > 5 {
-				count = 5
-			}
-			for position := 0; position < count; position++ {
-				workID := workIDs[(position+index*3)%len(workIDs)]
-				if _, err := tx.ExecContext(ctx, `INSERT INTO favorite_list_item (list_id, work_id, sort_order)
-					VALUES (?, ?, ?)`, listID, workID, position); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO user_work_state (user_id, work_id, favorite)
-					VALUES (?, ?, 1) ON CONFLICT(user_id, work_id) DO UPDATE SET favorite = 1`, userID, workID); err != nil {
-					return err
-				}
-			}
-		}
+	}
+	if err := personal.ReplaceFavoriteListsTx(ctx, tx, userID, lists); err != nil {
+		return err
 	}
 
 	personIDs, err := demoRandomIDs(ctx, tx, `SELECT DISTINCT person.id FROM person

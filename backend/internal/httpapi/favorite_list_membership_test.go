@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
 func seedFavoriteMembershipBatch(t *testing.T) *Server {
@@ -75,7 +76,7 @@ func TestFavoriteListMembershipBatchPreservesUnnamedLists(t *testing.T) {
 	if err := json.Unmarshal(summaryResponse.Body.Bytes(), &summary); err != nil {
 		t.Fatal(err)
 	}
-	wantSummary := favoriteListMembershipSummary{Total: 3, Lists: []favoriteListMembershipCount{{ListID: 11, Count: 1}, {ListID: 12, Count: 2}, {ListID: 13, Count: 0}}}
+	wantSummary := favoriteListMembershipSummary{Total: 3, Lists: []personal.FavoriteMemberCount{{ListID: 11, Count: 1}, {ListID: 12, Count: 2}, {ListID: 13, Count: 0}}}
 	if !reflect.DeepEqual(summary, wantSummary) {
 		t.Fatalf("summary = %#v, want %#v", summary, wantSummary)
 	}
@@ -192,7 +193,7 @@ func TestWorkListsLeadWithTheMostRecentAddition(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("work lists status = %d, body = %s", code, body)
 	}
-	var lists []favoriteListResponse
+	var lists []personal.FavoriteList
 	if err := json.Unmarshal([]byte(body), &lists); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestWorkListsLeadWithTheMostRecentAddition(t *testing.T) {
 		t.Fatalf("set work lists status = %d, body = %s", code, body)
 	}
 	var saved struct {
-		Lists []favoriteListResponse `json:"lists"`
+		Lists []personal.FavoriteList `json:"lists"`
 	}
 	if err := json.Unmarshal([]byte(body), &saved); err != nil {
 		t.Fatal(err)

@@ -60,7 +60,7 @@ func (s *Server) coordinateWorkflows(ctx context.Context, outdatedSummariesQueue
 		slog.Error("dispatch scheduled custom workflow", "error", err)
 	}
 	s.settleOrphanedWorkflowJobs(ctx)
-	s.reconcileInterruptedRankingSchedulesBestEffort(ctx)
+	s.rankings.SettleEndedPulls(ctx)
 	if !outdatedSummariesQueued {
 		err := withDatabaseBusyRetry(ctx, func() error { return s.libraryStore.QueueOutdatedSnapshotCardSummaries(ctx) })
 		if err != nil && !errors.Is(err, context.Canceled) {

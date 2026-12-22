@@ -146,22 +146,9 @@ func (fixture folderEditFixture) apply(t *testing.T, body map[string]any) workfl
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	var job workflowJobRecord
-	if err := fixture.db.QueryRow(`SELECT id, workflow_run_id, workflow_node_run_id, worker_type, payload_json, checkpoint_json,
-		'', resume_count, retry_count, max_retries FROM workflow_job WHERE id = ?`, result.JobID).Scan(
-		&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType, &job.PayloadJSON, &job.CheckpointJSON,
-		&job.LockedBy, &job.ResumeCount, &job.RetryCount, &job.MaxRetries,
-	); err != nil {
-		t.Fatal(err)
-	}
+	job := claimTestJob(t, fixture.server, result.JobID)
 	if job.WorkerType != workFolderEditWorkerType {
 		t.Fatalf("worker type = %q", job.WorkerType)
-	}
-	if _, err := fixture.db.Exec("UPDATE workflow_job SET status = 'running' WHERE id = ?", job.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixture.db.Exec("UPDATE workflow_run SET status = 'running' WHERE id = ?", job.RunID); err != nil {
-		t.Fatal(err)
 	}
 	return job
 }
@@ -270,13 +257,10 @@ func TestWorkFolderEditAddsFamilyFilesAndRemovesUnselected(t *testing.T) {
 
 	// A job that stopped after its last step and before its result resumes
 	// from its checkpoint without changing the folder again.
-	if err := fixture.db.QueryRow("SELECT checkpoint_json FROM workflow_job WHERE id = ?", job.ID).Scan(&job.CheckpointJSON); err != nil {
+	if _, err := fixture.db.Exec("UPDATE workflow_job SET status = 'queued' WHERE id = ?; UPDATE workflow_run SET status = 'queued' WHERE id = ?", job.ID, job.RunID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixture.db.Exec("UPDATE workflow_run SET status = 'running' WHERE id = ?", job.RunID); err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.server.executeWorkFolderEditJob(context.Background(), job); err != nil {
+	if err := fixture.server.executeWorkFolderEditJob(context.Background(), claimTestJob(t, fixture.server, job.ID)); err != nil {
 		t.Fatalf("resumed job: %v", err)
 	}
 	if status := fixture.runStatus(t, job.RunID); status != "succeeded" {

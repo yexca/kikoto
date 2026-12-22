@@ -74,10 +74,9 @@ func TestWorkflowGraphExecutionRecordsNodeLifecycleEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var job workflowJobRecord
-	if err := db.QueryRow(`SELECT id, workflow_run_id, COALESCE(workflow_node_run_id, 0), worker_type, payload_json, checkpoint_json FROM workflow_job WHERE workflow_run_id = ?`, runID).
-		Scan(&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType, &job.PayloadJSON, &job.CheckpointJSON); err != nil {
-		t.Fatal(err)
+	job, ok, err := server.claimNextQueuedWorkflowJob(context.Background(), "example-lease")
+	if err != nil || !ok || job.RunID != runID {
+		t.Fatalf("claim = %+v, %t, %v", job, ok, err)
 	}
 	if err := server.executeWorkflowGraphJob(context.Background(), job); err != nil {
 		t.Fatal(err)

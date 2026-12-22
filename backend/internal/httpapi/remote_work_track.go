@@ -577,10 +577,13 @@ func (s *Server) executeRemoteWorkTrackJob(ctx context.Context, job workflowJobR
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	result, err := s.finishRemoteWorkTrackJob(ctx, job, payload, prepared)
+	result, settled, err := s.finishRemoteWorkTrackJob(ctx, job, payload, prepared)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
+	}
+	if !settled {
+		return nil
 	}
 
 	metadataResult, metadataErr := s.enqueueWorkMetadataSync(context.WithoutCancel(ctx), result.WorkID)
@@ -596,32 +599,43 @@ func (s *Server) executeRemoteWorkTrackJob(ctx context.Context, job workflowJobR
 	return nil
 }
 
-func (s *Server) finishRemoteWorkTrackJob(ctx context.Context, job workflowJobRecord, payload remoteWorkTrackJobPayload, prepared preparedRemoteWorkTrack) (remoteWorkSyncResult, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+// finishRemoteWorkTrackJob tracks the prepared work and settles the job in one
+// transaction. It reports false, with nothing tracked, when the run was
+// cancelled before the result.
+func (s *Server) finishRemoteWorkTrackJob(ctx context.Context, job workflowJobRecord, payload remoteWorkTrackJobPayload, prepared preparedRemoteWorkTrack) (remoteWorkSyncResult, bool, error) {
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		return remoteWorkSyncResult{}, err
+		return remoteWorkSyncResult{}, false, err
+	}
+	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
+	if err != nil {
+		return remoteWorkSyncResult{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	workID, syncedMediaItems, syncedLocations, err := persistRemoteWorkTrack(ctx, tx, prepared)
 	if err != nil {
-		return remoteWorkSyncResult{}, err
+		return remoteWorkSyncResult{}, false, err
 	}
-	outputs := map[string]any{
-		"discover": map[string]any{"remote_work_id": prepared.RemoteWork.ID, "primary_code": prepared.WorkCode},
-		"filter":   map[string]any{"accepted": 1, "rejected": 0},
-		"match":    map[string]any{"work_id": workID, "tracked": true},
-		"metadata": map[string]any{"snapshot_bytes": len(prepared.RawWork), "cover_cached": prepared.CoverCached},
-		"sync":     map[string]any{"media_items": syncedMediaItems, "locations": syncedLocations, "forked": true},
+	summary := map[string]any{
+		"source_id": prepared.Source.ID, "source_code": prepared.Source.Code,
+		"requested_work_code": prepared.RequestedCode, "primary_code": prepared.WorkCode,
+		"remote_work_id": prepared.RemoteWork.ID, "work_id": workID,
+		"tracked": true, "forked": true, "media_items": syncedMediaItems, "locations": syncedLocations,
+		"cover_cached": prepared.CoverCached,
 	}
-	for nodeID, output := range outputs {
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE workflow_node_run
-			SET status = 'succeeded', output_json = ?, error_message = '',
-				started_at = COALESCE(started_at, CURRENT_TIMESTAMP), finished_at = CURRENT_TIMESTAMP
-			WHERE workflow_run_id = ? AND node_id = ?
-		`, mustJSON(output), job.RunID, nodeID); err != nil {
-			return remoteWorkSyncResult{}, err
-		}
+	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: "succeeded", Progress: &workflow.JobProgress{Current: 5, Total: 5}, Summary: summary,
+		Checkpoint: map[string]any{"phase": "completed", "detail": summary, "progressCurrent": 5, "progressTotal": 5},
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: nodeIDs["discover"], Output: map[string]any{"remote_work_id": prepared.RemoteWork.ID, "primary_code": prepared.WorkCode}},
+			{NodeRunID: nodeIDs["filter"], Output: map[string]any{"accepted": 1, "rejected": 0}},
+			{NodeRunID: nodeIDs["match"], Output: map[string]any{"work_id": workID, "tracked": true}},
+			{NodeRunID: nodeIDs["metadata"], Output: map[string]any{"snapshot_bytes": len(prepared.RawWork), "cover_cached": prepared.CoverCached}},
+			{NodeRunID: nodeIDs["sync"], Output: map[string]any{"media_items": syncedMediaItems, "locations": syncedLocations, "forked": true}},
+		},
+	})
+	if err != nil || !settled {
+		return remoteWorkSyncResult{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO workflow_candidate (workflow_run_id, workflow_node_run_id, candidate_type, external_key, status, payload_json)
@@ -631,43 +645,20 @@ func (s *Server) finishRemoteWorkTrackJob(ctx context.Context, job workflowJobRe
 	`, job.RunID, prepared.WorkCode, mustJSON(map[string]any{
 		"work_code": prepared.WorkCode, "remote_work_id": prepared.RemoteWork.ID,
 	}), job.RunID); err != nil {
-		return remoteWorkSyncResult{}, err
-	}
-	summary := map[string]any{
-		"source_id": prepared.Source.ID, "source_code": prepared.Source.Code,
-		"requested_work_code": prepared.RequestedCode, "primary_code": prepared.WorkCode,
-		"remote_work_id": prepared.RemoteWork.ID, "work_id": workID,
-		"tracked": true, "forked": true, "media_items": syncedMediaItems, "locations": syncedLocations,
-		"cover_cached": prepared.CoverCached,
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = 'succeeded', progress_current = 5, progress_total = 5,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL,
-			checkpoint_json = ?, error_message = '', updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, mustJSON(map[string]any{"phase": "completed", "detail": summary, "progressCurrent": 5, "progressTotal": 5}), job.ID); err != nil {
-		return remoteWorkSyncResult{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_run
-		SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, mustJSON(summary), job.RunID); err != nil {
-		return remoteWorkSyncResult{}, err
+		return remoteWorkSyncResult{}, false, err
 	}
 	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
 		NodeRunID: job.NodeRunID, JobID: job.ID, Level: "info", Type: "track.completed",
 		Message: "Tracked remote work and forked its directory", Detail: summary,
 	}); err != nil {
-		return remoteWorkSyncResult{}, err
+		return remoteWorkSyncResult{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return remoteWorkSyncResult{}, err
+		return remoteWorkSyncResult{}, false, err
 	}
 	return remoteWorkSyncResult{
 		RunID: job.RunID, JobID: job.ID, WorkID: workID, PrimaryCode: prepared.WorkCode,
 		Status: "succeeded", Tracked: true, SyncedMediaItems: syncedMediaItems, SyncedLocations: syncedLocations,
 		TriggerReason: payload.TriggerReason,
-	}, nil
+	}, true, nil
 }

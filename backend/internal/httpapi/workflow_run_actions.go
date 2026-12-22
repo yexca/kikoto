@@ -61,7 +61,12 @@ func (s *Server) cancelWorkflowRunForActor(w http.ResponseWriter, r *http.Reques
 		writeAPIError(w, http.StatusConflict, "conflict", "only queued or running workflow runs can be cancelled", false)
 		return
 	}
-	changed, err := s.cancelWorkflowRunTx(r.Context(), tx, run, id)
+	types, err := s.runJobTypes(r.Context(), tx, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	changed, err := cancelWorkflowRunTx(r.Context(), tx, run, id, types)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -75,42 +80,24 @@ func (s *Server) cancelWorkflowRunForActor(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	cancelledActive := s.cancelActiveWorkflowJob(id)
-	if isRankingWorkflowCode(run.WorkflowCode) {
-		s.refreshRankingDispatchersBestEffort(r.Context())
-	}
-	if !cancelledActive && run.WorkflowCode == workFolderEditWorkflowCode {
-		// An executor settles its own cancelled edit; one no executor holds,
-		// such as an edit waiting for a retry or for recovery after a restart,
-		// is settled here, behind any job that is changing library folders.
-		// A stop that ends the wait leaves it for the next start.
-		s.Go(func(ctx context.Context) { s.settleCancelledWorkFolderEdit(ctx, id) })
+	executing := s.cancelActiveWorkflowJob(id)
+	for _, jobType := range types {
+		if jobType.AfterCancel != nil {
+			jobType.AfterCancel(r.Context(), id, executing)
+		}
 	}
 	writeJSON(w, http.StatusOK, workflowRunActionResult{RunID: id, Status: "cancelled", Message: "run cancelled"})
 }
 
-func (s *Server) cancelWorkflowRunTx(ctx context.Context, tx *sql.Tx, run workflowRunRecord, runID int64) (bool, error) {
-	if isRankingWorkflowCode(run.WorkflowCode) {
-		if err := s.cancelRankingPullTx(ctx, tx, runID); err != nil {
-			return false, err
+// cancelWorkflowRunTx cancels a queued or running run with its jobs, its
+// unfinished nodes, and the domain state its kinds of job answer for. It
+// reports false when the run has already finished.
+func cancelWorkflowRunTx(ctx context.Context, tx *sql.Tx, run workflowRunRecord, runID int64, types []workflowJobType) (bool, error) {
+	for _, jobType := range types {
+		if jobType.OnCancelTx == nil {
+			continue
 		}
-	}
-	if run.WorkflowCode == "llm_translation" {
-		if _, err := tx.ExecContext(ctx, `UPDATE llm_translation_task SET state=CASE WHEN state='requesting' THEN 'uncertain' ELSE 'cancelled' END,failure_code=CASE WHEN state='requesting' THEN 'cancelled_result_unknown' ELSE 'cancelled' END,updated_at=CURRENT_TIMESTAMP WHERE workflow_run_id=? AND state IN ('pending','failed','requesting')`, runID); err != nil {
-			return false, err
-		}
-	}
-	if run.WorkflowCode == aiTranslationWorkflowCode {
-		// A request in flight keeps an unknown result; everything not yet sent stops.
-		if _, err := tx.ExecContext(ctx, `UPDATE translation_item
-			SET state = CASE WHEN state = 'requesting' THEN 'uncertain' ELSE 'cancelled' END,
-			failure_code = CASE WHEN state = 'requesting' THEN 'cancelled_result_unknown' ELSE 'cancelled' END, updated_at = CURRENT_TIMESTAMP
-			WHERE workflow_run_id = ? AND state IN ('queued', 'requesting')`, runID); err != nil {
-			return false, err
-		}
-	}
-	if run.WorkflowCode == asrWorkerType {
-		if _, err := tx.ExecContext(ctx, `UPDATE asr_transcription SET state='cancelled',failure_code=?,updated_at=CURRENT_TIMESTAMP WHERE workflow_run_id=? AND state IN ('pending','requesting','failed')`, asrFailureCancelled, runID); err != nil {
+		if err := jobType.OnCancelTx(ctx, tx, runID); err != nil {
 			return false, err
 		}
 	}
@@ -319,7 +306,7 @@ func canViewAllWorkflowRuns(actor currentUser) bool {
 
 // workflowRunRequesterKey is the run input field that records the account
 // that started a run, directly or as the owner of the trigger that fired it.
-const workflowRunRequesterKey = "requested_by_user_id"
+const workflowRunRequesterKey = workflow.RunRequesterKey
 
 // canAdministerWorkflowRuns reports whether an account may act on runs other
 // accounts started and on maintenance such as stale-run recovery. It is the

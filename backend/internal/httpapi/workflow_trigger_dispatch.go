@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/yexca/kikoto/backend/internal/ranking"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -30,11 +32,7 @@ type preparedWorkflowTrigger struct {
 	ConfigJSON string
 }
 
-type workflowRunTrigger struct {
-	Type   string
-	Reason string
-	ID     int64
-}
+type workflowRunTrigger = workflow.RunTrigger
 
 type localScanTriggerConfig struct {
 	ScanMode string `json:"scanMode,omitempty"`
@@ -179,7 +177,7 @@ func (s *Server) storedWorkflowTriggerPermissions(ctx context.Context, definitio
 	permissions := []string{"workflows:run"}
 	switch definition.Code {
 	case "local_library_scan", localMediaIndexWorkflowCode, "metadata_sync", creatorSubscriptionWorkflowCode,
-		dlsiteRankingWorkflowCode, remoteRankingWorkflowCode:
+		ranking.DLsiteWorkflowCode, ranking.RemoteWorkflowCode:
 		return append(permissions, "metadata:sync")
 	case sourcePresenceCheckWorkflowCode:
 		return append(permissions, "sources:write")
@@ -219,7 +217,7 @@ func systemWorkflowSupportsConfigurableTriggers(code string) bool {
 func scheduledSystemWorkflowCodes() []string {
 	return []string{
 		creatorSubscriptionWorkflowCode, "local_library_scan", localMediaIndexWorkflowCode, sourcePresenceCheckWorkflowCode,
-		"metadata_sync", dlsiteRankingWorkflowCode, remoteRankingWorkflowCode, recordScanWorkflowCode, recordProbeWorkflowCode,
+		"metadata_sync", ranking.DLsiteWorkflowCode, ranking.RemoteWorkflowCode, recordScanWorkflowCode, recordProbeWorkflowCode,
 	}
 }
 
@@ -376,8 +374,8 @@ func (s *Server) dispatchDueSystemWorkflowTrigger(ctx context.Context, definitio
 	if paused {
 		return nil
 	}
-	if isRankingWorkflowCode(definition.Code) {
-		return s.dispatchRankingTrigger(ctx, definition, trigger)
+	if ranking.IsWorkflowCode(definition.Code) {
+		return s.rankings.Dispatch(ctx, definition.Code, trigger.ID)
 	}
 	if !systemWorkflowSupportsConfigurableTriggers(definition.Code) && definition.Code != creatorSubscriptionWorkflowCode {
 		return s.disableInvalidWorkflowTrigger(ctx, trigger.ID, "system workflow schedule is not supported")
@@ -653,23 +651,5 @@ func (s *Server) disableInvalidWorkflowTrigger(ctx context.Context, triggerID in
 }
 
 func formatWorkflowTimestamp(value time.Time) string {
-	return value.UTC().Format("2006-01-02 15:04:05")
-}
-
-func updateWorkflowTriggerSuccess(ctx context.Context, tx *sql.Tx, runID int64) error {
-	_, err := tx.ExecContext(ctx, `
-		UPDATE workflow_trigger
-		SET last_success_at = CURRENT_TIMESTAMP, last_error_message = '', updated_at = CURRENT_TIMESTAMP
-		WHERE id = (SELECT trigger_id FROM workflow_run WHERE id = ?)
-	`, runID)
-	return err
-}
-
-func updateWorkflowTriggerFailure(ctx context.Context, tx *sql.Tx, runID int64, message string) error {
-	_, err := tx.ExecContext(ctx, `
-		UPDATE workflow_trigger
-		SET last_error_message = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = (SELECT trigger_id FROM workflow_run WHERE id = ?)
-	`, message, runID)
-	return err
+	return sqlutil.Timestamp(value)
 }

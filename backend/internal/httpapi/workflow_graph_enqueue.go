@@ -82,7 +82,7 @@ func (s *Server) enqueueWorkflowGraph(ctx context.Context, definition workflowDe
 		definitionJSON = options.DefinitionJSON
 	}
 	payload := workflowGraphJobPayload{DefinitionJSON: definitionJSON, Inputs: inputs, UserID: userID, Permissions: append([]string{}, permissions...), StartedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-	jobPriority := workflowJobPriorityForTrigger(triggerType)
+	jobPriority := workflow.JobPriorityForTrigger(triggerType)
 	checkpoint := workflowGraphCheckpoint{CompletedNodeIDs: []string{}, Outputs: map[string]map[string]graphPortValue{}}
 	if _, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: firstNodeRunID, WorkerType: "custom_workflow", Status: "queued", Priority: jobPriority, Payload: payload,
@@ -94,17 +94,6 @@ func (s *Server) enqueueWorkflowGraph(ctx context.Context, definition workflowDe
 		return 0, err
 	}
 	return runID, nil
-}
-
-func workflowJobPriorityForTrigger(triggerType string) int {
-	switch strings.ToLower(strings.TrimSpace(triggerType)) {
-	case "playback":
-		return workflow.JobPriorityPlayback
-	case "manual":
-		return workflow.JobPriorityUserInitiated
-	default:
-		return workflow.JobPriorityBackground
-	}
 }
 
 func publicWorkflowGraphConfig(config map[string]any) map[string]any {

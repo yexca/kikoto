@@ -147,32 +147,28 @@ func (s *Server) compactDatabase(ctx context.Context) (databaseOptimizeResult, e
 	return databaseOptimizeResult{BeforeBytes: before, AfterBytes: after}, nil
 }
 
+// finishDatabaseOptimizeJob records the optimization's result. The file was
+// rewritten even if the run was cancelled after VACUUM returned, so it is
+// audited either way.
 func (s *Server) finishDatabaseOptimizeJob(ctx context.Context, job workflowJobRecord, payload databaseOptimizePayload, result databaseOptimizeResult) error {
-	output := mustJSON(map[string]any{
+	output := map[string]any{
 		"before_bytes": result.BeforeBytes, "after_bytes": result.AfterBytes, "reclaimed_bytes": max(result.BeforeBytes-result.AfterBytes, 0),
-	})
+	}
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, step := range []struct {
-		query string
-		args  []any
-	}{
-		{"UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{output, job.NodeRunID}},
-		{`UPDATE workflow_job SET status = 'succeeded', progress_current = progress_total, locked_by = '', locked_at = NULL,
-			heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'`, []any{job.ID}},
-		{"UPDATE workflow_run SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')", []any{output, job.RunID}},
-		// The file was rewritten even if the run was cancelled after VACUUM
-		// returned, so the audit entry is recorded unconditionally.
-		{`INSERT INTO audit_log (actor_user_id, action, target_type, target_id, detail_json)
-			VALUES ((SELECT id FROM user_account WHERE id = ?), 'database.optimize', 'database', '', ?)`,
-			[]any{payload.RequestedByUserID, mustJSON(result)}},
-	} {
-		if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {
-			return err
-		}
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: "succeeded", Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: output}},
+		Progress: &workflow.JobProgress{Current: 1, Total: 1}, Summary: output,
+	}); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO audit_log (actor_user_id, action, target_type, target_id, detail_json)
+		VALUES ((SELECT id FROM user_account WHERE id = ?), 'database.optimize', 'database', '', ?)`,
+		payload.RequestedByUserID, mustJSON(result)); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

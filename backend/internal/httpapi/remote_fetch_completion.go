@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Both startup recovery and an executing retry reconcile publication before
@@ -15,7 +17,8 @@ import (
 // local registration and completion remain, even if those inputs are gone.
 // The library folders stay held from the placements that finish an
 // interrupted publication until its files are registered.
-func (s *Server) resumeRemoteFetchPublication(ctx context.Context, manifest remoteFetchManifestRecord) (remoteWorkSaveResult, bool, error) {
+// job is the claimed job of a retry, and has no lease at startup.
+func (s *Server) resumeRemoteFetchPublication(ctx context.Context, job workflowJobRecord, manifest remoteFetchManifestRecord) (remoteWorkSaveResult, bool, error) {
 	ctx, release := s.withRemoteFetchFolderHold(ctx)
 	defer release()
 	manifest, err := s.settleInterruptedRemoteFetchPublication(ctx, manifest)
@@ -33,7 +36,7 @@ func (s *Server) resumeRemoteFetchPublication(ctx context.Context, manifest remo
 	if err := json.Unmarshal([]byte(manifest.PlanJSON), &plan); err != nil {
 		return remoteWorkSaveResult{}, true, err
 	}
-	result, err := s.finishPublishedRemoteFetch(ctx, manifest, plan, nil)
+	result, err := s.finishPublishedRemoteFetch(ctx, job, manifest, plan, nil)
 	return result, true, err
 }
 
@@ -41,12 +44,12 @@ func (s *Server) resumeRemoteFetchPublication(ctx context.Context, manifest remo
 // library folders, as its publication did, so a scan, folder edit, or cleanup
 // never sees its files half registered or a consolidated folder half
 // archived. The follow-up and the cache limit run once the folders are free.
-func (s *Server) finishPublishedRemoteFetch(ctx context.Context, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
+func (s *Server) finishPublishedRemoteFetch(ctx context.Context, job workflowJobRecord, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
 	release, err := s.holdLibraryFoldersForFetch(ctx)
 	if err != nil {
 		return remoteWorkSaveResult{}, err
 	}
-	result, err := s.registerPublishedRemoteFetch(ctx, manifest, plan, counts)
+	result, err := s.registerPublishedRemoteFetch(ctx, job, manifest, plan, counts)
 	release()
 	s.endRemoteFetchFolderHold(ctx)
 	if err != nil {
@@ -61,13 +64,13 @@ func (s *Server) finishPublishedRemoteFetch(ctx context.Context, manifest remote
 	return result, nil
 }
 
-func (s *Server) registerPublishedRemoteFetch(ctx context.Context, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, manifest.WorkflowRunID)
+func (s *Server) registerPublishedRemoteFetch(ctx context.Context, job workflowJobRecord, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, counts *remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, manifest.WorkflowRunID)
 	if err != nil {
 		return remoteWorkSaveResult{}, err
 	}
 	fail := func(node string, err error) (remoteWorkSaveResult, error) {
-		return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, manifest.WorkflowRunID, nodeIDs[node], manifest.WorkflowJobID, len(plan.Items)*2, len(plan.Items)*2, plan.Summary, err)
+		return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, job, nodeIDs[node], len(plan.Items)*2, len(plan.Items)*2, plan.Summary, err)
 	}
 	if err := s.updateRemoteFetchPhaseNode(ctx, manifest.WorkflowRunID, "sync", "running", nil); err != nil {
 		return remoteWorkSaveResult{}, err
@@ -145,51 +148,35 @@ func (s *Server) registerPublishedRemoteFetch(ctx context.Context, manifest remo
 
 // A completed manifest must never get ahead of its workflow result. Retiring
 // remote identities and releasing the job lease belong to the same commit.
-func finishRemoteFetchWorkflowTx(ctx context.Context, tx *sql.Tx, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, summary any, locations, removedCache int) error {
-	outputs := map[string]any{
-		"cache": map[string]any{}, "stage": map[string]any{}, "verify": map[string]any{},
-		"promote": map[string]any{"published": countPromotedFetchItems(plan.Items), "target_root": manifest.TargetRoot},
-		"sync":    map[string]any{"locations": locations}, "cleanup": map[string]any{"removed": removedCache},
-	}
-	for node, output := range outputs {
-		if _, err := tx.ExecContext(ctx, `UPDATE workflow_node_run
-			SET status = 'succeeded', output_json = json_patch(COALESCE(NULLIF(output_json, ''), '{}'), ?),
-				error_message = '', finished_at = CURRENT_TIMESTAMP
-			WHERE workflow_run_id = ? AND node_id = ?`, mustJSON(output), manifest.WorkflowRunID, node); err != nil {
-			return err
-		}
-	}
+// Completion follows publication, and a published Fetch succeeds: neither a
+// cancellation that arrived after its swap started nor a job no executor holds
+// keeps its result from being recorded.
+func finishRemoteFetchWorkflowTx(ctx context.Context, tx *sql.Tx, manifest remoteFetchManifestRecord, nodeIDs map[string]int64, plan remoteWorkSavePlan, summary any, locations, removedCache int) error {
 	progress := len(plan.Items) * 2
-	checkpoint := mustJSON(map[string]any{
-		"phase": "registered", "detail": map[string]any{"locations": locations},
-		"progressCurrent": progress, "progressTotal": progress, "updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
+	node := func(id string, output map[string]any) workflow.NodeResult {
+		return workflow.NodeResult{NodeRunID: nodeIDs[id], OutputPatch: output}
+	}
+	return workflow.FinishPublishedJobTx(ctx, tx, manifest.WorkflowRunID, manifest.WorkflowJobID, workflow.JobResult{
+		Status: "succeeded",
+		Nodes: []workflow.NodeResult{
+			node("cache", map[string]any{}), node("stage", map[string]any{}), node("verify", map[string]any{}),
+			node("promote", map[string]any{"published": countPromotedFetchItems(plan.Items), "target_root": manifest.TargetRoot}),
+			node("sync", map[string]any{"locations": locations}), node("cleanup", map[string]any{"removed": removedCache}),
+		},
+		Progress: &workflow.JobProgress{Current: progress, Total: progress},
+		Checkpoint: map[string]any{
+			"phase": "registered", "detail": map[string]any{"locations": locations},
+			"progressCurrent": progress, "progressTotal": progress, "updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
+		},
+		Summary: summary,
 	})
-	if _, err := tx.ExecContext(ctx, `UPDATE workflow_job SET checkpoint_json = ? WHERE id = ?`, checkpoint, manifest.WorkflowJobID); err != nil {
-		return err
-	}
-	// Completion follows publication, and a published Fetch succeeds: a
-	// cancellation that arrived after its swap started does not keep the run
-	// cancelled.
-	return finishPublishedWorkflowRunTx(ctx, tx, manifest.WorkflowRunID, manifest.WorkflowJobID, progress, mustJSON(summary))
-}
-
-func finishPublishedWorkflowRunTx(ctx context.Context, tx *sql.Tx, runID, jobID int64, progress int, summaryJSON string) error {
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = 'succeeded', progress_current = ?, progress_total = ?, error_message = '',
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, progress, progress, jobID); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `
-		UPDATE workflow_run SET status = 'succeeded', summary_json = ?, finished_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, summaryJSON, runID)
-	return err
 }
 
 func (s *Server) completeRemoteFetchManifest(ctx context.Context, manifest remoteFetchManifestRecord, plan remoteWorkSavePlan, summary any, locations, removedCache int) error {
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, manifest.WorkflowRunID)
+	if err != nil {
+		return err
+	}
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
@@ -206,7 +193,7 @@ func (s *Server) completeRemoteFetchManifest(ctx context.Context, manifest remot
 	`, manifest.ID); err != nil {
 		return err
 	}
-	if err := finishRemoteFetchWorkflowTx(ctx, tx, manifest, plan, summary, locations, removedCache); err != nil {
+	if err := finishRemoteFetchWorkflowTx(ctx, tx, manifest, nodeIDs, plan, summary, locations, removedCache); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -91,13 +91,13 @@ func (s *Server) updateWorkUserState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.db.ExecContext(r.Context(), `
-		INSERT INTO user_work_state (user_id, work_id, listening_status, favorite, rating)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO user_work_state (user_id, work_id, listening_status, rating)
+		VALUES (?, ?, ?, ?)
 		ON CONFLICT(user_id, work_id) DO UPDATE SET
 			listening_status = excluded.listening_status,
 			rating = excluded.rating,
 			updated_at = CURRENT_TIMESTAMP
-	`, user.ID, stateWorkID, status, currentFavorite, rating); err != nil {
+	`, user.ID, stateWorkID, status, rating); err != nil {
 		writeError(w, err)
 		return
 	}

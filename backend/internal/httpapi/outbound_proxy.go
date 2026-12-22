@@ -509,3 +509,7 @@ func newMetadataHTTPClient(endpoints dlsite.Endpoints, transport http.RoundTripp
 	}
 	return policy.Client(transport, dlsite.RequestTimeout)
 }
+
+func (s *Server) newDLsiteClient() *dlsite.Client {
+	return s.dlsiteEndpoints.NewClient(s.metadataHTTPClient)
+}

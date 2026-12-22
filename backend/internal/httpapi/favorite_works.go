@@ -9,6 +9,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/library"
+	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
 type favoriteWorksResponse struct {
@@ -37,7 +38,7 @@ func (s *Server) listFavoriteWorks(w http.ResponseWriter, r *http.Request) {
 	}
 	queryText := strings.TrimSpace(r.URL.Query().Get("q"))
 	s.libraryStore.PrepareSearch(r.Context(), queryText)
-	scope, err := s.loadFavoriteListScope(r.Context(), s.db, user.ID, query.ListID)
+	scope, err := s.personalStore().FavoriteScope(r.Context(), user.ID, query.ListID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -50,8 +51,8 @@ func (s *Server) listFavoriteWorks(w http.ResponseWriter, r *http.Request) {
 		scope,
 		query.SourceIDs,
 	)
-	if query.NewOnly && scope.Kind == "smart" {
-		newWhere, newArgs := smartListNewWhere(scope.ID, scope.Match)
+	if query.NewOnly && scope.Kind == personal.ListKindSmart {
+		newWhere, newArgs := scope.NewWhere()
 		where = "(" + where + ") AND " + newWhere
 		args = append(args, newArgs...)
 	}
@@ -88,7 +89,7 @@ func (s *Server) listFavoriteWorks(w http.ResponseWriter, r *http.Request) {
 	for index, work := range works {
 		pageWorkIDs[index] = work.ID
 	}
-	newWorkIDs, err := s.smartListNewWorkIDs(r.Context(), scope, pageWorkIDs)
+	newWorkIDs, err := s.personalStore().NewWorkIDs(r.Context(), scope, pageWorkIDs)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -136,7 +137,7 @@ func (s *Server) favoriteWorksCounts(ctx context.Context, userID int64, where st
 	if err := s.db.QueryRowContext(ctx, countQuery, countArgs...).Scan(&total); err != nil {
 		return 0, 0, err
 	}
-	favoriteWhere, favoriteArgs := favoriteWorksWhere("all", "all", "", userID, favoriteShelfScope(userID), nil)
+	favoriteWhere, favoriteArgs := favoriteWorksWhere("all", "all", "", userID, personal.ShelfScope(userID), nil)
 	favoriteWhere = s.demoWorkWhere(favoriteWhere, "work")
 	favoriteCountQuery := "SELECT COUNT(*) FROM work LEFT JOIN user_work_state ON user_work_state.work_id = work.id AND user_work_state.user_id = ? WHERE " + favoriteWhere
 	favoriteCountArgs := append([]any{userID}, favoriteArgs...)
@@ -147,7 +148,7 @@ func (s *Server) favoriteWorksCounts(ctx context.Context, userID int64, where st
 	return total, favoriteTotal, nil
 }
 
-func favoriteWorksWhere(status string, availability string, queryText string, userID int64, scope favoriteListScope, sourceIDs []int64) (string, []any) {
+func favoriteWorksWhere(status string, availability string, queryText string, userID int64, scope personal.FavoriteScope, sourceIDs []int64) (string, []any) {
 	clauses := []string{scope.Where}
 	args := append([]any{}, scope.Args...)
 	switch status {
@@ -171,15 +172,7 @@ func favoriteWorksWhere(status string, availability string, queryText string, us
 		clauses = append(clauses, searchWhere)
 		args = append(args, searchArgs...)
 	}
-	clauses = append(clauses, `NOT EXISTS (
-		SELECT 1
-		FROM work_edition AS edition
-		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-		WHERE edition.work_id = work.id
-			AND logical.canonical_work_id IS NOT NULL
-			AND logical.canonical_work_id <> work.id
-			AND edition.is_canonical = 0
-	)`)
+	clauses = append(clauses, personal.ShownWorkSQL)
 	return strings.Join(clauses, " AND "), args
 }
 
@@ -259,7 +252,11 @@ func favoriteSourceWhere(sourceIDs []int64) (string, []any) {
 // loadFavoriteListCounts counts every list of the user, and the new works of
 // each smart list that has some.
 func (s *Server) loadFavoriteListCounts(ctx context.Context, userID int64) (map[int64]int, map[int64]int, error) {
-	counts, err := s.loadManualFavoriteListCounts(ctx, userID)
+	eligible := ""
+	if s.cfg.IsDemo() {
+		eligible = contentpolicy.DemoEligibleWorkSQL("work")
+	}
+	counts, err := s.personalStore().FavoriteListCounts(ctx, userID, eligible)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -273,42 +270,7 @@ func (s *Server) loadFavoriteListCounts(ctx context.Context, userID int64) (map[
 	return counts, newCounts, nil
 }
 
-func (s *Server) loadManualFavoriteListCounts(ctx context.Context, userID int64) (map[int64]int, error) {
-	countExpression := "COUNT(CASE WHEN list.kind = 'marked' THEN marked_state.work_id ELSE item.work_id END)"
-	workJoin := ""
-	if s.cfg.IsDemo() {
-		countExpression = "COUNT(CASE WHEN " + contentpolicy.DemoEligibleWorkSQL("work") + " THEN CASE WHEN list.kind = 'marked' THEN marked_state.work_id ELSE item.work_id END END)"
-		workJoin = " LEFT JOIN work ON work.id = CASE WHEN list.kind = 'marked' THEN marked_state.work_id ELSE item.work_id END"
-	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT list.id, `+countExpression+`
-		FROM favorite_list AS list
-		LEFT JOIN favorite_list_item AS item ON item.list_id = list.id AND list.kind = 'user'
-		LEFT JOIN user_work_state AS marked_state
-			ON marked_state.user_id = list.user_id
-			AND list.kind = 'marked'
-			AND marked_state.listening_status <> 'none'
-		`+workJoin+`
-		WHERE list.user_id = ?
-		GROUP BY list.id
-	`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	counts := map[int64]int{}
-	for rows.Next() {
-		var listID int64
-		var count int
-		if err := rows.Scan(&listID, &count); err != nil {
-			return nil, err
-		}
-		counts[listID] = count
-	}
-	return counts, rows.Err()
-}
-
-func (s *Server) loadFavoriteStatusCounts(ctx context.Context, userID int64, scope favoriteListScope) (map[string]int, error) {
+func (s *Server) loadFavoriteStatusCounts(ctx context.Context, userID int64, scope personal.FavoriteScope) (map[string]int, error) {
 	where, args := favoriteWorksWhere("all", "all", "", userID, scope, nil)
 	where = s.demoWorkWhere(where, "work")
 	query := `

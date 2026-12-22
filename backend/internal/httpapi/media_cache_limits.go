@@ -101,7 +101,7 @@ func (s *Server) runCacheLimitCleanup(ctx context.Context, sourceID int64, keepL
 	if err := tx.Commit(); err != nil {
 		return result, err
 	}
-	jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, workflowJobRecord{ID: jobID, RunID: runID, NodeRunID: cleanupNodeID})
+	job, jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, jobID)
 	if errors.Is(err, errWorkflowJobQueued) {
 		return result, nil
 	}
@@ -122,7 +122,7 @@ func (s *Server) runCacheLimitCleanup(ctx context.Context, sourceID int64, keepL
 		errorMessage = err.Error()
 		cleanup = result
 	}
-	if finishErr := s.finishCacheLimitCleanup(jobCtx, runID, cleanupNodeID, jobID, status, cleanup, errorMessage); finishErr != nil && err == nil {
+	if finishErr := s.finishCacheLimitCleanup(jobCtx, job, status, cleanup, errorMessage); finishErr != nil && err == nil {
 		err = finishErr
 	}
 	return cleanup, err
@@ -139,7 +139,7 @@ func (s *Server) executeMediaCacheLimitCleanupJob(ctx context.Context, job workf
 	if err != nil {
 		status, message = "failed", err.Error()
 	}
-	if finishErr := s.finishCacheLimitCleanup(ctx, job.RunID, job.NodeRunID, job.ID, status, result, message); finishErr != nil {
+	if finishErr := s.finishCacheLimitCleanup(ctx, job, status, result, message); finishErr != nil {
 		return finishErr
 	}
 	return err
@@ -159,8 +159,8 @@ func (s *Server) cacheLimitCleanupNeeded(ctx context.Context, sourceID int64) (b
 	return false, totalLimitGB, 0, nil
 }
 
-func (s *Server) finishCacheLimitCleanup(ctx context.Context, runID int64, nodeID int64, jobID int64, status string, result remoteCacheLimitResult, errorMessage string) error {
-	output := mustJSON(map[string]any{
+func (s *Server) finishCacheLimitCleanup(ctx context.Context, job workflowJobRecord, status string, result remoteCacheLimitResult, errorMessage string) error {
+	return s.finishSingleFileJob(ctx, job, status, status, errorMessage, map[string]any{
 		"removed":            result.Removed,
 		"freed_bytes":        result.FreedBytes,
 		"total_cache_after":  result.TotalAfterBytes,
@@ -169,7 +169,6 @@ func (s *Server) finishCacheLimitCleanup(ctx context.Context, runID int64, nodeI
 		"source_limit_gb":    result.SourceLimitGB,
 		"error":              errorMessage,
 	})
-	return finishSingleFileWorkflowJob(ctx, s.db, runID, nodeID, jobID, status, errorMessage, output)
 }
 
 func (s *Server) trimCacheScope(ctx context.Context, sourceID int64, limitBytes int64, keepLocationID int64, protected map[string]struct{}) (int, int64, error) {

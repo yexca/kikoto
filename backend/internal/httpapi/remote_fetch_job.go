@@ -12,6 +12,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/outbound"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type remoteWorkFetchExecution struct {
@@ -120,17 +121,16 @@ func (s *Server) prepareRemoteWorkFetchExecution(
 
 func (s *Server) materializeRemoteWorkFetch(
 	ctx context.Context,
-	runID int64,
-	jobID int64,
+	job workflowJobRecord,
 	execution remoteWorkFetchExecution,
 ) (remoteFetchMaterializeCounts, error) {
 	counts := remoteFetchMaterializeCounts{}
 	downloadSources := map[int64]remoteSourceForUse{execution.source.ID: execution.source}
 	for index, item := range execution.plan.Items {
-		if err := s.ensureWorkflowRunActive(ctx, runID); err != nil {
+		if err := s.ensureWorkflowRunActive(ctx, job.RunID); err != nil {
 			return counts, err
 		}
-		outcome, err := s.materializeRemoteWorkFetchItem(ctx, runID, jobID, execution, index, item, downloadSources)
+		outcome, err := s.materializeRemoteWorkFetchItem(ctx, job, execution, index, item, downloadSources)
 		if err != nil {
 			return counts, err
 		}
@@ -149,17 +149,18 @@ func (s *Server) materializeRemoteWorkFetch(
 
 func (s *Server) materializeRemoteWorkFetchItem(
 	ctx context.Context,
-	runID int64,
-	jobID int64,
+	job workflowJobRecord,
 	execution remoteWorkFetchExecution,
 	index int,
 	item remoteWorkSavePlanItem,
 	downloadSources map[int64]remoteSourceForUse,
 ) (remoteFetchItemOutcome, error) {
 	totalProgress := len(execution.plan.Items) * 2
-	job := workflowJobRecord{ID: jobID, RunID: runID}
+	fail := func(err error) error {
+		return s.failRemoteWorkFetchPhase(ctx, job, execution.cacheNodeID, index, totalProgress, execution.plan.Summary, err)
+	}
 	markProgress := func() {
-		logWorkflowProgressWriteError(ctx, "update Fetch progress", job, updateWorkflowJobProgress(ctx, s.db, jobID, index+1, totalProgress))
+		logWorkflowProgressWriteError(ctx, "update Fetch progress", job, updateWorkflowJobProgress(ctx, s.db, job.ID, index+1, totalProgress))
 		s.checkpointJobOrLog(ctx, job, "materialize", map[string]any{
 			"index": index + 1, "itemKey": item.ItemKey, "action": item.Action,
 		}, index+1, totalProgress)
@@ -180,21 +181,21 @@ func (s *Server) materializeRemoteWorkFetchItem(
 	// the listing does not know never reaches the cache without a record.
 	mediaItemID, err := s.remoteFetchMediaItemID(ctx, execution.workID, item)
 	if err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	cacheAbsPath, err := safeCachePath(s.cfg.CacheRoot, item.CachePath)
 	if err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	releaseCacheLock, err := s.acquireCachePathLock(ctx, item.CachePath)
 	if err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	defer releaseCacheLock()
 	registerExistingCache := func(info os.FileInfo) (remoteFetchItemOutcome, error) {
 		cacheSourceID := remoteFetchItemSourceID(item, execution.source.ID)
 		if _, upsertErr := s.upsertCacheLocation(ctx, mediaItemID, cacheSourceID, item.CachePath, "", item.SizeBytes, nil, info.Size()); upsertErr != nil {
-			return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, upsertErr)
+			return remoteFetchItemOutcome{}, fail(upsertErr)
 		}
 		markCacheProgress(index+1, 0)
 		markProgress()
@@ -206,10 +207,10 @@ func (s *Server) materializeRemoteWorkFetchItem(
 			execution.plan.Items[index] = item
 			execution.plan.Summary = summarizeRemoteSavePlan(execution.plan.Items)
 			if err := execution.byteProgress.skipDownload(index, item); err != nil {
-				return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+				return remoteFetchItemOutcome{}, fail(err)
 			}
 			if err := s.persistRemoteFetchCacheAction(ctx, execution.manifest.ID, item.TargetPath, "cache_hit", execution.plan); err != nil {
-				return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+				return remoteFetchItemOutcome{}, fail(err)
 			}
 		}
 		return registerExistingCache(info)
@@ -221,24 +222,24 @@ func (s *Server) materializeRemoteWorkFetchItem(
 		execution.plan.Items[index] = item
 		execution.plan.Summary = summarizeRemoteSavePlan(execution.plan.Items)
 		if err := s.persistRemoteFetchCacheAction(ctx, execution.manifest.ID, item.TargetPath, "cache_download", execution.plan); err != nil {
-			return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+			return remoteFetchItemOutcome{}, fail(err)
 		}
 		if err := execution.byteProgress.includeDownload(item); err != nil {
-			return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+			return remoteFetchItemOutcome{}, fail(err)
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(cacheAbsPath), 0o755); err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	if err := execution.byteProgress.begin(index, item); err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	downloadSourceID := remoteFetchItemSourceID(item, execution.source.ID)
 	downloadSource, ok := downloadSources[downloadSourceID]
 	if !ok {
 		downloadSource, err = s.loadRemoteSourceForUse(ctx, downloadSourceID)
 		if err != nil {
-			return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+			return remoteFetchItemOutcome{}, fail(err)
 		}
 		downloadSources[downloadSourceID] = downloadSource
 	}
@@ -253,21 +254,21 @@ func (s *Server) materializeRemoteWorkFetchItem(
 		execution.byteProgress.abort(index, item)
 		var blockedOrigin outbound.OriginNotAllowedError
 		if downloadSource.Endpoint.RestrictOutboundHosts && errors.As(err, &blockedOrigin) {
-			slog.Warn("remote Fetch origin blocked by source policy", "run_id", runID, "job_id", jobID, "source_id", downloadSource.ID, "origin", blockedOrigin.Origin, "error", err)
-			if pauseErr := s.pauseRemoteFetchForOriginReview(ctx, runID, execution.cacheNodeID, jobID, execution.manifest.ID, downloadSource, blockedOrigin.Origin, index, totalProgress, execution.plan.Summary); pauseErr != nil {
-				return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, pauseErr)
+			slog.Warn("remote Fetch origin blocked by source policy", "run_id", job.RunID, "job_id", job.ID, "source_id", downloadSource.ID, "origin", blockedOrigin.Origin, "error", err)
+			if pauseErr := s.pauseRemoteFetchForOriginReview(ctx, job, execution.cacheNodeID, execution.manifest.ID, downloadSource, blockedOrigin.Origin, index, totalProgress, execution.plan.Summary); pauseErr != nil {
+				return remoteFetchItemOutcome{}, fail(pauseErr)
 			}
 			return remoteFetchItemOutcome{}, remoteOriginReviewError{Origin: blockedOrigin.Origin}
 		}
 		logWorkflowWriteError(ctx, "record Fetch manifest error", job, s.recordRemoteFetchManifestError(ctx, execution.manifest.ID, err))
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	if err := execution.byteProgress.complete(index+1, item, written); err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	cacheSourceID := remoteFetchItemSourceID(item, execution.source.ID)
 	if _, err := s.upsertCacheLocation(ctx, mediaItemID, cacheSourceID, item.CachePath, "", item.SizeBytes, nil, written); err != nil {
-		return remoteFetchItemOutcome{}, s.failRemoteFetchMaterialization(ctx, runID, execution.cacheNodeID, jobID, index, totalProgress, execution.plan.Summary, err)
+		return remoteFetchItemOutcome{}, fail(err)
 	}
 	markCacheProgress(index+1, written)
 	markProgress()
@@ -311,24 +312,9 @@ func remoteFetchItemSourceID(item remoteWorkSavePlanItem, fallback int64) int64 
 	return fallback
 }
 
-func (s *Server) failRemoteFetchMaterialization(
-	ctx context.Context,
-	runID int64,
-	nodeID int64,
-	jobID int64,
-	current int,
-	total int,
-	summary remoteWorkSaveSummary,
-	err error,
-) error {
-	_ = finishWorkflowRunSimple(ctx, s.db, runID, nodeID, jobID, "failed", err.Error(), current, total, summary)
-	return err
-}
-
 func (s *Server) finalizeRemoteWorkFetch(
 	ctx context.Context,
-	runID int64,
-	jobID int64,
+	job workflowJobRecord,
 	execution remoteWorkFetchExecution,
 	counts remoteFetchMaterializeCounts,
 ) (remoteWorkSaveResult, error) {
@@ -341,9 +327,9 @@ func (s *Server) finalizeRemoteWorkFetch(
 	manifest := execution.manifest
 	if manifest.ID <= 0 {
 		var err error
-		manifest, err = s.loadRemoteFetchManifest(ctx, runID)
+		manifest, err = s.loadRemoteFetchManifest(ctx, job.RunID)
 		if err != nil {
-			return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, runID, s.remoteFetchPublicationFailureNode(ctx, runID, execution.promoteNodeID), jobID, len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)
+			return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, job, s.remoteFetchPublicationFailureNode(ctx, job.RunID, execution.promoteNodeID), len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)
 		}
 	}
 	// The library folders stay held from the first placement until the
@@ -352,24 +338,23 @@ func (s *Server) finalizeRemoteWorkFetch(
 	defer release()
 	promoted, err := s.stageAndPublishRemoteFetch(ctx, manifest, execution.plan)
 	if err != nil {
-		return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, runID, s.remoteFetchPublicationFailureNode(ctx, runID, execution.promoteNodeID), jobID, len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)
+		return remoteWorkSaveResult{}, s.failRemoteWorkFetchPhase(ctx, job, s.remoteFetchPublicationFailureNode(ctx, job.RunID, execution.promoteNodeID), len(execution.plan.Items), len(execution.plan.Items)*2, execution.plan.Summary, err)
 	}
-	return s.finishRemoteFetchAfterPublication(ctx, jobID, execution, manifest, promoted, counts)
+	return s.finishRemoteFetchAfterPublication(ctx, job, execution, manifest, promoted, counts)
 }
 
 // finishRemoteFetchAfterPublication registers a published Fetch and records
 // its success. Once the swap started, a cancellation no longer stops the
 // Fetch: its files are in place, so it registers them, succeeds, and queues
 // its follow-up.
-func (s *Server) finishRemoteFetchAfterPublication(ctx context.Context, jobID int64, execution remoteWorkFetchExecution, manifest remoteFetchManifestRecord, promoted int, counts remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
+func (s *Server) finishRemoteFetchAfterPublication(ctx context.Context, job workflowJobRecord, execution remoteWorkFetchExecution, manifest remoteFetchManifestRecord, promoted int, counts remoteFetchMaterializeCounts) (remoteWorkSaveResult, error) {
 	ctx = context.WithoutCancel(ctx)
-	job := workflowJobRecord{ID: jobID, RunID: manifest.WorkflowRunID}
 	s.checkpointJobOrLog(ctx, job, "published", map[string]any{"targetRoot": execution.plan.SaveRoot, "promoted": promoted}, len(execution.plan.Items), len(execution.plan.Items)*2)
-	logWorkflowProgressWriteError(ctx, "update Fetch progress", job, updateWorkflowJobProgress(ctx, s.db, jobID, len(execution.plan.Items)*2, len(execution.plan.Items)*2))
-	if err := s.markRemoteFetchPublished(ctx, jobID, execution.promoteNodeID, execution.plan, promoted); err != nil {
+	logWorkflowProgressWriteError(ctx, "update Fetch progress", job, updateWorkflowJobProgress(ctx, s.db, job.ID, len(execution.plan.Items)*2, len(execution.plan.Items)*2))
+	if err := s.markRemoteFetchPublished(ctx, job.ID, execution.promoteNodeID, execution.plan, promoted); err != nil {
 		return remoteWorkSaveResult{}, err
 	}
-	return s.finishPublishedRemoteFetch(ctx, manifest, execution.plan, &counts)
+	return s.finishPublishedRemoteFetch(ctx, job, manifest, execution.plan, &counts)
 }
 
 func (s *Server) markRemoteFetchPublished(ctx context.Context, jobID, nodeID int64, plan remoteWorkSavePlan, promoted int) error {
@@ -398,8 +383,16 @@ func (s *Server) remoteFetchPublicationFailureNode(ctx context.Context, runID in
 	return nodeRunID
 }
 
-func (s *Server) failRemoteWorkFetchPhase(ctx context.Context, runID, nodeID, jobID int64, current, total int, summary remoteWorkSaveSummary, err error) error {
-	_ = finishWorkflowRunSimple(ctx, s.db, runID, nodeID, jobID, "failed", err.Error(), current, total, summary)
+// failRemoteWorkFetchPhase records on the phase's node why the Fetch stopped
+// and returns err.
+func (s *Server) failRemoteWorkFetchPhase(ctx context.Context, job workflowJobRecord, nodeID int64, current, total int, summary remoteWorkSaveSummary, err error) error {
+	output := map[string]any{"plan": summary, "error": err.Error()}
+	_, recordErr := s.finishRecoverableJob(ctx, job, workflow.JobResult{
+		Status: "failed", ErrorMessage: err.Error(),
+		Nodes:    []workflow.NodeResult{{NodeRunID: nodeID, OutputPatch: output, ErrorMessage: err.Error()}},
+		Progress: &workflow.JobProgress{Current: current, Total: total}, Summary: output,
+	}, nil)
+	logWorkflowWriteError(ctx, "fail Fetch", job, recordErr)
 	return err
 }
 
@@ -409,7 +402,7 @@ func (s *Server) executeRemoteWorkFetchJob(ctx context.Context, job workflowJobR
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	result, err := s.runRemoteWorkFetchJob(ctx, job.RunID, job.ID, payload)
+	result, err := s.runRemoteWorkFetchJob(ctx, job, payload)
 	if err != nil {
 		var reviewErr remoteOriginReviewError
 		if errors.As(err, &reviewErr) {
@@ -423,25 +416,25 @@ func (s *Server) executeRemoteWorkFetchJob(ctx context.Context, job workflowJobR
 	return nil
 }
 
-func (s *Server) runRemoteWorkFetchJob(ctx context.Context, runID int64, jobID int64, payload remoteWorkFetchJobPayload) (remoteWorkSaveResult, error) {
-	manifest, err := s.loadRemoteFetchManifest(ctx, runID)
+func (s *Server) runRemoteWorkFetchJob(ctx context.Context, job workflowJobRecord, payload remoteWorkFetchJobPayload) (remoteWorkSaveResult, error) {
+	manifest, err := s.loadRemoteFetchManifest(ctx, job.RunID)
 	if err != nil {
 		return remoteWorkSaveResult{}, err
 	}
-	if result, resumed, err := s.resumeRemoteFetchPublication(ctx, manifest); resumed || err != nil {
+	if result, resumed, err := s.resumeRemoteFetchPublication(ctx, job, manifest); resumed || err != nil {
 		if errors.Is(err, errStoragePoolOffline) || errors.Is(err, errLibraryOffline) {
 			// The manifest is unchanged, so a retry once the pool is back
 			// finishes the publication.
-			s.failJobOrLog(ctx, workflowJobRecord{ID: jobID, RunID: runID}, err.Error())
+			s.failJobOrLog(ctx, job, err.Error())
 		}
 		return result, err
 	}
-	execution, err := s.prepareRemoteWorkFetchExecution(ctx, runID, jobID, payload)
+	execution, err := s.prepareRemoteWorkFetchExecution(ctx, job.RunID, job.ID, payload)
 	if err != nil {
-		s.failJobOrLog(ctx, workflowJobRecord{ID: jobID, RunID: runID}, err.Error())
+		s.failJobOrLog(ctx, job, err.Error())
 		return remoteWorkSaveResult{}, err
 	}
-	counts, err := s.materializeRemoteWorkFetch(ctx, runID, jobID, execution)
+	counts, err := s.materializeRemoteWorkFetch(ctx, job, execution)
 	if err != nil {
 		return remoteWorkSaveResult{}, err
 	}
@@ -449,7 +442,7 @@ func (s *Server) runRemoteWorkFetchJob(ctx context.Context, runID int64, jobID i
 	// durable plan was created. Recompute the summary before publication and
 	// the terminal workflow result reflects the action that actually ran.
 	execution.plan.Summary = summarizeRemoteSavePlan(execution.plan.Items)
-	return s.finalizeRemoteWorkFetch(ctx, runID, jobID, execution, counts)
+	return s.finalizeRemoteWorkFetch(ctx, job, execution, counts)
 }
 
 func (s *Server) updateRemoteFetchCacheProgress(ctx context.Context, nodeRunID int64, current int, total int, item remoteWorkSavePlanItem, written int64) error {
@@ -484,7 +477,7 @@ func (s *Server) preparePersistedRemoteWorkFetchJob(ctx context.Context, runID i
 	if manifest.WorkID <= 0 || manifest.LocalSourceID <= 0 {
 		return 0, 0, fmt.Errorf("remote fetch manifest is missing persisted work locations")
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, runID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, runID)
 	if err != nil {
 		return 0, 0, err
 	}

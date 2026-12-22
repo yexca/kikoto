@@ -109,7 +109,7 @@ func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger 
 	}
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: catalogNodeID, WorkerType: creatorSubscriptionWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger(trigger.Type), ResourceKey: "metadata:provider",
+		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "metadata:provider",
 		Payload:    creatorSubscriptionJobPayload{RequestedByUserID: requestedBy, AvailabilityWatch: availabilityWatch},
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: false, MaxRetries: 1,
 	})
@@ -149,7 +149,7 @@ func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job w
 		s.failJobOrLog(ctx, job, "Subscription refresh input is invalid")
 		return err
 	}
-	nodeIDs, err := workflowNodeIDsByNodeID(ctx, s.db, job.RunID)
+	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
@@ -741,53 +741,37 @@ func (s *Server) dispatchSubscriptionAvailabilityWatch(ctx context.Context, runI
 	execution.result.WatchRunID = watchRun.RunID
 }
 
+// finishCreatorSubscriptionJob records the refresh's result. The works it
+// found are in the feeds whatever became of the run, so a cancelled run still
+// notifies their subscribers.
 func (s *Server) finishCreatorSubscriptionJob(ctx context.Context, job workflowJobRecord, nodeIDs map[string]int64, execution *creatorSubscriptionExecution) error {
 	result := execution.result
+	node := func(id string, output map[string]any, failures []string) workflow.NodeResult {
+		status := "succeeded"
+		if len(failures) > 0 {
+			status = "partial"
+		}
+		return workflow.NodeResult{NodeRunID: nodeIDs[id], Status: status, Output: output, ErrorMessage: strings.Join(failures, "\n")}
+	}
+	watch := node("watch", map[string]any{"state": execution.watch, "run_id": result.WatchRunID}, execution.failures["watch"])
+	if execution.watch == "skipped" || execution.watch == "empty" {
+		watch.Status = "skipped"
+	}
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	cancelled, err := workflowRunCancelledTx(ctx, tx, job.RunID)
-	if err != nil {
-		return err
-	}
-	catalogStatus, metadataStatus, watchStatus := "succeeded", "succeeded", "succeeded"
-	catalogFailures, metadataFailures, watchFailures := execution.failures["catalogs"], execution.failures["metadata"], execution.failures["watch"]
-	if len(catalogFailures) > 0 {
-		catalogStatus = "partial"
-	}
-	if len(metadataFailures) > 0 {
-		metadataStatus = "partial"
-	}
-	if len(watchFailures) > 0 {
-		watchStatus = "partial"
-	}
-	if execution.watch == "skipped" || execution.watch == "empty" {
-		watchStatus = "skipped"
-	}
-	updates := []struct {
-		node, status string
-		output       map[string]any
-		failures     []string
-	}{
-		{"catalogs", catalogStatus, map[string]any{"circles": result.Circles, "voices": result.Voices, "refreshed": result.Refreshed, "catalogs": execution.catalogs}, catalogFailures},
-		{"metadata", metadataStatus, map[string]any{"synced": len(execution.metadata), "deferred": result.Deferred, "codes": execution.metadata}, metadataFailures},
-		{"feed", "succeeded", map[string]any{"new_works": result.NewWorks, "feed_items": result.FeedItems, "users": len(execution.feed)}, nil},
-		{"watch", watchStatus, map[string]any{"state": execution.watch, "run_id": result.WatchRunID}, watchFailures},
-	}
-	for _, update := range updates {
-		if err := finishWorkflowNodeRunTx(ctx, tx, nodeIDs[update.node], update.status, mustJSON(update.output), strings.Join(update.failures, "\n")); err != nil {
-			return err
-		}
-	}
-	errorMessage := strings.Join(result.Failures, "\n")
-	if err := finishWorkflowRunResultTx(ctx, tx, job.RunID, job.ID, result.Status, errorMessage, 0, 0, mustJSON(result)); err != nil {
-		return err
-	}
-	// A cancelled run keeps its result; the feeds below still receive the
-	// works the refresh found.
-	if err := updateWorkflowTriggerResultTx(ctx, tx, job.RunID, cancelled, result.Status, "Subscription refresh completed with some failures"); err != nil {
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "\n"), TriggerError: "Subscription refresh completed with some failures",
+		Nodes: []workflow.NodeResult{
+			node("catalogs", map[string]any{"circles": result.Circles, "voices": result.Voices, "refreshed": result.Refreshed, "catalogs": execution.catalogs}, execution.failures["catalogs"]),
+			node("metadata", map[string]any{"synced": len(execution.metadata), "deferred": result.Deferred, "codes": execution.metadata}, execution.failures["metadata"]),
+			node("feed", map[string]any{"new_works": result.NewWorks, "feed_items": result.FeedItems, "users": len(execution.feed)}, nil),
+			watch,
+		},
+		Progress: &workflow.JobProgress{}, Summary: result,
+	}); err != nil {
 		return err
 	}
 	for userID, codes := range execution.feed {

@@ -13,6 +13,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func TestFullLocalScanRefreshesIndexedFilesAfterRestart(t *testing.T) {
@@ -338,19 +339,19 @@ func TestFullLocalScanSkipsAnIndexedTreeWithAnUnreadableDescendant(t *testing.T)
 		t.Fatal(err)
 	}
 	scope = scope.withUnreadableFolders(summary.UnreadableFolders)
-	nodes, err := workflowNodeIDsByNodeID(ctx, db, job.RunID)
+	nodes, err := workflow.NodeRunIDs(ctx, db, job.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, runSummary, err := server.persistLocalScanResults(ctx, job, payload, scope, folders, summary, nodes)
+	result, runSummary, nodeResults, err := server.persistLocalScanResults(ctx, job, payload, scope, folders, summary, nodes)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.Status != "partial" || len(result.Failures) != 1 {
 		t.Fatalf("unreadable tree result = %+v", result)
 	}
-	if err := server.finishQueuedLocalScanJob(ctx, job, nodes["sync"], result, runSummary); err != nil {
-		t.Fatal(err)
+	if settled, err := server.finishQueuedLocalScanJob(ctx, job, nodes["sync"], result, runSummary, nodeResults); err != nil || !settled {
+		t.Fatalf("finish scan = %t, %v", settled, err)
 	}
 	assertLocalScanLocationAvailability(t, db, "RJ00000000/Disc/old.mp3", "available")
 	assertLocalScanLocationAvailability(t, db, "RJ00000001/Disc/old.mp3", "missing")
@@ -504,7 +505,7 @@ func TestFullLocalScanSkipsAPoolThatGoesOfflineDuringTheScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	folders = scope.filterFolders(folders)
-	nodes, err := workflowNodeIDsByNodeID(ctx, db, job.RunID)
+	nodes, err := workflow.NodeRunIDs(ctx, db, job.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +513,7 @@ func TestFullLocalScanSkipsAPoolThatGoesOfflineDuringTheScan(t *testing.T) {
 	if err := os.Remove(filepath.Join(dataRoot, "disk2", storagepool.MarkerName)); err != nil {
 		t.Fatal(err)
 	}
-	result, runSummary, err := server.persistLocalScanResults(ctx, job, payload, scope, folders, summary, nodes)
+	result, runSummary, _, err := server.persistLocalScanResults(ctx, job, payload, scope, folders, summary, nodes)
 	if err != nil {
 		t.Fatalf("scan with a pool going offline: %v", err)
 	}

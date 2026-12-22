@@ -277,7 +277,7 @@ func (s *Server) submitAITranslation(ctx context.Context, actor currentUser, wor
 		return response, err
 	}
 	if _, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{NodeRunID: nodeID, WorkerType: aiTranslationWorkerType, Status: "queued",
-		Priority: workflowJobPriorityForTrigger("manual"), ResourceKey: "ai:translation", Payload: aiTranslationJobPayload{UserID: actor.ID},
+		Priority: workflow.JobPriorityForTrigger("manual"), ResourceKey: "ai:translation", Payload: aiTranslationJobPayload{UserID: actor.ID},
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: true, MaxRetries: 3}); err != nil {
 		return response, err
 	}

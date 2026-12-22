@@ -104,7 +104,7 @@ func TestJobHeldBackByARequestStartsWhenTheRequestEnds(t *testing.T) {
 	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{})
 	jobs := queueShortJobs(t, server, 2)
-	_, end, err := server.leaseInlineWorkflowJob(context.Background(), workflowJobRecord{ID: jobs[0]})
+	_, _, end, err := server.leaseInlineWorkflowJob(context.Background(), jobs[0])
 	if err != nil {
 		t.Fatal(err)
 	}

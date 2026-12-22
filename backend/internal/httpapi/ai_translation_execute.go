@@ -605,18 +605,11 @@ func (s *Server) finishAITranslationJob(ctx context.Context, job workflowJobReco
 	if jobStatus == "failed" {
 		message = "Translation stopped: no item reached review"
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE workflow_job SET status = ?, error_message = ?, locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND status = 'running'`, jobStatus, message, job.ID)
-	if err != nil {
-		return err
-	}
-	if count, err := result.RowsAffected(); err != nil || count != 1 {
-		return errors.New("translation job has already settled")
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = ?, output_json = ?, error_message = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?", status, mustJSON(summary), message, job.NodeRunID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running'", status, mustJSON(summary), job.RunID); err != nil {
+	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: status, JobStatus: jobStatus, ErrorMessage: message, Summary: summary,
+		Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: summary, ErrorMessage: message}},
+	})
+	if err != nil || !settled {
 		return err
 	}
 	level := "info"

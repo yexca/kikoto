@@ -52,7 +52,7 @@ func (s *Server) listPersonalTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	result, err := (personal.Store{DB: s.db}).Tags(r.Context(), user.ID, r.URL.Query().Get("scope"), r.URL.Query().Get("q"), queryInt(r, "page", 1), queryInt(r, "pageSize", 50))
+	result, err := s.personalStore().Tags(r.Context(), user.ID, r.URL.Query().Get("scope"), r.URL.Query().Get("q"), queryInt(r, "page", 1), queryInt(r, "pageSize", 50))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -84,7 +84,7 @@ func (s *Server) changePersonalTag(w http.ResponseWriter, r *http.Request) {
 			action = "merge"
 		}
 	}
-	tag, err := (personal.Store{DB: s.db}).ChangeTag(r.Context(), user.ID, r.URL.Query().Get("scope"), id, action, payload.Name, payload.TargetID)
+	tag, err := s.personalStore().ChangeTag(r.Context(), user.ID, r.URL.Query().Get("scope"), id, action, payload.Name, payload.TargetID)
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -101,7 +101,7 @@ func (s *Server) getListeningGeneration(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	generation, err := (personal.Store{DB: s.db}).ListeningGeneration(r.Context(), user.ID)
+	generation, err := s.personalStore().ListeningGeneration(r.Context(), user.ID)
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -127,7 +127,7 @@ func (s *Server) recordListeningSession(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	payload.Day = s.accountNow(r, user.ID).Format(time.DateOnly)
-	if err := (personal.Store{DB: s.db}).RecordSession(r.Context(), user.ID, payload); err != nil {
+	if err := s.personalStore().RecordSession(r.Context(), user.ID, payload); err != nil {
 		writePersonalError(w, err)
 		return
 	}
@@ -140,7 +140,7 @@ func (s *Server) getListeningHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	result, err := (personal.Store{DB: s.db}).History(r.Context(), user.ID, r.URL.Query().Get("q"), queryInt(r, "page", 1), queryInt(r, "pageSize", 30))
+	result, err := s.personalStore().History(r.Context(), user.ID, r.URL.Query().Get("q"), queryInt(r, "page", 1), queryInt(r, "pageSize", 30))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -160,7 +160,7 @@ func (s *Server) getListeningStatistics(w http.ResponseWriter, r *http.Request) 
 		writePersonalError(w, err)
 		return
 	}
-	result, err := (personal.Store{DB: s.db}).StatisticsFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
+	result, err := s.personalStore().StatisticsFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -193,7 +193,7 @@ func (s *Server) getListeningCalendar(w http.ResponseWriter, r *http.Request) {
 		writePersonalError(w, err)
 		return
 	}
-	result, err := (personal.Store{DB: s.db}).CalendarFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
+	result, err := s.personalStore().CalendarFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -222,7 +222,7 @@ func (s *Server) getListeningBreakdown(w http.ResponseWriter, r *http.Request) {
 		writePersonalError(w, err)
 		return
 	}
-	result, err := (personal.Store{DB: s.db}).BreakdownFor(r.Context(), user.ID, period, rank, s.accountNow(r, user.ID))
+	result, err := s.personalStore().BreakdownFor(r.Context(), user.ID, period, rank, s.accountNow(r, user.ID))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -265,7 +265,7 @@ func (s *Server) getListeningProfile(w http.ResponseWriter, r *http.Request) {
 		writePersonalError(w, err)
 		return
 	}
-	result, err := (personal.Store{DB: s.db}).ProfileFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
+	result, err := s.personalStore().ProfileFor(r.Context(), user.ID, period, s.accountNow(r, user.ID))
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -312,7 +312,7 @@ func (s *Server) clearListeningHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := (personal.Store{DB: s.db}).ClearHistory(r.Context(), user.ID); err != nil {
+	if err := s.personalStore().ClearHistory(r.Context(), user.ID); err != nil {
 		writePersonalError(w, err)
 		return
 	}
@@ -324,7 +324,7 @@ func (s *Server) exportPersonalData(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	data, err := (personal.Store{DB: s.db}).Export(r.Context(), user.ID)
+	data, err := s.personalStore().Export(r.Context(), user.ID)
 	if err != nil {
 		writePersonalError(w, err)
 		return
@@ -372,3 +372,6 @@ func (s *Server) importPersonalData(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
+
+// personalStore reads and writes the accounts' own data.
+func (s *Server) personalStore() personal.Store { return personal.Store{DB: s.db} }

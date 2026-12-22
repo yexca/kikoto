@@ -364,11 +364,7 @@ func (s *Server) runLocalCandidateCleanup(ctx context.Context, candidateID int64
 	if err := tx.Commit(); err != nil {
 		return localCandidateCleanupResult{}, err
 	}
-	job := workflowJobRecord{
-		ID: jobID, RunID: runID, NodeRunID: cleanupNodeID,
-		PayloadJSON: mustJSON(input), CheckpointJSON: mustJSON(initialCheckpoint),
-	}
-	jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, job)
+	job, jobCtx, stopHeartbeat, err := s.leaseInlineWorkflowJob(ctx, jobID)
 	if errors.Is(err, errWorkflowJobQueued) {
 		initialResult.Status = "queued"
 		return initialResult, nil
@@ -436,7 +432,7 @@ func (s *Server) performLocalLocationCleanupJob(ctx context.Context, job workflo
 	if result.Failed > 0 {
 		result.Status = "partial"
 	}
-	if err := s.finishLocalCandidateCleanup(ctx, payload.CandidateID, job.RunID, job.NodeRunID, reviewNodeID, result); err != nil {
+	if err := s.finishLocalCandidateCleanup(ctx, job, payload.CandidateID, reviewNodeID, result); err != nil {
 		return localCandidateCleanupResult{}, err
 	}
 	return result, nil
@@ -590,21 +586,28 @@ func (s *Server) cleanupLocalLocation(ctx context.Context, locationID int64, del
 	return deleted, markedRows > 0, nil
 }
 
-func (s *Server) finishLocalCandidateCleanup(ctx context.Context, candidateID int64, runID int64, cleanupNodeID int64, reviewNodeID int64, result localCandidateCleanupResult) error {
+// finishLocalCandidateCleanup records the cleanup on its run and on the review
+// that asked for it. A run cancelled before the result keeps its cancellation;
+// the review still shows what happened to the locations.
+func (s *Server) finishLocalCandidateCleanup(ctx context.Context, job workflowJobRecord, candidateID int64, reviewNodeID int64, result localCandidateCleanupResult) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	status := result.Status
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = ?, output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?", status, mustJSON(result), cleanupNodeID); err != nil {
-		return err
-	}
 	reviewStatus := "resolved"
 	if result.Failed > 0 {
 		reviewStatus = "pending"
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = 'succeeded', output_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?", mustJSON(map[string]any{"candidate_id": candidateID, "candidate_status": reviewStatus}), reviewNodeID); err != nil {
+	processed := result.Deleted + result.Marked + result.Failed
+	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "; "),
+		Nodes: []workflow.NodeResult{
+			{NodeRunID: job.NodeRunID, Output: result},
+			{NodeRunID: reviewNodeID, Status: "succeeded", Output: map[string]any{"candidate_id": candidateID, "candidate_status": reviewStatus}},
+		},
+		Progress: &workflow.JobProgress{Current: processed, Total: processed}, Summary: result,
+	}); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -616,24 +619,13 @@ func (s *Server) finishLocalCandidateCleanup(ctx context.Context, candidateID in
 	`, reviewStatus, mustJSON(result), candidateID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE workflow_job
-		SET status = ?, progress_current = ?, progress_total = ?, error_message = ?,
-			locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE workflow_run_id = ?
-	`, status, result.Deleted+result.Marked+result.Failed, result.Deleted+result.Marked+result.Failed, strings.Join(result.Failures, "; "), runID); err != nil {
-		return err
-	}
-	if err := workflow.InsertEvent(ctx, tx, runID, workflow.EventSpec{
+	if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
 		NodeRunID: reviewNodeID,
 		Level:     eventLevelForCleanupResult(result),
 		Type:      "candidate.local_cleanup",
-		Message:   "Local cleanup " + status,
+		Message:   "Local cleanup " + result.Status,
 		Detail:    result,
 	}); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_run SET status = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'cancelled'", status, mustJSON(result), runID); err != nil {
 		return err
 	}
 	return tx.Commit()

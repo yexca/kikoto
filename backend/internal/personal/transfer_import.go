@@ -178,9 +178,7 @@ func (s Store) Import(ctx context.Context, user int64, b Backup, overwrite bool)
 			result.Playlists++
 		}
 	}
-	// Match the existing favorite-list contract: the bit is derived membership.
-	_, err = tx.ExecContext(ctx, `UPDATE user_work_state SET favorite=EXISTS(SELECT 1 FROM favorite_list_item i JOIN favorite_list l ON l.id=i.list_id WHERE l.user_id=? AND l.kind IN ('user','smart') AND i.work_id=user_work_state.work_id) WHERE user_id=?`, user, user)
-	if err != nil {
+	if err := refreshFavoriteFlagsTx(ctx, tx, favoriteFlagScope{userID: user}); err != nil {
 		return result, err
 	}
 	return result, tx.Commit()
@@ -280,9 +278,7 @@ func importPlaylist(ctx context.Context, tx *sql.Tx, user int64, list BackupPlay
 		if _, err = tx.ExecContext(ctx, `INSERT INTO favorite_list_item (list_id,work_id,note,sort_order) VALUES (?,?,?,?) ON CONFLICT DO NOTHING`, id, work, item.Note, item.SortOrder); err != nil {
 			return false, err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO user_work_state (user_id,work_id,favorite) VALUES (?,?,1) ON CONFLICT(user_id,work_id) DO UPDATE SET favorite=1`, user, work); err != nil {
-			return false, err
-		}
+
 	}
 	return true, nil
 }

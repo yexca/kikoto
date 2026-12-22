@@ -67,7 +67,8 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   proxy dialing, and proxy failover.
 - `backend/internal/proxyconfig`: outbound proxy configuration validation and
   per-scope proxy resolution.
-- `backend/internal/storage`: database opening and migrations.
+- `backend/internal/storage`: database opening, migrations, and retries of a
+  busy database.
 - `backend/internal/sqlutil`: shared `database/sql` helpers with no application imports.
 - `backend/internal/panicguard`: panic recovery and restart for background
   goroutines, with no application imports.
@@ -77,11 +78,21 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   shared by `asr` and `llm`.
 - `backend/internal/languageedition`: the key reader of the numeric-keyed
   `language_editions` object, shared by `dlsite` and `kikoeru`.
-- `backend/internal/workflow`: workflow persistence helpers, lease-based
-  settlement of orphaned jobs, and release of jobs interrupted by a service stop
-  (recoverable jobs requeue from their checkpoint, others fail).
-- `backend/internal/personal`: account-owned tag changes, durable listening
-  history, and transactional personal data transfer.
+- `backend/internal/workflow`: workflow persistence helpers, every write that
+  starts or settles a job, its nodes, and its run while the job holds its
+  lease (`FinishJobTx`), lease-based settlement of orphaned jobs, and release
+  of jobs interrupted by a service stop (recoverable jobs requeue from their
+  checkpoint, others fail).
+- `backend/internal/ranking`: tracked rankings: the lists and their orders,
+  pull schedules and runs, recorded snapshots with their retention, and the
+  comparison and timeline a page reads. HTTP composition adds the works a page
+  shows and the client that asks a provider; see
+  [Rankings](../workflows/rankings.md).
+- `backend/internal/personal`: account-owned tag changes, favorite lists with
+  their smart rules and membership, durable listening history, and
+  transactional personal data transfer. One function,
+  `refreshFavoriteFlagsTx`, writes the `favorite` flag derived from list
+  membership.
 
 ## Code Organization
 
@@ -89,6 +100,11 @@ HTTP handlers own transport concerns: authentication context, request decoding,
 response encoding, and status mapping. Reusable domain state transitions,
 filesystem transactions, source adapters, and workflow persistence should move
 behind focused packages or services as they become independently testable.
+
+A set of tables that describes one domain has one package that reads and
+writes it for the handlers. The tables of a domain that has its own package,
+such as rankings and favorite lists, are out of reach for `internal/httpapi`,
+which `make backend-sql-ratchet` enforces.
 
 Avoid adding unrelated orchestration to already broad handler files. Extract by
 cohesive behavior rather than moving a large file mechanically, and keep

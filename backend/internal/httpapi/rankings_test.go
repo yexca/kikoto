@@ -17,17 +17,18 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/ranking"
 )
 
-func rankingItems(codes ...string) rankingPull {
-	pull := rankingPull{}
+func rankingItems(codes ...string) ranking.Pull {
+	pull := ranking.Pull{}
 	for _, code := range codes {
-		pull.Items = append(pull.Items, rankingPulledItem{Code: code, Title: "Example Work " + code[len(code)-2:], Maker: "Example Circle"})
+		pull.Items = append(pull.Items, ranking.PulledItem{Code: code, Title: "Example Work " + code[len(code)-2:], Maker: "Example Circle"})
 	}
 	return pull
 }
 
-func (env subscriptionTestEnv) insertRankingList(t *testing.T, statement string, args ...any) rankingList {
+func (env subscriptionTestEnv) insertRankingList(t *testing.T, statement string, args ...any) ranking.List {
 	t.Helper()
 	result, err := env.db.Exec(statement, args...)
 	if err != nil {
@@ -38,44 +39,39 @@ func (env subscriptionTestEnv) insertRankingList(t *testing.T, statement string,
 	if err := env.db.QueryRow(`SELECT provider, period FROM ranking_list WHERE id = ?`, id).Scan(&provider, &period); err != nil {
 		t.Fatal(err)
 	}
-	tx, err := env.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ensureRankingVariants(context.Background(), tx, id, provider, period); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
+	for _, order := range ranking.OrdersFor(provider, period) {
+		if _, err := env.db.Exec(`INSERT INTO ranking_variant (ranking_list_id, release_window, sort) VALUES (?, ?, ?)`, id, order.ReleaseWindow, order.Sort); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return env.rankingList(t, id)
 }
 
-func (env subscriptionTestEnv) addRankingList(t *testing.T, provider string, sourceID any, period string, enabled bool) rankingList {
+func (env subscriptionTestEnv) addRankingList(t *testing.T, provider string, sourceID any, period string, enabled bool) ranking.List {
 	t.Helper()
 	return env.insertRankingList(t, `INSERT INTO ranking_list (provider, file_source_id, period, enabled) VALUES (?, ?, ?, ?)`, provider, sourceID, period, enabled)
 }
 
-func (env subscriptionTestEnv) addAnnualRankingList(t *testing.T, year int, autoRefresh bool) rankingList {
+func (env subscriptionTestEnv) addAnnualRankingList(t *testing.T, year int, autoRefresh bool) ranking.List {
 	t.Helper()
 	return env.insertRankingList(t, `INSERT INTO ranking_list (provider, period, year, depth, auto_refresh, refresh_interval_minutes)
 		VALUES ('dlsite', 'year', ?, 50, ?, 10080)`, year, autoRefresh)
 }
 
-func (env subscriptionTestEnv) rankingList(t *testing.T, id int64) rankingList {
+func (env subscriptionTestEnv) rankingList(t *testing.T, id int64) ranking.List {
 	t.Helper()
-	list, err := env.server.loadRankingList(context.Background(), env.adminID, id)
+	list, err := env.server.rankings.LoadList(context.Background(), env.adminID, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return list
 }
 
-func (env subscriptionTestEnv) rankingVariant(t *testing.T, list rankingList, releaseWindow, sort string) rankingVariant {
+func (env subscriptionTestEnv) rankingVariant(t *testing.T, list ranking.List, releaseWindow, sort string) ranking.Variant {
 	t.Helper()
-	variant, ok := env.rankingList(t, list.ID).variant(releaseWindow, sort)
-	if !ok {
-		t.Fatalf("list %d has no %q/%q order", list.ID, releaseWindow, sort)
+	variant, err := env.rankingList(t, list.ID).VariantFor(ranking.Order{ReleaseWindow: releaseWindow, Sort: sort})
+	if err != nil {
+		t.Fatalf("list %d order %q/%q: %v", list.ID, releaseWindow, sort, err)
 	}
 	return variant
 }
@@ -90,29 +86,20 @@ func (env subscriptionTestEnv) addUser(t *testing.T, username, role string) int6
 	return id
 }
 
-func (env subscriptionTestEnv) recordVariant(t *testing.T, variant rankingVariant, pull rankingPull, at time.Time) rankingListOutcome {
+func (env subscriptionTestEnv) recordVariant(t *testing.T, variant ranking.Variant, pull ranking.Pull, at time.Time) {
 	t.Helper()
-	outcome, err := env.server.recordRankingPull(context.Background(), variant, 0, pull, at)
-	if err != nil {
+	if _, err := env.server.rankings.RecordPull(context.Background(), variant, 0, pull, at); err != nil {
 		t.Fatal(err)
 	}
-	return outcome
 }
 
-// record stores a pull of a list's default order and schedules the list as a
-// pull whose every order succeeded would.
-func (env subscriptionTestEnv) record(t *testing.T, list rankingList, pull rankingPull, at time.Time) rankingListOutcome {
+// record stores a pull of a list's default order.
+func (env subscriptionTestEnv) record(t *testing.T, list ranking.List, pull ranking.Pull, at time.Time) {
 	t.Helper()
-	outcome := env.recordVariant(t, env.rankingVariant(t, list, "", ""), pull, at)
-	final, err := env.server.recordRankingListPull(context.Background(), env.rankingList(t, list.ID), "succeeded", "", at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	outcome.Final = final
-	return outcome
+	env.recordVariant(t, env.rankingVariant(t, list, "", ""), pull, at)
 }
 
-func (env subscriptionTestEnv) rankingPage(t *testing.T, userID int64, list rankingList, query url.Values) rankingPage {
+func (env subscriptionTestEnv) rankingPage(t *testing.T, userID int64, list ranking.List, query url.Values) rankingPage {
 	t.Helper()
 	target := "/api/rankings/" + strconv.FormatInt(list.ID, 10)
 	if len(query) > 0 {
@@ -129,7 +116,7 @@ func (env subscriptionTestEnv) rankingPage(t *testing.T, userID int64, list rank
 	return page
 }
 
-func (env subscriptionTestEnv) rankingTimeline(t *testing.T, list rankingList, query string) rankingTimeline {
+func (env subscriptionTestEnv) rankingTimeline(t *testing.T, list ranking.List, query string) rankingTimeline {
 	t.Helper()
 	response := env.request(t, env.adminID, http.MethodGet, "/api/rankings/x/snapshots?"+query, nil, env.server.listRankingSnapshots, "id", strconv.FormatInt(list.ID, 10))
 	var timeline rankingTimeline
@@ -139,7 +126,7 @@ func (env subscriptionTestEnv) rankingTimeline(t *testing.T, list rankingList, q
 	return timeline
 }
 
-func (env subscriptionTestEnv) markSeen(t *testing.T, list rankingList, snapshotID int64) int {
+func (env subscriptionTestEnv) markSeen(t *testing.T, list ranking.List, snapshotID int64) int {
 	t.Helper()
 	return env.request(t, env.adminID, http.MethodPost, "/api/rankings/x/seen", map[string]int64{"snapshotId": snapshotID}, env.server.markRankingSeen, "id", strconv.FormatInt(list.ID, 10)).Code
 }
@@ -161,59 +148,10 @@ func rankingChangeKinds(page rankingPage) string {
 	return strings.Join(kinds, " ")
 }
 
-func TestRankingPullsRecordSnapshotsOnlyWhenTheOrderChanges(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	list := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
-	variant := env.rankingVariant(t, list, "", "")
-	now := time.Now().UTC().Truncate(time.Second)
-
-	first := env.recordVariant(t, variant, rankingItems("RJ00000001", "RJ00000002", "RJ00000003"), now.Add(-4*time.Hour))
-	if !first.Changed || first.New != 3 {
-		t.Fatalf("first pull = %+v", first)
-	}
-	same := env.recordVariant(t, variant, rankingItems("RJ00000001", "RJ00000002", "RJ00000003"), now.Add(-3*time.Hour))
-	if same.Changed || same.New != 0 {
-		t.Fatalf("identical pull = %+v", same)
-	}
-	// An unchanged order moves the snapshot's confirmation instead of adding one.
-	if confirmed := env.scalar(t, "SELECT confirmed_until FROM ranking_snapshot WHERE ranking_variant_id = ?", variant.ID); confirmed.String != formatWorkflowTimestamp(now.Add(-3*time.Hour)) {
-		t.Fatalf("confirmed until = %v", confirmed)
-	}
-	moved := env.recordVariant(t, variant, rankingItems("RJ00000002", "RJ00000004", "RJ00000001"), now.Add(-2*time.Hour))
-	if !moved.Changed || moved.New != 1 || moved.Dropped != 1 || moved.Reentered != 0 {
-		t.Fatalf("changed pull = %+v", moved)
-	}
-	back := env.recordVariant(t, variant, rankingItems("RJ00000003", "RJ00000002", "RJ00000001"), now.Add(-time.Hour))
-	if back.New != 0 || back.Reentered != 1 || back.Dropped != 1 {
-		t.Fatalf("re-entry pull = %+v", back)
-	}
-
-	if snapshots := env.scalar(t, "SELECT COUNT(*) FROM ranking_snapshot WHERE ranking_variant_id = ?", variant.ID); snapshots.String != "3" {
-		t.Fatalf("snapshots = %s, want 3 (the identical pull adds none)", snapshots.String)
-	}
-	var streak, firstSeen string
-	var best, appearances int
-	if err := env.db.QueryRow(`
-		SELECT streak_started_at, first_seen_at, best_rank, appearances FROM ranking_entry WHERE ranking_variant_id = ? AND primary_code = 'RJ00000003'
-	`, variant.ID).Scan(&streak, &firstSeen, &best, &appearances); err != nil {
-		t.Fatal(err)
-	}
-	if streak != formatWorkflowTimestamp(now.Add(-time.Hour)) || firstSeen != formatWorkflowTimestamp(now.Add(-4*time.Hour)) || best != 1 || appearances != 2 {
-		t.Fatalf("re-entered entry streak=%s first=%s best=%d appearances=%d", streak, firstSeen, best, appearances)
-	}
-	if lastPulled := env.scalar(t, "SELECT last_pulled_at FROM ranking_variant WHERE id = ?", variant.ID); lastPulled.String != formatWorkflowTimestamp(now.Add(-time.Hour)) {
-		t.Fatalf("last pulled = %v", lastPulled)
-	}
-	if works := env.scalar(t, "SELECT COUNT(*) FROM work"); works.String != "0" {
-		t.Fatalf("ranking pulls created %s works", works.String)
-	}
-}
-
 func TestRankingPageComparesWithSeenPreviousOrPickedSnapshot(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
-	list := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
+	list := env.addRankingList(t, ranking.ProviderDLsite, nil, "week", true)
 	variant := env.rankingVariant(t, list, "", "")
 	now := time.Now().UTC().Truncate(time.Second)
 	env.recordVariant(t, variant, rankingItems("RJ00000001", "RJ00000002", "RJ00000003"), now.Add(-3*time.Hour))
@@ -275,7 +213,7 @@ func TestRankingPageComparesWithSeenPreviousOrPickedSnapshot(t *testing.T) {
 	if stored := env.scalar(t, "SELECT seen_snapshot_id FROM user_ranking_state WHERE user_id = ? AND ranking_variant_id = ?", env.adminID, variant.ID); stored.String != strconv.FormatInt(firstVisit.Snapshot.ID, 10) {
 		t.Fatalf("seen snapshot = %v, want %d", stored, firstVisit.Snapshot.ID)
 	}
-	if seen, _ := env.rankingList(t, list.ID).variant("", ""); seen.Unseen {
+	if seen := env.rankingVariant(t, list, "", ""); seen.Unseen {
 		t.Fatalf("variant after seeing the latest = %+v", seen)
 	}
 }
@@ -283,14 +221,14 @@ func TestRankingPageComparesWithSeenPreviousOrPickedSnapshot(t *testing.T) {
 func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
-	list := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
+	list := env.addRankingList(t, ranking.ProviderDLsite, nil, "week", true)
 	annual := env.addAnnualRankingList(t, 2025, false)
 	if len(list.Variants) != 4 || len(annual.Variants) != 2 {
 		t.Fatalf("orders = week %+v annual %+v", list.Variants, annual.Variants)
 	}
 	popular := env.rankingVariant(t, list, "", "")
-	sales := env.rankingVariant(t, list, "", rankingSortSales)
-	newBySales := env.rankingVariant(t, list, rankingReleaseWindow, rankingSortSales)
+	sales := env.rankingVariant(t, list, "", ranking.SortSales)
+	newBySales := env.rankingVariant(t, list, ranking.ReleaseWindow30Days, ranking.SortSales)
 	now := time.Now().UTC().Truncate(time.Second)
 	env.recordVariant(t, popular, rankingItems("RJ00000001", "RJ00000002"), now.Add(-3*time.Hour))
 	env.recordVariant(t, popular, rankingItems("RJ00000002", "RJ00000001"), now.Add(-2*time.Hour))
@@ -314,7 +252,7 @@ func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
 		t.Fatalf("unpulled order = %+v", empty)
 	}
 	for _, attempt := range []struct {
-		list  rankingList
+		list  ranking.List
 		query string
 	}{{list, "sort=price"}, {list, "release=7d"}, {annual, "release=30d"}} {
 		target := "/api/rankings/x?" + attempt.query
@@ -340,9 +278,8 @@ func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
 	if code := env.markSeen(t, annual, salesPage.Snapshot.ID); code != http.StatusNotFound {
 		t.Fatalf("seen through another list = %d", code)
 	}
-	reloaded := env.rankingList(t, list.ID)
-	seenPopular, _ := reloaded.variant("", "")
-	unseenSales, _ := reloaded.variant("", rankingSortSales)
+	seenPopular := env.rankingVariant(t, list, "", "")
+	unseenSales := env.rankingVariant(t, list, "", ranking.SortSales)
 	if seenPopular.Unseen || !unseenSales.Unseen {
 		t.Fatalf("seen state = popularity %+v sales %+v", seenPopular, unseenSales)
 	}
@@ -357,7 +294,7 @@ func TestRankingOrdersKeepTheirOwnHistoryAndSeenState(t *testing.T) {
 func TestRankingHistoryReadsTheOrderInEffectAtATime(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
-	list := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
+	list := env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true)
 	variant := env.rankingVariant(t, list, "", "")
 	base := time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC)
 	env.recordVariant(t, variant, rankingItems("RJ00000001", "RJ00000002"), base)
@@ -420,138 +357,6 @@ func TestRankingHistoryReadsTheOrderInEffectAtATime(t *testing.T) {
 	}
 }
 
-type fakeRankingPuller struct {
-	// pulls are by list, and errs by list or by variant.
-	pulls       map[int64]rankingPull
-	errs        map[int64]error
-	variantErrs map[int64]error
-	seen        []string
-}
-
-func (puller *fakeRankingPuller) pull(_ context.Context, list rankingList, variant rankingVariant) (rankingPull, error) {
-	puller.seen = append(puller.seen, fmt.Sprintf("%d:%s/%s", list.ID, variant.ReleaseWindow, variant.Sort))
-	if err := puller.errs[list.ID]; err != nil {
-		return rankingPull{}, err
-	}
-	if err := puller.variantErrs[variant.ID]; err != nil {
-		return rankingPull{}, err
-	}
-	return puller.pulls[list.ID], nil
-}
-
-// runRankingPull queues a DLsite pull, claims it, and runs it at a time.
-func (env subscriptionTestEnv) runRankingPull(t *testing.T, puller rankingPuller, now time.Time) int64 {
-	t.Helper()
-	ctx := context.Background()
-	queued, err := env.server.enqueueRankingPull(ctx, rankingPullTarget{Provider: rankingProviderDLsite}, workflowRunTrigger{Type: "manual"}, env.adminID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	job, ok, err := env.server.claimNextQueuedWorkflowJob(ctx, "ranking-test-runner")
-	if err != nil || !ok || job.WorkerType != rankingPullWorkerType {
-		t.Fatalf("claim = %+v %v %v", job, ok, err)
-	}
-	if err := env.server.executeRankingPullJobWith(ctx, job, puller, func() time.Time { return now }); err != nil {
-		t.Fatal(err)
-	}
-	return queued.RunID
-}
-
-func TestRankingPullRunTakesTheListsDueWhenItStarts(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	ctx := context.Background()
-	if err := env.server.ensureRankingDispatchers(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.server.requestRankingPulls(ctx, nil, env.adminID, "manual_run"); !errors.Is(err, errRankingNothingToPull) {
-		t.Fatalf("refresh without lists = %v", err)
-	}
-	now := time.Now().UTC().Truncate(time.Second)
-	past, soon := formatWorkflowTimestamp(now.Add(-time.Minute)), formatWorkflowTimestamp(now.Add(time.Hour))
-	due := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
-	waiting := env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
-	requested := env.addRankingList(t, rankingProviderDLsite, nil, "month", true)
-	off := env.addRankingList(t, rankingProviderDLsite, nil, "total", false)
-	env.exec(t,
-		`UPDATE ranking_list SET refresh_interval_minutes = 30, next_pull_at = '`+past+`' WHERE id = `+strconv.FormatInt(due.ID, 10),
-		`UPDATE ranking_list SET refresh_interval_minutes = 360, next_pull_at = '`+soon+`' WHERE id = `+strconv.FormatInt(waiting.ID, 10),
-		`UPDATE ranking_list SET auto_refresh = 0, next_pull_at = NULL, pull_requested_at = '`+past+`' WHERE id = `+strconv.FormatInt(requested.ID, 10),
-		`UPDATE ranking_list SET next_pull_at = '`+past+`' WHERE id = `+strconv.FormatInt(off.ID, 10),
-	)
-	queued, err := env.server.enqueueRankingPull(ctx, rankingPullTarget{Provider: rankingProviderDLsite}, workflowRunTrigger{Type: "schedule"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := env.server.enqueueRankingPull(ctx, rankingPullTarget{Provider: rankingProviderDLsite}, workflowRunTrigger{Type: "manual"}, env.adminID)
-	if !errors.Is(err, errRankingRunActive) || again.RunID != queued.RunID {
-		t.Fatalf("second pull = %+v %v", again, err)
-	}
-	// The waiting list becomes due while the run waits for the provider.
-	env.exec(t, `UPDATE ranking_list SET next_pull_at = '`+past+`' WHERE id = `+strconv.FormatInt(waiting.ID, 10))
-	job, ok, err := env.server.claimNextQueuedWorkflowJob(ctx, "ranking-test-runner")
-	if err != nil || !ok || job.WorkerType != rankingPullWorkerType {
-		t.Fatalf("claim = %+v %v %v", job, ok, err)
-	}
-	failingOrder := env.rankingVariant(t, requested, rankingReleaseWindow, "")
-	puller := &fakeRankingPuller{
-		pulls:       map[int64]rankingPull{due.ID: rankingItems("RJ00000010", "RJ00000011"), requested.ID: rankingItems("RJ00000012")},
-		errs:        map[int64]error{waiting.ID: errors.New("example provider failure")},
-		variantErrs: map[int64]error{failingOrder.ID: errors.New("example order failure")},
-	}
-	if err := env.server.executeRankingPullJobWith(ctx, job, puller, func() time.Time { return now }); err != nil {
-		t.Fatal(err)
-	}
-	// Each list is pulled in every one of its orders.
-	if got := len(puller.seen); got != 12 {
-		t.Fatalf("pulled orders = %v, want the four orders of the due, newly due, and requested lists", puller.seen)
-	}
-	if status := env.scalar(t, "SELECT status FROM workflow_run WHERE id = ?", queued.RunID); status.String != "partial" {
-		t.Fatalf("run status = %v", status)
-	}
-	type schedule struct {
-		next, requested sql.NullString
-		failures        int
-		status          string
-	}
-	read := func(id int64) schedule {
-		var value schedule
-		if err := env.db.QueryRow("SELECT next_pull_at, pull_requested_at, failure_count, last_status FROM ranking_list WHERE id = ?", id).Scan(&value.next, &value.requested, &value.failures, &value.status); err != nil {
-			t.Fatal(err)
-		}
-		return value
-	}
-	if got := read(due.ID); got.next.String != formatWorkflowTimestamp(now.Add(30*time.Minute)) || got.failures != 0 || got.status != "succeeded" {
-		t.Fatalf("due list = %+v", got)
-	}
-	if got := read(waiting.ID); got.next.String != formatWorkflowTimestamp(now.Add(time.Hour)) || got.failures != 1 || got.status != "failed" {
-		t.Fatalf("failed list = %+v", got)
-	}
-	if got := read(requested.ID); got.next.Valid || got.requested.Valid || got.failures != 1 || got.status != "partial" {
-		t.Fatalf("partly failed list = %+v", got)
-	}
-	if got := read(off.ID); got.status != "" || got.next.String != past {
-		t.Fatalf("switched-off list = %+v", got)
-	}
-	// One failed order keeps its last snapshot; the other orders are recorded.
-	statuses := env.scalar(t, `SELECT group_concat(release_window || '/' || sort || '=' || last_status, ',') FROM (
-		SELECT * FROM ranking_variant WHERE ranking_list_id = ? ORDER BY sort, release_window)`, requested.ID)
-	if statuses.String != "/=succeeded,30d/=failed,/sale=succeeded,30d/sale=succeeded" {
-		t.Fatalf("order statuses = %s", statuses.String)
-	}
-	if snapshots := env.scalar(t, `SELECT COUNT(*) FROM ranking_snapshot AS snapshot
-		INNER JOIN ranking_variant AS variant ON variant.id = snapshot.ranking_variant_id WHERE variant.ranking_list_id = ?`, requested.ID); snapshots.String != "3" {
-		t.Fatalf("snapshots of the partly failed list = %s", snapshots.String)
-	}
-	// The dispatcher's next run is the earliest due list.
-	next := env.scalar(t, `SELECT trigger.next_run_at FROM workflow_trigger AS trigger
-		INNER JOIN workflow_definition AS definition ON definition.id = trigger.workflow_definition_id
-		WHERE definition.code = ?`, dlsiteRankingWorkflowCode)
-	if next.String != formatWorkflowTimestamp(now.Add(30*time.Minute)) {
-		t.Fatalf("dispatcher next run = %v", next)
-	}
-}
-
 type fakeDLsiteRankings struct {
 	options []dlsite.RankingOptions
 }
@@ -568,19 +373,19 @@ func (rankings *fakeDLsiteRankings) FetchVoiceRanking(_ context.Context, options
 func TestDLsiteRankingPullAsksForEachOrder(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
-	day := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
+	day := env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true)
 	env.exec(t, `UPDATE ranking_list SET depth = 10 WHERE id = `+strconv.FormatInt(day.ID, 10))
 	day = env.rankingList(t, day.ID)
 	annual := env.addAnnualRankingList(t, 2025, false)
-	total := env.addRankingList(t, rankingProviderDLsite, nil, "total", true)
+	total := env.addRankingList(t, ranking.ProviderDLsite, nil, "total", true)
 	if len(total.Variants) != 2 {
 		t.Fatalf("all-time orders = %+v", total.Variants)
 	}
 	rankings := &fakeDLsiteRankings{}
-	puller := serverRankingPuller{server: env.server, dlsite: rankings}
-	for _, list := range []rankingList{day, annual, total} {
+	puller := rankingPuller{server: env.server, dlsite: rankings}
+	for _, list := range []ranking.List{day, annual, total} {
 		for _, variant := range list.Variants {
-			pull, err := puller.pull(context.Background(), list, variant)
+			pull, err := puller.Pull(context.Background(), list, variant)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -599,69 +404,6 @@ func TestDLsiteRankingPullAsksForEachOrder(t *testing.T) {
 	}
 }
 
-func TestRankingListsFollowTheFixedChipOrder(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	env.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled, priority) VALUES
-		(8, 'remote_a', 'Example Remote A', 'kikoeru_compatible', 1, 20),
-		(9, 'remote_b', 'Example Remote B', 'kikoeru_compatible', 1, 10)`)
-	env.addRankingList(t, rankingProviderDLsite, nil, "total", true)
-	env.addRankingList(t, rankingProviderRemote, 8, "", true)
-	env.addAnnualRankingList(t, 2025, false)
-	env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
-	env.addRankingList(t, rankingProviderRemote, 9, "", true)
-	env.addAnnualRankingList(t, 2026, true)
-	env.addRankingList(t, rankingProviderDLsite, nil, "month", true)
-	env.addRankingList(t, rankingProviderDLsite, nil, "week", true)
-	lists, err := env.server.loadRankingLists(context.Background(), env.adminID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := []string{}
-	for _, list := range lists {
-		switch {
-		case list.Provider == rankingProviderRemote:
-			got = append(got, list.SourceName)
-		case list.Period == "year":
-			got = append(got, strconv.Itoa(list.Year))
-		default:
-			got = append(got, list.Period)
-		}
-	}
-	want := "day,week,month,2026,2025,total,Example Remote B,Example Remote A"
-	if strings.Join(got, ",") != want {
-		t.Fatalf("order = %s, want %s", strings.Join(got, ","), want)
-	}
-}
-
-func TestRankingRetriesBackOffWithinTheListInterval(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC)
-	week := rankingList{Period: "week", AutoRefresh: true, RefreshIntervalMinutes: 6 * 60}
-	for failures, want := range map[int]time.Duration{1: time.Hour, 2: 2 * time.Hour, 9: 6 * time.Hour} {
-		if got := rankingRetryPullAt(week, failures, now); got == nil || !got.Equal(now.Add(want)) {
-			t.Errorf("after %d failures retry = %v, want %v", failures, got, now.Add(want))
-		}
-	}
-	quick := rankingList{Period: "day", AutoRefresh: true, RefreshIntervalMinutes: 20}
-	if got := rankingRetryPullAt(quick, 1, now); !got.Equal(now.Add(20 * time.Minute)) {
-		t.Errorf("a 20-minute list retries after %v", got)
-	}
-	if got := rankingRetryPullAt(rankingList{Period: "day", RefreshIntervalMinutes: 60}, 1, now); got != nil {
-		t.Errorf("a list without automatic pulls retries at %v", got)
-	}
-	// An annual list without automatic pulls waits for its final pull, and
-	// retries a failed final pull.
-	annual := rankingList{Period: "year", Year: 2026, RefreshIntervalMinutes: 7 * 24 * 60}
-	if got := rankingRetryPullAt(annual, 1, now); !got.Equal(rankingFinalPullAt(2026)) {
-		t.Errorf("annual retry before the final pull = %v", got)
-	}
-	afterYear := time.Date(2027, time.January, 5, 0, 0, 0, 0, time.UTC)
-	if got := rankingRetryPullAt(annual, 2, afterYear); !got.Equal(afterYear.Add(2 * time.Hour)) {
-		t.Errorf("final pull retry = %v", got)
-	}
-}
-
 func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
@@ -677,20 +419,20 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 			(10, 'https://c.example.invalid', 'https://c.example.invalid/api')`,
 	)
 	past := formatWorkflowTimestamp(time.Now().UTC().Add(-time.Minute))
-	for _, list := range []rankingList{
-		env.addRankingList(t, rankingProviderDLsite, nil, "day", true),
-		env.addRankingList(t, rankingProviderDLsite, nil, "week", true),
-		env.addRankingList(t, rankingProviderRemote, 8, "", true),
-		env.addRankingList(t, rankingProviderRemote, 9, "", true),
-		env.addRankingList(t, rankingProviderRemote, 10, "", true),
+	for _, list := range []ranking.List{
+		env.addRankingList(t, ranking.ProviderDLsite, nil, "day", true),
+		env.addRankingList(t, ranking.ProviderDLsite, nil, "week", true),
+		env.addRankingList(t, ranking.ProviderRemote, 8, "", true),
+		env.addRankingList(t, ranking.ProviderRemote, 9, "", true),
+		env.addRankingList(t, ranking.ProviderRemote, 10, "", true),
 	} {
 		env.exec(t, `UPDATE ranking_list SET next_pull_at = '`+past+`' WHERE id = `+strconv.FormatInt(list.ID, 10))
 	}
-	if err := env.server.ensureRankingDispatchers(ctx); err != nil {
+	if err := env.server.rankings.EnsureDispatchers(ctx); err != nil {
 		t.Fatal(err)
 	}
 	dispatchers := map[string]workflowTriggerRecord{}
-	for _, code := range rankingWorkflowCodes {
+	for _, code := range []string{ranking.DLsiteWorkflowCode, ranking.RemoteWorkflowCode} {
 		id, _ := strconv.ParseInt(env.scalar(t, `SELECT trigger.id FROM workflow_trigger AS trigger
 			INNER JOIN workflow_definition AS definition ON definition.id = trigger.workflow_definition_id
 			WHERE definition.code = ? AND trigger.trigger_type = 'schedule'`, code).String, 10, 64)
@@ -701,11 +443,7 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 		if trigger.NextRunAt == nil || *trigger.NextRunAt > formatWorkflowTimestamp(time.Now().UTC()) {
 			t.Fatalf("%s dispatcher is not due: %v", code, trigger.NextRunAt)
 		}
-		definition, err := env.server.loadWorkflowDefinition(ctx, trigger.WorkflowDefinitionID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := env.server.dispatchRankingTrigger(ctx, definition, trigger); err != nil {
+		if err := env.server.rankings.Dispatch(ctx, code, trigger.ID); err != nil {
 			t.Fatal(err)
 		}
 		dispatchers[code] = trigger
@@ -729,9 +467,9 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 	}
 	_ = rows.Close()
 	want := []string{
-		dlsiteRankingWorkflowCode + ":0:metadata:provider",
-		remoteRankingWorkflowCode + ":8:" + sourceResourceKey("https://a.example.invalid/api"),
-		remoteRankingWorkflowCode + ":9:" + sourceResourceKey("https://b.example.invalid/api"),
+		ranking.DLsiteWorkflowCode + ":0:metadata:provider",
+		ranking.RemoteWorkflowCode + ":8:" + sourceResourceKey("https://a.example.invalid/api"),
+		ranking.RemoteWorkflowCode + ":9:" + sourceResourceKey("https://b.example.invalid/api"),
 	}
 	if strings.Join(runs, ",") != strings.Join(want, ",") {
 		t.Fatalf("runs = %v, want %v", runs, want)
@@ -743,7 +481,7 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 		}
 	}
 	// A manual refresh while a target's run is queued joins that run.
-	results, err := env.server.requestRankingPulls(ctx, nil, env.adminID, "manual_run")
+	results, err := env.server.rankings.RequestPulls(ctx, nil, env.adminID, "manual_run")
 	if err != nil || len(results) != 3 {
 		t.Fatalf("manual refresh = %+v %v", results, err)
 	}
@@ -751,126 +489,13 @@ func TestRankingDispatchQueuesOneRunPerProviderAndSource(t *testing.T) {
 		t.Fatalf("runs after the manual refresh = %s", count.String)
 	}
 	// The dispatchers are scheduled here, not on the Workflows page.
-	id := strconv.FormatInt(dispatchers[dlsiteRankingWorkflowCode].ID, 10)
+	id := strconv.FormatInt(dispatchers[ranking.DLsiteWorkflowCode].ID, 10)
 	if response := env.request(t, env.adminID, http.MethodDelete, "/api/workflow-triggers/"+id, nil, env.server.deleteWorkflowTrigger, "id", id); response.Code != http.StatusConflict {
 		t.Fatalf("delete dispatcher = %d", response.Code)
 	}
-	update := map[string]any{"workflowDefinitionId": dispatchers[dlsiteRankingWorkflowCode].WorkflowDefinitionID, "triggerType": "schedule", "displayName": "Paused", "enabled": false, "scheduleJson": "{}", "configJson": "{}"}
+	update := map[string]any{"workflowDefinitionId": dispatchers[ranking.DLsiteWorkflowCode].WorkflowDefinitionID, "triggerType": "schedule", "displayName": "Paused", "enabled": false, "scheduleJson": "{}", "configJson": "{}"}
 	if response := env.request(t, env.adminID, http.MethodPut, "/api/workflow-triggers/"+id, update, env.server.updateWorkflowTrigger, "id", id); response.Code != http.StatusConflict {
 		t.Fatalf("pause dispatcher = %d %s", response.Code, response.Body.String())
-	}
-}
-
-func TestAnnualRankingFinalizesWhenEveryOrderHasTheFinalPull(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	list := env.addAnnualRankingList(t, 2026, true)
-	env.exec(t, `UPDATE ranking_list SET follow_current_year = 1, pull_requested_at = '2027-01-01 00:00:00' WHERE id = `+strconv.FormatInt(list.ID, 10))
-	sales := env.rankingVariant(t, list, "", rankingSortSales)
-	puller := &fakeRankingPuller{pulls: map[int64]rankingPull{list.ID: rankingItems("RJ00000020", "RJ00000021")}}
-
-	// 23:00 on 2 January in Japan: the year is still being settled, so the
-	// next pull is the final one on 3 January rather than a week later.
-	env.runRankingPull(t, puller, time.Date(2027, time.January, 2, 14, 0, 0, 0, time.UTC))
-	if pulled := env.rankingList(t, list.ID); pulled.FinalAt != nil || pulled.NextPullAt == nil || *pulled.NextPullAt != "2027-01-02 15:00:00" {
-		t.Fatalf("list before 3 January = %+v, want the final pull at midnight in Japan", pulled)
-	}
-	// A final pull with one order failing leaves the year open and retries.
-	finalPull := time.Date(2027, time.January, 2, 15, 0, 0, 0, time.UTC)
-	puller.variantErrs = map[int64]error{sales.ID: errors.New("example provider failure")}
-	env.runRankingPull(t, puller, finalPull)
-	if partial := env.rankingList(t, list.ID); partial.FinalAt != nil || partial.LastStatus != "partial" || partial.NextPullAt == nil || *partial.NextPullAt != "2027-01-02 16:00:00" {
-		t.Fatalf("partly failed final pull = %+v", partial)
-	}
-	puller.variantErrs = nil
-	runID := env.runRankingPull(t, puller, finalPull.Add(time.Hour))
-	finished := env.rankingList(t, list.ID)
-	if finished.FinalAt == nil || finished.NextPullAt != nil {
-		t.Fatalf("finalized list = %+v", finished)
-	}
-	for _, variant := range finished.Variants {
-		if variant.LastStatus != "succeeded" || variant.LastPulledAt == nil || *variant.LastPulledAt < formatWorkflowTimestamp(finalPull) {
-			t.Fatalf("order without the final pull = %+v", variant)
-		}
-	}
-	var summary rankingRunResult
-	if err := json.Unmarshal([]byte(env.scalar(t, "SELECT summary_json FROM workflow_run WHERE id = ?", runID).String), &summary); err != nil {
-		t.Fatal(err)
-	}
-	if len(summary.Lists) != 2 || !summary.Lists[0].Final || !summary.Lists[1].Final || summary.Status != "succeeded" {
-		t.Fatalf("final run = %+v", summary)
-	}
-	var depth, interval, orders int
-	var autoRefresh, follow bool
-	var requested sql.NullString
-	if err := env.db.QueryRow(`SELECT depth, auto_refresh, refresh_interval_minutes, follow_current_year, pull_requested_at,
-		(SELECT COUNT(*) FROM ranking_variant WHERE ranking_list_id = ranking_list.id)
-		FROM ranking_list WHERE period = 'year' AND year = 2027`).Scan(&depth, &autoRefresh, &interval, &follow, &requested, &orders); err != nil {
-		t.Fatal(err)
-	}
-	if depth != 50 || !autoRefresh || interval != 10080 || !follow || !requested.Valid || orders != 2 {
-		t.Fatalf("followed year = depth %d auto %v interval %d follow %v requested %v orders %d", depth, autoRefresh, interval, follow, requested, orders)
-	}
-	autoRefresh = true
-	if _, err := applyRankingListUpdate(finished, rankingListUpdate{AutoRefresh: &autoRefresh}, time.Now()); err == nil {
-		t.Fatal("a finalized list accepted a schedule")
-	}
-
-	// A past year is pulled once and finalized at once.
-	past := env.addAnnualRankingList(t, 2020, false)
-	if outcome := env.record(t, past, rankingItems("RJ00000030"), time.Now().UTC()); !outcome.Final {
-		t.Fatalf("past year pull = %+v", outcome)
-	}
-	// Re-pulling a finalized list with the same order adds no snapshot.
-	env.record(t, past, rankingItems("RJ00000030"), time.Now().UTC())
-	if count := env.scalar(t, "SELECT COUNT(*) FROM ranking_snapshot WHERE ranking_variant_id = ?", env.rankingVariant(t, past, "", "").ID); count.String != "1" {
-		t.Fatalf("finalized snapshots = %s", count.String)
-	}
-}
-
-func TestAnnualRankingYearsFollowJapanTime(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	newYearInJapan := time.Date(2026, time.December, 31, 15, 30, 0, 0, time.UTC)
-	current, err := env.server.normalizeRankingListRequest(context.Background(), rankingListRequest{Provider: rankingProviderDLsite, Period: "year", Year: 2027}, newYearInJapan)
-	if err != nil || !*current.AutoRefresh || current.RefreshIntervalMinutes != 7*24*60 {
-		t.Fatalf("current year = %+v %v", current, err)
-	}
-	previous, err := env.server.normalizeRankingListRequest(context.Background(), rankingListRequest{Provider: rankingProviderDLsite, Period: "year", Year: 2026}, newYearInJapan)
-	if err != nil || *previous.AutoRefresh || previous.FollowCurrentYear || !current.FollowCurrentYear {
-		t.Fatalf("a past year is scheduled or continues: %+v %v", previous, err)
-	}
-	if _, err := env.server.normalizeRankingListRequest(context.Background(), rankingListRequest{Provider: rankingProviderDLsite, Period: "year", Year: 2028}, newYearInJapan); err == nil {
-		t.Fatal("a future year was accepted")
-	}
-	if got := rankingFinalPullAt(2026); !got.Equal(time.Date(2027, time.January, 3, 0, 0, 0, 0, time.FixedZone("JST", 9*60*60))) {
-		t.Fatalf("final pull = %v", got)
-	}
-}
-
-func TestPastAnnualRankingFinalizesWithoutAddingTheYearInProgress(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	ctx := context.Background()
-	now := time.Now().UTC()
-	request, err := env.server.normalizeRankingListRequest(ctx, rankingListRequest{Provider: rankingProviderDLsite, Period: "year", Year: 2020}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := env.server.insertRankingList(ctx, request, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	past := env.rankingList(t, id)
-	follow := true
-	if _, err := applyRankingListUpdate(past, rankingListUpdate{FollowCurrentYear: &follow}, now); err == nil {
-		t.Fatal("a past year accepted following the current year")
-	}
-	if outcome := env.record(t, past, rankingItems("RJ00000030"), now); !outcome.Final {
-		t.Fatalf("past year pull = %+v", outcome)
-	}
-	if count := env.scalar(t, "SELECT COUNT(*) FROM ranking_list WHERE period = 'year' AND year <> 2020"); count.String != "0" {
-		t.Fatalf("a finalized past year added %s lists", count.String)
 	}
 }
 
@@ -893,11 +518,11 @@ func TestRemoteRankingPullSkipsCodelessWorksAndProxiesCovers(t *testing.T) {
 	if _, err := env.db.Exec(`INSERT INTO file_source_endpoint (file_source_id, base_url, api_url) VALUES (8, ?, ?)`, remoteServer.URL, remoteServer.URL); err != nil {
 		t.Fatal(err)
 	}
-	list := env.addRankingList(t, rankingProviderRemote, 8, "", true)
+	list := env.addRankingList(t, ranking.ProviderRemote, 8, "", true)
 	if len(list.Variants) != 1 {
 		t.Fatalf("remote orders = %+v", list.Variants)
 	}
-	pull, err := serverRankingPuller{server: env.server}.pull(context.Background(), list, list.Variants[0])
+	pull, err := rankingPuller{server: env.server}.Pull(context.Background(), list, list.Variants[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -912,7 +537,7 @@ func TestRemoteRankingPullSkipsCodelessWorksAndProxiesCovers(t *testing.T) {
 	}
 
 	env.exec(t, `UPDATE file_source SET enabled = 0 WHERE id = 8`)
-	if _, err := (serverRankingPuller{server: env.server}).pull(context.Background(), list, list.Variants[0]); !errors.Is(err, errRankingSourceUnavailable) {
+	if _, err := (rankingPuller{server: env.server}).Pull(context.Background(), list, list.Variants[0]); !errors.Is(err, ranking.ErrSourceUnavailable) {
 		t.Fatalf("disabled source pull = %v", err)
 	}
 	if page := env.rankingPage(t, env.adminID, list, nil); len(page.Items) != 2 || page.List.SourceAvailable {
@@ -923,7 +548,7 @@ func TestRemoteRankingPullSkipsCodelessWorksAndProxiesCovers(t *testing.T) {
 func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 	t.Parallel()
 	env := newSubscriptionTestEnv(t)
-	if err := env.server.ensureRankingDispatchers(context.Background()); err != nil {
+	if err := env.server.rankings.EnsureDispatchers(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	contributor := env.addUser(t, "ranking-contributor", "contributor")
@@ -951,8 +576,8 @@ func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 		}
 	}
 	type createdBody struct {
-		List  rankingList `json:"list"`
-		RunID int64       `json:"runId"`
+		List  ranking.List `json:"list"`
+		RunID int64        `json:"runId"`
 	}
 	create := func(request map[string]any) createdBody {
 		t.Helper()
@@ -967,10 +592,10 @@ func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 		return body
 	}
 	body := create(map[string]any{"provider": "dlsite", "period": "day"})
-	if body.RunID <= 0 || body.List.Depth != rankingDefaultDepth || body.List.RefreshIntervalMinutes != 60 || !body.List.AutoRefresh || !body.List.PullRequested || len(body.List.Variants) != 4 {
+	if body.RunID <= 0 || body.List.Depth != ranking.DefaultDepth || body.List.RefreshIntervalMinutes != 60 || !body.List.AutoRefresh || !body.List.PullRequested || len(body.List.Variants) != 4 {
 		t.Fatalf("created = %+v", body)
 	}
-	if run := env.scalar(t, "SELECT workflow_code FROM workflow_run WHERE id = ?", body.RunID); run.String != dlsiteRankingWorkflowCode {
+	if run := env.scalar(t, "SELECT workflow_code FROM workflow_run WHERE id = ?", body.RunID); run.String != ranking.DLsiteWorkflowCode {
 		t.Fatalf("first pull run = %v", run)
 	}
 	if allTime := create(map[string]any{"provider": "dlsite", "period": "total"}); allTime.List.RefreshIntervalMinutes != 7*24*60 || len(allTime.List.Variants) != 2 {
@@ -1013,7 +638,7 @@ func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 	if response := env.request(t, env.adminID, http.MethodPut, "/api/rankings/retention", map[string]any{"fullDays": 14, "dailyDays": 0}, env.server.updateRankingRetention); response.Code != http.StatusOK {
 		t.Fatalf("keep daily forever = %d %s", response.Code, response.Body.String())
 	}
-	if retention := env.server.rankingRetentionSettings(context.Background()); retention != (rankingRetention{FullDays: 14, DailyDays: 0}) {
+	if retention := env.server.rankingRetention(context.Background()); retention != (ranking.Retention{FullDays: 14, DailyDays: 0}) {
 		t.Fatalf("retention = %+v", retention)
 	}
 	if response := env.request(t, env.adminID, http.MethodDelete, "/api/rankings/"+id, nil, env.server.deleteRanking, "id", id); response.Code != http.StatusOK {
@@ -1021,91 +646,6 @@ func TestRankingConfigurationNeedsMetadataSync(t *testing.T) {
 	}
 	if orders := env.scalar(t, "SELECT COUNT(*) FROM ranking_variant WHERE ranking_list_id = ?", body.List.ID); orders.String != "0" {
 		t.Fatalf("orders of a deleted list = %s", orders.String)
-	}
-}
-
-func TestRankingRetentionKeepsDaysAndProtectedSnapshots(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	now := time.Date(2026, time.October, 25, 3, 0, 0, 0, time.UTC)
-	trackedList := env.addRankingList(t, rankingProviderDLsite, nil, "day", true)
-	finishedList := env.addAnnualRankingList(t, 2020, false)
-	env.exec(t, `UPDATE ranking_list SET final_at = '2021-01-03 00:00:00' WHERE id = `+strconv.FormatInt(finishedList.ID, 10))
-	tracked := env.rankingVariant(t, trackedList, "", "")
-	trackedSales := env.rankingVariant(t, trackedList, "", rankingSortSales)
-	finished := env.rankingVariant(t, finishedList, "", "")
-	snapshot := func(variant rankingVariant, hash, pulledAt string, codes ...string) {
-		t.Helper()
-		result, err := env.db.Exec(`INSERT INTO ranking_snapshot (ranking_variant_id, pulled_at, confirmed_until, item_count, content_hash) VALUES (?, ?, ?, ?, ?)`,
-			variant.ID, pulledAt, pulledAt, len(codes), hash)
-		if err != nil {
-			t.Fatal(err)
-		}
-		id, _ := result.LastInsertId()
-		for index, code := range codes {
-			env.exec(t, `INSERT INTO ranking_snapshot_item (snapshot_id, rank, primary_code) VALUES (`+strconv.FormatInt(id, 10)+`, `+strconv.Itoa(index+1)+`, '`+code+`')`)
-			env.exec(t, `INSERT INTO ranking_entry (ranking_variant_id, primary_code, first_seen_at, streak_started_at, last_seen_at, best_rank)
-				VALUES (`+strconv.FormatInt(variant.ID, 10)+`, '`+code+`', '`+pulledAt+`', '`+pulledAt+`', '`+pulledAt+`', 1) ON CONFLICT DO NOTHING`)
-		}
-	}
-	// One order replaced beyond the daily retention, one still in effect a
-	// year ago, then three pulls on one day in Japan whose last is at 23:00
-	// there, and the next day at 01:00 there, both on one UTC day. The sales
-	// order's only snapshot is old but still its latest.
-	snapshot(tracked, "beyond-daily", "2023-01-01 00:00:00", "RJ00000040")
-	snapshot(trackedSales, "other-order", "2023-01-02 00:00:00", "RJ00000049")
-	snapshot(tracked, "in-effect-a-year-ago", "2023-01-05 00:00:00", "RJ00000041")
-	snapshot(tracked, "morning", "2026-06-01 01:00:00", "RJ00000042")
-	snapshot(tracked, "seen", "2026-06-01 05:00:00", "RJ00000043")
-	snapshot(tracked, "day-end", "2026-06-01 14:00:00", "RJ00000044")
-	snapshot(tracked, "next-day", "2026-06-01 16:00:00", "RJ00000045")
-	snapshot(tracked, "recent", "2026-10-20 00:00:00", "RJ00000046")
-	snapshot(tracked, "latest", "2026-10-24 00:00:00", "RJ00000046")
-	snapshot(finished, "final-a", "2021-01-02 00:00:00", "RJ00000047")
-	snapshot(finished, "final-b", "2021-01-02 01:00:00", "RJ00000048")
-	viewer := env.addUser(t, "ranking-history-viewer", "user")
-	env.exec(t, `INSERT INTO user_ranking_state (user_id, ranking_variant_id, seen_snapshot_id)
-		SELECT `+strconv.FormatInt(viewer, 10)+`, ranking_variant_id, id FROM ranking_snapshot WHERE content_hash = 'seen'`)
-
-	kept := func() string {
-		t.Helper()
-		rows, err := env.db.Query("SELECT content_hash FROM ranking_snapshot ORDER BY pulled_at, id")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = rows.Close() }()
-		hashes := []string{}
-		for rows.Next() {
-			var hash string
-			_ = rows.Scan(&hash)
-			hashes = append(hashes, hash)
-		}
-		return strings.Join(hashes, ",")
-	}
-	if count, err := env.server.countOldRankingSnapshots(context.Background(), now); err != nil || count != 2 {
-		t.Fatalf("removable = %d %v", count, err)
-	}
-	removed, err := env.server.cleanupOldRankingSnapshots(context.Background(), now)
-	if err != nil || removed != 2 {
-		t.Fatalf("removed = %d %v", removed, err)
-	}
-	if got, want := kept(), "final-a,final-b,other-order,in-effect-a-year-ago,seen,day-end,next-day,recent,latest"; got != want {
-		t.Fatalf("kept = %s, want %s", got, want)
-	}
-	entries := env.scalar(t, "SELECT group_concat(primary_code, ',') FROM (SELECT primary_code FROM ranking_entry ORDER BY primary_code)")
-	if entries.String != "RJ00000041,RJ00000043,RJ00000044,RJ00000045,RJ00000046,RJ00000047,RJ00000048,RJ00000049" {
-		t.Fatalf("entries = %s", entries.String)
-	}
-
-	// Keeping daily history forever keeps the last order of every day.
-	env.exec(t, `INSERT INTO ranking_snapshot (ranking_variant_id, pulled_at, confirmed_until, item_count, content_hash)
-		VALUES (`+strconv.FormatInt(tracked.ID, 10)+`, '2022-01-01 00:00:00', '2022-01-01 00:00:00', 0, 'old-day-end')`)
-	env.exec(t, `INSERT INTO app_setting (key, value_json) VALUES ('`+rankingDailyRetentionKey+`', '0')`)
-	if _, err := env.server.cleanupOldRankingSnapshots(context.Background(), now); err != nil {
-		t.Fatal(err)
-	}
-	if got := kept(); !strings.HasPrefix(got, "final-a,final-b,old-day-end,") {
-		t.Fatalf("forever kept = %s", got)
 	}
 }
 
@@ -1122,22 +662,22 @@ func TestDemoRankingsShowHistoryAndRefuseChanges(t *testing.T) {
 	if day := overview.Lists[0]; len(day.Variants) != 4 || !day.Variants[0].Unseen || day.Variants[1].Unseen {
 		t.Fatalf("demo day orders = %+v", day.Variants)
 	}
-	latest := env.rankingPage(t, env.adminID, rankingList{ID: 1}, nil)
+	latest := env.rankingPage(t, env.adminID, ranking.List{ID: 1}, nil)
 	if !latest.Demo || latest.Snapshot == nil || latest.PreviousSnapshot == nil || latest.Baseline == nil || latest.Baseline.Kind != "seen" || latest.Counts.New == 0 {
 		t.Fatalf("demo latest = %+v", latest)
 	}
-	history := env.rankingPage(t, env.adminID, rankingList{ID: 1}, url.Values{"at": {"2026-10-13T12:00:00Z"}})
+	history := env.rankingPage(t, env.adminID, ranking.List{ID: 1}, url.Values{"at": {"2026-10-13T12:00:00Z"}})
 	if history.Snapshot == nil || history.Snapshot.ID != latest.PreviousSnapshot.ID || history.Coverage == nil || history.Coverage.State != "confirmed" || history.NextSnapshot == nil {
 		t.Fatalf("demo history = %+v", history)
 	}
-	sales := env.rankingPage(t, env.adminID, rankingList{ID: 1}, url.Values{"release": {"30d"}, "sort": {"sale"}})
+	sales := env.rankingPage(t, env.adminID, ranking.List{ID: 1}, url.Values{"release": {"30d"}, "sort": {"sale"}})
 	if sales.Variant.ReleaseWindow != "30d" || sales.Variant.Sort != "sale" || sales.Snapshot == nil || sales.Snapshot.ID == latest.Snapshot.ID || sales.Items[0].Code == latest.Items[0].Code {
 		t.Fatalf("demo order = variant %+v snapshot %+v", sales.Variant, sales.Snapshot)
 	}
 	if response := env.request(t, env.adminID, http.MethodGet, "/api/rankings/3?release=30d", nil, server.getRanking, "id", "3"); response.Code != http.StatusBadRequest {
 		t.Fatalf("demo annual new releases = %d", response.Code)
 	}
-	if snapshots := env.rankingTimeline(t, rankingList{ID: 1}, "sort=sale"); len(snapshots.Snapshots) != 3 || !snapshots.Demo {
+	if snapshots := env.rankingTimeline(t, ranking.List{ID: 1}, "sort=sale"); len(snapshots.Snapshots) != 3 || !snapshots.Demo {
 		t.Fatalf("demo timeline = %+v", snapshots)
 	}
 	for _, attempt := range []struct {

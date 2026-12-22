@@ -10,6 +10,10 @@
 // not. Helpers are found from the code, not from a list, so a new wrapper
 // cannot hide the statements passed through it.
 //
+// Whatever the count, no string may name a table of a domain that has moved to
+// a package of its own (ownedTables): the handlers read and write those tables
+// only through that package.
+//
 // Run it from backend/:
 //
 //	go run ../scripts/check-httpapi-sql.go           # check
@@ -27,6 +31,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -41,6 +46,14 @@ var sqlMethods = map[string]bool{
 
 // sqlutilHelpers run the statement they are given.
 var sqlutilHelpers = map[string]bool{"InsertID": true, "SelectID": true}
+
+// ownedTables names, per internal package, the tables internal/httpapi may
+// reach only through that package. Add a domain's tables here when its last
+// statement leaves internal/httpapi, and never take one out again.
+var ownedTables = map[string][]string{
+	"personal": {"favorite_list", "favorite_list_item", "favorite_list_smart_tag", "favorite_list_smart_exclusion", "favorite_list_smart_seen"},
+	"ranking":  {"ranking_list", "ranking_variant", "ranking_snapshot", "ranking_snapshot_item", "ranking_entry", "user_ranking_state"},
+}
 
 type baseline struct {
 	CallSites int `json:"callSites"`
@@ -72,6 +85,14 @@ func main() {
 	if err != nil {
 		fail("read baseline %s: %v", *baselinePath, err)
 	}
+	mentions, err := ownedTableMentions(*dir, ownedTables)
+	if err != nil {
+		fail("find owned tables in %s: %v", *dir, err)
+	}
+	if len(mentions) > 0 {
+		fail("%s\nHandlers reach these tables only through the owning package; add what is missing to its store and call that;\n"+
+			"see backend/AGENTS.md#layering.", strings.Join(mentions, "\n"))
+	}
 
 	switch {
 	case total > recorded.CallSites:
@@ -102,10 +123,8 @@ type statementFunction struct {
 	params map[string]int
 }
 
-// countStatements counts, per non-test Go file in dir, the calls that run a
-// SQL statement, and returns the statement helpers it found on the way, each
-// with the position of its statement parameter.
-func countStatements(dir string) (map[string]int, map[string]int, error) {
+// parseSources parses the non-test Go files of dir, by slash-separated path.
+func parseSources(dir string) (*token.FileSet, map[string]*ast.File, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, nil, err
@@ -124,6 +143,66 @@ func countStatements(dir string) (map[string]int, map[string]int, error) {
 	}
 	if len(parsed) == 0 {
 		return nil, nil, fmt.Errorf("no Go files")
+	}
+	return fset, parsed, nil
+}
+
+// ownedTableMentions lists, in file order, each string of dir's non-test files
+// that names a table another package owns, as a whole word in any case. A
+// table name is found wherever a statement is put together, not only in the
+// call that runs it.
+func ownedTableMentions(dir string, owned map[string][]string) ([]string, error) {
+	fset, parsed, err := parseSources(dir)
+	if err != nil {
+		return nil, err
+	}
+	owner := map[string]string{}
+	names := []string{}
+	for pkg, tables := range owned {
+		for _, table := range tables {
+			owner[table] = pkg
+			names = append(names, table)
+		}
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	pattern := regexp.MustCompile(`(?i)\b(?:` + strings.Join(names, "|") + `)\b`)
+	paths := make([]string, 0, len(parsed))
+	for path := range parsed {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	found := []string{}
+	for _, path := range paths {
+		ast.Inspect(parsed[path], func(node ast.Node) bool {
+			literal, ok := node.(*ast.BasicLit)
+			if !ok || literal.Kind != token.STRING {
+				return true
+			}
+			seen := map[string]bool{}
+			for _, match := range pattern.FindAllStringIndex(literal.Value, -1) {
+				table := strings.ToLower(literal.Value[match[0]:match[1]])
+				if seen[table] {
+					continue
+				}
+				seen[table] = true
+				line := fset.Position(literal.Pos()).Line + strings.Count(literal.Value[:match[0]], "\n")
+				found = append(found, fmt.Sprintf("%s:%d names the table %s, which internal/%s owns.", path, line, table, owner[table]))
+			}
+			return true
+		})
+	}
+	return found, nil
+}
+
+// countStatements counts, per non-test Go file in dir, the calls that run a
+// SQL statement, and returns the statement helpers it found on the way, each
+// with the position of its statement parameter.
+func countStatements(dir string) (map[string]int, map[string]int, error) {
+	_, parsed, err := parseSources(dir)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var functions []statementFunction

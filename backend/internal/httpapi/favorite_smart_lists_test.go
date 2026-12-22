@@ -80,13 +80,13 @@ func callSmartListHandler(t *testing.T, handler http.HandlerFunc, method, target
 	return response.Code, response.Body.String()
 }
 
-func createSmartList(t *testing.T, server *Server, name, rule string) favoriteListResponse {
+func createSmartList(t *testing.T, server *Server, name, rule string) personal.FavoriteList {
 	t.Helper()
 	code, body := callSmartListHandler(t, server.createFavoriteList, http.MethodPost, "/api/favorite-lists", `{"name":"`+name+`","kind":"smart","rule":`+rule+`}`, smartListUser)
 	if code != http.StatusCreated {
 		t.Fatalf("create smart list status = %d, body = %s", code, body)
 	}
-	var list favoriteListResponse
+	var list personal.FavoriteList
 	if err := json.Unmarshal([]byte(body), &list); err != nil {
 		t.Fatal(err)
 	}
@@ -188,11 +188,11 @@ func TestSmartListShowsRuleMatchesAndHandEditsWithoutFavoritingMatches(t *testin
 	if code != http.StatusOK {
 		t.Fatalf("work lists status = %d, body = %s", code, body)
 	}
-	var lists []favoriteListResponse
+	var lists []personal.FavoriteList
 	if err := json.Unmarshal([]byte(body), &lists); err != nil {
 		t.Fatal(err)
 	}
-	index := slices.IndexFunc(lists, func(item favoriteListResponse) bool { return item.ID == list.ID })
+	index := slices.IndexFunc(lists, func(item personal.FavoriteList) bool { return item.ID == list.ID })
 	if index < 0 || !lists[index].Selected || !lists[index].MatchedByRule || lists[index].Rule == nil || lists[index].Rule.Require[0].Name != "Example Tag A" {
 		t.Fatalf("work lists = %#v", lists)
 	}
@@ -204,7 +204,7 @@ func TestSmartListShowsRuleMatchesAndHandEditsWithoutFavoritingMatches(t *testin
 	if err := json.Unmarshal([]byte(body), &lists); err != nil {
 		t.Fatal(err)
 	}
-	index = slices.IndexFunc(lists, func(item favoriteListResponse) bool { return item.ID == list.ID })
+	index = slices.IndexFunc(lists, func(item personal.FavoriteList) bool { return item.ID == list.ID })
 	if index < 0 || !lists[index].Selected || lists[index].MatchedByRule {
 		t.Fatalf("a hand-added work reports a rule match: %#v", lists)
 	}
@@ -225,7 +225,7 @@ func TestWorkCardsNameHandAddedListsBeforeRuleMatches(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create list status = %d, body = %s", code, body)
 	}
-	var userList favoriteListResponse
+	var userList personal.FavoriteList
 	if err := json.Unmarshal([]byte(body), &userList); err != nil {
 		t.Fatal(err)
 	}

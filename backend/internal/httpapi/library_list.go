@@ -7,6 +7,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/demopresentation"
 	"github.com/yexca/kikoto/backend/internal/library"
+	"github.com/yexca/kikoto/backend/internal/personal"
 )
 
 func (s *Server) scanLibraryWorkRows(ctx context.Context, userID int64, rows []library.RawWork, canonicalFiltered bool, includeRecommendation ...bool) ([]libraryWorkSummary, error) {
@@ -197,42 +198,42 @@ func (s *Server) seriesTitleIDForWork(ctx context.Context, code string) string {
 }
 
 type libraryWorkSummary struct {
-	ID                     int64                `json:"id"`
-	PrimaryCode            string               `json:"primaryCode"`
-	Title                  string               `json:"title"`
-	TitleSource            string               `json:"titleSource,omitempty"`
-	AgeRating              string               `json:"ageRating"`
-	CreatedAt              string               `json:"createdAt"`
-	UpdatedAt              string               `json:"updatedAt"`
-	ReleaseDate            *string              `json:"releaseDate"`
-	CoverURL               string               `json:"coverUrl"`
-	DLsiteURL              string               `json:"dlsiteUrl"`
-	Circle                 string               `json:"circle"`
-	CircleExternalID       string               `json:"circleExternalId"`
-	Rating                 *float64             `json:"rating"`
-	RatingCount            *int64               `json:"ratingCount"`
-	Sales                  *int64               `json:"sales"`
-	HasLyrics              bool                 `json:"hasLyrics,omitempty"`
-	RegularPrice           *int64               `json:"regularPrice"`
-	Price                  *int64               `json:"price"`
-	PriceCurrency          string               `json:"priceCurrency"`
-	PermanentlyFree        *bool                `json:"permanentlyFree"`
-	Tags                   []string             `json:"tags"`
-	UserTags               []workUserTag        `json:"userTags"`
-	VoiceActors            []string             `json:"voiceActors"`
-	VoiceCredits           []voiceCredit        `json:"voiceCredits"`
-	Series                 string               `json:"series"`
-	SeriesTitleID          string               `json:"seriesTitleId"`
-	TrackCount             int64                `json:"trackCount"`
-	AvailableLocations     int64                `json:"availableLocations"`
-	Availability           []string             `json:"availability"`
-	SourcePresence         []sourcePresenceItem `json:"sourcePresence"`
-	Progress               workProgressSummary  `json:"progress"`
-	ListeningStatus        string               `json:"listeningStatus"`
-	Favorite               bool                 `json:"favorite"`
-	MemberLists            []workMemberList     `json:"memberLists,omitempty"`
-	UserRating             *int                 `json:"userRating"`
-	RecommendScore         int                  `json:"recommendScore"`
+	ID                     int64                       `json:"id"`
+	PrimaryCode            string                      `json:"primaryCode"`
+	Title                  string                      `json:"title"`
+	TitleSource            string                      `json:"titleSource,omitempty"`
+	AgeRating              string                      `json:"ageRating"`
+	CreatedAt              string                      `json:"createdAt"`
+	UpdatedAt              string                      `json:"updatedAt"`
+	ReleaseDate            *string                     `json:"releaseDate"`
+	CoverURL               string                      `json:"coverUrl"`
+	DLsiteURL              string                      `json:"dlsiteUrl"`
+	Circle                 string                      `json:"circle"`
+	CircleExternalID       string                      `json:"circleExternalId"`
+	Rating                 *float64                    `json:"rating"`
+	RatingCount            *int64                      `json:"ratingCount"`
+	Sales                  *int64                      `json:"sales"`
+	HasLyrics              bool                        `json:"hasLyrics,omitempty"`
+	RegularPrice           *int64                      `json:"regularPrice"`
+	Price                  *int64                      `json:"price"`
+	PriceCurrency          string                      `json:"priceCurrency"`
+	PermanentlyFree        *bool                       `json:"permanentlyFree"`
+	Tags                   []string                    `json:"tags"`
+	UserTags               []workUserTag               `json:"userTags"`
+	VoiceActors            []string                    `json:"voiceActors"`
+	VoiceCredits           []voiceCredit               `json:"voiceCredits"`
+	Series                 string                      `json:"series"`
+	SeriesTitleID          string                      `json:"seriesTitleId"`
+	TrackCount             int64                       `json:"trackCount"`
+	AvailableLocations     int64                       `json:"availableLocations"`
+	Availability           []string                    `json:"availability"`
+	SourcePresence         []sourcePresenceItem        `json:"sourcePresence"`
+	Progress               workProgressSummary         `json:"progress"`
+	ListeningStatus        string                      `json:"listeningStatus"`
+	Favorite               bool                        `json:"favorite"`
+	MemberLists            []personal.WorkFavoriteList `json:"memberLists,omitempty"`
+	UserRating             *int                        `json:"userRating"`
+	RecommendScore         int                         `json:"recommendScore"`
 	mediaWorkID            int64
 	availableLocationTypes string
 	fallbackEditionCodes   []string

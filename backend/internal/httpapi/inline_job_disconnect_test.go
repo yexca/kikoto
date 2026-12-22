@@ -20,7 +20,7 @@ func TestInlineJobReturnsToTheQueueWhenItsRequestEnds(t *testing.T) {
 		`INSERT INTO workflow_job (id, workflow_run_id, workflow_node_run_id, worker_type, status, recoverable, max_retries) VALUES (1, 1, 1, 'media_cache_limit_cleanup', 'queued', 1, 3)`,
 	)
 	requestCtx, endRequest := context.WithCancel(context.Background())
-	_, stop, err := server.leaseInlineWorkflowJob(requestCtx, workflowJobRecord{ID: 1, RunID: 1, NodeRunID: 1})
+	_, _, stop, err := server.leaseInlineWorkflowJob(requestCtx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

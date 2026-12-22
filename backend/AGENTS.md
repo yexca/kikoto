@@ -31,6 +31,10 @@ httpapi composition -> domain packages -> shared helpers -> primitives
   queries in a domain package and never raise the baseline. After an
   extraction, run `make backend-sql-ratchet-lower` and commit the lower
   baseline with it.
+- The same check fails when `internal/httpapi` names a table in `ownedTables`
+  of `scripts/check-httpapi-sql.go`. Add the query to the owning package, such
+  as `internal/ranking` or `internal/personal`; never remove a table from the
+  list.
 - Rationale and package map:
   [Code Organization](../docs/architecture/backend/stack-and-packages.md#code-organization),
   [Main Packages](../docs/architecture/backend/stack-and-packages.md#main-packages),
