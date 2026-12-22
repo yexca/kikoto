@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { cn } from "@/lib/tailwindClassNames";
@@ -40,6 +40,8 @@ export function FloatingSelect({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [open, setOpen] = useState(false);
+  const listboxId = useId();
+  const listboxOpen = open && !disabled;
   const selectedIndex = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -118,8 +120,9 @@ export function FloatingSelect({
         type="button"
         role="combobox"
         aria-label={ariaLabel}
-        aria-expanded={open}
+        aria-expanded={listboxOpen}
         aria-haspopup="listbox"
+        aria-controls={listboxOpen ? listboxId : undefined}
         aria-busy={ariaBusy}
         aria-invalid={ariaInvalid}
         data-player-no-drag
@@ -135,7 +138,7 @@ export function FloatingSelect({
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>
       <AnchoredPopover
-        open={open && !disabled}
+        open={listboxOpen}
         anchorRef={anchorRef}
         align="start"
         gap={4}
@@ -145,7 +148,13 @@ export function FloatingSelect({
         onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}
         className={cn("w-max min-w-0 overflow-hidden p-1", contentClassName)}
       >
-        <div role="listbox" aria-label={ariaLabel} data-player-no-drag className="max-h-[inherit] overflow-y-auto">
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={ariaLabel}
+          data-player-no-drag
+          className="max-h-[inherit] overflow-y-auto"
+        >
           {options.map((option, index) => (
             <button
               key={option.value}

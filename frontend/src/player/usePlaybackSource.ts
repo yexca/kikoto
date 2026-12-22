@@ -192,6 +192,7 @@ export function usePlaybackSource(
       refs.unappliedStartRef.current = null;
       refs.restoredMediaItemRef.current = currentPlaybackInstanceKey;
     }
+    return undefined;
   }, [
     audioElementKey,
     playbackMode,

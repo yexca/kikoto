@@ -238,7 +238,6 @@ export function PersistedWorkDetailController({
     persistedMediaTreeInput({
       mediaLoading: mediaLoading || editionLoadingCode !== "",
       localDirectoryWork: editionLoadingCode ? null : localDirectoryWork,
-      work,
       selectedTrackedForked,
       selectedTrackedSourceID,
       selectedSource,

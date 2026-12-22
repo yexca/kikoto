@@ -77,12 +77,10 @@ function trackedPresenceBadge(item: SourcePresenceItem, availability: string, ha
 
 export function circleSourceBadges({
   local,
-  remote,
   cache,
   sourceTags = [],
 }: {
   local?: boolean;
-  remote?: boolean;
   cache?: boolean;
   sourceTags?: CircleSourceStat[] | null;
 }): WorkCardBadge[] {

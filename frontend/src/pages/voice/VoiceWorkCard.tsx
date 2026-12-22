@@ -135,10 +135,9 @@ function voiceWorkCardView(work: VoiceWorkView, t: TFunction): WorkCardViewModel
   const sourceName = "sourceName" in work ? work.sourceName : "";
   const observedSourceTags = voiceWorkObservedSourceTags(work);
   const availableBadges = isKnown
-    ? circleSourceBadges({ local: work.local, remote: work.remote, cache: work.cache, sourceTags: observedSourceTags })
+    ? circleSourceBadges({ local: work.local, cache: work.cache, sourceTags: observedSourceTags })
     : circleSourceBadges({
         local: work.hasLocal,
-        remote: work.hasRemote || work.remotePlayable,
         cache: work.hasCache,
         sourceTags: observedSourceTags,
       });

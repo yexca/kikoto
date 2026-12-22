@@ -75,7 +75,6 @@ export function mediaItemsInLocalFolder(items: MediaItem[], folderId: number) {
 export function persistedMediaTreeInput({
   mediaLoading,
   localDirectoryWork,
-  work,
   selectedTrackedForked,
   selectedTrackedSourceID,
   selectedSource,
@@ -86,7 +85,6 @@ export function persistedMediaTreeInput({
 }: {
   mediaLoading: boolean;
   localDirectoryWork: WorkDetail | null;
-  work: WorkDetail | null;
   selectedTrackedForked: boolean;
   selectedTrackedSourceID: number | null;
   selectedSource: SourceTabInfo | null | undefined;
