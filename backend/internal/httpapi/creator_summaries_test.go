@@ -149,6 +149,50 @@ func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
 	}
 }
 
+func TestCircleWorkSourceTagsKeepNotFoundAnswersWithoutMarkingRemote(t *testing.T) {
+	db := openMigratedTestDB(t)
+	server := &Server{db: db}
+	for _, statement := range []string{
+		`INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES
+			(1, 'example_remote', 'Example Remote', 'kikoeru_compatible', 1),
+			(2, 'example_second', 'Example Second', 'kikoeru_compatible', 1),
+			(3, 'example_disabled', 'Example Disabled', 'kikoeru_compatible', 0)`,
+		`INSERT INTO work (id, primary_code, title) VALUES (1, 'RJ00000030', 'Missing Work'), (2, 'RJ00000031', 'Found Work')`,
+		`INSERT INTO work_source_presence (work_id, file_source_id, presence_type, availability) VALUES
+			(1, 1, 'source', 'missing'), (1, 2, 'source', 'unknown'), (1, 3, 'source', 'missing'),
+			(2, 1, 'source', 'missing'), (2, 2, 'source', 'available')`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	missing, err := server.workSourceTags(context.Background(), 0, "RJ00000030")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := map[int64]string{}
+	for _, tag := range missing {
+		if tag.SourceID != nil {
+			statuses[*tag.SourceID] = tag.Status
+		}
+	}
+	if len(missing) != 2 || statuses[1] != "not_found" || statuses[2] != "unknown" {
+		t.Fatalf("source tags = %+v, want not_found and unknown answers of the enabled sources", missing)
+	}
+	if _, remote := circleCatalogSourceFlags(missing); remote {
+		t.Fatal("a work no source has is marked remote")
+	}
+
+	found, err := server.workSourceTags(context.Background(), 0, "RJ00000031")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, remote := circleCatalogSourceFlags(found); !remote {
+		t.Fatalf("source tags = %+v, want the available source to mark the work remote", found)
+	}
+}
+
 func TestLoadVoiceSummariesIncludesLatestKnownWork(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)

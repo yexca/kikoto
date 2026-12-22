@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { circleSourceBadges, sourcePresenceBadges, workHasLibraryFiles } from "./sourceBadges";
+import {
+  availabilityDotClassName,
+  circleSourceBadges,
+  remoteSourceConclusionBadge,
+  sourcePresenceBadges,
+  workHasLibraryFiles,
+} from "./sourceBadges";
 
 describe("source presence badges", () => {
   it("orders local, tracked, and remote presence and distinguishes unforked tracking", () => {
@@ -63,6 +69,44 @@ describe("circle source badges", () => {
         sourceTags: null,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("remote source conclusion badge", () => {
+  const source = (sourceId: number, displayName: string, status: string) => ({
+    key: `source:${sourceId}`,
+    sourceId,
+    displayName,
+    status,
+    count: 0,
+  });
+
+  it("reads no available source only when every enabled source answered it lacks the work", () => {
+    const badge = remoteSourceConclusionBadge([
+      source(1, "Example Remote", "not_found"),
+      source(2, "Example Second", "missing"),
+      source(3, "Example Disabled", "disabled"),
+    ]);
+    expect(badge).toMatchObject({ key: "source:no-source", label: "No available source", variant: "secondary" });
+    expect(badge?.title).toBe("Example Remote: Not found\nExample Second: Not found");
+    expect(availabilityDotClassName(badge!)).toBe("bg-muted-foreground");
+  });
+
+  it("reports a failed check instead of a missing work", () => {
+    const badge = remoteSourceConclusionBadge([
+      source(1, "Example Remote", "not_found"),
+      source(2, "Example Second", "error"),
+    ]);
+    expect(badge).toMatchObject({ key: "source:check-failed", label: "Check failed", variant: "warning" });
+    expect(badge?.title).toBe("Example Remote: Not found\nExample Second: Check failed");
+  });
+
+  it("keeps a work some source has not answered for as not checked", () => {
+    expect(
+      remoteSourceConclusionBadge([source(1, "Example Remote", "not_found"), source(2, "Example Second", "unknown")]),
+    ).toMatchObject({ key: "source:unchecked", label: "Not checked" });
+    expect(remoteSourceConclusionBadge([])).toBeNull();
+    expect(remoteSourceConclusionBadge([], { showUnchecked: true })).toMatchObject({ key: "source:unchecked" });
   });
 });
 

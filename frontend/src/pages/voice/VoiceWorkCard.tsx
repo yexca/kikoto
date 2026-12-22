@@ -7,16 +7,11 @@ import { openWorkDetail } from "@/lib/workDetailNavigation";
 import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
 import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
 import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
-import {
-  dlsiteTagBadges,
-  userTagBadges,
-  type WorkCardBadge,
-  type WorkCardViewModel,
-} from "@/components/work-card/workCardModel";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
 import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
 import { WorkCardShell } from "@/components/work-card/WorkCardShell";
-import { circleSourceBadges } from "@/components/work-card/sourceBadges";
-import type { CircleSourceStat, ListeningStatus } from "@/lib/api";
+import { circleSourceBadges, remoteSourceConclusionBadge } from "@/components/work-card/sourceBadges";
+import type { ListeningStatus } from "@/lib/api";
 import { DLSITE_ENDPOINTS } from "@/lib/official-links";
 import { normalizeListeningStatus } from "@/lib/listeningStatus";
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
@@ -141,18 +136,9 @@ function voiceWorkCardView(work: VoiceWorkView, t: TFunction): WorkCardViewModel
         cache: work.hasCache,
         sourceTags: observedSourceTags,
       });
-  const observedStatusBadges = voiceObservedStatusBadges(observedSourceTags, t);
-  const sourceBadges =
-    availableBadges.length > 0 || observedStatusBadges.length > 0
-      ? [...availableBadges, ...observedStatusBadges]
-      : [
-          {
-            key: "source:unknown",
-            label: t("creatorBrowse.sourceNotChecked"),
-            variant: "warning" as const,
-            title: t("creatorBrowse.sourceNotCheckedDescription"),
-          },
-        ];
+  const conclusion =
+    availableBadges.length > 0 ? null : remoteSourceConclusionBadge(observedSourceTags, { showUnchecked: true });
+  const sourceBadges = conclusion ? [conclusion] : availableBadges;
   return {
     code: work.primaryCode || sourceName || t("detailActions.source"),
     title: work.title,
@@ -180,35 +166,6 @@ function voiceWorkCardView(work: VoiceWorkView, t: TFunction): WorkCardViewModel
 
 function voiceWorkDLsiteURL(work: VoiceWorkView) {
   return "dlsiteUrl" in work && work.dlsiteUrl ? work.dlsiteUrl : DLSITE_ENDPOINTS.workURL("maniax", work.primaryCode);
-}
-
-function voiceObservedStatusBadges(sourceTags: CircleSourceStat[], t: TFunction): WorkCardBadge[] {
-  return sourceTags
-    .filter((source) => source.sourceId && source.key !== "cache" && source.status !== "available" && source.count <= 0)
-    .map((source) => {
-      const status = voiceSourceStatusLabel(source.status, t);
-      return {
-        key: `source:observed:${source.sourceId}`,
-        label: `${source.displayName || t("detailActions.remote")}: ${status}`,
-        variant: "warning" as const,
-        title: t("creatorBrowse.observedSourceStatus", { status }),
-      };
-    });
-}
-
-function voiceSourceStatusLabel(status: string, t: TFunction) {
-  switch (status) {
-    case "not_found":
-      return t("errors.notFound");
-    case "unavailable":
-      return t("detailActions.unavailable");
-    case "disabled":
-      return t("sources.disabled");
-    case "error":
-      return t("creatorBrowse.sourceError");
-    default:
-      return t("creatorBrowse.sourceNotChecked");
-  }
 }
 
 function openWorkRoute(work: VoiceWorkView) {

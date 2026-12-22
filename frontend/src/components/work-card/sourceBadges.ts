@@ -109,6 +109,68 @@ export function circleSourceBadges({
   return sortSourceBadges(dedupeBadges(badges));
 }
 
+/**
+ * The badge that sums up a work's remote sources when none of them has it: a
+ * source that answered it lacks the work is a result, a failed check is not.
+ * Disabled sources take no part, and the tooltip names what each source said.
+ * Without any answer it reads "Not checked" only where showUnchecked asks.
+ */
+export function remoteSourceConclusionBadge(
+  sourceTags: CircleSourceStat[] | null | undefined,
+  { showUnchecked = false }: { showUnchecked?: boolean } = {},
+): WorkCardBadge | null {
+  const observed = (sourceTags ?? [])
+    .filter((source) => typeof source.sourceId === "number" && source.sourceId > 0 && source.key !== "cache")
+    .map((source) => ({ source, status: remoteSourceStatus(source.status) }))
+    .filter(({ status }) => status !== "disabled");
+  const title = observed.map(({ source, status }) => remoteSourceStatusLine(source, status)).join("\n") || undefined;
+  if (observed.some(({ status }) => status === "failed")) {
+    return { key: "source:check-failed", label: i18n.t("workCard.sourceCheckFailed"), variant: "warning", title };
+  }
+  if (observed.length > 0 && observed.every(({ status }) => status === "not_found")) {
+    return { key: "source:no-source", label: i18n.t("workCard.noAvailableSource"), variant: "secondary", title };
+  }
+  if (!showUnchecked && !observed.some(({ status }) => status === "not_found")) return null;
+  return { key: "source:unchecked", label: i18n.t("workCard.sourceNotChecked"), variant: "warning", title };
+}
+
+type RemoteSourceStatus = "not_found" | "failed" | "disabled" | "unchecked";
+
+function remoteSourceStatus(status: string): RemoteSourceStatus {
+  switch (status.trim().toLowerCase()) {
+    case "not_found":
+    case "missing":
+      return "not_found";
+    case "error":
+    case "unavailable":
+      return "failed";
+    case "disabled":
+      return "disabled";
+    default:
+      return "unchecked";
+  }
+}
+
+function remoteSourceStatusLine(source: CircleSourceStat, status: RemoteSourceStatus) {
+  const name = source.displayName || i18n.t("workCard.remoteSource");
+  const label =
+    status === "not_found"
+      ? i18n.t("workCard.sourceNotFound")
+      : status === "failed"
+        ? i18n.t("workCard.sourceCheckFailed")
+        : i18n.t("workCard.sourceNotChecked");
+  return i18n.t("workCard.sourceStatusLine", { name, status: label });
+}
+
+export function availabilityDotClassName(badge: WorkCardBadge) {
+  if (badge.variant === "warning") return "bg-warning";
+  // A source badge that names no copy of the work, such as a work no source
+  // has, must not take the available color.
+  if (/^source:(?:missing|no-source|unavailable)/u.test(badge.key ?? "")) return "bg-muted-foreground";
+  if (badge.key?.startsWith("source:") && !badge.key.startsWith("source:listed")) return "bg-success";
+  return "bg-muted-foreground";
+}
+
 function availabilityBadges(availability: string[]): WorkCardBadge[] {
   const badges: WorkCardBadge[] = [];
   for (const item of availability) {

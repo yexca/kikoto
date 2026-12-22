@@ -112,6 +112,7 @@ describe("translation resources", () => {
       // Interpolation-only format.
       "collection.filterValue",
       "workCard.moreLists",
+      "workCard.sourceStatusLine",
       "maintenance.library.apiUrl",
       "workflowPage.runSubjectTitle",
       // Product name.

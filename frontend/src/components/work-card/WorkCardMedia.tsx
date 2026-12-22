@@ -8,6 +8,7 @@ import { assetURL } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { coverChipClassName } from "./coverChip";
 import { DownloadedCoverBadge } from "./DownloadedCoverBadge";
+import { availabilityDotClassName } from "./sourceBadges";
 import { formatDiscount, formatPrice } from "./workCardFormat";
 import type { CoverSourceBadgeStyle, WorkCardBadge } from "./workCardModel";
 
@@ -248,12 +249,6 @@ export function coverSourceIcon(badge: WorkCardBadge) {
   if (key.startsWith("source:cache")) return Database;
   if (badge.variant === "warning" || /^source:(?:missing|no-source|unavailable)/u.test(key)) return CloudOff;
   return key.startsWith("source:listed") ? ListMusic : Cloud;
-}
-
-export function availabilityDotClassName(badge: WorkCardBadge) {
-  if (badge.variant === "warning") return "bg-warning";
-  if (badge.key?.startsWith("source:") && !badge.key.startsWith("source:listed")) return "bg-success";
-  return "bg-muted-foreground";
 }
 
 export function WorkCardSelection({

@@ -19,6 +19,9 @@ func mergeCircleSourceStats(left []circleSourceStat, right []circleSourceStat) [
 		key := circleSourceStatKey(item)
 		if index, ok := seen[key]; ok {
 			result[index].Count += item.Count
+			if voiceSourceStatusPriority(item.Status) > voiceSourceStatusPriority(result[index].Status) {
+				result[index].Status = item.Status
+			}
 			continue
 		}
 		seen[key] = len(result)
@@ -37,7 +40,7 @@ func circleSourceStatKey(item circleSourceStat) string {
 func (s *Server) workSourceTags(ctx context.Context, partyID int64, code string) ([]circleSourceStat, error) {
 	// Keep the JSON contract stable for catalog-only works: an empty source
 	// collection must encode as [] rather than null for frontend consumers.
-	tags := workSourceTagAccumulator{items: []circleSourceStat{}, sourceIDs: map[int64]bool{}}
+	tags := workSourceTagAccumulator{items: []circleSourceStat{}, sourceIDs: map[int64]bool{}, observed: map[int64]int{}}
 	if err := s.loadWorkMediaSourceTags(ctx, code, &tags); err != nil {
 		return nil, err
 	}
@@ -56,6 +59,9 @@ func (s *Server) workSourceTags(ctx context.Context, partyID int64, code string)
 type workSourceTagAccumulator struct {
 	items     []circleSourceStat
 	sourceIDs map[int64]bool
+	// observed indexes the items of sources whose answer is not available,
+	// so a later available row of another edition replaces the answer.
+	observed  map[int64]int
 	hasRemote bool
 }
 
@@ -70,12 +76,37 @@ func (tags *workSourceTagAccumulator) addMedia(sourceID int64, sourceName, locat
 }
 
 func (tags *workSourceTagAccumulator) addRemoteIfMissing(sourceID int64, sourceName string, count int) {
+	if index, ok := tags.observed[sourceID]; ok {
+		delete(tags.observed, sourceID)
+		tags.hasRemote = true
+		tags.items[index].Status = "available"
+		tags.items[index].Count = count
+		return
+	}
 	if tags.sourceIDs[sourceID] {
 		return
 	}
 	tags.hasRemote = true
 	tags.sourceIDs[sourceID] = true
 	tags.items = append(tags.items, circleSourceStat{Key: fmt.Sprintf("source:%d", sourceID), SourceID: &sourceID, DisplayName: sourceName, Status: "available", Count: count})
+}
+
+// addObserved records a source's answer that is not available, such as
+// not_found, so a card can tell a work no source has from one never checked.
+// It never marks the work remote, and an available source keeps its tag.
+func (tags *workSourceTagAccumulator) addObserved(sourceID int64, sourceName, status string) {
+	if index, ok := tags.observed[sourceID]; ok {
+		if voiceSourceStatusPriority(status) > voiceSourceStatusPriority(tags.items[index].Status) {
+			tags.items[index].Status = status
+		}
+		return
+	}
+	if tags.sourceIDs[sourceID] {
+		return
+	}
+	tags.sourceIDs[sourceID] = true
+	tags.observed[sourceID] = len(tags.items)
+	tags.items = append(tags.items, circleSourceStat{Key: fmt.Sprintf("source:%d", sourceID), SourceID: &sourceID, DisplayName: sourceName, Status: status})
 }
 
 func (s *Server) loadWorkMediaSourceTags(ctx context.Context, code string, tags *workSourceTagAccumulator) error {
@@ -144,7 +175,7 @@ func (s *Server) mergeWorkCatalogSourceTags(ctx context.Context, partyID int64, 
 
 func (s *Server) mergeWorkPresenceSourceTags(ctx context.Context, code string, tags *workSourceTagAccumulator) error {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT source.id, source.display_name, COUNT(*)
+		SELECT source.id, source.display_name, presence.availability, COUNT(*)
 		FROM work
 		INNER JOIN work_source_presence AS presence ON presence.work_id = work.id
 		INNER JOIN file_source AS source ON source.id = presence.file_source_id
@@ -160,15 +191,27 @@ func (s *Server) mergeWorkPresenceSourceTags(ctx context.Context, code string, t
 				WHERE UPPER(current_work.primary_code) = UPPER(?)
 			)
 			AND presence.presence_type = 'source'
-			AND presence.availability = 'available'
 			AND source.enabled = 1
-		GROUP BY source.id, source.display_name
+		GROUP BY source.id, source.display_name, presence.availability
 	`, code, code)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
-	return mergeRemoteSourceTagRows(rows, tags)
+	for rows.Next() {
+		var sourceID int64
+		var sourceName, availability string
+		var count int
+		if err := rows.Scan(&sourceID, &sourceName, &availability, &count); err != nil {
+			return err
+		}
+		if status := voiceSourceAvailabilityStatus(availability); status == "available" {
+			tags.addRemoteIfMissing(sourceID, sourceName, count)
+		} else {
+			tags.addObserved(sourceID, sourceName, status)
+		}
+	}
+	return rows.Err()
 }
 
 func mergeRemoteSourceTagRows(rows *sql.Rows, tags *workSourceTagAccumulator) error {

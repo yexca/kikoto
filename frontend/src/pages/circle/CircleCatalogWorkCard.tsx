@@ -11,7 +11,7 @@ import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/compon
 import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
 import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
-import { circleSourceBadges } from "@/components/work-card/sourceBadges";
+import { circleSourceBadges, remoteSourceConclusionBadge } from "@/components/work-card/sourceBadges";
 import type { CircleCatalogWork, ListeningStatus } from "@/lib/api";
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
 import { normalizeListeningStatus } from "@/lib/listeningStatus";
@@ -166,7 +166,9 @@ export function CatalogDeleteConfirmModal({
 }
 
 function catalogWorkCardView(work: CircleCatalogWork, t: TFunction): WorkCardViewModel {
-  const sourceBadges = circleSourceBadges({ local: work.local, sourceTags: work.sourceTags });
+  const availableBadges = circleSourceBadges({ local: work.local, sourceTags: work.sourceTags });
+  const conclusion = availableBadges.length > 0 ? null : remoteSourceConclusionBadge(work.sourceTags);
+  const sourceBadges = conclusion ? [conclusion] : availableBadges;
   const statusBadges = [
     ...(work.catalogStatus !== "imported"
       ? [{ key: `catalog:${work.catalogStatus}`, label: work.catalogStatus, variant: "outline" as const }]

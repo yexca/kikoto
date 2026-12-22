@@ -573,7 +573,9 @@ func circleCatalogSourceFlags(tags []circleSourceStat) (bool, bool) {
 		if tag.Key == "local" {
 			local = true
 		}
-		if tag.Key == "remote" || strings.HasPrefix(tag.Key, "source:") {
+		// A source tag can carry a not_found or failed answer, which is no
+		// remote copy of the work.
+		if tag.Key == "remote" || strings.HasPrefix(tag.Key, "source:") && (tag.Status == "available" || tag.Count > 0) {
 			remote = true
 		}
 	}

@@ -5,6 +5,9 @@
 
 - A new Library view lists Recently added works first instead of
   Recommended. A sort you already chose is kept.
+- A work card on a circle or voice actor page that no remote source has shows
+  one mark, **No available source**, **Check failed**, or **Not checked**,
+  instead of an error for each source. Its tooltip names each source's answer.
 
 </details>
 
