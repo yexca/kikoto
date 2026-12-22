@@ -151,10 +151,27 @@ jobs:
             ~/.cache/golangci-lint
           key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ matrix.cache }}-${{ hashFiles('backend/**/*.go', 'backend/**/*.sql', 'backend/go.mod', 'backend/go.sum', 'scripts/*.go', 'scripts/golangci-lint.yml', 'Makefile') }}
           restore-keys: go-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ matrix.cache }}-
+      # The runner's first mirror sometimes serves only a few kB/s, which can
+      # outlast the job. A download that takes too long is stopped and retried
+      # from the other mirrors. Only downloads have a limit, so it never
+      # interrupts dpkg.
       - name: Install ffmpeg for the media tests
         if: matrix.check != 'static'
         run: |
-          sudo apt-get update
+          downloaded=false
+          for attempt in 1 2 3; do
+            if sudo timeout 60 apt-get update &&
+              sudo timeout 120 apt-get install -y --no-install-recommends --download-only ffmpeg; then
+              downloaded=true
+              break
+            fi
+            echo "::warning::ffmpeg download attempt $attempt failed or was too slow"
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          done
+          if [ "$downloaded" != true ]; then
+            echo "::error::ffmpeg could not be downloaded"
+            exit 1
+          fi
           sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Run backend checks
         env:
