@@ -112,6 +112,9 @@ func (s *Server) getKikoeruImportOptions(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	// Read before the source rows open: a second connection taken while they
+	// hold one can wait forever once every reader does the same.
+	options := kikoeruImportOptions{Sources: []kikoeruImportSource{}, PrivateAddressesAllowed: s.kikoeruImportPrivateAddressesAllowed(r, user)}
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT id, display_name
 		FROM file_source
@@ -123,7 +126,6 @@ func (s *Server) getKikoeruImportOptions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer func() { _ = rows.Close() }()
-	options := kikoeruImportOptions{Sources: []kikoeruImportSource{}, PrivateAddressesAllowed: s.kikoeruImportPrivateAddressesAllowed(r, user)}
 	for rows.Next() {
 		var source kikoeruImportSource
 		if err := rows.Scan(&source.ID, &source.DisplayName); err != nil {

@@ -235,7 +235,7 @@ func (b *sqlBuilder) and() *sqlBuilder { return b.text(" AND ") }
 func (s *Server) listTranslationCoverage(w http.ResponseWriter, r *http.Request) {
 	actor, ok := userFromContext(r.Context())
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "login_required", "login required", false)
+		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
 		return
 	}
 	if !s.cfg.IsDemo() && !userHasPermission(actor, "metadata:sync") && !userHasPermission(actor, "library:write") {

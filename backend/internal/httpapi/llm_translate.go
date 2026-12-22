@@ -156,7 +156,7 @@ func (s *Server) listLLMTranslationModels(w http.ResponseWriter, r *http.Request
 	// Every account that may translate a category chooses among the models.
 	actor, ok := userFromContext(r.Context())
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "login_required", "login required", false)
+		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
 		return
 	}
 	if !s.cfg.IsDemo() && !canUseTranslationCenter(actor) && !userHasPermission(actor, "metadata:sync") {

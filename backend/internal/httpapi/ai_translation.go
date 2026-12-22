@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"path"
 	"regexp"
 	"strings"
@@ -161,6 +162,21 @@ func translationCategoryPermissions(category string) []string {
 // Translation page: it can translate at least one category.
 func canUseTranslationCenter(user currentUser) bool {
 	return userHasPermission(user, "library:write")
+}
+
+// requireTranslationCenter refuses an account canUseTranslationCenter does not
+// let in, and a request that is not signed in.
+func (s *Server) requireTranslationCenter(w http.ResponseWriter, r *http.Request) (currentUser, bool) {
+	actor, ok := userFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
+		return currentUser{}, false
+	}
+	if !canUseTranslationCenter(actor) {
+		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
+		return currentUser{}, false
+	}
+	return actor, true
 }
 
 func hasTranslationPermissions(user currentUser, category string) bool {

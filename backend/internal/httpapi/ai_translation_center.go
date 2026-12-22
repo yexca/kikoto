@@ -88,8 +88,7 @@ func (s *Server) listTranslationRuns(w http.ResponseWriter, r *http.Request) {
 		s.writeDemoTranslationRuns(w, r, actor)
 		return
 	}
-	if !ok || !canUseTranslationCenter(actor) {
-		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
+	if _, ok := s.requireTranslationCenter(w, r); !ok {
 		return
 	}
 	view := r.URL.Query().Get("view")

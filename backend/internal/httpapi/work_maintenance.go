@@ -27,7 +27,7 @@ type maintenanceWork struct {
 func (s *Server) listWorkMaintenance(w http.ResponseWriter, r *http.Request) {
 	actor, ok := userFromContext(r.Context())
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "login_required", "login required", false)
+		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
 		return
 	}
 	// Demo grants read-only previews of maintenance, matching other settings
@@ -153,7 +153,7 @@ type maintenanceCounts struct {
 func (s *Server) countWorkMaintenance(w http.ResponseWriter, r *http.Request) {
 	actor, ok := userFromContext(r.Context())
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "login_required", "login required", false)
+		writeAPIError(w, http.StatusUnauthorized, "authentication_required", "login required", false)
 		return
 	}
 	canSources := s.cfg.IsDemo() || userHasPermission(actor, "sources:write")
