@@ -422,6 +422,11 @@ Metadata sync may look up a purchase bonus's parent product (see
   or workflow actions.
 - Demo mode must reject state-changing methods before a handler can perform a
   write. Add an explicit Demo regression test for every new mutation surface.
+- Every handler checks its own permission before it reads the body or looks an
+  item up. `route_access_test.go` lists the routes a visitor, any account, and a
+  contributor may call, and `TestEveryRouteRefusesAccountsBelowItsAccess` wants
+  every registered route to refuse the accounts below. Add a new route to its
+  list; one in no list is for administrators only.
 - Check capabilities, never role names. `remote:track` guards every path that
   adds a remote work to the shared Library or removes a tracked source,
   including a sync for a mark or list and a work-level cache request (a sync

@@ -171,7 +171,7 @@ func (s *Server) dltreePicksFillView(w http.ResponseWriter, r *http.Request) (dl
 		return dltreeView{}, false
 	}
 	if !userHasPermission(view.user, "sources:write") {
-		writeAPIError(w, http.StatusForbidden, "forbidden", "permission denied", false)
+		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
 		return dltreeView{}, false
 	}
 	return view, true

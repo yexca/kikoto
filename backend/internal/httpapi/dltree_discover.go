@@ -33,7 +33,7 @@ type dltreeDiscoveryState struct {
 
 // handleDLTreeDiscovery registers discovery's routes and a DLTree source's
 // card fills.
-func (s *Server) handleDLTreeDiscovery(mux *http.ServeMux) {
+func (s *Server) handleDLTreeDiscovery(mux routeRegistrar) {
 	mux.HandleFunc("GET /api/dltree/summary", s.getDLTreeSummary)
 	mux.HandleFunc("POST /api/dltree/new/seen", s.markDLTreeNewSeen)
 	mux.HandleFunc("GET /api/dltree/new", s.listDLTreeNew)

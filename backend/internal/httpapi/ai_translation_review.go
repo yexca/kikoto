@@ -66,8 +66,7 @@ func (s *Server) listTranslationItems(w http.ResponseWriter, r *http.Request) {
 		s.writeDemoTranslationItems(w, r, actor)
 		return
 	}
-	if !ok || !canUseTranslationCenter(actor) {
-		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
+	if _, ok := s.requireTranslationCenter(w, r); !ok {
 		return
 	}
 	views := []string{}
@@ -200,9 +199,7 @@ func (s *Server) translationItemText(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, 403, "llm_disabled", "Translation is unavailable in Demo.", false)
 		return
 	}
-	actor, ok := userFromContext(r.Context())
-	if !ok || !canUseTranslationCenter(actor) {
-		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
+	if _, ok := s.requireTranslationCenter(w, r); !ok {
 		return
 	}
 	id, err := parseInt64PathValue(r, "id")
@@ -243,9 +240,8 @@ func (s *Server) decodeTranslationReview(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, 403, "llm_disabled", "Translation is unavailable in Demo.", false)
 		return currentUser{}, body, false
 	}
-	actor, ok := userFromContext(r.Context())
-	if !ok || !canUseTranslationCenter(actor) {
-		writeAPIError(w, http.StatusForbidden, "permission_denied", "permission denied", false)
+	actor, ok := s.requireTranslationCenter(w, r)
+	if !ok {
 		return currentUser{}, body, false
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
