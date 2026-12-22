@@ -8,7 +8,9 @@ import type { CompactWorkCardLayout } from "./CompactWorkCard";
 import { workHasLibraryFiles } from "./sourceBadges";
 import { WorkCardWatchButton } from "./WorkCardWatchButton";
 import { WorkRatingControl } from "./WorkRatingControl";
-import { WorkCardDLsiteAction, WorkCardFooter, WorkCardListButton, WorkCardQuickMarkButton } from "./WorkCardShell";
+import { WorkCardDLsiteAction, WorkCardFooter } from "./WorkCardActions";
+import { WorkCardListButton } from "./WorkCardListButton";
+import { WorkCardQuickMarkButton } from "./WorkCardQuickMark";
 
 export type WorkCardActionWork = Pick<
   Work,

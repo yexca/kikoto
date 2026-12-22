@@ -5,7 +5,7 @@ import { LayoutWorkCard, type CompactWorkCardLayout } from "@/components/work-ca
 import { sourcePresenceBadges } from "@/components/work-card/sourceBadges";
 import { WorkCardActionFooter } from "@/components/work-card/WorkCardActionFooter";
 import { WorkCardContextItem, WorkCardContextStrip, WorkCardStatusBadge } from "@/components/work-card/WorkCardContext";
-import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/WorkCardShell";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
 import {
   workCollectionClassName,
   workCollectionStyle,

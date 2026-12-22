@@ -1,6 +1,6 @@
 import { GitFork, HardDriveDownload } from "lucide-react";
 
-import { WorkCardActionButton } from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton } from "@/components/work-card/WorkCardActions";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
 
 import type { WatchCardPermissions } from "./AvailabilityWatchTargetCard";

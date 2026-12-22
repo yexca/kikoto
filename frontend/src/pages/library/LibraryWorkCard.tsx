@@ -8,17 +8,11 @@ import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { sourcePresenceBadges } from "@/components/work-card/sourceBadges";
 import { WorkRatingControl } from "@/components/work-card/WorkRatingControl";
-import {
-  dlsiteTagBadges,
-  userTagBadges,
-  WorkCardActionButton,
-  WorkCardDLsiteAction,
-  WorkCardFooter,
-  WorkCardListButton,
-  WorkCardQuickMarkButton,
-  WorkCardShell,
-  type WorkCardViewModel,
-} from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
+import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
+import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
+import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import i18n from "@/i18n";
 import type { ListeningStatus, SourcePresenceItem, Work } from "@/lib/api";
 import { openCircleRoute, openCircleSeriesRoute } from "@/lib/circleNavigationState";

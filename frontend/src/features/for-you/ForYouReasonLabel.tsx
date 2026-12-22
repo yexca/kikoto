@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { formatRating } from "@/components/work-card/WorkCardShell";
+import { formatRating } from "@/components/work-card/workCardFormat";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { ForYouReason } from "@/lib/forYouApi";
 

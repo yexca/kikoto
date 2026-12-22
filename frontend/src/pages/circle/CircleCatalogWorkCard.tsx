@@ -4,18 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogHeader } from "@/components/ui/dialog";
-import {
-  WorkCardActionButton,
-  WorkCardDLsiteAction,
-  WorkCardFooter,
-  WorkCardListButton,
-  WorkCardQuickMarkButton,
-  WorkCardSelection,
-  WorkCardShell,
-  dlsiteTagBadges,
-  userTagBadges,
-  type WorkCardViewModel,
-} from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
+import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
+import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
+import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
+import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { circleSourceBadges } from "@/components/work-card/sourceBadges";
 import type { CircleCatalogWork, ListeningStatus } from "@/lib/api";

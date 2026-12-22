@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkCardBadge } from "@/components/work-card/WorkCardShell";
+import type { WorkCardBadge } from "@/components/work-card/workCardModel";
 
 import { libraryCoverSourceBadges } from "./libraryCoverSources";
 

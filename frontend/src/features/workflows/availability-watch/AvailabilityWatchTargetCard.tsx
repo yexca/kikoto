@@ -8,13 +8,9 @@ import {
   WorkCardStatusBadge,
   type WorkCardStatusTone,
 } from "@/components/work-card/WorkCardContext";
-import {
-  WorkCardActionButton,
-  WorkCardDLsiteAction,
-  WorkCardFooter,
-  WorkCardSelection,
-  type WorkCardViewModel,
-} from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
+import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
+import type { WorkCardViewModel } from "@/components/work-card/workCardModel";
 import { dlsiteWorkURL } from "@/features/work-detail/workDetailShared";
 import { formatRelativeTime, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";

@@ -6,7 +6,7 @@ import { api, ApiError, type DLTreeListing } from "@/lib/api";
 import { subscribeApiSession } from "@/lib/apiSession";
 
 import { sortSourceBadges } from "./sourceBadges";
-import type { WorkCardBadge, WorkCardViewModel } from "./WorkCardShell";
+import type { WorkCardBadge, WorkCardViewModel } from "./workCardModel";
 
 /**
  * Which DLTree sources list each card's code. Cards ask for their own code;

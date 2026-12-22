@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
-import { quickMarkMeta } from "@/components/work-card/WorkCardShell";
+import { quickMarkMeta } from "@/components/work-card/WorkCardQuickMark";
 import { listeningStatusOptions } from "@/features/work-detail/workDetailShared";
 import type { ListeningStatus } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";

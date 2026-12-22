@@ -10,23 +10,14 @@ import { assetURL } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { useCoverSourceMarks } from "./listedSources";
-import {
-  WorkCardAgeRating,
-  WorkCardIndicators,
-  WorkCardTags,
-  availabilityDotClassName,
-  coverSourceIcon,
-  formatCompactCount,
-  formatDiscount,
-  formatPrice,
-  formatRating,
-  quickMarkMeta,
-  useWorkCardEntityActions,
-  WorkCardShell,
-  type WorkCardBadge,
-  type WorkCardShellProps,
-  type WorkCardViewModel,
-} from "./WorkCardShell";
+import { useWorkCardEntityActions } from "./useWorkCardEntityActions";
+import { formatCompactCount, formatDiscount, formatPrice, formatRating } from "./workCardFormat";
+import { WorkCardAgeRating, WorkCardIndicators } from "./WorkCardIndicators";
+import { availabilityDotClassName, coverSourceIcon } from "./WorkCardMedia";
+import type { WorkCardBadge, WorkCardShellProps, WorkCardViewModel } from "./workCardModel";
+import { quickMarkMeta } from "./WorkCardQuickMark";
+import { WorkCardShell } from "./WorkCardShell";
+import { WorkCardTags } from "./WorkCardTags";
 import { coverChipClassName } from "./coverChip";
 import { DownloadedCoverBadge } from "./DownloadedCoverBadge";
 

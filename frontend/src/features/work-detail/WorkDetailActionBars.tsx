@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { WorkCardListButton, WorkCardQuickMarkButton } from "@/components/work-card/WorkCardShell";
+import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
+import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
 import { WorkRatingControl } from "@/components/work-card/WorkRatingControl";
 import { Button } from "@/components/ui/button";
 import type { HeroPlayback, HeroPlaybackUnavailableReason } from "@/features/work-detail/heroPlaybackModel";

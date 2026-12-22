@@ -1,17 +1,6 @@
 import { USER_PREFERENCES_CHANGED } from "@/lib/recommendationSession";
 import { USER_TAGS_CHANGED_EVENT } from "@/lib/userTagEvents";
-import { App as CapacitorApp } from "@capacitor/app";
-import {
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-} from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Lock } from "lucide-react";
 
@@ -28,9 +17,7 @@ import {
 } from "@/app/navigation";
 import type { PageID } from "@/lib/appPages";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import { LoginPage } from "@/pages/LoginPage";
-import { WorkDetailPage } from "@/pages/WorkDetailPage";
 import { SetupPage } from "@/pages/SetupPage";
 import { cx } from "@/lib/classNames";
 import { PlayerDock } from "@/player/dock/PlayerDock";
@@ -42,7 +29,6 @@ import { NotFoundPage } from "@/components/NotFoundPage";
 import { RouteErrorBoundary } from "@/app/RouteErrorBoundary";
 import { ServerUnavailablePage } from "@/app/ServerUnavailablePage";
 import {
-  PageActiveProvider,
   PageHeaderDetailSlot,
   PageHeaderProvider,
   PageHeaderTitleSlot,
@@ -55,8 +41,6 @@ import { ConnectionBanner } from "@/app/ConnectionBanner";
 import { OfflineBrowse } from "@/app/OfflineBrowse";
 import { LOGIN_REQUEST_EVENT } from "@/lib/appEvents";
 import { useNativeUnlockLabels } from "@/hooks/useNativePrivacySettings";
-import { createEffectScope } from "@/lib/effectScope";
-import { addNativeEdgeBackListener } from "@/lib/nativeEdgeBack";
 import { isNativeApp } from "@/lib/serverConfig";
 import { deviceKey, localStore } from "@/lib/clientStorage";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
@@ -82,29 +66,23 @@ import {
   enableInAppBackStack,
   mobileTabResumeHistoryState,
   navigateBackOr,
-  navigateInAppBack,
   requestHistoryScrollRestoration,
-  restoreCurrentHistoryScroll,
   workspaceSwitchHistoryState,
 } from "@/lib/browserHistory";
-import { api, type RemoteTrackRunStatus } from "@/lib/api";
+import { api } from "@/lib/api";
 import { readLastLibraryLocation } from "@/lib/libraryBrowseState";
 import { libraryTagSearchLocation } from "@/lib/libraryTagSearch";
 import { voiceDetailPath } from "@/lib/voiceRoute";
 import { legacyLibraryRedirect } from "@/app/legacyLibraryRoutes";
-import { openWorkflowRun } from "@/lib/workflowLinks";
-import {
-  closePlayerLayer,
-  closeTopDocumentLayer,
-  edgeSwipeStartsOnHorizontalGesture,
-  handleNativeBack,
-} from "@/app/nativeBack";
+import { RemoteTrackWorkflowBridge } from "@/app/RemoteTrackWorkflowBridge";
+import { useNativeBackNavigation } from "@/app/useNativeBackNavigation";
 import { readMobileTabSnapshot, writeMobileTabSnapshot } from "@/lib/mobileTabState";
 import { isMobileTabDetailLocation, navigateToMobileTabHome, pageHomeLocation } from "@/app/workspaceNavigation";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { preloadableComponent } from "@/lib/preloadableComponent";
-import { useDeferredBusy } from "@/hooks/useDeferredBusy";
-import { BrowseLoadingIndicator } from "@/components/collection/BrowseLoadingIndicator";
+import { browsePages, isCachedBrowsePage } from "@/app/browsePageChunks";
+import { CachedBrowsePages } from "@/app/CachedBrowsePages";
+import { RouteLoading } from "@/app/RouteLoading";
+import { whenIdle } from "@/app/whenIdle";
 import {
   aboutPage,
   cleanupPage,
@@ -120,38 +98,7 @@ import {
   workflowsPage,
   workManagementPage,
 } from "@/app/routePageChunks";
-import {
-  REMOTE_TRACK_CREATED_EVENT,
-  REMOTE_TRACK_TERMINAL_EVENT,
-  type RemoteTrackCreatedDetail,
-  type RemoteTrackTerminalDetail,
-} from "@/lib/remoteTrackWorkflows";
 
-// A workspace that stays hidden skips renders driven by the shell; the active
-// workspace, and one being shown or hidden, render normally. Context updates
-// still reach hidden workspaces.
-function renderOnlyWhileActive<Props extends { active?: boolean }>(Page: ComponentType<Props>) {
-  return memo(Page, (previous, next) => previous.active === false && next.active === false);
-}
-// Browse workspaces share the bottom navigation, so their chunks are preloaded
-// once the shell is idle, and the current location's workspace as soon as the
-// app loads, instead of suspending on the first render or tap.
-const libraryPage = preloadableComponent(() =>
-  import("@/pages/LibraryPage").then((module) => renderOnlyWhileActive(module.LibraryPage)),
-);
-const favoritesPage = preloadableComponent(() =>
-  import("@/pages/FavoritesPage").then((module) => renderOnlyWhileActive(module.FavoritesPage)),
-);
-const circlesPage = preloadableComponent(() =>
-  import("@/pages/CirclesPage").then((module) => renderOnlyWhileActive(module.CirclesPage)),
-);
-const creatorWorksPage = preloadableComponent(() =>
-  import("@/pages/CreatorWorksPage").then((module) => renderOnlyWhileActive(module.CreatorWorksPage)),
-);
-const LibraryPage = libraryPage.Component;
-const FavoritesPage = favoritesPage.Component;
-const CirclesPage = circlesPage.Component;
-const CreatorWorksPage = creatorWorksPage.Component;
 const SettingsPage = settingsPage.Component;
 const SystemSettingsPage = systemSettingsPage.Component;
 const CleanupPage = cleanupPage.Component;
@@ -198,8 +145,6 @@ function AuthenticatedApp() {
   const [loginOpen, setLoginOpen] = useState(false);
   const mobileRuntime = useMobileRuntime();
   const offlineMode = useOfflineMode();
-  const toast = useToast();
-  const exitBackDeadlineRef = useRef(0);
   const authState = auth.user ? "authenticated" : "anonymous";
   const clientStorageScope = currentClientStorageScope(auth.user?.id ?? null);
   const [preferenceRevision, setPreferenceRevision] = useState(0);
@@ -422,25 +367,6 @@ function AuthenticatedApp() {
     openPath(pageHomeLocation(id, clientStorageScope), workspaceSwitchHistoryState({}));
   });
 
-  // Back after every layer is closed: the destination's back stack, then its
-  // list from a detail it has no stacked entry for, then Library. Only the
-  // Android button takes the last step; a swipe never leaves the destination.
-  const navigateNativeBack = useStableCallback((leaveDestination: boolean) => {
-    if (navigateInAppBack()) return true;
-    const current = currentAppPage();
-    if (current === "not-found") {
-      openPath("/", workspaceSwitchHistoryState({}));
-      return true;
-    }
-    if (isWorkDetailLocationOpen() || isMobileTabDetailLocation(current, currentInternalLocation())) {
-      navigateToMobileTabHome(current, clientStorageScope);
-      return true;
-    }
-    if (!leaveDestination || current === "library") return false;
-    openMobilePage("library");
-    return true;
-  });
-
   const toggleSidebar = () => {
     setSidebarCollapsed((collapsed) => {
       const next = !collapsed;
@@ -455,52 +381,7 @@ function AuthenticatedApp() {
     return () => window.removeEventListener(LOGIN_REQUEST_EVENT, openLogin);
   }, []);
 
-  useEffect(() => {
-    if (!isNativeApp()) return;
-    const scope = createEffectScope();
-    const goBack = (leaveDestination: boolean) => {
-      return handleNativeBack({
-        login: { open: loginOpen, close: () => setLoginOpen(false) },
-        closeTopLayer: closeTopDocumentLayer,
-        closePlayerLayer,
-        navigateBack: () => navigateNativeBack(leaveDestination),
-      });
-    };
-    CapacitorApp.addListener("backButton", async () => {
-      if (scope.signal.aborted) return;
-      const step = goBack(true);
-      if (step === "history") exitBackDeadlineRef.current = 0;
-      if (step !== "root") return;
-      const now = Date.now();
-      if (now < exitBackDeadlineRef.current) {
-        await CapacitorApp.exitApp();
-        return;
-      }
-      exitBackDeadlineRef.current = now + 2000;
-      toast.info(t("app.pressBackAgain"));
-      window.setTimeout(() => {
-        if (Date.now() >= exitBackDeadlineRef.current) exitBackDeadlineRef.current = 0;
-      }, 2100);
-    }).catch(() => {});
-    // An edge swipe follows the same order but never leaves the destination or
-    // the app: at a destination's root it does nothing.
-    scope.listen(
-      () =>
-        addNativeEdgeBackListener((swipe) => {
-          if (scope.signal.aborted) return;
-          const start = document.elementFromPoint(swipe.x, swipe.y);
-          if (edgeSwipeStartsOnHorizontalGesture(start, (element) => getComputedStyle(element as Element).overflowX)) {
-            return;
-          }
-          goBack(false);
-        }),
-      (remove) => remove(),
-    );
-    return () => {
-      scope.cancel();
-      void CapacitorApp.removeAllListeners();
-    };
-  }, [loginOpen, navigateNativeBack, t, toast]);
+  useNativeBackNavigation({ clientStorageScope, loginOpen, setLoginOpen, openPath, openMobilePage, t });
 
   if (auth.isLoading) {
     return (
@@ -802,14 +683,6 @@ function AppHeaderTitle({ title }: { title: string }) {
   );
 }
 
-const cachedBrowsePages = ["library", "favorites", "circles", "voice-actors"] as const;
-type CachedBrowsePage = (typeof cachedBrowsePages)[number];
-const browsePages: Record<CachedBrowsePage, { preload: () => Promise<unknown> }> = {
-  library: libraryPage,
-  favorites: favoritesPage,
-  circles: circlesPage,
-  "voice-actors": creatorWorksPage,
-};
 // Fetch the current location's page chunk alongside the session request rather
 // than after the shell mounts: work detail for a direct work link, otherwise
 // the browse workspace the location shows.
@@ -820,219 +693,6 @@ if (isWorkDetailLocationOpen()) {
   void browsePages[initialPage].preload().catch(() => {});
 } else {
   preloadRoutePage(initialPage);
-}
-
-/** Runs `callback` once the main thread is idle, or after a short delay where idle callbacks are unsupported. */
-function whenIdle(callback: () => void) {
-  if (typeof window.requestIdleCallback === "function") {
-    const handle = window.requestIdleCallback(callback, { timeout: 4000 });
-    return () => window.cancelIdleCallback(handle);
-  }
-  const timer = window.setTimeout(callback, 1500);
-  return () => window.clearTimeout(timer);
-}
-
-function CachedBrowsePages({
-  activePage,
-  workDetailOpen,
-  storageScope,
-}: {
-  activePage: AppPage | null;
-  workDetailOpen: boolean;
-  storageScope: string;
-}) {
-  // Work detail hides the page it was opened from and leaves it mounted. A page
-  // first reached through a detail mounts once its own location is shown.
-  const shownPage = workDetailOpen ? null : activePage;
-  const [visitedPages, setVisitedPages] = useState<readonly CachedBrowsePage[]>(() =>
-    shownPage && isCachedBrowsePage(shownPage) ? [shownPage] : [],
-  );
-  const pageToMount = shownPage && isCachedBrowsePage(shownPage) ? shownPage : null;
-  const mountedPages = new Set(pageToMount ? [...visitedPages, pageToMount] : visitedPages);
-  const detailActive = workDetailOpen && activePage !== null && activePage !== "not-found";
-  const shownSurface = detailActive ? "work-detail" : shownPage;
-  const previousSurface = useRef(shownSurface);
-
-  useEffect(() => {
-    if (!pageToMount) return;
-    setVisitedPages((current) => (current.includes(pageToMount) ? current : [...current, pageToMount]));
-  }, [pageToMount]);
-
-  // Every browse page shares the window scroll position. A retained page already
-  // has its content, so place the entry's scroll position before the first paint
-  // instead of showing the previous page's offset and correcting it later.
-  useLayoutEffect(() => {
-    const previous = previousSurface.current;
-    previousSurface.current = shownSurface;
-    if (!pageToMount || previous === shownSurface || !visitedPages.includes(pageToMount)) return;
-    restoreCurrentHistoryScroll(historyScrollY(window.history.state));
-  }, [shownSurface, pageToMount, visitedPages]);
-
-  useEffect(
-    () =>
-      whenIdle(() => {
-        for (const component of Object.values(browsePages)) void component.preload().catch(() => {});
-      }),
-    [],
-  );
-
-  return (
-    <>
-      {/* One work detail serves every page; it stays mounted so opening a work is a route change, not a mount. */}
-      <PageActiveProvider value={detailActive}>
-        <WorkDetailPage
-          active={detailActive}
-          ownerPage={detailActive ? activePage : "library"}
-          fallbackLocation={pageHomeLocation(detailActive ? activePage : "library", storageScope)}
-        />
-      </PageActiveProvider>
-      {mountedPages.has("library") && (
-        <div data-browse-page="library" hidden={shownPage !== "library"}>
-          <PageActiveProvider value={shownPage === "library"}>
-            <Suspense fallback={<RouteLoading />}>
-              <LibraryPage active={shownPage === "library"} />
-            </Suspense>
-          </PageActiveProvider>
-        </div>
-      )}
-      {mountedPages.has("favorites") && (
-        <div data-browse-page="favorites" hidden={shownPage !== "favorites"}>
-          <PageActiveProvider value={shownPage === "favorites"}>
-            <Suspense fallback={<RouteLoading />}>
-              <FavoritesPage active={shownPage === "favorites"} />
-            </Suspense>
-          </PageActiveProvider>
-        </div>
-      )}
-      {mountedPages.has("circles") && (
-        <div data-browse-page="circles" hidden={shownPage !== "circles"}>
-          <PageActiveProvider value={shownPage === "circles"}>
-            <Suspense fallback={<RouteLoading />}>
-              <CirclesPage active={shownPage === "circles"} />
-            </Suspense>
-          </PageActiveProvider>
-        </div>
-      )}
-      {mountedPages.has("voice-actors") && (
-        <div data-browse-page="voice-actors" hidden={shownPage !== "voice-actors"}>
-          <PageActiveProvider value={shownPage === "voice-actors"}>
-            <Suspense fallback={<RouteLoading />}>
-              <CreatorWorksPage kind="voice" active={shownPage === "voice-actors"} />
-            </Suspense>
-          </PageActiveProvider>
-        </div>
-      )}
-    </>
-  );
-}
-
-function isCachedBrowsePage(page: AppPage): page is CachedBrowsePage {
-  return cachedBrowsePages.includes(page as CachedBrowsePage);
-}
-
-function RemoteTrackWorkflowBridge() {
-  const [runs, setRuns] = useState<Record<number, RemoteTrackCreatedDetail>>({});
-
-  useEffect(() => {
-    const addRun = (event: Event) => {
-      const detail = (event as CustomEvent<RemoteTrackCreatedDetail>).detail;
-      if (!detail?.runId) return;
-      setRuns((current) => ({ ...current, [detail.runId]: detail }));
-    };
-    window.addEventListener(REMOTE_TRACK_CREATED_EVENT, addRun);
-    return () => window.removeEventListener(REMOTE_TRACK_CREATED_EVENT, addRun);
-  }, []);
-
-  const removeRun = useCallback((runId: number) => {
-    setRuns((current) => {
-      if (!(runId in current)) return current;
-      const next = { ...current };
-      delete next[runId];
-      return next;
-    });
-  }, []);
-
-  return Object.values(runs).map((detail) => (
-    <RemoteTrackWorkflowObserver key={detail.runId} detail={detail} onDone={removeRun} />
-  ));
-}
-
-function RemoteTrackWorkflowObserver({
-  detail,
-  onDone,
-}: {
-  detail: RemoteTrackCreatedDetail;
-  onDone: (runId: number) => void;
-}) {
-  const toast = useToast();
-  const auth = useAuth();
-  const { hasPermission } = auth;
-  const { t } = useTranslation();
-  const [run, setRun] = useState<RemoteTrackRunStatus | null>(null);
-  const handled = useRef(false);
-
-  useEffect(() => {
-    const scope = createEffectScope();
-    const poll = (delayMs?: number) =>
-      scope.load(
-        (signal) => api.getRemoteTrackRunStatus(detail.runId, signal),
-        {
-          onSuccess: (next) => {
-            setRun(next);
-            if (next.status === "queued" || next.status === "running") poll(document.hidden ? 10_000 : 1_500);
-          },
-          onError: () => poll(5_000),
-        },
-        { delayMs },
-      );
-    poll();
-    return scope.cancel;
-  }, [detail.runId]);
-
-  useEffect(() => {
-    if (!run || handled.current || run.status === "queued" || run.status === "running") return;
-    handled.current = true;
-    const summary = parseRemoteTrackSummary(run.summaryJson);
-    const succeeded = run.status === "succeeded" || run.status === "partial";
-    const primaryCode = summary.primaryCode || detail.primaryCode || detail.requestedCode;
-    const terminal: RemoteTrackTerminalDetail = {
-      ...detail,
-      status: run.status,
-      primaryCode,
-      workId: summary.workId,
-      fileSourceId: summary.fileSourceId || detail.sourceId,
-    };
-    const canOpenActivity = !auth.demoMode && hasPermission("workflows:run");
-    toast.notify({
-      kind: succeeded ? "success" : "error",
-      message: succeeded
-        ? t("workflows.trackCompleted", { id: run.runId, primaryCode })
-        : t("workflows.trackFailed", { id: run.runId, primaryCode }),
-      actionLabel: canOpenActivity ? t("workflowPage.viewRun") : undefined,
-      onAction: canOpenActivity ? () => openWorkflowRun(run.runId) : undefined,
-    });
-    window.dispatchEvent(new CustomEvent<RemoteTrackTerminalDetail>(REMOTE_TRACK_TERMINAL_EVENT, { detail: terminal }));
-    onDone(detail.runId);
-  }, [auth.demoMode, detail, hasPermission, onDone, run, t, toast]);
-
-  return null;
-}
-
-function parseRemoteTrackSummary(raw: string) {
-  let value: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(raw || "{}");
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) value = parsed as Record<string, unknown>;
-  } catch {
-    value = {};
-  }
-  const workId = Number(value.work_id);
-  const fileSourceId = Number(value.source_id);
-  return {
-    workId: Number.isInteger(workId) && workId > 0 ? workId : null,
-    fileSourceId: Number.isInteger(fileSourceId) && fileSourceId > 0 ? fileSourceId : 0,
-    primaryCode: typeof value.primary_code === "string" ? value.primary_code.trim().toUpperCase() : "",
-  };
 }
 
 function LoginOverlay({ onClose }: { onClose: () => void }) {
@@ -1048,17 +708,6 @@ function LoginOverlay({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
-}
-
-/**
- * A page whose chunk is still loading. The shell cannot know the page's
- * layout, so it draws no placeholder shape; the page shows its own loading
- * placeholder once it renders. A slow load shows the shared refresh indicator.
- */
-function RouteLoading() {
-  const { t } = useTranslation();
-  const visible = useDeferredBusy(true, { delayMs: 300 });
-  return <BrowseLoadingIndicator refreshing={visible} label={t("app.loadingPage")} />;
 }
 
 function resolveAppPageFromLocation() {

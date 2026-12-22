@@ -16,8 +16,6 @@
   "backend/internal/library/query.go": 970,
   "backend/internal/record/store.go": 924,
   "backend/internal/storage/migration.go": 985,
-  "frontend/src/app/App.tsx": 1097,
-  "frontend/src/components/work-card/WorkCardShell.tsx": 1528,
   "frontend/src/features/listening-history/ListeningHistoryPage.tsx": 838,
   "frontend/src/features/maintenance/WorkMaintenance.tsx": 812,
   "frontend/src/features/work-detail/directory/SourceDirectoryPanels.tsx": 861,

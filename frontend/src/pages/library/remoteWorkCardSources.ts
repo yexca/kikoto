@@ -1,5 +1,5 @@
 import { sortSourceBadges, sourcePresenceBadges } from "@/components/work-card/sourceBadges";
-import type { WorkCardBadge } from "@/components/work-card/WorkCardShell";
+import type { WorkCardBadge } from "@/components/work-card/workCardModel";
 import i18n from "@/i18n";
 import type { RemoteWork } from "@/lib/api";
 

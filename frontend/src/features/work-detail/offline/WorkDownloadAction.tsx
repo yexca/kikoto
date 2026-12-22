@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { DownloadLocationDialog } from "@/components/offline-downloads/DownloadLocationDialog";
-import { WorkCardActionButton } from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton } from "@/components/work-card/WorkCardActions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";

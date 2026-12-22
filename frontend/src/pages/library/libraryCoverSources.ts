@@ -1,5 +1,5 @@
 import type { SourceVisibilityMode } from "@/components/source-visibility/sourceVisibility";
-import type { WorkCardBadge } from "@/components/work-card/WorkCardShell";
+import type { WorkCardBadge } from "@/components/work-card/workCardModel";
 import { accountScopeKey, localStore } from "@/lib/clientStorage";
 
 export type LibraryCoverSourceScope = { kind: "local" } | { kind: "tracked" } | { kind: "remote"; sourceId: number };

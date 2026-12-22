@@ -13,7 +13,7 @@ import {
   WorkCardStatusBadge,
   WorkCardUnreadDot,
 } from "@/components/work-card/WorkCardContext";
-import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/WorkCardShell";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
 import {
   workCollectionClassName,
   workCollectionStyle,

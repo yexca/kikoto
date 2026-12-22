@@ -6,18 +6,12 @@ import { useAuth } from "@/auth/AuthProvider";
 import type { SourceVisibilityMode } from "@/components/source-visibility/sourceVisibility";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
-import {
-  dlsiteTagBadges,
-  userTagBadges,
-  WorkCardActionButton,
-  WorkCardDLsiteAction,
-  WorkCardFooter,
-  WorkCardListButton,
-  WorkCardQuickMarkButton,
-  WorkCardSelection,
-  WorkCardShell,
-  type WorkCardViewModel,
-} from "@/components/work-card/WorkCardShell";
+import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
+import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
+import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
+import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/components/work-card/workCardModel";
+import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
+import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import { dlsiteWorkURL } from "@/features/work-detail/workDetailShared";
 import i18n from "@/i18n";
 import type { LibrarySource, ListeningStatus, RemoteWork, RemoteWorkEdition } from "@/lib/api";

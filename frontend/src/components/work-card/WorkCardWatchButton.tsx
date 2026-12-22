@@ -1,7 +1,7 @@
 import { Eye } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { WorkCardActionButton } from "./WorkCardShell";
+import { WorkCardActionButton } from "./WorkCardActions";
 
 /**
  * Adds a card's work to Availability Watch: an icon action like the lists and

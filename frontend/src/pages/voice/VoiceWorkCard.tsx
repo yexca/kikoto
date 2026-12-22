@@ -4,19 +4,17 @@ import { useTranslation } from "react-i18next";
 
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { openWorkDetail } from "@/lib/workDetailNavigation";
+import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
+import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
+import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
 import {
-  WorkCardActionButton,
-  WorkCardDLsiteAction,
-  WorkCardFooter,
-  WorkCardListButton,
-  WorkCardQuickMarkButton,
-  WorkCardSelection,
-  WorkCardShell,
   dlsiteTagBadges,
   userTagBadges,
   type WorkCardBadge,
   type WorkCardViewModel,
-} from "@/components/work-card/WorkCardShell";
+} from "@/components/work-card/workCardModel";
+import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMark";
+import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import { circleSourceBadges } from "@/components/work-card/sourceBadges";
 import type { CircleSourceStat, ListeningStatus } from "@/lib/api";
 import { DLSITE_ENDPOINTS } from "@/lib/official-links";

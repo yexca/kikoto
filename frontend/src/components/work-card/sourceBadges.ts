@@ -2,7 +2,7 @@ import type { CircleSourceStat, SourcePresenceItem } from "@/lib/api";
 import { isLocalOffline } from "@/lib/localAvailability";
 import i18n from "@/i18n";
 
-import type { WorkCardBadge } from "./WorkCardShell";
+import type { WorkCardBadge } from "./workCardModel";
 
 export function sourcePresenceBadges(
   sourcePresence: SourcePresenceItem[] | null | undefined,

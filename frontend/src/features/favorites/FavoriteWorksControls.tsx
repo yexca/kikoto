@@ -6,7 +6,7 @@ import { SortControl } from "@/components/collection/SortControl";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { quickMarkMeta } from "@/components/work-card/WorkCardShell";
+import { quickMarkMeta } from "@/components/work-card/WorkCardQuickMark";
 import type { FavoriteSort, SortDirection } from "@/lib/api";
 import { dismissKeyboardOnEnter } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";

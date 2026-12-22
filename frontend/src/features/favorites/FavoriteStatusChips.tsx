@@ -1,7 +1,7 @@
 import { BookmarkCheck, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { quickMarkMeta } from "@/components/work-card/WorkCardShell";
+import { quickMarkMeta } from "@/components/work-card/WorkCardQuickMark";
 import { cn } from "@/lib/tailwindClassNames";
 import type { FavoriteStatusFilterOption } from "./favoriteShelfModel";
 import type { FavoriteStatusFilter } from "./favoritesBrowseState";
