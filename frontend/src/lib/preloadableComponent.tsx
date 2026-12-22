@@ -44,9 +44,10 @@ export function preloadableComponent<Props extends object>(load: () => Promise<C
     promise.rendered = true;
     return promise;
   };
+  const isLoaded = () => current?.status === "fulfilled";
   function PreloadableComponent(props: Props) {
     const Loaded = use(read());
     return <Loaded {...props} />;
   }
-  return { Component: PreloadableComponent, preload };
+  return { Component: PreloadableComponent, preload, isLoaded };
 }

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { LibrarySource } from "../../src/lib/api";
-import { favoriteListFixture, librarySourceFixture, type ApiResponse } from "./fixtures/api";
-import { mockApplication } from "./fixtures/player-library";
-import { openWorkMetadataEditor } from "./fixtures/work-detail";
+import { favoriteListFixture, librarySourceFixture, rolePermissions, type ApiResponse } from "./fixtures/api";
+import { mediaFixture, mockApplication, silentWav, work } from "./fixtures/player-library";
+import { openSourceActions, openWorkMetadataEditor } from "./fixtures/work-detail";
 
 async function metadataActions(page: Page, sources: LibrarySource[] = [], canEdit = true) {
   const control = { runId: 610, status: "queued" as const, postRequests: 0, statusRequests: 0, detailRequests: 0 };
@@ -90,6 +90,82 @@ test("detail list picker saves each toggle, creates a list from the search, and 
   await expect(
     page.getByRole("button", { name: "Lists: Synthetic smart list and Synthetic new list", exact: true }),
   ).toBeVisible();
+});
+
+test.describe("with a missing dialog chunk", () => {
+  // A service worker would answer the chunk request in place of the route below.
+  test.use({ serviceWorkers: "block" });
+
+  test("a management dialog that fails to load keeps the page and playback, and opens on a retry", async ({ page }) => {
+    await mockApplication(
+      page,
+      undefined,
+      false,
+      1,
+      0,
+      [mediaFixture(1, "track.mp3", `${work.primaryCode}/track.mp3`, "audio")],
+      undefined,
+      {
+        work: {
+          ...work,
+          sourcePresence: [
+            {
+              type: "local",
+              availability: "available",
+              fileSourceId: 1,
+              fileSourceCode: "local",
+              fileSourceName: "Local",
+              sourceUrl: work.primaryCode,
+            },
+          ],
+        },
+        authenticated: true,
+        permissions: rolePermissions.admin,
+      },
+    );
+    await page.route("**/api/media/1/stream*", (route) =>
+      route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(60) }),
+    );
+    let blocked = 0;
+    let chunkMissing = true;
+    await page.route(
+      /\/(?:src\/.*\/LyricsManagerDialog\.tsx|assets\/LyricsManagerDialog-[^/]+\.js)(?:\?.*)?$/,
+      (route) => {
+        if (!chunkMissing) return route.fallback();
+        blocked += 1;
+        return route.abort();
+      },
+    );
+
+    await page.goto("/");
+    await page.getByText(work.title, { exact: true }).click();
+    // The page preloads its dialogs once idle; a preload that fails says nothing.
+    await expect.poll(() => blocked).toBeGreaterThan(0);
+    await page.getByTestId("hero-actions").getByRole("button", { name: "Play this work", exact: true }).click();
+    const audio = page.locator("audio");
+    const position = () => audio.evaluate((element: HTMLAudioElement) => element.currentTime);
+    await expect.poll(position).toBeGreaterThan(0);
+
+    const { scope, role } = await openSourceActions(page);
+    const entry = scope.getByRole(role, { name: "Manage lyrics", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Manage lyrics", exact: true });
+    const failure = page.getByText("This service is currently unavailable.", { exact: true });
+    await expect(failure).toHaveCount(0);
+    await entry.click();
+    await expect(failure).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reload Kikoto", exact: true })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(entry).toBeVisible();
+    const failedAt = await position();
+    await expect.poll(position).toBeGreaterThan(failedAt);
+
+    chunkMissing = false;
+    await entry.click();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(entry).toBeFocused();
+  });
 });
 
 test("Metadata opens the editor directly with the default refresh and no unconfigured source options", async ({

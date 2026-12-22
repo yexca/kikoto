@@ -16,11 +16,19 @@ import { FilePreviewDialog, type FilePreviewRequest } from "@/features/work-deta
 import { toastFromError, type useToast } from "@/components/ui/toast";
 import type { MediaCleanupMode, MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
 import { DirectoryManagerDialog } from "@/features/work-detail/dialogs/DirectoryManagerDialog";
-import { FolderEditDialog, type FolderEditFolders } from "@/features/work-detail/folder-edit/FolderEditDialog";
+import type { FolderEditFolders } from "@/features/work-detail/folder-edit/FolderEditDialog";
+import type { FetchComposeTarget } from "@/features/work-detail/folder-edit/folderEditModel";
 import type { FolderEditInitialRemote } from "@/features/work-detail/folder-edit/useFolderEditWorkspace";
-import { LyricsManagerDialog, type LyricsManagerRequest } from "@/features/work-detail/lyrics/LyricsManagerDialog";
+import type { LyricsManagerRequest } from "@/features/work-detail/lyrics/LyricsManagerDialog";
+import {
+  LazyFetchComposeDialog,
+  LazyFolderEditDialog,
+  LazyLyricsManagerDialog,
+} from "@/features/work-detail/lazyManagementDialogs";
 import { WorkMetadataEditorModal, type MetadataEditorSection } from "@/features/work-detail/metadata";
 import { ReforkConfirmDialog } from "@/features/work-detail/dialogs/ReforkConfirmDialog";
+import { LazyRemoteFetchWorkspaceDialog } from "@/features/work-detail/workflows/LazyRemoteFetchWorkspaceDialog";
+import type { RemoteFetchWorkspace } from "@/features/work-detail/workflows/useRemoteFetchWorkspace";
 import { useAuth } from "@/auth/AuthProvider";
 
 export function PersistedFilePreviewOverlay({
@@ -129,7 +137,7 @@ export function PersistedFolderEditOverlay({
 }) {
   if (!work || !folder) return null;
   return (
-    <FolderEditDialog
+    <LazyFolderEditDialog
       // A different folder is a different edit.
       key={folder.id}
       workId={work.id}
@@ -141,6 +149,44 @@ export function PersistedFolderEditOverlay({
       onClose={onClose}
       onApplied={onApplied}
     />
+  );
+}
+
+/** Fetch: the single-edition workspace, or the one that builds a new folder from several places. */
+export function PersistedFetchOverlay({
+  workspace,
+  compose,
+  onComposeClose,
+  onComposeApplied,
+  onOpenStandardFetch,
+}: {
+  workspace: RemoteFetchWorkspace;
+  /** The edition fetched into a new folder; that workspace is closed while it is null. */
+  compose: FetchComposeTarget | null;
+  onComposeClose: () => void;
+  onComposeApplied: () => Promise<void>;
+  onOpenStandardFetch: () => void;
+}) {
+  return (
+    <>
+      <LazyRemoteFetchWorkspaceDialog workspace={workspace} />
+      {compose && (
+        <LazyFetchComposeDialog
+          // A different edition or source is a different Fetch.
+          key={`${compose.sourceId}:${compose.remoteCode}`}
+          fetch={compose}
+          onClose={onComposeClose}
+          onApplied={async () => {
+            onComposeClose();
+            await onComposeApplied();
+          }}
+          onOpenStandardFetch={() => {
+            onComposeClose();
+            onOpenStandardFetch();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -159,7 +205,7 @@ export function PersistedLyricsManagerOverlay({
   const { demoMode, hasPermission } = useAuth();
   if (!request || !work) return null;
   return (
-    <LyricsManagerDialog
+    <LazyLyricsManagerDialog
       work={work}
       readOnly={demoMode || !hasPermission("library:write")}
       canDownload={!demoMode && hasPermission("downloads:manage")}

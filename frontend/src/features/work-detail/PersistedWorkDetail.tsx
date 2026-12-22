@@ -26,7 +26,6 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import type { FilePreviewRequest } from "@/features/work-detail/dialogs/FilePreviewDialog";
 import { FileDisplayNamesDialog } from "@/features/work-detail/dialogs/FileDisplayNamesDialog";
-import { TranslateWithAIDialog } from "@/features/work-detail/translation/TranslateWithAIDialog";
 import { UserTagRow, type UserTagRowLayout } from "@/components/UserTagRow";
 import { resolveMetadataVariant } from "@/features/work-detail/metadataPresentationModel";
 import { toastFromError, useToast } from "@/components/ui/toast";
@@ -56,9 +55,8 @@ import { useFolderEditWorkflow } from "@/features/work-detail/folder-edit/useFol
 import { invalidateCachedWorkMedia, setCachedWorkMedia } from "@/features/work-detail/media/workMediaCache";
 import { PageHeaderBackAction } from "@/components/pageHeader";
 import { Card, CardContent } from "@/components/ui/card";
-import { FetchComposeDialog } from "@/features/work-detail/folder-edit/FetchComposeDialog";
+import { LazyTranslateWithAIDialog, usePreloadManagementDialogs } from "@/features/work-detail/lazyManagementDialogs";
 import type { FetchComposeTarget } from "@/features/work-detail/folder-edit/folderEditModel";
-import { LazyRemoteFetchWorkspaceDialog } from "@/features/work-detail/workflows/LazyRemoteFetchWorkspaceDialog";
 import { useDirectoryRoutingRules } from "@/features/work-detail/directory/useDirectoryRoutingRules";
 import { usePersistedWorkPlayback } from "@/features/work-detail/media/usePersistedWorkPlayback";
 import {
@@ -82,6 +80,7 @@ import {
 import { PersistedDirectoryPanel } from "@/features/work-detail/PersistedDirectoryPanel";
 import {
   PersistedDirectoryManagerOverlay,
+  PersistedFetchOverlay,
   PersistedFolderEditOverlay,
   PersistedFilePreviewOverlay,
   PersistedLyricsManagerOverlay,
@@ -394,6 +393,13 @@ export function PersistedWorkDetailController({
     isDirectoryLoading,
   });
 
+  usePreloadManagementDialogs({
+    detailShown: Boolean(work) && !showDirectorySkeleton,
+    folders: canOpenFolderWorkspace,
+    lyrics: canManageLyrics,
+    translation: canTranslate,
+  });
+
   const saveWorkUserTags = async (tags: string[]) => {
     if (!work) return;
     try {
@@ -558,25 +564,13 @@ export function PersistedWorkDetailController({
 
   const personalTags = persistedPersonalTags(work, saveWorkUserTags);
   const fetchSelectionModal = (
-    <>
-      <LazyRemoteFetchWorkspaceDialog workspace={fetchWorkspace} />
-      {composeFetch && (
-        <FetchComposeDialog
-          // A different edition or source is a different Fetch.
-          key={`${composeFetch.sourceId}:${composeFetch.remoteCode}`}
-          fetch={composeFetch}
-          onClose={() => setComposeFetch(null)}
-          onApplied={async () => {
-            setComposeFetch(null);
-            await onWorksChanged();
-          }}
-          onOpenStandardFetch={() => {
-            setComposeFetch(null);
-            openStandardFetch();
-          }}
-        />
-      )}
-    </>
+    <PersistedFetchOverlay
+      workspace={fetchWorkspace}
+      compose={composeFetch}
+      onComposeClose={() => setComposeFetch(null)}
+      onComposeApplied={onWorksChanged}
+      onOpenStandardFetch={openStandardFetch}
+    />
   );
   const activeSourceLabel = persistedActiveSourceLabel(selectedTrackedPresence, selectedSource);
   const sourceInfo = persistedSourceInfo({
@@ -829,7 +823,7 @@ export function PersistedWorkDetailController({
         onTranslateWithAI={canTranslate ? () => setTranslateOpen(true) : undefined}
       />
       {translateOpen && work && (
-        <TranslateWithAIDialog
+        <LazyTranslateWithAIDialog
           work={work}
           mediaWork={localDirectoryWork}
           demo={auth.demoMode}

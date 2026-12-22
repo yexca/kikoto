@@ -20,12 +20,12 @@
   "frontend/src/features/maintenance/WorkMaintenance.tsx": 812,
   "frontend/src/features/work-detail/directory/SourceDirectoryPanels.tsx": 861,
   "frontend/src/features/work-detail/folder-edit/folderEditModel.ts": 921,
-  "frontend/src/features/work-detail/PersistedWorkDetail.tsx": 856,
+  "frontend/src/features/work-detail/PersistedWorkDetail.tsx": 850,
   "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1501,
   "frontend/src/features/work-detail/workflows/RemoteFetchWorkspaceDialog.tsx": 1071,
   "frontend/src/pages/circle/CircleDetailPage.tsx": 992,
   "frontend/src/pages/FavoritesPage.tsx": 808,
-  "frontend/src/pages/LibraryPage.tsx": 926,
+  "frontend/src/pages/LibraryPage.tsx": 919,
   "frontend/src/pages/MaintenancePage.tsx": 951,
   "frontend/src/pages/voice/VoiceDetailPage.tsx": 978
 }

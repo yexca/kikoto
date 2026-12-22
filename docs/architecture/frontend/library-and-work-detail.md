@@ -47,6 +47,16 @@ app shell recognizes a direct work link and starts the detail chunk with the
 session request; an idle Library also preloads it, so opening a work normally
 renders without suspending.
 
+Opening or playing a work needs none of its file, lyrics, and translation
+management, so Manage files, Fetch into a new folder, Manage lyrics, and
+Translate with AI load outside that chunk (`lazyManagementDialogs`). Once the
+work and its directory show, an idle page preloads the ones the viewer may
+open. Import their modules elsewhere in work detail only for types.
+`lazyDialog` in `components` is the one way to load a dialog on demand: it
+mounts the dialog when its chunk is ready, and a chunk that fails to load
+closes the request with a toast, keeps the page and playback, and loads again
+on the next open.
+
 The persisted and remote-only details are composed from the same parts: the
 Hero, the Directory, and the Source info panel, which lists the selected
 source's actions at every width. The phone Hero renders its work code into
@@ -74,8 +84,7 @@ parts never check permissions themselves.
 ## Fetch and File Workspaces
 
 Library, circle, voice actor, and work detail surfaces load the remote Fetch
-workspace dialog on demand, mounting it only while a draft is open, and close
-the draft with a toast if its chunk fails to load.
+workspace dialog through `lazyDialog`, only while a draft is open.
 
 The persisted work detail's `folder-edit` feature owns the **Manage files**
 workspace of a local folder and the Fetch into a new folder. Both render the

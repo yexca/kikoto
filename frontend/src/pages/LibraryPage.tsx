@@ -23,6 +23,7 @@ import {
   preloadRemoteFetchWorkspaceDialog,
 } from "@/features/work-detail/workflows/LazyRemoteFetchWorkspaceDialog";
 import { useRemoteFetchWorkspace } from "@/features/work-detail/workflows/useRemoteFetchWorkspace";
+import { useIdlePreload } from "@/hooks/useIdlePreload";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import i18n from "@/i18n";
@@ -126,19 +127,11 @@ if (workDetailCodeFromLocation(window.location.pathname, window.location.search)
 // An idle Library warms the surfaces it opens on demand.
 function preloadLibraryDeferredSurfaces() {
   preloadWorkDetail();
-  void preloadRemoteFetchWorkspaceDialog().catch(() => {});
+  preloadRemoteFetchWorkspaceDialog();
 }
 
 export function LibraryPage({ active = true }: { active?: boolean }) {
-  useEffect(() => {
-    if (!active) return;
-    if (typeof window.requestIdleCallback === "function") {
-      const handle = window.requestIdleCallback(preloadLibraryDeferredSurfaces, { timeout: 4000 });
-      return () => window.cancelIdleCallback(handle);
-    }
-    const timer = window.setTimeout(preloadLibraryDeferredSurfaces, 1500);
-    return () => window.clearTimeout(timer);
-  }, [active]);
+  useIdlePreload(active, preloadLibraryDeferredSurfaces);
   const toast = useToast();
   const auth = useAuth();
   const { t } = useTranslation();
