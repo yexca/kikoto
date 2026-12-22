@@ -9,6 +9,14 @@
 </details>
 
 <details>
+<summary><strong>Sources and remote fetch</strong></summary>
+
+- The server no longer stops when DLsite refuses the request for a card on a
+  page you browse. Card requests pause for a while instead.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - The build toolchain is updated to Node.js 24.24.0 with npm 11.21.3.

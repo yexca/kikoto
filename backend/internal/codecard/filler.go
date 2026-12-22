@@ -638,7 +638,7 @@ func (f *Filler) done(item work, err error, took time.Duration) {
 	heldAside := item.job != nil && item.code == item.job.refused
 	// A refusal with no answer since the code was held aside proves nothing
 	// about the code.
-	unproven := errors.Is(err, ErrProviderRefused) && f.answers <= item.job.refusedAt
+	unproven := item.job != nil && errors.Is(err, ErrProviderRefused) && f.answers <= item.job.refusedAt
 	if heldAside && !errors.Is(err, context.Canceled) && !unproven {
 		// The code held aside is settled by this answer; refused again after
 		// the provider answered another request, it fails below on its own.

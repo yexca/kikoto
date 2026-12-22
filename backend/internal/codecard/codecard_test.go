@@ -126,6 +126,20 @@ func TestFillerStopsAskingWhileTheProviderIsUnavailable(t *testing.T) {
 	}
 }
 
+// A page's code belongs to no job, so a refusal has no job to hold it aside in.
+func TestFillerPausesWhenTheProviderRefusesAPagesCode(t *testing.T) {
+	filler := newManualFiller()
+	filler.fail["RJ00000001"] = errors.Join(ErrProviderRefused, errors.New("synthetic refusal"))
+	filler.Enqueue([]string{"RJ00000001", "RJ00000002"})
+	filler.runWorker()
+	if got := strings.Join(filler.filled, ","); got != "RJ00000001" {
+		t.Fatalf("filled = %s, want the queue dropped after the refusal", got)
+	}
+	if got := filler.State([]string{"RJ00000001"}); got != (PageState{Failed: 1, ResumeIn: 5 * time.Minute}) {
+		t.Fatalf("state after the refusal = %+v", got)
+	}
+}
+
 func TestFillerKeepsOnlyTheNewestCodesItsBoundAllows(t *testing.T) {
 	filler := newManualFiller()
 	codes := make([]string, 0, maxQueued+5)
