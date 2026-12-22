@@ -164,6 +164,15 @@ test("PR plans include cross-platform consumers and the union of renamed/deleted
     production: true,
     dev_smoke: false,
   });
+  assert.deepEqual(pr(["contract/native-routes.json"]), {
+    backend: true,
+    frontend: true,
+    e2e: false,
+    android: true,
+    ios: true,
+    production: false,
+    dev_smoke: false,
+  });
   assert.equal(pr(["docker-compose.dev.yml"]).dev_smoke, true);
   assert.deepEqual(pr(["deploy/compose/dev.yml"]), {
     backend: false,

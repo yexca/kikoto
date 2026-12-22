@@ -330,8 +330,8 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Show Xcode version
         run: xcodebuild -version
-      - name: Build unsigned IPA
-        run: make ios-build
+      - name: Check route policies and build unsigned IPA
+        run: make ios-test ios-build
 
   # The only result a caller or a ruleset needs: it fails unless every planned
   # job succeeded, and only the plan may authorize a skipped job.

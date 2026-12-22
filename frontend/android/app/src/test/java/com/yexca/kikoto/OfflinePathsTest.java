@@ -56,15 +56,21 @@ public class OfflinePathsTest {
     }
 
     @Test
-    public void onlyTheThreeDownloadRoutesAreAccepted() {
-        assertTrue(OfflinePaths.isDownloadSource("/api/media/201/download"));
-        assertTrue(OfflinePaths.isLyricsSource("/api/media/202/text?format=lyrics"));
-        assertTrue(OfflinePaths.isCoverSource("/api/assets/covers/RJ00000000.jpg"));
-
-        assertFalse(OfflinePaths.isDownloadSource("/api/media/201/stream"));
-        assertFalse(OfflinePaths.isDownloadSource("https://source.example.invalid/api/media/201/download"));
-        assertFalse(OfflinePaths.isLyricsSource("/api/media/202/text"));
-        assertFalse(OfflinePaths.isCoverSource("/api/assets/covers/../manual/x"));
+    public void onlyTheContractsDownloadRoutesAreAccepted() throws Exception {
+        for (String source : NativeRouteContract.paths("downloads", "file")) {
+            assertTrue(source, OfflinePaths.isDownloadSource(source));
+        }
+        for (String source : NativeRouteContract.paths("downloads", "lyrics")) {
+            assertTrue(source, OfflinePaths.isLyricsSource(source));
+        }
+        for (String source : NativeRouteContract.paths("downloads", "cover")) {
+            assertTrue(source, OfflinePaths.isCoverSource(source));
+        }
+        for (String source : NativeRouteContract.paths("downloads", "refused")) {
+            assertFalse(source, OfflinePaths.isDownloadSource(source));
+            assertFalse(source, OfflinePaths.isLyricsSource(source));
+            assertFalse(source, OfflinePaths.isCoverSource(source));
+        }
     }
 
     private static String repeat(String value, int count) {

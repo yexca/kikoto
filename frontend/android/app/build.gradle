@@ -92,4 +92,11 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }
 
+def contractDirectory = new File(rootProject.projectDir, "../../contract")
+tasks.withType(Test).configureEach {
+    // The JVM tests read the shared contract, so a change to it runs them again.
+    inputs.dir(contractDirectory).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty "kikoto.contract", contractDirectory.canonicalPath
+}
+
 apply from: 'capacitor.build.gradle'

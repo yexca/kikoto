@@ -48,6 +48,7 @@ export const scriptJobs = {
   "file-size-baseline.json": [],
   "check-e2e-locators.mjs": [],
   "check-hook-deps-suppressions.mjs": [],
+  "check-native-plugins.mjs": [],
   "check-doc-locales.mjs": [],
   "check-playwright-image.mjs": [],
   "check-pr-description.mjs": [],
@@ -95,6 +96,9 @@ function jobsFor(path) {
     return ["frontend", "e2e", "production", "android", "ios"];
   if (path.startsWith("frontend/")) return ["frontend", "e2e", "production"];
   if (path.startsWith("backend/")) return ["backend", "production"];
+  // Every side tests itself against the shared contract; none ships it.
+  if (path.startsWith("contract/"))
+    return ["backend", "frontend", "android", "ios"];
   return null;
 }
 

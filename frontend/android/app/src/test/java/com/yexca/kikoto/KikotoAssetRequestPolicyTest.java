@@ -7,78 +7,42 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URI;
+import java.util.List;
 
 import org.junit.Test;
 
 public class KikotoAssetRequestPolicyTest {
-    private final KikotoAssetRequestPolicy policy = new KikotoAssetRequestPolicy(
-        "https://server.example.invalid:8443/kikoto",
-        "synthetic-token"
-    );
+    private static final String SERVER = "https://server.example.invalid:8443/kikoto";
+    private final KikotoAssetRequestPolicy policy = new KikotoAssetRequestPolicy(SERVER, "synthetic-token");
 
     @Test
-    public void allowsOnlyDeclaredResourceRoutesAndReadMethods() {
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/assets/covers/example.jpg?v=1", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/assets/manual/example.png", "HEAD"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/stream", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/asset?v=1", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/thumbnail?size=tile&v=1", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/text", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/download", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/index.m3u8?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/segment-000042.ts?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/init.m4s?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/segment-000042.m4s?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/subtitles/2.vtt", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/stream", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/thumbnail?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/subtitle", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/download", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/subtitles/0.vtt", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/hls/index.m3u8?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/hls/segment-000042.ts?v=revision", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/folders/7/artwork/poster", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/records/folders/7/artwork/backdrop", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/7/works/RJ00000000/media?path=track.mp3", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/7/works/RJ00000000/text?path=lyrics.lrc", "GET"));
-        assertTrue(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/7/images/AbCd0123_-", "GET"));
-
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/works", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/stream", "POST"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/media/0/stream", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/stream/extra", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/segment-42.ts", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/media/7/hls/other.ts", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/progress", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/records/assets/7/stream", "DELETE"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/records/folders/7/artwork/other", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/records/tree", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/assets/manual/nested/example.png", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/0/works/RJ00000000/media?path=track.mp3", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/7/works/RJ00000000/media/extra?path=track.mp3", "GET"));
-        assertFalse(policy.allows("https://server.example.invalid:8443/kikoto/api/remote-sources/7/images/", "GET"));
+    public void allowsOnlyTheContractsAssetRoutesAndReadMethods() throws Exception {
+        for (String route : NativeRouteContract.paths("assets", "allowed")) {
+            assertTrue(route, policy.allows(SERVER + route, "GET"));
+            assertTrue(route, policy.allows(SERVER + route + "?v=revision", "HEAD"));
+            assertFalse(route, policy.allows(SERVER + route, "POST"));
+            assertFalse(route, policy.allows(SERVER + route, "DELETE"));
+        }
+        for (String route : NativeRouteContract.paths("assets", "refused")) {
+            assertFalse(route, policy.allows(SERVER + route, "GET"));
+        }
     }
 
     @Test
-    public void leavesTicketedMediaStreamsToTheWebView() {
-        String base = "https://server.example.invalid:8443/kikoto/api/";
-        assertFalse(policy.allows(base + "media/7/stream?ticket=1.payload.mac", "GET"));
-        assertFalse(policy.allows(base + "records/assets/7/stream?ticket=1.payload.mac", "HEAD"));
-        assertFalse(policy.allows(base + "media/7/hls/index.m3u8?v=revision&ticket=1.payload.mac", "GET"));
-        assertFalse(policy.allows(base + "records/assets/7/hls/init.m4s?v=revision&ticket=1.payload.mac", "GET"));
-        assertFalse(policy.allows(base + "media/7/hls/segment-000042.ts?v=revision&ticket=1.payload.mac", "GET"));
-        assertFalse(policy.allows(base + "remote-sources/7/works/RJ00000000/media?path=track.mp3&ticket=1.payload.mac", "GET"));
-
-        // Other resources keep the bearer transport even with a ticket, and a
-        // stream without a ticket, or with an empty one, keeps it too.
-        assertTrue(policy.allows(base + "media/7/download?ticket=1.payload.mac", "GET"));
-        assertTrue(policy.allows(base + "media/7/subtitles/2.vtt?ticket=1.payload.mac", "GET"));
-        assertTrue(policy.allows(base + "records/assets/7/thumbnail?ticket=1.payload.mac", "GET"));
-        assertTrue(policy.allows(base + "remote-sources/7/works/RJ00000000/text?path=lyrics.lrc&ticket=1.payload.mac", "GET"));
-        assertTrue(policy.allows(base + "assets/covers/example.jpg?ticket=1.payload.mac", "GET"));
-        assertTrue(policy.allows(base + "media/7/stream?ticket=", "GET"));
-        assertTrue(policy.allows(base + "media/7/stream?not-ticket=1.payload.mac", "GET"));
+    public void leavesTicketedMediaStreamsToTheWebView() throws Exception {
+        List<String> ticketed = NativeRouteContract.paths("mediaTickets", "allowed");
+        for (String route : ticketed) {
+            assertFalse(route, policy.allows(SERVER + route + "?ticket=1.payload.mac", "GET"));
+            assertFalse(route, policy.allows(SERVER + route + "?v=revision&ticket=1.payload.mac", "HEAD"));
+            // A stream without a ticket, or with an empty one, keeps the bearer transport.
+            assertTrue(route, policy.allows(SERVER + route + "?ticket=", "GET"));
+            assertTrue(route, policy.allows(SERVER + route + "?not-ticket=1.payload.mac", "GET"));
+        }
+        // Other resources keep the bearer transport even with a ticket.
+        for (String route : NativeRouteContract.paths("assets", "allowed")) {
+            if (ticketed.contains(route)) continue;
+            assertTrue(route, policy.allows(SERVER + route + "?ticket=1.payload.mac", "GET"));
+        }
     }
 
     @Test

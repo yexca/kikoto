@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const platform = vi.hoisted(() => ({ android: false, native: false }));
@@ -31,6 +33,9 @@ import {
 
 const SERVER = "https://server.example.invalid/kikoto";
 const HOUR = 60 * 60 * 1000;
+const { mediaTickets: mediaTicketRoutes } = JSON.parse(
+  readFileSync(new URL("../../../contract/native-routes.json", import.meta.url), "utf8"),
+) as { mediaTickets: { allowed: string[]; refused: string[] } };
 
 function ticketResponse(ticket: string, lifetime = 12 * HOUR): MediaTicket {
   return { ticket, expiresAt: new Date(Date.now() + lifetime).toISOString() };
@@ -66,21 +71,16 @@ describe("media tickets", () => {
   it("adds the ticket to media streams on the configured server only", async () => {
     await start();
 
-    expect(assetURL("/api/media/7/stream")).toBe(`${SERVER}/api/media/7/stream?ticket=1.first.mac`);
     expect(assetURL("/api/records/assets/7/hls/index.m3u8?v=revision#t=1")).toBe(
       `${SERVER}/api/records/assets/7/hls/index.m3u8?v=revision&ticket=1.first.mac#t=1`,
     );
     expect(assetURL("/api/remote-sources/7/works/RJ00000000/media?path=track.mp3")).toBe(
       `${SERVER}/api/remote-sources/7/works/RJ00000000/media?path=track.mp3&ticket=1.first.mac`,
     );
-    for (const path of [
-      "/api/assets/covers/example.jpg",
-      "/api/media/7/download",
-      "/api/media/7/subtitles/0.vtt",
-      "/api/records/assets/7/thumbnail",
-      "/api/remote-sources/7/works/RJ00000000/text?path=lyrics.lrc",
-      "/api/works",
-    ]) {
+    for (const path of mediaTicketRoutes.allowed) {
+      expect(assetURL(path)).toBe(`${SERVER}${path}?ticket=1.first.mac`);
+    }
+    for (const path of mediaTicketRoutes.refused) {
       expect(assetURL(path)).toBe(`${SERVER}${path}`);
     }
     expect(assetURL("https://other.example.invalid/api/media/7/stream")).toBe(

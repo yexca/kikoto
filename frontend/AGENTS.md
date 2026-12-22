@@ -59,5 +59,6 @@ app and pages -> features/<domain>, player -> shared (components, hooks, lib) ->
 | Shell, navigation, layout breakpoints | [App Shell](../docs/development/design.md#app-shell), [Secondary Navigation](../docs/development/design.md#secondary-navigation), [Responsive Expectations](../docs/development/design.md#responsive-expectations) |
 | Error and retry states | [Failure and Recovery](../docs/development/design.md#failure-and-recovery) |
 | Titles and languages | [Multilingual title presentation](../docs/architecture/frontend/metadata-editor.md#multilingual-title-presentation) |
+| Native plugins, or routes the shells request | [Changing the Native Boundary](../docs/development/api-compatibility.md#changing-the-native-boundary) |
 | Playback reports | [Playback Reports](../docs/architecture/frontend/playback-reports.md) |
 | Styling stack, hooks | [Frontend Guidelines](../docs/development/frontend-guidelines.md#principles) |

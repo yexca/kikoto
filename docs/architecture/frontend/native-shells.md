@@ -281,10 +281,12 @@ device speaker is the output.
 
 ## Version States
 
-Distinguish native client-old, server-old, and network-disconnected states;
-version actions open signed GitHub Releases and never imply silent install.
+The native app tells a client that is too old, a server that is too old, and a
+lost connection apart. Which side needs an update follows from the
+[API levels](../../development/api-compatibility.md#api-levels) both declare,
+never from their release versions. A notice names both versions and links to
+the latest GitHub Release; it never implies a silent install.
+
 The client kind shown in the account panel, version messages, and copied
 diagnostics comes from the running shell (`Capacitor.getPlatform()`), so the
-iOS shell reports `ios` and Android keeps `android`. Every shell runs the same
-bundle version, so `minAndroidClientVersion` (falling back to
-`minClientVersion`) remains the shared minimum.
+iOS shell reports `ios` and Android keeps `android`.

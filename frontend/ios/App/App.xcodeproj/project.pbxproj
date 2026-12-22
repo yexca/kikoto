@@ -26,6 +26,7 @@
 		4B494B4F544F00000000001F /* KikotoOfflineMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000020 /* KikotoOfflineMover.swift */; };
 		4B494B4F544F000000000021 /* KikotoOfflineStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000022 /* KikotoOfflineStore.swift */; };
 		4B494B4F544F000000000023 /* KikotoOfflineStorePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000024 /* KikotoOfflineStorePlugin.swift */; };
+		4B494B4F544F000000000025 /* KikotoAssetRequestPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B494B4F544F000000000026 /* KikotoAssetRequestPolicy.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -41,6 +42,7 @@
 		4B494B4F544F000000000002 /* KikotoBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoBridgeViewController.swift; sourceTree = "<group>"; };
 		4B494B4F544F000000000004 /* KikotoPersonalDataPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoPersonalDataPlugin.swift; sourceTree = "<group>"; };
 		4B494B4F544F000000000006 /* KikotoAssetTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoAssetTransport.swift; sourceTree = "<group>"; };
+		4B494B4F544F000000000026 /* KikotoAssetRequestPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoAssetRequestPolicy.swift; sourceTree = "<group>"; };
 		4B494B4F544F000000000008 /* KikotoAssetTransportPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoAssetTransportPlugin.swift; sourceTree = "<group>"; };
 		4B494B4F544F00000000000A /* KikotoEdgeBackPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoEdgeBackPlugin.swift; sourceTree = "<group>"; };
 		4B494B4F544F00000000000C /* KikotoLyricsPictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KikotoLyricsPictureInPicture.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				4B494B4F544F000000000026 /* KikotoAssetRequestPolicy.swift */,
 				4B494B4F544F000000000006 /* KikotoAssetTransport.swift */,
 				4B494B4F544F000000000008 /* KikotoAssetTransportPlugin.swift */,
 				4B494B4F544F00000000000A /* KikotoEdgeBackPlugin.swift */,
@@ -211,6 +214,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				4B494B4F544F000000000025 /* KikotoAssetRequestPolicy.swift in Sources */,
 				4B494B4F544F000000000005 /* KikotoAssetTransport.swift in Sources */,
 				4B494B4F544F000000000007 /* KikotoAssetTransportPlugin.swift in Sources */,
 				4B494B4F544F000000000009 /* KikotoEdgeBackPlugin.swift in Sources */,

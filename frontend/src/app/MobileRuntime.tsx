@@ -1,12 +1,13 @@
 import { Network } from "@capacitor/network";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { APP_CLIENT_VERSION, appClientPlatformName, appVersionStatus, githubReleaseURL } from "@/lib/appInfo";
+import { APP_CLIENT_VERSION, appClientPlatformName, appCompatibility, githubReleaseURL } from "@/lib/appInfo";
 import { api, type HealthStatus } from "@/lib/api";
 import { createEffectScope } from "@/lib/effectScope";
 import { recordDiagnostic } from "@/lib/mobileDiagnostics";
 import { manualOfflineOn, subscribeOfflineSwitch } from "@/lib/offlineSwitch";
 import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
+import type { AppCompatibility } from "@/lib/versioning";
 
 export type MobileConnectionKind =
   | "idle"
@@ -16,13 +17,13 @@ export type MobileConnectionKind =
   | "offline"
   | "client-update-available"
   | "client-update-required"
-  | "server-update-available";
+  | "server-update-available"
+  | "server-update-required";
 
 type MobileConnection = {
   kind: MobileConnectionKind;
   message: string;
   serverVersion: string;
-  minimumClientVersion: string;
   releaseUrl: string;
   noticeKey: string;
   lastCheckedAt: string;
@@ -38,13 +39,27 @@ const initialConnection: MobileConnection = {
   kind: "idle",
   message: "",
   serverVersion: "",
-  minimumClientVersion: "",
   releaseUrl: "",
   noticeKey: "",
   lastCheckedAt: "",
 };
 
 const MANUAL_OFFLINE_MESSAGE = "Offline mode is on.";
+
+function compatibilityMessage(compatibility: AppCompatibility, client: string, server: string) {
+  switch (compatibility) {
+    case "client-update-required":
+      return `${client} is too old for ${server}. Update the app.`;
+    case "server-update-required":
+      return `${client} needs a newer server than ${server}. Update the server.`;
+    case "client-update-available":
+      return `${client} lacks features of ${server}. Update the app to use them.`;
+    case "server-update-available":
+      return `${client} has features that ${server} lacks. Update the server to use them.`;
+    case "compatible":
+      return "Connected";
+  }
+}
 
 const MobileRuntimeContext = createContext<MobileRuntimeContextValue>({
   connection: initialConnection,
@@ -68,32 +83,16 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const applyHealth = useCallback((health: HealthStatus) => {
-    // Every native shell runs the same bundle and version, so the Android floor stays a shared floor.
-    const minimumClientVersion = health.minAndroidClientVersion || health.minClientVersion || "";
     const client = `${appClientPlatformName()} client ${APP_CLIENT_VERSION}`;
-    const versionStatus = appVersionStatus(APP_CLIENT_VERSION, health.version, minimumClientVersion);
-    const targetVersion =
-      versionStatus === "client-update-required"
-        ? minimumClientVersion
-        : versionStatus === "client-update-available"
-          ? health.version
-          : versionStatus === "server-update-available"
-            ? APP_CLIENT_VERSION
-            : "";
+    const compatibility = appCompatibility(health);
+    // The version a dismissed notice stays dismissed for: the one that asks for the update.
+    const askedBy = compatibility.startsWith("client-") ? health.version : APP_CLIENT_VERSION;
     const next: MobileConnection = {
-      kind: versionStatus === "compatible" ? "online" : versionStatus,
-      message:
-        versionStatus === "client-update-required"
-          ? `${client} is no longer supported. Version ${minimumClientVersion} or newer is required.`
-          : versionStatus === "client-update-available"
-            ? `${client} is older than server ${health.version}.`
-            : versionStatus === "server-update-available"
-              ? `Server ${health.version} is older than ${client}.`
-              : "Connected",
+      kind: compatibility === "compatible" ? "online" : compatibility,
+      message: compatibilityMessage(compatibility, client, `server ${health.version}`),
       serverVersion: health.version,
-      minimumClientVersion,
-      releaseUrl: targetVersion ? githubReleaseURL(targetVersion) : "",
-      noticeKey: targetVersion ? `${versionStatus}:${targetVersion}` : "",
+      releaseUrl: compatibility === "compatible" ? "" : githubReleaseURL(),
+      noticeKey: compatibility === "compatible" ? "" : `${compatibility}:${askedBy}`,
       lastCheckedAt: new Date().toISOString(),
     };
     setConnection(next);

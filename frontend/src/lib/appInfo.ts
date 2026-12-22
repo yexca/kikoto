@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 
-export { KIKOTO_RELEASES_URL, appVersionStatus, compareVersions, githubReleaseURL } from "@/lib/versioning";
+export { appCompatibility, githubReleaseURL } from "@/lib/versioning";
 
 export const APP_CLIENT_VERSION = __APP_VERSION__;
 
