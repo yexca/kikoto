@@ -46,6 +46,27 @@ use **Squash and merge** or **Create a merge commit** by the same rule. A
 squashed branch is not an ancestor of `main`, so confirm
 `git diff main <branch>` is empty before deleting it with `git branch -D`.
 
+### Review Depth
+
+Passing checks show that the code does what its tests expect. They do not show
+that a rule is right, that it exists only once, or what happens when a disk
+disappears, so reading time goes where a defect surfaces late and cannot be
+undone. A change is read at the deepest level that any part of it reaches:
+
+| Read | For |
+| --- | --- |
+| Every line, plus an independent review | Numbered migrations and `internal/storage`; sign-in, sessions, anonymous access, and route permissions; outbound policies and requests that carry credentials; code that deletes, moves, or publishes library files, such as cleanup, Fetch, and folder edits; scans and storage pool checks that mark works missing; the identity, catalog, and trash of the Record root |
+| The parts that carry a rule | Every other change of behavior, such as workflow state, source and metadata rules, playback, and the native route policies; workflows under `.github/`, lint configuration, and the baselines and allowlists under `scripts/` |
+| The description and the validation results | Layout, copy, styling, and mechanical moves that change no behavior |
+
+An independent review comes from a person or an agent session that did not
+write the change, and reads the diff against the documentation rather than the
+author's summary. Each finding is a lead to confirm in the code. A change at
+the deepest level also answers the
+[failure scenarios](testing.md#failure-scenarios) that apply to it, and a
+[mutation run](testing.md#mutation-runs) shows which of its conditions no test
+checks.
+
 ## Release Notes
 
 A release note shows its area titles and folds the changes under each one, so

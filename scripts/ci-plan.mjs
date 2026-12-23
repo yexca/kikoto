@@ -58,6 +58,7 @@ export const scriptJobs = {
   "privacy-allowlist.json": [],
   "ui-copy-baseline.json": [],
   "run-browse-performance.mjs": [],
+  "run-mutations.mjs": [],
   "run-recommendation-performance.mjs": [],
   "test-kikoto-helper.ps1": [],
 };

@@ -28,11 +28,20 @@ func TestMarkerRoundTripAndCheck(t *testing.T) {
 	if online, reason := Check(dataRoot, pool, "another-pool"); online || reason != ReasonMarkerOther {
 		t.Fatalf("another disk mounted at the pool = %v %q", online, reason)
 	}
-	if err := os.WriteFile(filepath.Join(Root(dataRoot, pool), MarkerName), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if online, reason := Check(dataRoot, pool, pool.ID); online || reason != ReasonMarkerInvalid {
-		t.Fatalf("invalid marker = %v %q", online, reason)
+	// A marker with one wrong field identifies no pool.
+	for _, content := range []string{
+		"{}",
+		`{"version":2,"managed_by":"kikoto","purpose":"storage_pool","pool_id":"pool-one"}`,
+		`{"version":1,"managed_by":"other","purpose":"storage_pool","pool_id":"pool-one"}`,
+		`{"version":1,"managed_by":"kikoto","purpose":"other","pool_id":"pool-one"}`,
+		`{"version":1,"managed_by":"kikoto","purpose":"storage_pool","pool_id":" "}`,
+	} {
+		if err := os.WriteFile(filepath.Join(Root(dataRoot, pool), MarkerName), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if online, reason := Check(dataRoot, pool, pool.ID); online || reason != ReasonMarkerInvalid {
+			t.Fatalf("marker %s = %v %q", content, online, reason)
+		}
 	}
 }
 

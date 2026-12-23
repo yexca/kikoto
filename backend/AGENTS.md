@@ -78,8 +78,8 @@ Full policy, proxy handling, and per-feature boundaries:
 | HTTP routes, error shape | [API Shape](../docs/architecture/backend/api-shape.md#api-shape), [HTTP Responses](../docs/architecture/backend/http-responses.md#http-responses) |
 | Adding, changing, or removing a route or field | [Changing the API](../docs/development/api-compatibility.md#changing-the-api) |
 | Auth, permissions, mutations | [Authentication and Mutations](../docs/development/security.md#authentication-and-mutations) |
-| Filesystem moves, fetch, trash | [Filesystem Operations](../docs/development/security.md#filesystem-operations), [Fetch Publication](../docs/architecture/workflows/fetch-queue-and-review.md#fetch-publication) |
-| Scan, pools, availability | [Library Layout and Onboarding](../docs/architecture/workflows/library-layout-and-onboarding.md#library-layout-and-onboarding), [Source Presence Check](../docs/architecture/workflows/source-availability.md#source-presence-check) |
+| Filesystem moves, fetch, trash | [Filesystem Operations](../docs/development/security.md#filesystem-operations), [Fetch Publication](../docs/architecture/workflows/fetch-queue-and-review.md#fetch-publication), [Failure Scenarios](../docs/development/testing.md#failure-scenarios) |
+| Scan, pools, availability | [Failure Scenarios](../docs/development/testing.md#failure-scenarios), [Library Layout and Onboarding](../docs/architecture/workflows/library-layout-and-onboarding.md#library-layout-and-onboarding), [Source Presence Check](../docs/architecture/workflows/source-availability.md#source-presence-check) |
 | Workflows, queueing | [Model](../docs/architecture/workflows/built-in-workflows.md#model), [Queue Ordering](../docs/architecture/workflows/fetch-queue-and-review.md#queue-ordering) |
 | Tables and modeling | [Modeling Rules](../docs/architecture/data-model/modeling-rules.md#modeling-rules) and the matching data-model section |
 | Go tests | [Backend](../docs/development/testing.md#backend), [Choose the Lowest Sufficient Layer](../docs/development/testing.md#choose-the-lowest-sufficient-layer) |

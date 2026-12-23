@@ -23,6 +23,9 @@ RACE_TEST_PARALLELISM ?= 4
 RACE_EVENTS ?=
 RACE_RUN ?=
 RECOMMENDATION_PERF_ARGS ?=
+MUTATION_PACKAGES ?=
+MUTATION_BASE ?=
+MUTATION_SECONDS ?= 60
 GOLANGCI_LINT_VERSION ?= v2.13.1
 GOLANGCI_LINT_TIMEOUT ?= 5m
 GOLANGCI_LINT_PACKAGE := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -400,7 +403,7 @@ ci-metrics:
 ci-metrics-test:
 	$(NODE) --test scripts/ci-metrics.test.mjs
 
-ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check native-plugins-check file-size-ratchet sensitive-check-test commit-check-test ci-plan-test go-test-shard-test playwright-image-check pr-description-test ci-metrics-test actionlint
+ci-style: frontend-format frontend-lint frontend-docs frontend-i18n duplicate-helper-check native-plugins-check file-size-ratchet sensitive-check-test commit-check-test ci-plan-test go-test-shard-test backend-mutation-test playwright-image-check pr-description-test ci-metrics-test actionlint
 
 .PHONY: backend-sql-ratchet backend-sql-ratchet-lower
 
@@ -447,6 +450,16 @@ backend-race-slice-%:
 # the GitHub CLI: make RACE_RUN=<run id> backend-race-durations
 backend-race-durations:
 	$(NODE) scripts/go-test-shard.mjs record "$(RACE_RUN)" scripts/go-test-durations.json
+
+# Opt-in: the changes to a condition that the named packages' own tests do not
+# notice; survivors do not fail it. MUTATION_BASE keeps to the lines that differ
+# from a branch: make MUTATION_PACKAGES=./internal/storagepool backend-mutation
+.PHONY: backend-mutation backend-mutation-test
+backend-mutation:
+	GO="$(GO)" $(NODE) scripts/run-mutations.mjs --seconds=$(MUTATION_SECONDS) $(if $(MUTATION_BASE),--base=$(MUTATION_BASE)) $(MUTATION_PACKAGES)
+
+backend-mutation-test:
+	$(NODE) --test scripts/run-mutations.test.mjs
 
 ci-backend: ci-backend-static ci-backend-coverage ci-backend-race
 

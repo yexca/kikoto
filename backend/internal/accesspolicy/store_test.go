@@ -132,10 +132,11 @@ func TestStoreKeepsAnonymousRemoteBrowsingApart(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action = 'access_policy.anonymous_remote_browsing_update'`).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("audit rows = %d, %v", audits, err)
 	}
-	// Turning anonymous access off turns remote browsing off with it, so
-	// turning anonymous access on again does not bring remote browsing back.
-	if _, err := store.Update(context.Background(), 1, true); err != nil {
-		t.Fatal(err)
+	// Turning anonymous access on keeps remote browsing as it is. Turning it
+	// off turns remote browsing off with it, so turning anonymous access on
+	// again does not bring remote browsing back.
+	if policy, err := store.Update(context.Background(), 1, true); err != nil || !policy.AnonymousRemoteBrowsingEnabled {
+		t.Fatalf("policy after turning anonymous access on = %#v, %v", policy, err)
 	}
 	if policy, err := store.Update(context.Background(), 1, false); err != nil || policy.AnonymousRemoteBrowsingEnabled {
 		t.Fatalf("policy after turning anonymous access off = %#v, %v", policy, err)

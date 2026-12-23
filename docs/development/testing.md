@@ -283,6 +283,38 @@ go tool cover -func coverage.out
 diagnostic baseline; the project does not enforce a single global
 threshold because the browser and unit suites cover different boundaries.
 
+### Mutation Runs
+
+Coverage shows that a line ran, not that a test would notice it being wrong. A
+mutation run changes one comparison, logical operator, or boolean result at a
+time and lists the changes that the package's own tests still pass with:
+
+```sh
+make MUTATION_PACKAGES=./internal/storagepool backend-mutation
+make MUTATION_BASE=main MUTATION_PACKAGES="./internal/record ./internal/workflow" backend-mutation
+```
+
+`MUTATION_BASE` limits the changes to the lines that differ from the branch's
+fork point, uncommitted and untracked files included. `scripts/run-mutations.mjs`
+passes each changed file to `go test -overlay` from a temporary folder, so the
+checkout is never modified. A run stops starting new changes after
+`MUTATION_SECONDS` (60 by default), reports how many it did not try, and
+spreads the ones it tries over all selected files.
+
+It is an opt-in lead for changes at the deepest
+[review depth](commit-and-release.md#review-depth), not a CI check, and a
+survivor does not fail it. Use it on focused packages; every change to
+`internal/httpapi` relinks and runs that whole package. For each survivor,
+decide whether it is:
+
+- A missing assertion: add it when it passes the [Value Gate](#value-gate).
+- Covered elsewhere: the run uses only the package's own tests, so check the
+  handler and integration tests before adding one.
+- Skipped on this host: the run names the tests that skipped, such as the
+  symbolic-link tests on Windows without that privilege.
+- Equivalent: the change makes no observable difference, such as `<=` for `<`
+  before a value is capped.
+
 ## Frontend
 
 ```sh
@@ -575,6 +607,27 @@ Reject tests whose only claim is that a component renders, children are passed
 through, a mock placeholder exists, or a large snapshot changed. Snapshots are
 appropriate only when the small serialized output is itself the reviewed public
 contract.
+
+## Failure Scenarios
+
+A change that deletes, moves, or publishes library files, marks works or files
+missing, or replaces the identity of a root or catalog is designed from its
+failures. Before writing it, answer each question that applies in the design or
+the change's description:
+
+1. The disk disappears between the check and the last write and leaves an empty
+   mount point. What is marked missing, cleared, or recorded as done?
+2. Another program holds one of the files, so a delete or rename is refused
+   part way. What has already changed, and what puts it back?
+3. The run is cancelled, or the process ends, between two steps. What does the
+   next start find, and which steps are safe to repeat?
+4. Another disk, a restored backup, or a new row takes the place of the one a
+   client still names. Can an old ID, path, or cached answer reach it?
+
+An answer that depends on code has a test that causes the failure, at the
+[lowest sufficient layer](#choose-the-lowest-sufficient-layer). The boundaries
+the answers keep are in
+[Filesystem Operations](security.md#filesystem-operations).
 
 ## Smoke Test
 
