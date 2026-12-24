@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import i18n from "@/i18n";
 import type { MediaItem, SourceAvailabilitySource, WorkDetail } from "@/lib/api";
 import {
   buildSourceTabs,
@@ -55,13 +56,13 @@ describe("sourceContextModel", () => {
       },
     ] as MediaItem[];
 
-    const options = buildTrackedPresenceOptions(mediaItems, [], presences);
+    const options = buildTrackedPresenceOptions(i18n.t, mediaItems, [], presences);
     expect(options.map((option) => ({ label: option.label, forked: option.forked }))).toEqual([
       { label: "Remote A", forked: true },
       { label: "Remote B", forked: false },
     ]);
 
-    const tabs = buildSourceTabs(mediaItems, [], presences, options[1]);
+    const tabs = buildSourceTabs(i18n.t, mediaItems, [], presences, options[1]);
     const trackedTabs = tabs.filter((tab) => tab.kind === "tracked");
     expect(trackedTabs).toHaveLength(1);
     expect(trackedTabs[0]).toMatchObject({
@@ -75,7 +76,7 @@ describe("sourceContextModel", () => {
   });
 
   it("hides the Tracked placeholder by default until a tracked presence exists", () => {
-    const tabs = buildSourceTabs([localMediaItem(1, 3, "Main local library")]);
+    const tabs = buildSourceTabs(i18n.t, [localMediaItem(1, 3, "Main local library")]);
     expect(
       tabs.map((tab) => ({ key: tab.key, label: tab.label, sourceName: tab.sourceName, autoVisible: tab.autoVisible })),
     ).toEqual([
@@ -90,6 +91,7 @@ describe("sourceContextModel", () => {
       summary: { sourceId: id, status } as SourceAvailabilitySource,
     });
     const tabs = buildSourceTabs(
+      i18n.t,
       [localMediaItem(1, 3, "Main local library")],
       [remote(7, true, "not_found"), remote(8, false, "unknown"), remote(9, true, "disabled")],
     );
@@ -117,7 +119,7 @@ describe("sourceContextModel", () => {
       "RJ00000000",
     );
     const available = seeded.map((item) => ({ ...item, summary: { ...item.summary, status: "available" as const } }));
-    const tabs = buildSourceTabs([localMediaItem(1, 3, "Main local library")], available);
+    const tabs = buildSourceTabs(i18n.t, [localMediaItem(1, 3, "Main local library")], available);
     expect(tabs.filter((tab) => tab.kind === "remote").map((tab) => [tab.key, tab.status])).toEqual([
       ["remote-source:7", "available"],
       ["remote-source:8", "available"],
@@ -125,17 +127,19 @@ describe("sourceContextModel", () => {
   });
 
   it("names local tabs by file source when several local sources hold the work", () => {
-    const tabs = buildSourceTabs([localMediaItem(1, 3, "Pool A"), localMediaItem(2, 4, "Pool B")]);
+    const tabs = buildSourceTabs(i18n.t, [localMediaItem(1, 3, "Pool A"), localMediaItem(2, 4, "Pool B")]);
     expect(tabs.filter((tab) => tab.kind === "local").map((tab) => tab.label)).toEqual(["Pool A", "Pool B"]);
   });
 
   it("shows local files on an offline storage pool as offline rather than missing", () => {
     const offline = localMediaItem(1, 3, "Pool A");
     offline.locations[0] = { ...offline.locations[0], availability: "offline", streamUrl: "" };
-    const local = buildSourceTabs([offline]).filter((tab) => tab.kind === "local");
+    const local = buildSourceTabs(i18n.t, [offline]).filter((tab) => tab.kind === "local");
     expect(local).toMatchObject([{ key: "local", fileSourceId: 3, status: "degraded", offline: true }]);
     // Files of another pool that is online keep their own tab.
-    const mixed = buildSourceTabs([offline, localMediaItem(2, 4, "Pool B")]).filter((tab) => tab.kind === "local");
+    const mixed = buildSourceTabs(i18n.t, [offline, localMediaItem(2, 4, "Pool B")]).filter(
+      (tab) => tab.kind === "local",
+    );
     expect(mixed).toMatchObject([{ fileSourceId: 4, status: "available" }]);
     expect(mixed[0].offline).toBeUndefined();
   });
@@ -171,7 +175,7 @@ describe("sourceContextModel", () => {
       },
     ] as NonNullable<WorkDetail["sourcePresence"]>;
 
-    expect(buildTrackedPresenceOptions([], [], presences)[0]).toMatchObject({
+    expect(buildTrackedPresenceOptions(i18n.t, [], [], presences)[0]).toMatchObject({
       forked: true,
       status: "available",
       statusLabel: "Forked directory available",

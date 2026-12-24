@@ -480,7 +480,8 @@ Desktop:
   sits beside the Directory on wide screens and follows it on narrower ones,
   and it scrolls with the page, so the cards after a long description stay
   reachable. Source info lists the selected source's actions inline at every
-  width.
+  width. Below them, one quiet line names the DLTree sources that list the
+  work and opens what each says; a work none of them lists has no line.
 - The Directory opens on its source tabs, or the name of its only source, with
   the source and name controls at the end of that row; it has no heading or
   summary line of its own. A folder has no Play all: opening a track plays the

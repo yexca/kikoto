@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { useStableCallback } from "@/hooks/useStableCallback";
 
@@ -9,6 +10,7 @@ import {
   type SourceAvailabilityResponse,
   type WorkDetail,
 } from "@/lib/api";
+import i18n from "@/i18n";
 import { createEffectScope, startLoad } from "@/lib/effectScope";
 import { combineAbortSignals } from "@/lib/inflightRequests";
 import {
@@ -25,6 +27,18 @@ import {
   type RemoteSourceAvailability,
 } from "@/features/work-detail/source/sourceContextModel";
 
+/** Ends a source's load with its failure: the directory's once the work's metadata arrived, the whole preview's before. */
+function withLoadFailure(item: RemoteSourceAvailability, error: unknown, timedOut: boolean): RemoteSourceAvailability {
+  const failed = { ...item, loading: false, error: "", treeLoading: false, treeError: "" };
+  const reason = !timedOut && error instanceof Error ? error.message : "";
+  if (item.detail) {
+    const fallback = timedOut ? "libraryDetail.remoteDirectoryTimedOut" : "libraryDetail.remoteDirectoryFailed";
+    return { ...failed, treeError: reason || i18n.t(fallback) };
+  }
+  const fallback = timedOut ? "libraryDetail.remotePreviewTimedOut" : "libraryDetail.remotePreviewFailed";
+  return { ...failed, error: reason || i18n.t(fallback) };
+}
+
 export function useWorkSourceContext({
   code,
   work,
@@ -40,6 +54,7 @@ export function useWorkSourceContext({
   initialTrackedSourceID: number | null;
   initialRemoteCode: string;
 }) {
+  const { t } = useTranslation();
   const [remoteSources, setRemoteSources] = useState<RemoteSourceAvailability[]>(() =>
     seedRemoteSourceAvailability(sources, code),
   );
@@ -50,8 +65,8 @@ export function useWorkSourceContext({
   const [remoteLoadVersion, setRemoteLoadVersion] = useState(0);
   const remoteRequestSequence = useRef(0);
   const trackedPresenceOptions = useMemo(
-    () => buildTrackedPresenceOptions(work?.mediaItems ?? [], remoteSources, work?.sourcePresence ?? []),
-    [remoteSources, work?.mediaItems, work?.sourcePresence],
+    () => buildTrackedPresenceOptions(t, work?.mediaItems ?? [], remoteSources, work?.sourcePresence ?? []),
+    [remoteSources, t, work?.mediaItems, work?.sourcePresence],
   );
   const selectedTrackedOption = useMemo(
     () =>
@@ -62,8 +77,8 @@ export function useWorkSourceContext({
     [initialTrackedSourceID, selectedTrackedPresenceKey, trackedPresenceOptions],
   );
   const sourceTabs = useMemo(
-    () => buildSourceTabs(work?.mediaItems ?? [], remoteSources, work?.sourcePresence ?? [], selectedTrackedOption),
-    [remoteSources, selectedTrackedOption, work?.mediaItems, work?.sourcePresence],
+    () => buildSourceTabs(t, work?.mediaItems ?? [], remoteSources, work?.sourcePresence ?? [], selectedTrackedOption),
+    [remoteSources, selectedTrackedOption, t, work?.mediaItems, work?.sourcePresence],
   );
   const selectedSource =
     sourceTabs.find((source) => source.key === activeSourceKey) ??
@@ -209,29 +224,7 @@ export function useWorkSourceContext({
         if (requestID !== remoteRequestSequence.current) return false;
         if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return false;
         setRemoteSources((items) =>
-          items.map((item) =>
-            item.source.id === sourceID
-              ? {
-                  ...item,
-                  loading: false,
-                  error: item.detail
-                    ? ""
-                    : timedOut
-                      ? "Remote source timed out. Retry to try again."
-                      : error instanceof Error
-                        ? error.message
-                        : "Remote detail failed.",
-                  treeLoading: false,
-                  treeError: item.detail
-                    ? timedOut
-                      ? "Remote directory timed out. Retry to try again."
-                      : error instanceof Error
-                        ? error.message
-                        : "Remote directory failed."
-                    : "",
-                }
-              : item,
-          ),
+          items.map((item) => (item.source.id === sourceID ? withLoadFailure(item, error, timedOut) : item)),
         );
         return false;
       } finally {
@@ -347,29 +340,7 @@ export function useWorkSourceContext({
           const timedOut = deadline.aborted;
           if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return;
           setRemoteSources((items) =>
-            items.map((item) =>
-              item.source.id === sourceID
-                ? {
-                    ...item,
-                    loading: false,
-                    error: item.detail
-                      ? ""
-                      : timedOut
-                        ? "Remote source timed out. Retry to try again."
-                        : error instanceof Error
-                          ? error.message
-                          : "Remote detail failed.",
-                    treeLoading: false,
-                    treeError: item.detail
-                      ? timedOut
-                        ? "Remote directory timed out. Retry to try again."
-                        : error instanceof Error
-                          ? error.message
-                          : "Remote directory failed."
-                      : "",
-                  }
-                : item,
-            ),
+            items.map((item) => (item.source.id === sourceID ? withLoadFailure(item, error, timedOut) : item)),
           );
         },
       })

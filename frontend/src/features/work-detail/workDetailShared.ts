@@ -60,7 +60,7 @@ export function openWorkCodeRoute(code: string, sourceIntent?: DetailSourceInten
 
 export function directoryLoadErrorMessage(error: unknown) {
   if (error instanceof ApiError && error.code === "database_busy") {
-    return "The database is busy. The work details remain available; retry the directory shortly.";
+    return i18n.t("errorFeedback.databaseBusy");
   }
   return error instanceof Error && error.message ? error.message : i18n.t("libraryDetail.remoteDirectoryFailed");
 }

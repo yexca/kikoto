@@ -44,6 +44,23 @@
 </details>
 
 <details>
+<summary><strong>Work detail</strong></summary>
+
+- The DLTree card below the Directory is one line in Source info, which names
+  the sources that list the work and opens the details and **Check now**. A
+  work no source lists shows nothing; the card showed on every work.
+- **Check sources** also asks the DLTree sources about the work.
+- A work without any file source says so in the Hero and the Directory, which
+  names the DLTree sources that list it. It read as files that could not be
+  loaded, also after a check had not found it or once it was no longer tracked.
+- The states of a work's sources, such as **Remote sources need checking**, are
+  translated and follow a language change on the page, and so are the messages
+  for a remote source that times out and a busy database. They were always
+  English.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - `make backend-mutation` changes one condition at a time in the named backend

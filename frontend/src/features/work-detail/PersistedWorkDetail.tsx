@@ -15,7 +15,7 @@ import type { WorkPreview } from "@/features/work-detail/workDetailShared";
 import { useWorkPlaybackCursor } from "@/features/work-detail/media/useWorkPlaybackCursor";
 import { treeStats } from "@/features/work-detail/media/mediaTreeModel";
 import i18n from "@/i18n";
-import { openDetailTagSearch, workHasNoSource } from "@/features/work-detail/workDetailHelpers";
+import { openDetailTagSearch } from "@/features/work-detail/workDetailHelpers";
 import { heroPlayback as heroPlaybackFor } from "@/features/work-detail/heroPlaybackModel";
 import {
   detailHeroModel,
@@ -40,6 +40,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { isLocalOffline } from "@/lib/localAvailability";
 import { isCustomWorkCode } from "@/lib/workCode";
 import { openWorkflowRun } from "@/lib/workflowLinks";
+import { useWorkListings } from "@/features/work-detail/source/useWorkListings";
 import { useWorkSourceContext } from "@/features/work-detail/source/useWorkSourceContext";
 import { useSourceTrackingActions } from "@/features/work-detail/source/useSourceTrackingActions";
 import { useMediaTree } from "@/features/work-detail/media/useMediaTree";
@@ -71,6 +72,7 @@ import {
   persistedMediaTreeInput,
   persistedSourceInfo,
   persistedWorkDetailPresentation,
+  workShowsNoSource,
 } from "@/features/work-detail/persistedWorkDetailModel";
 import {
   type PersistedDetailActionsProps,
@@ -182,7 +184,6 @@ export function PersistedWorkDetailController({
     selectedRemoteTreeError,
     selectedRemoteSourceID,
     selectedRemoteWorkCode,
-    isCheckingSources,
     sourceCheckedAt,
     refreshAvailability,
   } = sourceContext;
@@ -219,9 +220,12 @@ export function PersistedWorkDetailController({
   });
   const { activeEdition, activeEditionCode, editionLoadingCode, editionError } = editions;
   useEffect(() => setSelectedMetadataVariantKey(""), [principalID, work?.id]);
+  const localDirectoryWork = activeEdition ?? work;
+  const listings = useWorkListings(customWork ? "" : (localDirectoryWork?.primaryCode ?? code));
   const tracking = useSourceTrackingActions({
     work,
     sourceContext,
+    listings,
     onWorkReload,
     onWorksChanged,
     onUntrackStart: playbackRouting.disable,
@@ -229,7 +233,6 @@ export function PersistedWorkDetailController({
   const metadataSync = useMetadataSyncWorkflow({ work, blocked: tracking.isBusy, onWorkReload, onWorksChanged });
   const isSyncingDetail = metadataSync.isSubmitting || tracking.isBusy;
   const metadataSyncBusy = metadataSync.isBusy || tracking.isBusy;
-  const localDirectoryWork = activeEdition ?? work;
   const activeMetadataVariant = resolveMetadataVariant(work?.metadataPresentation, selectedMetadataVariantKey);
   const playbackDisplayTitle = activeMetadataVariant?.title ?? work?.title;
   const playbackCoverUrl = work?.coverUrl || workPreview?.coverUrl || "";
@@ -363,14 +366,13 @@ export function PersistedWorkDetailController({
       await reloadShownEdition();
     },
   });
-  const workHasNoLinkedSource = Boolean(work && workHasNoSource(work));
-  const showNoSourceDirectory = workHasNoLinkedSource && !selectedRemoteSource && !selectedTrackedPresence;
+  const showNoSourceDirectory = workShowsNoSource(work, remoteSources, selectedRemoteSource, selectedTrackedPresence);
   const directoryDescription = persistedDirectoryDescription({
     selectedTrackedPresence,
     selectedTrackedForked,
     selectedSource,
     selectedRemoteSource,
-    workHasNoLinkedSource,
+    showNoSourceDirectory,
   });
   const isDetailLoading = !work;
   const actionMode = persistedDetailActionMode(
@@ -649,18 +651,16 @@ export function PersistedWorkDetailController({
     onEditFileNames: canEditFileNames && hasLocalFiles ? () => setFileNamesOpen(true) : undefined,
     onTranslateWithAI: canTranslate ? () => setTranslateOpen(true) : undefined,
   };
-  const heroActions = <PersistedHeroActions {...detailActionProps} />;
-  const sourceActions = <PersistedMediaActions {...detailActionProps} />;
   const directoryPanel = (
     <PersistedDirectoryPanel
-      workCode={localDirectoryWork?.primaryCode ?? code}
+      listings={listings}
       activeEdition={activeEdition}
       description={directoryDescription}
       tabs={sourceTabs}
       activeKey={resolvedActiveSourceKey}
       trackedPresenceOptions={trackedPresenceOptions}
       selectedTrackedPresenceKey={selectedTrackedPresenceKey}
-      checkingSources={isCheckingSources}
+      checkingSources={tracking.checkingSources}
       checkedAt={sourceCheckedAt}
       root={tree}
       directoryRoutingRules={directoryRoutingRules}
@@ -706,13 +706,12 @@ export function PersistedWorkDetailController({
       onPreview={setPreview}
     />
   );
-  const displayTranslations = persistedDisplayTranslations(localDirectoryWork, selectedRemoteDetail);
   const presentation = persistedWorkDetailPresentation({
     hero,
     work,
     activeMetadataVariant,
     sourceInfo,
-    displayTranslations,
+    displayTranslations: persistedDisplayTranslations(localDirectoryWork, selectedRemoteDetail),
     activeEditionCode: editionLoadingCode || activeEditionCode,
     selectedRemoteDetail,
     personalTags,
@@ -732,8 +731,9 @@ export function PersistedWorkDetailController({
       compact={isCompactDetailLayout}
       mobileTab={mobileDetailTab}
       onMobileTabChange={setMobileDetailTab}
-      actions={heroActions}
-      sourceActions={sourceActions}
+      actions={<PersistedHeroActions {...detailActionProps} />}
+      sourceActions={<PersistedMediaActions {...detailActionProps} />}
+      listings={listings}
       directory={directoryPanel}
       onBack={onBack}
     >

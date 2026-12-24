@@ -23,12 +23,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   CircleUserRound,
-  Clock3,
-  Cloud,
-  CloudOff,
   ExternalLink,
-  GitBranchPlus,
-  HardDrive,
   Link2,
   RefreshCw,
   Star,
@@ -60,8 +55,9 @@ import { ageRatingPresentation } from "@/lib/ageRating";
 import { copyText } from "@/lib/clipboard";
 import { deviceKey, localStore } from "@/lib/clientStorage";
 import { openLibraryAgeRatingSearch } from "@/lib/libraryAgeRatingSearch";
-import { formatBytes, formatDuration } from "@/features/work-detail/media/mediaTreeModel";
-import { sourceTabStatusClass } from "@/features/work-detail/source/sourceContextModel";
+import { formatDuration } from "@/features/work-detail/media/mediaTreeModel";
+import { SourceInfoPanel } from "@/features/work-detail/source/SourceInfoPanel";
+import type { WorkListings } from "@/features/work-detail/source/useWorkListings";
 import { historyStateWithReturn, NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { CompactDetailTabs } from "@/features/work-detail/CompactDetailTabs";
 import { DetailBundleLine } from "@/features/work-detail/DetailBundleLine";
@@ -129,6 +125,7 @@ export function UnifiedWorkDetailPage({
   onMobileTabChange,
   actions,
   sourceActions,
+  listings,
   directory,
   onBack,
   children,
@@ -141,6 +138,8 @@ export function UnifiedWorkDetailPage({
   actions: ReactNode;
   /** The selected source's actions, listed in Source info. */
   sourceActions?: ReactNode;
+  /** The DLTree sources that list the shown work, named in Source info. */
+  listings: WorkListings;
   directory: ReactNode;
   onBack: () => void;
   children?: ReactNode;
@@ -150,6 +149,14 @@ export function UnifiedWorkDetailPage({
     title: presentation.title,
     onBack,
   });
+  const sourceInfoPanel = (
+    <SourceInfoPanel
+      sourceInfo={presentation.sourceInfo}
+      dlsiteFetchedAt={presentation.dlsiteFetchedAt}
+      listings={listings}
+      actions={sourceActions}
+    />
+  );
 
   return (
     <div className="space-y-5">
@@ -159,14 +166,14 @@ export function UnifiedWorkDetailPage({
           activeTab={mobileTab}
           onActiveTabChange={onMobileTabChange}
           actions={actions}
-          sourceActions={sourceActions}
+          sourceInfoPanel={sourceInfoPanel}
           directory={directory}
         />
       ) : (
         <DesktopWorkDetailLayout
           {...presentation}
           actions={actions}
-          sourceActions={sourceActions}
+          sourceInfoPanel={sourceInfoPanel}
           directory={directory}
         />
       )}
@@ -177,12 +184,12 @@ export function UnifiedWorkDetailPage({
 
 function DesktopWorkDetailLayout({
   actions,
-  sourceActions,
+  sourceInfoPanel,
   directory,
   ...presentation
 }: UnifiedWorkDetailPresentation & {
   actions: ReactNode;
-  sourceActions?: ReactNode;
+  sourceInfoPanel: ReactNode;
   directory: ReactNode;
 }) {
   const {
@@ -202,7 +209,6 @@ function DesktopWorkDetailLayout({
     metadataSyncBusy = false,
     onSyncMetadata,
     onLinkMetadata,
-    sourceInfo,
     voiceActors,
     voiceCredits,
     purchaseBonus,
@@ -211,7 +217,6 @@ function DesktopWorkDetailLayout({
     includedInBundles,
     tags,
     personalTags,
-    dlsiteFetchedAt,
     staffCredits,
   } = presentation;
   const entityResolver = useDetailEntityResolver(code);
@@ -296,38 +301,10 @@ function DesktopWorkDetailLayout({
         <div className="min-w-0 space-y-4">
           <WorkDescription description={presentation.description} />
           <DetailStaffCredits credits={staffCredits} />
-          <DetailInfoPanel sourceInfo={sourceInfo} dlsiteFetchedAt={dlsiteFetchedAt} actions={sourceActions} />
+          {sourceInfoPanel}
         </div>
       </div>
     </div>
-  );
-}
-
-function DetailInfoPanel({
-  sourceInfo,
-  dlsiteFetchedAt,
-  actions,
-}: Pick<UnifiedWorkDetailPresentation, "sourceInfo" | "dlsiteFetchedAt"> & {
-  /** The selected source's actions; a viewer allowed none sees the panel without them. */
-  actions?: ReactNode;
-}) {
-  return (
-    <aside
-      className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card"
-      aria-label={i18n.t("libraryDetail.sourceInfo")}
-      data-testid="detail-source-metadata"
-    >
-      <ActiveSourceInfo info={sourceInfo} />
-      {actions && <div className="p-2 empty:hidden">{actions}</div>}
-      {dlsiteFetchedAt && (
-        <div className="flex items-center gap-2 px-4 py-3 text-2xs text-muted-foreground">
-          <Clock3 className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 truncate tabular-nums">
-            {i18n.t("libraryDetail.metadataUpdatedAt", { time: dlsiteFetchedAt })}
-          </span>
-        </div>
-      )}
-    </aside>
   );
 }
 
@@ -721,7 +698,6 @@ function MobileWorkDetailLayout({
   activeVersionCode,
   onVersionSelect,
   remoteVersions,
-  dlsiteFetchedAt,
   releaseDate,
   ageRating,
   sourceInfo,
@@ -738,7 +714,7 @@ function MobileWorkDetailLayout({
   activeTab,
   onActiveTabChange,
   actions,
-  sourceActions,
+  sourceInfoPanel,
   directory,
 }: {
   coverUrl: string;
@@ -772,7 +748,6 @@ function MobileWorkDetailLayout({
   activeVersionCode?: string;
   onVersionSelect?: (translation: WorkDetail["translations"][number]) => void;
   remoteVersions?: boolean;
-  dlsiteFetchedAt: string;
   releaseDate: string;
   ageRating: string;
   sourceInfo: ActiveSourceInfoModel;
@@ -789,8 +764,8 @@ function MobileWorkDetailLayout({
   activeTab: "info" | "directory";
   onActiveTabChange: (tab: "info" | "directory") => void;
   actions: ReactNode;
-  /** The selected source's actions, listed in the Info tab's Source info. */
-  sourceActions?: ReactNode;
+  /** Source info, which closes the Info tab. */
+  sourceInfoPanel: ReactNode;
   directory: ReactNode;
 }) {
   const entityResolver = useDetailEntityResolver(code);
@@ -904,7 +879,7 @@ function MobileWorkDetailLayout({
           <div className="space-y-4">
             <WorkDescription description={description} />
             <DetailStaffCredits credits={staffCredits} />
-            <DetailInfoPanel sourceInfo={sourceInfo} dlsiteFetchedAt={dlsiteFetchedAt} actions={sourceActions} />
+            {sourceInfoPanel}
           </div>
         }
         directory={directory}
@@ -1428,69 +1403,6 @@ function useMediaQueryMatch(query: string) {
   }, [query]);
 
   return matches;
-}
-
-function ActiveSourceInfo({ info }: { info: ActiveSourceInfoModel }) {
-  const SourceIcon =
-    info.kind === "local"
-      ? HardDrive
-      : info.kind === "tracked"
-        ? GitBranchPlus
-        : info.kind === "remote"
-          ? Cloud
-          : CloudOff;
-  const { files, playable, knownSizeFiles, sizeBytes } = info.stats;
-  const countPending = info.loading && files === 0;
-  // A size summed from only some files reads as approximate; its title names how many were measured.
-  const partialSize = knownSizeFiles > 0 && knownSizeFiles < files;
-  const sizeValue =
-    knownSizeFiles > 0 ? `${partialSize ? "≈" : ""}${formatBytes(sizeBytes)}` : info.loading ? "..." : "—";
-
-  // The source tabs already show an available source's status, and the Hero stat strip its duration.
-  return (
-    <div data-testid="active-source-info" className="w-full min-w-0 space-y-2 p-4 text-sm">
-      <div className="flex min-w-0 items-center gap-2 font-semibold">
-        <SourceIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate" title={info.label}>
-          {info.label}
-        </span>
-      </div>
-      {info.status !== "available" && (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className={`h-2 w-2 rounded-full ${sourceTabStatusClass(info.status)}`} aria-hidden="true" />
-          <span>{info.statusLabel}</span>
-        </div>
-      )}
-      <dl className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-2xs leading-4">
-        <SourceInfoMetric
-          label={i18n.t("libraryDetail.playable")}
-          value={countPending ? "..." : playable.toLocaleString()}
-        />
-        <SourceInfoMetric
-          label={i18n.t("libraryDetail.filesLabel")}
-          value={countPending ? "..." : files.toLocaleString()}
-        />
-        <SourceInfoMetric
-          label={i18n.t("libraryDetail.size")}
-          value={sizeValue}
-          title={
-            partialSize ? i18n.t("libraryDetail.filesMeasured", { known: knownSizeFiles, total: files }) : undefined
-          }
-        />
-      </dl>
-    </div>
-  );
-}
-
-function SourceInfoMetric({ label, value, title }: { label: string; value: string; title?: string }) {
-  return (
-    <div className="inline-flex shrink-0 items-baseline gap-1">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-semibold tabular-nums text-foreground" title={title}>
-        {value}
-      </dd>
-    </div>
-  );
 }
 
 function openResolvedEntityRoute(route: string) {

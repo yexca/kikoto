@@ -229,13 +229,16 @@ when it was last synced, and why the last attempt failed. Entries whose code
 is not a catalog code are skipped.
 
 Work cards show **Listed in** with the source's name for a work an enabled
-DLTree source lists. A work's page shows each enabled DLTree source as
-**Listed** or **Not listed**, with the listed title, circle, size, and when
-the list was synced; **Check now** asks each source about that one work and
-keeps the answer. Reading listings needs Library access; **Check now** needs
-the remote Track permission; adding, editing, and syncing a source need
-source management. [Listed](discover.md#listed) in Discover browses the
-listed works.
+DLTree source lists. On a work's page, one line in Source info names the
+sources that list it, and a work no source lists has no line. Select the line
+to see each enabled DLTree source as **Listed** or **Not listed**, with the
+listed title, circle, size, and when the list was synced. For a work without
+any file source, the Directory says that no source is linked and names them
+too. **Check now** behind the line, and **Check sources** in the Directory of a
+work in the library, ask each source about that one work and keep the answer.
+Reading listings needs Library access; both checks need the remote Track
+permission; adding, editing, and syncing a source need source management.
+[Listed](discover.md#listed) in Discover browses the listed works.
 
 ### DLTree Work Cards
 

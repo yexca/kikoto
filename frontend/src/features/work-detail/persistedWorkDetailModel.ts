@@ -19,7 +19,11 @@ import type {
 import { sourcePresenceActionCode } from "@/features/work-detail/workDetailShared";
 import { buildRemoteTree, buildTree, emptyTree, type TreeStats } from "@/features/work-detail/media/mediaTreeModel";
 import i18n from "@/i18n";
-import { type ActiveSourceInfoModel, trackedPresenceForRemoteSource } from "@/features/work-detail/workDetailHelpers";
+import {
+  type ActiveSourceInfoModel,
+  trackedPresenceForRemoteSource,
+  workHasNoSource,
+} from "@/features/work-detail/workDetailHelpers";
 import type { DetailActionMode } from "@/features/work-detail/WorkDetailActionBars";
 import type { HeroPlaybackBlock } from "@/features/work-detail/heroPlaybackModel";
 import type { detailHeroModel, UnifiedWorkDetailPresentation } from "@/features/work-detail/WorkDetailLayout";
@@ -112,13 +116,13 @@ export function persistedDirectoryDescription({
   selectedTrackedForked,
   selectedSource,
   selectedRemoteSource,
-  workHasNoLinkedSource,
+  showNoSourceDirectory,
 }: {
   selectedTrackedPresence: SourcePresenceItem | null;
   selectedTrackedForked: boolean;
   selectedSource: SourceTabInfo | null | undefined;
   selectedRemoteSource: RemoteSourceAvailability | null | undefined;
-  workHasNoLinkedSource: boolean;
+  showNoSourceDirectory: boolean;
 }) {
   if (selectedTrackedPresence) {
     if (selectedTrackedForked) {
@@ -140,7 +144,7 @@ export function persistedDirectoryDescription({
   if (selectedRemoteSource) {
     return i18n.t("libraryDetail.remoteFilesPreviewShort", { source: selectedRemoteSource.source.displayName });
   }
-  if (workHasNoLinkedSource) {
+  if (showNoSourceDirectory) {
     return i18n.t("libraryDetail.noLinkedSourceDescription");
   }
   return i18n.t("libraryDetail.fileLocationsGrouped");
@@ -212,6 +216,17 @@ export function persistedDirectoryLoadState({
   };
 }
 
+/** Whether the page says that no source is linked. A remote source that has the work offers Fetch instead. */
+export function workShowsNoSource(
+  work: WorkDetail | null,
+  remoteSources: RemoteSourceAvailability[],
+  selectedRemoteSource: RemoteSourceAvailability | null | undefined,
+  selectedTrackedPresence: SourcePresenceItem | null,
+) {
+  if (!work || selectedRemoteSource || selectedTrackedPresence) return false;
+  return workHasNoSource(work) && !remoteSources.some((remote) => remoteSourceCanBrowse(remote.summary));
+}
+
 /** Why the shown source of a persisted work has nothing to play, matching what its Directory shows. */
 export function persistedHeroPlaybackBlock({
   mediaLoadError,
@@ -227,13 +242,13 @@ export function persistedHeroPlaybackBlock({
   selectedRemoteDetail: RemoteWorkDetail | null;
 }): HeroPlaybackBlock | null {
   if (mediaLoadError) return "unavailable";
+  if (showNoSourceDirectory) return "no_source";
   if (selectedSource?.kind === "local" && selectedSource.status !== "available") {
     return selectedSource.offline ? "offline" : "unavailable";
   }
   if (selectedRemoteSource && (!remoteSourceCanBrowse(selectedRemoteSource.summary) || !selectedRemoteDetail)) {
     return "unavailable";
   }
-  if (showNoSourceDirectory) return "no_source";
   return null;
 }
 

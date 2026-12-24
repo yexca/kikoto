@@ -11,22 +11,22 @@ import { type TreeNode, type TreeTrack } from "@/features/work-detail/media/medi
 import i18n from "@/i18n";
 import { languageLabel } from "@/features/work-detail/workDetailHelpers";
 import { DirectorySkeleton } from "@/features/work-detail/WorkDetailLayout";
-import { DLTreeListingsPanel } from "@/features/work-detail/directory/DLTreeListingsPanel";
+import { LocalSourceStatePanel } from "@/features/work-detail/directory/LocalSourceStatePanel";
+import { NoSourceDirectoryPanel } from "@/features/work-detail/directory/NoSourceDirectoryPanel";
+import type { WorkListings } from "@/features/work-detail/source/useWorkListings";
 import type { FilePreviewRequest } from "@/features/work-detail/dialogs/FilePreviewDialog";
 import {
   DirectoryLoadErrorPanel,
   DirectoryOperationBanner,
   LocalCopiesBanner,
-  LocalSourceStatePanel,
-  NoSourceDirectoryPanel,
   RemoteSourceStatePanel,
   SourceDirectoryPanel,
   TrackedUnforkedPanel,
 } from "@/features/work-detail/directory/SourceDirectoryPanels";
 
 export type PersistedDirectoryPanelProps = {
-  /** The shown work's code, for the DLTree sources that list it. */
-  workCode: string;
+  /** The DLTree sources that list the shown work, named here while it has no file source. */
+  listings: WorkListings;
   activeEdition: WorkDetail | null;
   description: string;
   tabs: SourceTabInfo[];
@@ -97,7 +97,12 @@ function persistedDirectoryToolbar(props: PersistedDirectoryPanelProps) {
 }
 
 function persistedDirectorySourceState(props: PersistedDirectoryPanelProps) {
-  if (props.selectedSource?.kind === "local" && props.selectedSource.status !== "available") {
+  // A work without a source still has a Local tab, whose own state would only say that its files are unavailable.
+  if (
+    !props.showNoSourceDirectory &&
+    props.selectedSource?.kind === "local" &&
+    props.selectedSource.status !== "available"
+  ) {
     return (
       <LocalSourceStatePanel
         status={props.selectedSource.status}
@@ -118,7 +123,7 @@ function persistedDirectorySourceState(props: PersistedDirectoryPanelProps) {
       <NoSourceDirectoryPanel
         checking={props.checkingSources}
         checkedAt={props.checkedAt}
-        remoteSources={props.remoteSources}
+        listings={props.listings}
         description={props.customWork ? i18n.t("libraryDetail.customWorkNoFolderDescription") : undefined}
         onRefresh={props.onCheckSources}
       />
@@ -149,36 +154,33 @@ export function PersistedDirectoryPanel(props: PersistedDirectoryPanelProps) {
     : props.description;
   const emptyState = persistedDirectoryEmptyState(props);
   return (
-    <>
-      <SourceDirectoryPanel
-        title={i18n.t("libraryDetail.directory")}
-        description={description}
-        tabs={props.tabs}
-        activeKey={props.activeKey}
-        onActiveKeyChange={props.onActiveKeyChange}
-        trackedPresenceOptions={props.trackedPresenceOptions}
-        selectedTrackedPresenceKey={props.selectedTrackedPresenceKey}
-        onTrackedPresenceChange={props.onTrackedPresenceChange}
-        checkingSources={props.checkingSources}
-        checkedAt={props.checkedAt}
-        onCheckSources={props.onCheckSources}
-        root={props.root}
-        directoryRoutingRules={props.directoryRoutingRules}
-        currentLocationId={props.currentLocationId}
-        currentPlaybackKey={props.currentPlaybackKey}
-        autoRoutePath={props.autoRoutePath}
-        routeStateKey={props.routeStateKey}
-        emptyLabel={persistedDirectoryEmptyLabel(props)}
-        toolbar={persistedDirectoryToolbar(props)}
-        selectionModal={props.selectionModal}
-        emptyState={emptyState}
-        loadingMessage={persistedDirectoryLoadingMessage(props)}
-        onPlayFolder={props.selectedRemoteDetail ? props.onPlayRemote : props.onPlayLocal}
-        onPlayNext={(track) => props.onQueue(track, true)}
-        onAppendQueue={(track) => props.onQueue(track, false)}
-        onPreview={props.onPreview}
-      />
-      {!props.customWork && <DLTreeListingsPanel code={props.workCode} />}
-    </>
+    <SourceDirectoryPanel
+      title={i18n.t("libraryDetail.directory")}
+      description={description}
+      tabs={props.tabs}
+      activeKey={props.activeKey}
+      onActiveKeyChange={props.onActiveKeyChange}
+      trackedPresenceOptions={props.trackedPresenceOptions}
+      selectedTrackedPresenceKey={props.selectedTrackedPresenceKey}
+      onTrackedPresenceChange={props.onTrackedPresenceChange}
+      checkingSources={props.checkingSources}
+      checkedAt={props.checkedAt}
+      onCheckSources={props.onCheckSources}
+      root={props.root}
+      directoryRoutingRules={props.directoryRoutingRules}
+      currentLocationId={props.currentLocationId}
+      currentPlaybackKey={props.currentPlaybackKey}
+      autoRoutePath={props.autoRoutePath}
+      routeStateKey={props.routeStateKey}
+      emptyLabel={persistedDirectoryEmptyLabel(props)}
+      toolbar={persistedDirectoryToolbar(props)}
+      selectionModal={props.selectionModal}
+      emptyState={emptyState}
+      loadingMessage={persistedDirectoryLoadingMessage(props)}
+      onPlayFolder={props.selectedRemoteDetail ? props.onPlayRemote : props.onPlayLocal}
+      onPlayNext={(track) => props.onQueue(track, true)}
+      onAppendQueue={(track) => props.onQueue(track, false)}
+      onPreview={props.onPreview}
+    />
   );
 }

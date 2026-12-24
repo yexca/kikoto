@@ -10,11 +10,18 @@ import {
   silentWav,
   withLyricsChoices,
 } from "./fixtures/player-library";
-import type { LocalMediaRefreshResult, MaintenanceWorkPage, Work, WorkTranslation } from "../../src/lib/api";
+import type {
+  DLTreeWorkListings,
+  LocalMediaRefreshResult,
+  MaintenanceWorkPage,
+  Work,
+  WorkTranslation,
+} from "../../src/lib/api";
 import type { PlaybackReport } from "../../src/lib/playbackReportApi";
 import {
   mediaItemFixture,
   mediaLocationFixture,
+  rolePermissions,
   workDetailFixture,
   workFixture,
   workTranslationFixture,
@@ -27,6 +34,7 @@ import {
   openDetailSources,
   openDirectoryEditions,
   openWorkMetadataEditor,
+  showWorkDetailTab,
 } from "./fixtures/work-detail";
 import { showFullWorkCards } from "./fixtures/library-view";
 
@@ -895,6 +903,107 @@ test("work detail summarizes DLsite stats in the hero and groups active source i
   await expect(sourceInfo).toHaveText("Main local libraryPlayable1Files1Size2.0 KB");
   const sourceMetrics = sourceInfo.locator("dl");
   expect((await sourceMetrics.boundingBox())!.height).toBeLessThanOrEqual(18);
+});
+
+test("a DLTree listing is one Source info line until Check sources finds the work gone", async ({ page }) => {
+  const listed = (sourceId: number, displayName: string): DLTreeWorkListings["sources"][number] => ({
+    sourceId,
+    displayName,
+    listed: true,
+    listing: {
+      sourceId,
+      displayName,
+      code: work.primaryCode,
+      title: "Example Listed Title",
+      circle: "Example Circle",
+      sizeBytes: 2048,
+      syncedAt: "2026-01-01T00:00:00Z",
+    },
+    lastSuccessAt: "2026-01-01T00:00:00Z",
+    lastStatus: "ok",
+  });
+  const unlisted = (sourceId: number, displayName: string) => ({
+    ...listed(sourceId, displayName),
+    listed: false,
+    listing: null,
+  });
+  const requests: string[] = [];
+  await mockApplication(page, undefined, false, 1, 0, [], undefined, {
+    authenticated: true,
+    permissions: rolePermissions.contributor,
+    work: {
+      ...work,
+      availability: [],
+      // What a check leaves behind for a remote source that does not have the work.
+      sourcePresence: [
+        {
+          type: "source",
+          availability: "missing",
+          fileSourceId: 7,
+          fileSourceCode: "example_remote_a",
+          fileSourceName: "Example Remote A",
+        },
+      ],
+    },
+  });
+  await page.route("**/api/works/*/dltree-listings", (route) => {
+    const method = route.request().method();
+    requests.push(method);
+    return route.fulfill({
+      json: {
+        workCode: work.primaryCode,
+        sources:
+          method === "POST"
+            ? [unlisted(8, "Example List A"), unlisted(9, "Example List B")]
+            : [listed(8, "Example List A"), unlisted(9, "Example List B")],
+      } satisfies DLTreeWorkListings,
+    });
+  });
+  await page.goto(`/${work.primaryCode}`);
+
+  // Without any file source, the Directory names the list as the one lead to the work.
+  const directory = page.getByTestId("directory-panel");
+  await expect(page.getByText("No files linked to this work", { exact: true })).toBeVisible();
+  await expect(directory.getByText("No source linked", { exact: true })).toBeVisible();
+  await expect(directory.getByText("Listed in Example List A", { exact: true })).toBeVisible();
+
+  await showWorkDetailTab(page, "Info");
+  const sourceInfo = page.getByRole("complementary", { name: "Source info", exact: true });
+  await sourceInfo.getByRole("button", { name: "Listed in Example List A", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "DLTree listings", exact: true });
+  await expect(details.getByText("Example Listed Title", { exact: true })).toBeVisible();
+  await expect(details.getByRole("listitem").filter({ hasText: "Example List B" })).toContainText("Not listed");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  expect(requests).not.toContain("POST");
+
+  await showWorkDetailTab(page, "Directory");
+  const sources = await openDetailSources(page);
+  await sources.getByRole("button", { name: /^Check sources/ }).click();
+  await expect(directory.getByText(/^Listed in/)).toHaveCount(0);
+  expect(requests.filter((method) => method === "POST")).toHaveLength(1);
+  await showWorkDetailTab(page, "Info");
+  await expect(sourceInfo).toBeVisible();
+  await expect(sourceInfo.getByRole("button", { name: /isted/ })).toHaveCount(0);
+});
+
+test("the shown source's state follows a language change on the page", async ({ page }) => {
+  await mockApplication(page, undefined, false, 1, 0, [], undefined, {
+    authenticated: false,
+    permissions: ["library:read"],
+    work: { ...work, availability: [], sourcePresence: [] },
+  });
+  await page.goto(`/${work.primaryCode}`);
+  await showWorkDetailTab(page, "Info");
+  const sourceInfo = page.getByTestId("active-source-info");
+  await expect(sourceInfo).toContainText("Remote sources need checking");
+
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const account = page.getByRole("dialog", { name: "Account", exact: true });
+  await account.getByRole("button", { name: /^Language/ }).click();
+  await account.getByRole("combobox", { name: "UI language" }).click();
+  await page.getByRole("option", { name: "简体中文", exact: true }).click();
+  await expect(sourceInfo).toContainText("远程来源需要检查");
 });
 
 test("work detail prompts for missing metadata and refreshes after sync completes", async ({ page }) => {

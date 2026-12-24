@@ -5,7 +5,28 @@ vi.hoisted(() => {
 });
 
 import i18n, { ensureUiLocale } from "@/i18n";
-import { languageLabel, languageShortLabel } from "./workDetailHelpers";
+import type { MediaItem, SourcePresenceItem } from "@/lib/api";
+import { languageLabel, languageShortLabel, workHasNoSource } from "./workDetailHelpers";
+
+describe("work without a source", () => {
+  const recorded = (type: string, availability: string) =>
+    workHasNoSource({ sourcePresence: [{ type, availability } as SourcePresenceItem] });
+
+  it("keeps a known local folder as a source while its files are missing or offline", () => {
+    expect(recorded("local", "missing")).toBe(false);
+    expect(recorded("local", "offline")).toBe(false);
+    const offlineFile = { locations: [{ availability: "offline" }] } as MediaItem;
+    expect(workHasNoSource({ sourcePresence: [], mediaItems: [offlineFile] })).toBe(false);
+  });
+
+  it("does not take the record of a source that lacks the work for a source", () => {
+    expect(workHasNoSource({ sourcePresence: null })).toBe(true);
+    expect(recorded("source", "missing")).toBe(true);
+    expect(recorded("tracked", "unavailable")).toBe(true);
+    expect(recorded("source", "available")).toBe(false);
+    expect(recorded("tracked", "available")).toBe(false);
+  });
+});
 
 describe("work detail language labels", () => {
   afterEach(async () => {

@@ -13,7 +13,9 @@ import {
   persistedDetailActionMode,
   persistedDirectoryLoadState,
   persistedFetchTarget,
+  persistedHeroPlaybackBlock,
   persistedTrackingActionState,
+  workShowsNoSource,
 } from "./persistedWorkDetailModel";
 
 const workCode = syntheticWorkCode("RJ", 0);
@@ -165,6 +167,24 @@ describe("persistedWorkDetailModel", () => {
     expect(
       persistedDirectoryLoadState({ ...loadState, mediaError: "local failed", isDirectoryLoading: true }),
     ).toMatchObject({ mediaLoadError: "local failed", showSkeleton: false });
+  });
+
+  it("tells a work without a source from one whose files are away", () => {
+    const local = (sourcePresence: SourcePresenceItem[], remoteSources: RemoteSourceAvailability[], offline = false) =>
+      persistedHeroPlaybackBlock({
+        mediaLoadError: "",
+        showNoSourceDirectory: workShowsNoSource(work(sourcePresence), remoteSources, null, null),
+        selectedSource: { key: "local", kind: "local", status: "degraded", offline } as SourceTabInfo,
+        selectedRemoteSource: null,
+        selectedRemoteDetail: null,
+      });
+    const folder = (availability: string) => trackedPresence({ type: "local", availability });
+
+    expect(local([], [remote({ status: "not_found" })])).toBe("no_source");
+    expect(local([folder("missing")], [])).toBe("unavailable");
+    expect(local([folder("offline")], [], true)).toBe("offline");
+    // A remote source that has the work offers Fetch in the Directory.
+    expect(local([], [remote()])).toBe("unavailable");
   });
 
   it("lists only one folder's files when a work has two folders on the same source", () => {

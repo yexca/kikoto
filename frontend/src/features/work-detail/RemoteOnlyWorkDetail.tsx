@@ -41,6 +41,7 @@ import {
   remoteSourceTabKey,
   type SourceTabInfo,
 } from "@/features/work-detail/source/sourceContextModel";
+import { useWorkListings } from "@/features/work-detail/source/useWorkListings";
 import { useRemoteOnlyWorkDetailData } from "@/features/work-detail/useRemoteOnlyWorkDetailData";
 import {
   listeningStatusLabel,
@@ -131,6 +132,7 @@ export function RemoteOnlyWorkDetailController({
   const directoryRoutingRules = useDirectoryRoutingRules();
   const { remoteIdentity, activeMetadataVariant, displaySourceName, displayPrimaryCode, displayRemoteCode } =
     remoteOnlyDisplayState(identityDetail, detail, preview, source, code, selectedMetadataVariantKey);
+  const listings = useWorkListings(displayRemoteCode);
   const isDetailLoading = !detail;
   const tree = useMemo(
     () =>
@@ -143,6 +145,7 @@ export function RemoteOnlyWorkDetailController({
   const remoteTabs = useMemo<SourceTabInfo[]>(
     () =>
       buildSourceTabs(
+        t,
         trackedWork?.mediaItems ?? [],
         remoteAvailability.map((item) =>
           item.source.id === source.id
@@ -165,7 +168,7 @@ export function RemoteOnlyWorkDetailController({
         trackedWork?.sourcePresence ?? [],
         undefined,
       ),
-    [detail, message, remoteAvailability, source.id, trackedWork, treeError, treeLoading],
+    [detail, message, remoteAvailability, source.id, t, trackedWork, treeError, treeLoading],
   );
   const player = useLibraryPlayer();
   const {
@@ -477,6 +480,7 @@ export function RemoteOnlyWorkDetailController({
       onMobileTabChange={setMobileDetailTab}
       actions={heroActions}
       sourceActions={sourceActions}
+      listings={listings}
       directory={directoryPanel}
       onBack={onBack}
     >
