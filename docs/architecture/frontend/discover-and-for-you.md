@@ -104,7 +104,8 @@ circle is known. The page size (24, 48, or 96) is a per-device preference in
 the display options.
 
 The release feed and Rankings take a Listed only switch (`?listedOnly=1`)
-while the view is available, and pass `listedOnly=true` to their endpoints.
+while the view is available, and pass `listedOnly=true` to their endpoints. The
+feed's switch leads the page toolbar; Rankings keeps its own beside its filters.
 
 ### Watch
 

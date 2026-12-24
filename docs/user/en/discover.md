@@ -99,7 +99,7 @@ The views show works the same way, as [For you](for-you.md) does.
 - **Actions** syncs the metadata of the works on the page or checks their
   sources; see
   [Syncing and checking shown works](#syncing-and-checking-shown-works).
-- **Listed only**, above the feed while a DLTree source is enabled, keeps the
+- **Listed only**, at the top right while a DLTree source is enabled, keeps the
   works an enabled DLTree source lists. The address keeps the choice.
 - Cards added since you last opened the feed are marked with a dot. The
   navigation shows how many there are, and opening the feed clears the count.

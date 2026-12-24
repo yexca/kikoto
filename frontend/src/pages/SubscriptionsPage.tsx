@@ -525,6 +525,7 @@ export function SubscriptionsPage({
                       }
                     />
                   )}
+                  {activeView === "releases" && listedOnlyFilter && <ListedOnlySwitch filter={listedOnlyFilter} />}
                   {/* Every view keeps the same three controls in place. */}
                   {activeView === "releases" ? (
                     <ShownWorksActionMenu actions={feedActions} requests={feedActionRequests} />
@@ -628,11 +629,6 @@ export function SubscriptionsPage({
             ) : activeView === "releases" ? (
               <section className="min-w-0 space-y-4" aria-label={t("subscriptions.feed.label")}>
                 <ShownWorksActionStatus actions={feedActions} onOpenRun={openRun} />
-                {listedOnlyFilter && (
-                  <div className="flex justify-end">
-                    <ListedOnlySwitch filter={listedOnlyFilter} />
-                  </div>
-                )}
                 <ReleaseFeed
                   page={feedPage}
                   days={feedDays}
