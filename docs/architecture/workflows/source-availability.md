@@ -344,9 +344,9 @@ offers is not checked again.
 A target waits only when every source in scope answered that it has no
 edition. When a source did not answer, no other offers the work, and no
 DLTree source lists it, the check of that target failed and the run is
-partial. The target's error says why: no remote source is healthy, the check
-failed, or the index of an OpenList source is incomplete, since a code such
-an index lacks may be in a folder it has not listed.
+partial. The target's error says why: a remote source failed its health
+probe, the check failed, or the index of an OpenList source is incomplete,
+since a code such an index lacks may be in a folder it has not listed.
 
 An OpenList source's index and a DLTree source's mirror are stored lists.
 After an index run that ends other than by a shutdown, and after a sync that

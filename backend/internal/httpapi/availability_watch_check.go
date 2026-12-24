@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
@@ -18,6 +19,9 @@ type availabilityWatchScope struct {
 	index  bool
 	// healthy holds the sources with a remote API that answered their probe.
 	healthy map[int64]bool
+	// down reports whether an enabled source with a remote API did not. It is
+	// not asked about any work, so it leaves the question open.
+	down bool
 	// held limits the codes asked to those the source holds, for a check of
 	// one source's stored list; nil asks every code.
 	held func(ctx context.Context, codes []string) (map[string]bool, error)
@@ -39,6 +43,7 @@ type availabilityWatchUnanswered struct {
 
 var (
 	availabilityWatchNoHealthySource = availabilityWatchUnanswered{"no healthy remote source", "Remote source is unavailable"}
+	availabilityWatchSourceDown      = availabilityWatchUnanswered{"a remote source is unavailable", "Remote source is unavailable"}
 	availabilityWatchCheckFailed     = availabilityWatchUnanswered{"availability check failed", "Availability check failed"}
 	availabilityWatchIndexIncomplete = availabilityWatchUnanswered{"source index is incomplete", "Source index is incomplete"}
 )
@@ -49,13 +54,17 @@ func (s *Server) availabilityWatchScope(ctx context.Context, payload availabilit
 	if err != nil {
 		return scope, err
 	}
+	remoteIDs := []int64{}
 	for _, record := range records {
 		if !record.Enabled || (payload.SourceID > 0 && record.ID != payload.SourceID) {
 			continue
 		}
-		scope.remote = scope.remote || isRemoteSourceType(record.SourceType)
+		if isRemoteSourceType(record.SourceType) {
+			remoteIDs = append(remoteIDs, record.ID)
+		}
 		scope.index = scope.index || record.SourceType == sourceTypeDLTree
 	}
+	scope.remote = len(remoteIDs) > 0
 	if payload.ListOnly {
 		// The source's list answers, so the source is not asked for its health.
 		scope.healthy = map[int64]bool{payload.SourceID: true}
@@ -65,6 +74,7 @@ func (s *Server) availabilityWatchScope(ctx context.Context, payload availabilit
 		return scope, nil
 	}
 	scope.healthy, err = s.healthyRemoteSourceIDsForAvailability(ctx, payload.SourceID)
+	scope.down = slices.ContainsFunc(remoteIDs, func(id int64) bool { return !scope.healthy[id] })
 	return scope, err
 }
 
@@ -164,7 +174,7 @@ func (s *Server) checkAvailabilityWatchTarget(
 // family, the watched code first. A source that holds the work's files comes
 // before one that only lists its code. Without an offer, unanswered says why
 // the sources do not settle that nobody has the work, and is nil when they do:
-// one failed answer leaves the question open.
+// one failed answer, or one source that is down, leaves the question open.
 func (s *Server) findAvailabilityWatchOffer(ctx context.Context, scope availabilityWatchScope, codes []string) (*availabilityWatchOffer, *availabilityWatchUnanswered, error) {
 	if scope.held != nil {
 		held, err := scope.held(ctx, codes)
@@ -193,6 +203,9 @@ func (s *Server) findAvailabilityWatchOffer(ctx context.Context, scope availabil
 			if unanswered == nil {
 				unanswered = unansweredAvailability(response)
 			}
+		}
+		if unanswered == nil && scope.down {
+			unanswered = &availabilityWatchSourceDown
 		}
 	}
 	if scope.index {

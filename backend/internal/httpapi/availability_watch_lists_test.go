@@ -59,7 +59,7 @@ func (f watchListFixture) addDLTreeSource(t *testing.T, id int64, codes ...strin
 
 func (f watchListFixture) addRemoteSource(t *testing.T, id int64, apiURL string) {
 	t.Helper()
-	f.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (?, 'example_remote', 'Example Remote', 'kikoeru_compatible', 1)`, id)
+	f.exec(t, `INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (?, 'example_remote_' || ?, 'Example Remote', 'kikoeru_compatible', 1)`, id, id)
 	f.exec(t, `INSERT INTO file_source_endpoint (file_source_id, base_url, api_url) VALUES (?, ?, ?)`, id, apiURL, apiURL)
 }
 
@@ -343,6 +343,34 @@ func TestAvailabilityWatchKeepsToItsConfiguredSource(t *testing.T) {
 	save("9")
 	f.check(t)
 	f.want(t, map[string]string{"RJ00000001": "ready | Example Index | RJ00000001"})
+}
+
+// A source that is down did not say whether it has a work, so the answer of a
+// healthy one settles only what it offers itself.
+func TestAvailabilityWatchFailsTargetsADownSourceLeftOpen(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	f := newWatchListFixture(t, NewServer(db, config.Config{}), db, "RJ00000001", "RJ00000002", "RJ00000003")
+	f.addRemoteSource(t, 1, presenceRemote(t, true, "RJ00000001").URL)
+	f.addRemoteSource(t, 2, presenceRemote(t, false).URL)
+	f.addDLTreeSource(t, 9, "RJ00000002")
+
+	result := f.check(t)
+	if result.Status != "partial" || strings.Join(result.Failures, ",") != "RJ00000003: a remote source is unavailable" {
+		t.Fatalf("check with a source down = %+v", result)
+	}
+	f.want(t, map[string]string{
+		"RJ00000001": "ready | Example Remote | RJ00000001 | files",
+		"RJ00000002": "ready | Example Index | RJ00000002",
+		"RJ00000003": "error | Remote source is unavailable",
+	})
+
+	// A watch set to the healthy source has its answer.
+	f.exec(t, `UPDATE availability_watch SET source_id = 1 WHERE id = 1`)
+	if result := f.check(t, 3); result.Status != "succeeded" || result.Checked != 1 {
+		t.Fatalf("check of the healthy source alone = %+v", result)
+	}
+	f.want(t, map[string]string{"RJ00000003": "monitoring"})
 }
 
 func mustRemoteSource(t *testing.T, server *Server, id int64) remoteSourceForUse {
