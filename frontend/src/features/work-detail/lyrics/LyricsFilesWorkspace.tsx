@@ -60,8 +60,9 @@ const allLanguagesValue = "all";
 /**
  * Edits the lyrics Kikoto manages in one local folder of a work, in three
  * columns: where lyrics can come from, the lyrics files of the chosen place,
- * and the managed lyrics as they will be. The managed lyrics are the first
- * place; clearing a file there deletes it.
+ * and the managed lyrics as they will be, which take no column while there are
+ * none. The managed lyrics are the first place; clearing a file there deletes
+ * it.
  */
 export function LyricsFilesWorkspace({
   workId,
@@ -99,7 +100,7 @@ export function LyricsFilesWorkspace({
   );
   const workspace = useLyricsEditWorkspace({ target, items, canAssign, startInFolderLyrics, localOnly, onApplied });
   const [pane, setPane] = useState<LyricsPane>(startInFolderLyrics ? "select" : "sources");
-  const [confirmation, setConfirmation] = useState<{ step: 1 | 2; targets: MediaDeleteTarget[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<MediaDeleteTarget[] | null>(null);
   const trackCounts = useMemo(() => lyricsFileTrackCounts(items), [items]);
   const tracksByLocation = useMemo(() => {
     const counts = new Map<number, number>();
@@ -129,7 +130,7 @@ export function LyricsFilesWorkspace({
     return () => onBusyChange(false);
   }, [applying, onBusyChange]);
   const startApply = () => {
-    if (removalTargets.length > 0) setConfirmation({ step: 1, targets: removalTargets });
+    if (removalTargets.length > 0) setConfirmation(removalTargets);
     else void workspace.apply();
   };
   const paneCounts: Record<LyricsPane, number> = {
@@ -140,6 +141,8 @@ export function LyricsFilesWorkspace({
         entry.state !== "remove" && entry.state !== "excluded" && entry.state !== "moved" && entry.state !== "replaced",
     ).length,
   };
+  // The managed column also chooses among the work's folders.
+  const showsManaged = workspace.result.length > 0 || folders.length > 1;
   const paneLabels: Record<LyricsPane, string> = {
     sources: t("folderEdit.pane.sources"),
     select: t("folderEdit.pane.select"),
@@ -158,7 +161,10 @@ export function LyricsFilesWorkspace({
         onChange={setPane}
       />
       <div
-        className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[17rem_minmax(0,1fr)_minmax(0,25rem)]"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col lg:grid",
+          showsManaged ? "lg:grid-cols-[17rem_minmax(0,1fr)_minmax(0,25rem)]" : "lg:grid-cols-[17rem_minmax(0,1fr)]",
+        )}
         data-kikoto-lyrics-files=""
       >
         <LyricsSourcesColumn
@@ -175,6 +181,7 @@ export function LyricsFilesWorkspace({
           folder={folder}
           folders={folders}
           active={pane === "result"}
+          wide={showsManaged}
           onFolderChange={onFolderChange}
         />
       </div>
@@ -188,12 +195,9 @@ export function LyricsFilesWorkspace({
         // The confirmation is its own dialog beside the lyrics manager, not inside it.
         createPortal(
           <ConfirmMediaBatchDeleteDialog
-            targets={confirmation.targets}
-            mode="files_only"
-            step={confirmation.step}
+            targets={confirmation}
             deleting={workspace.applying}
             onCancel={() => setConfirmation(null)}
-            onContinue={() => setConfirmation({ ...confirmation, step: 2 })}
             onConfirm={() => {
               setConfirmation(null);
               void workspace.apply();
@@ -349,16 +353,10 @@ function LyricsFilesColumn({
   const language = workspace.language(resource);
   const place = lyricsResourcePlace(resource);
   const PlaceIcon = resourceIcons[resource.kind];
+  // A managed file is kept or deleted; a file of any other place is added.
+  const managed = resource.kind === "current";
   // Selected lyrics wait for their language before anything is planned.
   const needsLanguage = language === null && selectedCount > 0;
-  const hint =
-    resource.kind === "current"
-      ? t("lyricsFiles.managedHint")
-      : resource.kind === "folder"
-        ? t(workspace.folderMode === "move" ? "lyricsFiles.folderMoveHint" : "lyricsFiles.folderCopyHint")
-        : resource.kind === "local"
-          ? t("lyricsFiles.localHint")
-          : t("lyricsFiles.remoteHint", { source: resource.sourceName });
   const languageOptions: FloatingSelectOption[] = lyricsLanguages.map(([value, labelKey]) => ({
     value: value || allLanguagesValue,
     label: t(labelKey),
@@ -366,11 +364,11 @@ function LyricsFilesColumn({
   return (
     <section
       aria-label={t("folderEdit.pane.select")}
-      className={cn("min-h-0 flex-1 flex-col bg-card lg:flex lg:border-r", active ? "flex" : "hidden")}
+      className={cn("min-h-0 flex-1 flex-col bg-card lg:flex", active ? "flex" : "hidden")}
     >
       <div className="shrink-0 border-b">
         <div className={cn("h-1", placeTone[place].band)} aria-hidden="true" />
-        <div className="flex items-center justify-between gap-3 px-3 pb-2 pt-2.5 lg:px-4">
+        <div className="flex items-center justify-between gap-3 px-3 py-2.5 lg:px-4">
           <div className="flex min-w-0 items-start gap-2.5">
             <PlaceIcon className={cn("mt-0.5 h-4 w-4 shrink-0", placeTone[place].text)} aria-hidden="true" />
             <div className="min-w-0">
@@ -382,15 +380,22 @@ function LyricsFilesColumn({
                 {place !== "local" && <PlaceBadge place={place} />}
               </div>
               <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
-                {t("folderEdit.selectionSummary", { selected: selectedCount, total: files.length })}
+                {t(managed ? "fileWorkspace.keptSummary" : "folderEdit.selectionSummary", {
+                  selected: selectedCount,
+                  total: files.length,
+                })}
                 {selectedCount > 0 && bytes > 0 ? ` · ${formatBytes(bytes)}` : ""}
               </div>
             </div>
           </div>
-          <SelectAllNone selection={selection} applying={workspace.applying} />
+          <SelectAllNone
+            selection={selection}
+            applying={workspace.applying}
+            allLabel={managed ? t("fileWorkspace.keepAll") : undefined}
+            noneLabel={managed ? t("fileWorkspace.deleteAll") : undefined}
+          />
         </div>
-        <p className="px-3 pb-2.5 text-xs text-muted-foreground lg:px-4">{hint}</p>
-        {resource.kind !== "current" && (
+        {!managed && (
           <div className="mx-3 mb-3 grid grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-y-2 rounded-lg border bg-muted/30 p-2.5 lg:mx-4">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Languages className="h-3.5 w-3.5" aria-hidden="true" />
@@ -478,7 +483,7 @@ function LyricsFilesColumn({
         empty={
           <>
             <PlaceIcon className="h-5 w-5" aria-hidden="true" />
-            {t(resource.kind === "current" ? "lyricsFiles.emptyResult" : "lyricsFiles.noLyricsFiles")}
+            {t(managed ? "lyricsFiles.emptyResult" : "lyricsFiles.noLyricsFiles")}
           </>
         }
         onRetry={() => workspace.retryResource(resource)}
@@ -511,12 +516,15 @@ function ManagedLyricsColumn({
   folder,
   folders,
   active,
+  wide,
   onFolderChange,
 }: {
   workspace: LyricsEditWorkspace;
   folder: WorkFolderLocation;
   folders: WorkFolderLocation[];
   active: boolean;
+  /** Whether it takes a column of its own where the columns sit side by side. */
+  wide: boolean;
   onFolderChange: (folderId: number) => void;
 }) {
   const { t } = useTranslation();
@@ -526,7 +534,11 @@ function ManagedLyricsColumn({
   return (
     <section
       aria-label={t("lyricsFiles.managed")}
-      className={cn("min-h-0 flex-1 flex-col bg-card lg:flex", active ? "flex" : "hidden")}
+      className={cn(
+        "min-h-0 flex-1 flex-col bg-card",
+        wide ? "lg:flex lg:border-l" : "lg:hidden",
+        active ? "flex" : "hidden",
+      )}
     >
       <div className={cn("shrink-0 border-b", placeTone.target.surface)}>
         <div className={cn("h-1", placeTone.target.band)} aria-hidden="true" />

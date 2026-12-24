@@ -1,117 +1,137 @@
-import { ChevronDown, ChevronRight, File, Folder, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, File, Folder } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { cn } from "@/lib/tailwindClassNames";
 
+import { DeleteAcknowledgeFooter } from "./DeleteAcknowledgeFooter";
 import { buildDeleteReviewTree, type DeleteReviewItem, type DeleteReviewTreeNode } from "./deleteReviewTree";
 
 export type { DeleteReviewItem } from "./deleteReviewTree";
 
+/** From here on the deleted files stand beside what the deletion keeps, the choice, and the actions. */
+const columnsQuery = "(min-width: 768px)";
+
 /**
- * The two-step review before files are deleted: the first step lists what is
- * removed and what stays, the second asks once more before the destructive
- * action. Every deleted path is listed, as a tree beside what the deletion
- * removes and keeps. The caller words each step; this dialog lays them out the
+ * Asks before files are deleted, in one step: what goes, a choice when the
+ * caller offers one, and a checkbox that turns on the destructive action.
+ * Every deleted path is listed: on the left of a wide window, and in one column
+ * with the rest on a phone. The caller words the dialog; it lays it out the
  * same everywhere.
  */
 export function DeleteReviewDialog({
-  step,
-  reviewTitle,
-  reviewDescription,
-  confirmDescription,
-  summary,
+  title,
+  description,
   items,
-  removed,
-  kept,
-  notice,
+  folder,
+  children,
+  acknowledgement,
+  scope,
   confirmLabel,
   deleting,
   onCancel,
-  onContinue,
   onConfirm,
 }: {
-  step: 1 | 2;
-  reviewTitle: string;
-  reviewDescription: string;
-  confirmDescription: string;
-  /** The line above the list, such as how many files go. */
-  summary: ReactNode;
+  title: string;
+  /** What stays, or where the files go. */
+  description?: string;
   items: readonly DeleteReviewItem[];
-  removed: readonly string[];
-  kept: readonly string[];
-  /** A warning under the lists, when the deletion may not go as far as asked. */
-  notice?: ReactNode;
+  /** The folder that goes as a whole: it heads its files, which fold behind it on a phone. */
+  folder?: { name: string; detail: string };
+  /** A choice about the deletion. */
+  children?: ReactNode;
+  acknowledgement?: string;
+  scope?: string;
   confirmLabel: string;
   deleting: boolean;
   onCancel: () => void;
-  onContinue: () => void;
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
   const tree = useMemo(() => buildDeleteReviewTree(items), [items]);
+  // Without a folder to open there is no toggle to line the files up with.
+  const flat = tree.every((node) => node.children.length === 0);
+  const columns = useMediaQuery(columnsQuery);
+  const [open, setOpen] = useState(!folder);
+  const folderName = folder && (
+    <>
+      <Folder className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block break-words font-mono text-xs [overflow-wrap:anywhere]">{folder.name}</span>
+        <span className="block text-xs tabular-nums text-muted-foreground">{folder.detail}</span>
+      </span>
+    </>
+  );
+  const list = (className: string) => (
+    <ul
+      aria-label={t("libraryDetail.willBeDeleted")}
+      className={cn("app-scrollbar overflow-auto overscroll-contain px-2 py-2", className)}
+    >
+      {tree.map((node) => (
+        <DeleteReviewTreeRow key={node.path} node={node} inherited={null} flat={flat} />
+      ))}
+    </ul>
+  );
+  const footer = (
+    <DeleteAcknowledgeFooter
+      acknowledgement={acknowledgement}
+      scope={scope}
+      confirmLabel={confirmLabel}
+      ready={items.length > 0}
+      deleting={deleting}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
   return (
-    <Dialog onClose={onCancel} layer="overlay-nested" size="2xl" dismissible={!deleting}>
+    <Dialog onClose={onCancel} layer="overlay-nested" size={columns ? "2xl" : "lg"} dismissible={!deleting}>
       <DialogHeader
-        title={step === 1 ? reviewTitle : t("workflowPage.finalConfirmation")}
-        description={step === 1 ? reviewDescription : confirmDescription}
+        title={title}
+        description={columns ? undefined : description}
         onClose={onCancel}
         closeLabel={t("content.close")}
       />
-      <div className="app-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain text-sm md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
-        <div className="flex shrink-0 flex-col border-b md:min-h-0 md:border-b-0 md:border-r">
-          <div className="mx-4 mt-4 shrink-0 rounded-md border border-error-border bg-error-surface px-3 py-2 text-error-foreground">
-            {summary}
+      {columns ? (
+        <div className="grid max-h-[30rem] min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)] grid-rows-[minmax(0,1fr)] overflow-hidden text-sm">
+          <div className="flex min-h-0 flex-col border-r">
+            {folder && <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">{folderName}</div>}
+            {list("min-h-0 flex-1")}
           </div>
-          <ul
-            aria-label={t("libraryDetail.willBeDeleted")}
-            className="app-scrollbar max-h-72 overflow-auto overscroll-contain px-2 py-2 md:max-h-none md:min-h-0 md:flex-1"
-          >
-            {tree.map((node) => (
-              <DeleteReviewTreeRow key={node.path} node={node} inherited={null} />
-            ))}
-          </ul>
+          <div className="flex min-h-0 flex-col">
+            <div className="app-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
+              {description && <p className="leading-6 text-muted-foreground">{description}</p>}
+              {children}
+            </div>
+            {footer}
+          </div>
         </div>
-        <div className="space-y-3 px-5 py-4 app-scrollbar md:min-h-0 md:overflow-y-auto md:overscroll-contain">
-          <section className="rounded-md border border-error-border bg-error-surface p-3">
-            <h4 className="font-semibold text-error-foreground">{t("libraryDetail.willBeDeleted")}</h4>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-              {removed.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </section>
-          <section className="rounded-md border bg-muted/30 p-3">
-            <h4 className="font-semibold">{t("libraryDetail.willBeKept")}</h4>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-              {kept.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </section>
-          {notice && (
-            <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-foreground">
-              {notice}
-            </p>
-          )}
-        </div>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onCancel} disabled={deleting}>
-          {t("content.cancel")}
-        </Button>
-        {step === 1 ? (
-          <Button onClick={onContinue} disabled={items.length === 0}>
-            {t("libraryDetail.continue")}
-          </Button>
-        ) : (
-          <Button variant="destructive" onClick={onConfirm} disabled={deleting || items.length === 0}>
-            <Trash2 className="h-4 w-4" />
-            {deleting ? t("sources.refreshing") : confirmLabel}
-          </Button>
-        )}
-      </DialogFooter>
+      ) : (
+        <>
+          <DialogBody className="space-y-4 text-sm">
+            <div className="overflow-hidden rounded-md border">
+              {folder && (
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  aria-expanded={open}
+                  onClick={() => setOpen((value) => !value)}
+                >
+                  {folderName}
+                  <ChevronDown
+                    className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              {open && list(cn("max-h-64", folder && "border-t"))}
+            </div>
+            {children}
+          </DialogBody>
+          {footer}
+        </>
+      )}
     </Dialog>
   );
 }
@@ -128,7 +148,15 @@ function LabelBadge({ label }: { label: string }) {
  * One deleted path, or a folder of them. A label that the folder above gives
  * for everything in it is not repeated.
  */
-function DeleteReviewTreeRow({ node, inherited }: { node: DeleteReviewTreeNode; inherited: string | null }) {
+function DeleteReviewTreeRow({
+  node,
+  inherited,
+  flat = false,
+}: {
+  node: DeleteReviewTreeNode;
+  inherited: string | null;
+  flat?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(true);
   const labels = node.labels.filter((label) => label !== inherited);
@@ -149,7 +177,7 @@ function DeleteReviewTreeRow({ node, inherited }: { node: DeleteReviewTreeNode; 
             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </button>
         ) : (
-          <span className="w-[1.125rem] shrink-0" aria-hidden="true" />
+          !flat && <span className="w-[1.125rem] shrink-0" aria-hidden="true" />
         )}
         <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className={`min-w-0 flex-1 truncate ${node.folder ? "font-medium" : ""}`}>{node.name}</span>

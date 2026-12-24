@@ -8,7 +8,7 @@ import {
   fileExtension,
   withTargetKeys,
 } from "./directoryManagerModel";
-import { directoryManageTargets, forgetWorkTargets } from "./mediaDeleteTargets";
+import { deleteFolderTargets, directoryManageTargets } from "./mediaDeleteTargets";
 
 function file(id: number, sourcePath: string, overrides: Partial<TreeTrack> = {}): TreeTrack {
   const title = sourcePath.split("/").pop() ?? sourcePath;
@@ -99,20 +99,36 @@ describe("directory manager selection model", () => {
     expect(directoryManagerSelectionState([], new Set()).checked).toBe(false);
   });
 
-  it("names the forgotten folder by a file the server places in it", () => {
+  it("names the deleted folder by a file the server places in it", () => {
     // The first file lies in another folder whose path differs only in case.
     const tree = folder("", [
       file(6, "01.mp3", { localFolderId: 2, localPath: "library/example folder/01.mp3" }),
       file(7, "02.mp3", { localFolderId: 1, localPath: "library/Example Folder/02.mp3" }),
     ]);
     const workFolder = { id: 1, rootPath: "library/Example Folder" };
-    const targets = forgetWorkTargets(tree, workFolder, 3, "Work folder");
+    const targets = deleteFolderTargets(tree, workFolder, 3, "files_only");
     expect(targets[targets.length - 1]).toMatchObject({
       kind: "local_root",
       locationId: 7,
       folderId: 1,
       expectedPath: "library/Example Folder",
     });
-    expect(forgetWorkTargets(tree, { ...workFolder, id: 9 }, 3, "Work folder")).toEqual([]);
+    expect(deleteFolderTargets(tree, { ...workFolder, id: 9 }, 3, "files_only")).toEqual([]);
+  });
+
+  it("deletes cached copies with the folder only when the work is forgotten", () => {
+    const tree = folder("", [
+      file(6, "01.mp3", {
+        localFolderId: 1,
+        localPath: "RJ00000000/01.mp3",
+        cacheAvailable: true,
+        cacheLocationId: 60,
+      }),
+    ]);
+    const workFolder = { id: 1, rootPath: "RJ00000000" };
+    const kinds = (mode: "files_only" | "files_and_forget_work") =>
+      deleteFolderTargets(tree, workFolder, 3, mode).map((target) => target.kind);
+    expect(kinds("files_only")).toEqual(["local", "local_root"]);
+    expect(kinds("files_and_forget_work")).toEqual(["cache", "local", "local_root"]);
   });
 });

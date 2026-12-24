@@ -72,8 +72,7 @@ export function ActionMenu({
 
   useEffect(() => {
     if (!open) return;
-    // A sheet renders its items a frame or two after opening; focus waits for them, so
-    // Escape reaches the menu instead of a dialog beneath it.
+    // A sheet renders its items a frame or two after opening, so focus waits for them.
     let frame = 0;
     let tries = 0;
     const focusFirstItem = () => {
@@ -84,6 +83,19 @@ export function ActionMenu({
     frame = window.requestAnimationFrame(focusFirstItem);
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !sheet) return;
+    // Until focus is in the sheet, Escape would reach a dialog beneath it and close that instead.
+    const dismissBeforeFocus = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || menuRef.current?.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", dismissBeforeFocus, true);
+    return () => window.removeEventListener("keydown", dismissBeforeFocus, true);
+  }, [open, sheet]);
 
   if (items.length === 0 && !keepWhenEmpty) return null;
 

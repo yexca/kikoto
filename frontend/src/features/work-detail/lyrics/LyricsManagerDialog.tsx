@@ -297,6 +297,10 @@ export function LyricsManagerDialog({
                   changedLabel={t("lyricsManager.changed")}
                   onSelect={selectLanguage}
                 />
+                <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                  <CoverageBar count={covered} total={entries.audio.length} className="w-24" />
+                  <span className="tabular-nums">{coverage}</span>
+                </p>
                 {editable && folders.length > 0 && (
                   <div className="flex min-w-0 flex-1 basis-72 items-center justify-end gap-1">
                     <div className="flex min-w-0 flex-1 items-center sm:max-w-80">
@@ -342,16 +346,6 @@ export function LyricsManagerDialog({
                     </Button>
                   </div>
                 )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                <p className="min-w-0 flex-1 basis-80 text-xs text-muted-foreground">
-                  {language === allLyricsLanguages ? t("lyricsManager.fallbackHint") : t("lyricsManager.languageHint")}{" "}
-                  {t("lyricsManager.playerChoice")}
-                </p>
-                <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                  <CoverageBar count={covered} total={entries.audio.length} className="w-24" />
-                  <span className="tabular-nums">{coverage}</span>
-                </p>
               </div>
               {alignMessage && (
                 <p

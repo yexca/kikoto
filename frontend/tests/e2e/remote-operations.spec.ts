@@ -487,11 +487,13 @@ test("local Delete selects by location, summarizes the selection, and requires t
   await expect(page.getByText(/^2 selected \/ 2 deletable/)).toBeVisible();
 
   await page.getByRole("button", { name: "Review file deletion" }).click();
-  await expect(page.getByRole("heading", { name: "Review file deletion" })).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Final confirmation" })).toBeVisible();
+  const confirmation = page.getByRole("dialog", { name: "Delete 2 files?" });
+  const deleteFiles = confirmation.getByRole("button", { name: "Delete files", exact: true });
+  // Accepting that the files are gone turns on the deletion.
+  await expect(deleteFiles).toBeDisabled();
+  await confirmation.getByRole("checkbox", { name: "I understand this cannot be undone" }).click();
   const mediaRequestsBeforeDelete = mediaRequests;
-  await page.getByRole("button", { name: "Delete files only" }).click();
+  await deleteFiles.click();
   await expect.poll(() => cleanupBodies).toHaveLength(1);
   // A finished deletion reloads the detail's files in place.
   await expect.poll(() => mediaRequests).toBeGreaterThan(mediaRequestsBeforeDelete);
@@ -674,6 +676,8 @@ test("@desktop Manage files lists the work's other places and applies the review
   // The wide workspace marks only the files the edit changes.
   await expect(folder.getByText("Keep", { exact: true })).toHaveCount(0);
   await expect(editor.getByRole("button", { name: "Apply changes" })).toBeDisabled();
+  // The deletions take a column only once the edit deletes something.
+  await expect(editor.getByRole("region", { name: "To be deleted", exact: true })).toHaveCount(0);
 
   // Refresh reads the edited folder from disk again.
   const refresh = editor.getByRole("button", { name: "Refresh", exact: true });
@@ -690,9 +694,9 @@ test("@desktop Manage files lists the work's other places and applies the review
   await expect(refresh).toBeDisabled();
   await expect(pending.getByRole("button", { name: "Keep extra.mp3", exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Apply changes" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Final confirmation" })).toBeVisible();
-  await page.getByRole("button", { name: "Delete files only" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Delete 1 file?" });
+  await confirmation.getByRole("checkbox", { name: "I understand this cannot be undone" }).click();
+  await confirmation.getByRole("button", { name: "Delete files", exact: true }).click();
 
   await expect.poll(() => applied).toHaveLength(1);
   expect(applied[0]).toEqual({
@@ -853,7 +857,7 @@ test("@desktop Manage lyrics resolves a lyrics conflict in place of deleting the
   // The workspace marks Kikoto's lyrics folder and sends the folder's other lyrics to Manage lyrics.
   const folder = page.getByRole("dialog", { name: "Manage files" }).getByRole("region", { name: "This folder" });
   await expect(folder.getByText("Lyrics managed by Kikoto", { exact: true })).toBeVisible();
-  await expect(folder.getByText(/^1 lyrics file of this folder is not among Kikoto's managed lyrics/)).toBeVisible();
+  await expect(folder.getByText("1 lyrics file Kikoto does not manage", { exact: true })).toBeVisible();
   await folder.getByRole("button", { name: "Open in Manage lyrics", exact: true }).click();
   const lyrics = page.getByRole("dialog", { name: "Manage lyrics" });
   await expect(lyrics.getByRole("tab", { name: /Lyrics files/ })).toHaveAttribute("aria-selected", "true");
@@ -918,7 +922,44 @@ test("@desktop Manage lyrics resolves a lyrics conflict in place of deleting the
   ).toBeVisible();
 });
 
-test("Manage files forgets a work with its whole folder and confirms its data boundary", async ({ page }) => {
+test("Manage files deletes a whole folder and keeps the work", async ({ page }) => {
+  const cleanupBodies: Record<string, unknown>[] = [];
+  const mediaItems = [mediaFixture(1, "track.mp3", `${work.primaryCode}/track.mp3`, "audio")];
+  await mockApplication(page, undefined, false, 1, 0, mediaItems, (body) => cleanupBodies.push(body), {
+    authenticated: true,
+    // Without sources:write the viewer cannot forget the work, so there is nothing to choose.
+    permissions: ["library:read", "playback:use", "downloads:manage"],
+    work: { ...work, sourcePresence: [localPresence] },
+    detailLocalFolders: [localRootFolder(102)],
+  });
+
+  await page.goto("/");
+  await page.getByText(work.title, { exact: true }).click();
+  await runSourceAction(page, "Manage files");
+  await page
+    .getByRole("dialog", { name: "Manage files" })
+    .getByRole("button", { name: "More folder actions", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete folder", exact: true }).click();
+
+  const confirmation = page.getByRole("dialog", { name: "Delete this folder?" });
+  await expect(confirmation.getByText(/The work keeps its metadata/)).toBeVisible();
+  await expect(confirmation.getByRole("radio")).toHaveCount(0);
+  await confirmation.getByRole("checkbox", { name: "I understand this cannot be undone" }).click();
+  await confirmation.getByRole("button", { name: "Delete folder", exact: true }).click();
+
+  await expect.poll(() => cleanupBodies).toHaveLength(1);
+  expect(cleanupBodies[0]).toEqual({
+    mode: "files_only",
+    targets: [
+      { kind: "local", locationId: 1 },
+      { kind: "local_root", locationId: 1, folderId: 102, expectedPath: work.primaryCode },
+    ],
+  });
+  await expect(page.getByRole("heading", { name: work.title, exact: true })).toBeVisible();
+});
+
+test("Manage files forgets a work with its whole folder", async ({ page }) => {
   const cleanupBodies: Record<string, unknown>[] = [];
   const mediaItems: MediaItem[] = [
     {
@@ -963,21 +1004,34 @@ test("Manage files forgets a work with its whole folder and confirms its data bo
   await page.getByText(work.title, { exact: true }).click();
   await runSourceAction(page, "Manage files");
 
-  // Forgetting a work deletes its whole folder, apart from the edit's own file changes.
-  await page
-    .getByRole("dialog", { name: "Manage files" })
-    .getByRole("button", { name: "Delete folder and forget work", exact: true })
-    .click();
+  // On a phone the deletions have a view once there are any, and the folder's actions wait in one menu.
+  const editor = page.getByRole("dialog", { name: "Manage files" });
+  const deletions = editor.getByRole("button", { name: /^To delete/ });
+  const folderActions = editor.getByRole("button", { name: "More folder actions", exact: true });
+  const keepTrack = editor.getByRole("checkbox", { name: /track\.mp3/ });
+  await expect(keepTrack).toBeChecked();
+  await expect(deletions).toHaveCount(0);
+  await keepTrack.click();
+  await expect(deletions).toBeVisible();
+  await folderActions.click();
+  await expect(page.getByRole("menuitem", { name: /^Refresh/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await editor.getByRole("button", { name: "Undo all changes", exact: true }).click();
+  await expect(deletions).toHaveCount(0);
 
-  await expect(page.getByRole("heading", { name: "Review deletion and forget work" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Will be deleted" })).toBeVisible();
-  await expect(
-    page.getByText(/complete logical work family, all metadata, playback history, Quick mark/),
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Will be kept" })).toBeVisible();
-  await expect(page.getByText(/Any other available remote, tracked, cache, or local source/)).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Delete files and forget work" }).click();
+  // Deleting the folder keeps the work unless forgetting it is chosen.
+  await folderActions.click();
+  await page.getByRole("menuitem", { name: "Delete folder", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: "Delete this folder?" });
+  const accept = confirmation.getByRole("checkbox", { name: "I understand this cannot be undone" });
+  await expect(confirmation.getByRole("radio", { name: /^Keep the work's metadata/ })).toBeChecked();
+  await accept.click();
+  // What was accepted for the files does not carry over to the work.
+  await confirmation.getByRole("radio", { name: /^Forget the work's metadata/ }).check();
+  await expect(accept).not.toBeChecked();
+  await expect(confirmation.getByRole("button", { name: "Delete and forget", exact: true })).toBeDisabled();
+  await accept.click();
+  await confirmation.getByRole("button", { name: "Delete and forget", exact: true }).click();
 
   await expect.poll(() => cleanupBodies).toHaveLength(1);
   // A forgotten work has no detail left, so the page returns to where it was opened from.
@@ -1222,8 +1276,8 @@ test("work detail preserves Local and Tracked entry intent while keeping every r
   await page.getByRole("checkbox", { name: "Select all", exact: true }).click();
   await expect(page.getByText(/^1 selected \/ 1 deletable/)).toBeVisible();
   await page.getByRole("button", { name: "Review file deletion" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Delete files only" }).click();
+  await page.getByRole("checkbox", { name: "I understand this cannot be undone" }).click();
+  await page.getByRole("button", { name: "Delete files", exact: true }).click();
   await expect.poll(() => cleanupBodies).toHaveLength(1);
   expect(cleanupBodies[0]).toEqual({ mode: "files_only", targets: [{ kind: "cache", locationId: 2 }] });
 });

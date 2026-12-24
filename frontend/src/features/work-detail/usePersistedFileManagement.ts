@@ -1,16 +1,18 @@
 import { useMemo, useState } from "react";
 
-import { forgetWorkTargets } from "@/features/work-detail/dialogs/mediaDeleteTargets";
+import { deleteFolderTargets } from "@/features/work-detail/dialogs/mediaDeleteTargets";
+import type { FolderDeletion } from "@/features/work-detail/folder-edit/DeleteFolderDialog";
 import type { FolderEditInitialRemote } from "@/features/work-detail/folder-edit/useFolderEditWorkspace";
 import type { LyricsManagerRequest } from "@/features/work-detail/lyrics/LyricsManagerDialog";
 import { buildTree, emptyTree, type TreeNode } from "@/features/work-detail/media/mediaTreeModel";
 import { activeLocalFolders, mediaItemsInLocalFolder } from "@/features/work-detail/persistedWorkDetailModel";
+import type { useMediaCleanupWorkflow } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
 import type { useWorkSourceContext } from "@/features/work-detail/source/useWorkSourceContext";
-import i18n from "@/i18n";
 import type { WorkDetail } from "@/lib/api";
 import { isLocalOffline } from "@/lib/localAvailability";
 
 type SourceContext = ReturnType<typeof useWorkSourceContext>;
+type MediaCleanup = Pick<ReturnType<typeof useMediaCleanupWorkflow>, "isSubmitting" | "submit">;
 
 /**
  * File management for a persisted work's shown edition. A manager of local
@@ -148,19 +150,26 @@ export function usePersistedFileManagement({
       setWorkspace({ folderId: fetchEditFolder.id, initialRemote: remote });
       return true;
     },
-    /** What forgetting the work deletes: the workspace's folder and every copy of its files. */
-    forgetTargets: () =>
-      localDirectoryWork && workspaceFolder
-        ? forgetWorkTargets(
-            buildTree(
-              mediaItemsInLocalFolder(localDirectoryWork.mediaItems, workspaceFolder.id),
-              workspaceFolder.fileSourceId,
-            ),
-            workspaceFolder,
-            localDirectoryWork.id,
-            i18n.t("libraryDetail.workRoot"),
-          )
-        : [],
+    /** Deleting the workspace's folder, with the work kept or forgotten. */
+    folderDeletion: (cleanup: MediaCleanup, canForgetWork: boolean): FolderDeletion | undefined =>
+      canEditFolders && localDirectoryWork && workspaceFolder
+        ? {
+            targets: (mode) =>
+              deleteFolderTargets(
+                buildTree(
+                  mediaItemsInLocalFolder(localDirectoryWork.mediaItems, workspaceFolder.id),
+                  workspaceFolder.fileSourceId,
+                ),
+                workspaceFolder,
+                localDirectoryWork.id,
+                mode,
+              ),
+            // Forgetting a work removes it entirely, which one of several folders must not do.
+            canForget: canForgetWork && workspaceFolders.length <= 1,
+            deleting: cleanup.isSubmitting,
+            onConfirm: cleanup.submit,
+          }
+        : undefined,
     lyricsManagerRequest,
     openLyricsManager: setLyricsManagerRequest,
     closeLyricsManager: () => setLyricsManagerRequest(null),

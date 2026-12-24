@@ -66,7 +66,7 @@ The Hero's one primary action
 rules, and the saved playback cursor: Resume, Play for the folder the
 Directory opens on (the tracks that folder queues when played from its first
 track), loading, or the reason nothing can play. The Directory, a folder's
-file list, Manage files, Manage lyrics, and Forget work place a local file in
+file list, Manage files, Manage lyrics, and Delete folder place a local file in
 the work folder its location's `folderId` names and show it by its
 `relativePath`; they never match folders by path prefix or work code. A work
 with files in several folders shows one labeled branch per folder. Resume plays the queue the
@@ -90,7 +90,8 @@ The persisted work detail's `folder-edit` feature owns the **Manage files**
 workspace of a local folder and the Fetch into a new folder. Both render the
 same columns; Manage files on a workspace at least 1280 pixels wide shows file
 manager panes instead, with the final folder as a draggable tree and a
-deletions view. Pure models over the layout derive the request and the final
+deletions view. Other places and deletions take a column only while there are
+any. Pure models over the layout derive the request and the final
 folder, move, place, and number its files and folders, name what each place
 may do, and derive everything the edit deletes. The identical-file check
 suggests the copy each repeated set keeps, and its review becomes selection

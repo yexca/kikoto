@@ -1,14 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  CopyCheck,
-  Layers,
-  Merge,
-  MousePointerClick,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, CopyCheck, Layers, Merge, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,6 +17,7 @@ import {
 } from "@/features/work-detail/folder-edit/folderEditModel";
 import {
   FolderWorkspaceNavigationContext,
+  folderWorkspaceHasPlaces,
   type FolderWorkspace,
   type FolderWorkspaceManage,
   type FolderWorkspaceNavigation,
@@ -42,7 +33,7 @@ import {
   resourceNote,
   resourceTitle,
 } from "@/features/work-detail/folder-edit/FolderWorkspaceColumns";
-import { PlaceBadge, placeIcon, placeReason, placeTone } from "@/features/work-detail/folder-edit/FolderWorkspaceTools";
+import { PlaceBadge, placeIcon, placeTone } from "@/features/work-detail/folder-edit/FolderWorkspaceTools";
 import { PendingDeletionPanel, PendingTotal } from "@/features/work-detail/folder-edit/PendingDeletionPanel";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { cn } from "@/lib/tailwindClassNames";
@@ -55,25 +46,22 @@ function folderName(rootPath: string) {
 }
 
 /**
- * Manage files on a wide screen, in three fixed columns: the other places on
- * the left, This folder in the middle, and the files the edit deletes on the
- * right. The other places start as one prompt for the work's other local
- * folders and one for its remote editions; opening one shows that place's
- * files, and the group's picker switches among its folders or editions. This
- * folder is the only place the edit writes, so it always shows the folder as
- * it will be and takes drops; the place on the left is a source whose files
- * are copied or downloaded into it.
+ * Manage files on a wide screen. This folder always shows, as it will be, and
+ * takes drops: it is the only place the edit writes. A column shows beside it
+ * only while it holds something: the work's other places on the left, and on
+ * the right the files the edit deletes. The other places start as one prompt
+ * for the work's other local folders and one for its remote editions; opening
+ * one shows that place's files, which are copied or downloaded into This
+ * folder, and the group's picker switches among its folders or editions.
  */
 export function FileManagerPanes({
   workspace,
   manage,
-  hints,
   notice,
   emptyResult,
 }: {
   workspace: FolderWorkspace;
   manage: FolderWorkspaceManage;
-  hints: (resource: FolderEditResource) => string | undefined;
   notice?: ReactNode;
   emptyResult: string;
 }) {
@@ -113,27 +101,26 @@ export function FileManagerPanes({
   );
   const revealIn = (resourceId: string) =>
     reveal?.resourceId === resourceId ? { path: reveal.path, seq: reveal.seq } : null;
+  const places = folderWorkspaceHasPlaces(workspace);
+  const beside = reviewing || open !== null;
+  const deleting = manage.pending.groups.length > 0;
+  const columns = [
+    beside ? "minmax(0, 1fr)" : places ? "minmax(16rem, 20rem)" : "",
+    beside ? "minmax(0, 1.15fr)" : "minmax(0, 1fr)",
+    deleting ? "minmax(18rem, 22rem)" : "",
+  ];
   return (
     <FolderWorkspaceNavigationContext.Provider value={navigation}>
-      <div
-        className="grid min-h-0 flex-1 divide-x"
-        style={{
-          gridTemplateColumns:
-            open || reviewing
-              ? "minmax(0, 1fr) minmax(0, 1.15fr) minmax(18rem, 22rem)"
-              : "minmax(16rem, 20rem) minmax(0, 1fr) minmax(18rem, 22rem)",
-        }}
-      >
+      <div className="grid min-h-0 flex-1 divide-x" style={{ gridTemplateColumns: columns.filter(Boolean).join(" ") }}>
         {reviewing ? (
           <section aria-label={t("fileWorkspace.identical.title")} className="flex min-h-0 flex-col bg-card">
-            <ReviewHeader onClose={() => setOpenId(null)} />
+            <ReviewHeader places={places} onClose={() => setOpenId(null)} />
             {review}
           </section>
         ) : open ? (
           <SelectionColumn
             workspace={workspace}
             resource={open}
-            hint={hints(open)}
             active
             manage={manage}
             reveal={revealIn(open.id)}
@@ -142,12 +129,14 @@ export function FileManagerPanes({
             }
           />
         ) : (
-          <SourcePrompts
-            workspace={workspace}
-            identical={review ? (manage.identical?.count ?? 0) : 0}
-            onOpen={(resource) => setOpenId(resource.id)}
-            onReview={() => setOpenId(IDENTICAL_REVIEW)}
-          />
+          places && (
+            <SourcePrompts
+              workspace={workspace}
+              identical={review ? (manage.identical?.count ?? 0) : 0}
+              onOpen={(resource) => setOpenId(resource.id)}
+              onReview={() => setOpenId(IDENTICAL_REVIEW)}
+            />
+          )
         )}
         <ResultColumn
           workspace={workspace}
@@ -156,24 +145,18 @@ export function FileManagerPanes({
           active
           manage={manage}
           reveal={revealIn(CURRENT_FOLDER_RESOURCE)}
-          header={<TargetHeader workspace={workspace} manage={manage} />}
+          header={<TargetHeader workspace={workspace} manage={manage} checkSources={!places && !reviewing} />}
           tools={<TargetTools workspace={workspace} manage={manage} />}
         />
-        <PendingDeletionPanel
-          pending={manage.pending}
-          disabled={workspace.applying}
-          onKeep={manage.onKeep}
-          header={<PendingHeader pending={manage.pending} />}
-          footer={
-            manage.forget && (
-              <div className="shrink-0 border-t bg-card px-3 py-2.5">
-                <p className="px-1 pb-1.5 text-2xs text-muted-foreground">{t("fileWorkspace.forgetHint")}</p>
-                {manage.forget}
-              </div>
-            )
-          }
-          className="bg-muted/25"
-        />
+        {deleting && (
+          <PendingDeletionPanel
+            pending={manage.pending}
+            disabled={workspace.applying}
+            onKeep={manage.onKeep}
+            header={<PendingHeader pending={manage.pending} />}
+            className="bg-muted/25"
+          />
+        )}
       </div>
     </FolderWorkspaceNavigationContext.Provider>
   );
@@ -207,8 +190,8 @@ const paneTone: Record<PaneTone, { band: string; surface: string; tile: string }
 /**
  * A column's head, the same in each column so they line up: a band, the
  * column's icon, its title with one line below it, and its actions. A place's
- * head takes the place's color; the others stay neutral, or red while the
- * column lists what the edit deletes.
+ * head takes the place's color, the files the edit deletes are red, and the
+ * others stay neutral.
  */
 function PaneHead({
   tone,
@@ -251,46 +234,46 @@ function PaneHead({
   );
 }
 
-function BackButton({ onClick }: { onClick: () => void }) {
+/** Closes what the left column shows, back to the other places when there are any. */
+function BackButton({ places = true, onClick }: { places?: boolean; onClick: () => void }) {
   const { t } = useTranslation();
+  const label = places ? t("fileWorkspace.closePlace") : t("content.close");
   return (
     <Button
       variant="ghost"
       size="sm"
       className="-ml-1 h-8 w-8 shrink-0 px-0"
-      aria-label={t("fileWorkspace.closePlace")}
-      title={t("fileWorkspace.closePlace")}
+      aria-label={label}
+      title={label}
       onClick={onClick}
     >
-      <ChevronLeft className="h-4 w-4" />
+      {places ? <ChevronLeft className="h-4 w-4" /> : <X className="h-4 w-4" />}
     </Button>
   );
 }
 
-/** The review's head in the left column, with the way back to the other places. */
-function ReviewHeader({ onClose }: { onClose: () => void }) {
+/** The review's head in the left column. */
+function ReviewHeader({ places, onClose }: { places: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <PaneHead
       tone="neutral"
       icon={CopyCheck}
       title={t("fileWorkspace.identical.title")}
-      leading={<BackButton onClick={onClose} />}
+      leading={<BackButton places={places} onClick={onClose} />}
     />
   );
 }
 
-/** The head of the column that lists what the edit deletes, red once it deletes anything. */
+/** The head of the column that lists what the edit deletes. */
 function PendingHeader({ pending }: { pending: PendingDeletions }) {
   const { t } = useTranslation();
-  const deleting = pending.files > 0;
   return (
     <PaneHead
-      tone={deleting ? "danger" : "neutral"}
+      tone="danger"
       icon={Trash2}
       title={t("fileWorkspace.pending.title")}
-      detail={deleting ? undefined : t("fileWorkspace.pending.empty")}
-      badge={deleting && <PendingTotal pending={pending} />}
+      badge={<PendingTotal pending={pending} />}
     />
   );
 }
@@ -315,7 +298,6 @@ function SourcePrompts({
   const groups = (["local", "remote"] as const)
     .filter((place) => !(workspace.localOnly && place === "remote"))
     .map((place) => ({ place, items: workspace.resources.filter((resource) => resource.kind === place) }));
-  const none = groups.every((group) => group.items.length === 0);
   return (
     <aside aria-label={t("fileWorkspace.otherPlaces")} className="flex min-h-0 flex-col bg-muted/25">
       <PaneHead
@@ -336,11 +318,6 @@ function SourcePrompts({
             />
           ),
         )}
-        {none && workspace.sourcesStatus === "ready" && (
-          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
-            {workspace.localOnly ? t("fileWorkspace.noOtherFolders") : t("fileWorkspace.noOtherPlaces")}
-          </p>
-        )}
         <SourcesStatus workspace={workspace} />
         {identical > 0 && (
           <PromptCard
@@ -353,10 +330,6 @@ function SourcePrompts({
             </span>
           </PromptCard>
         )}
-        <p className="flex gap-2 px-1 pt-2 text-2xs leading-relaxed text-muted-foreground">
-          <MousePointerClick className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {t("fileWorkspace.wideHint")}
-        </p>
       </div>
     </aside>
   );
@@ -503,7 +476,8 @@ function SourcePrompt({
 
 /**
  * The open place's head: a band in the color of what the edit may do there,
- * the picker among the places of its group, and a way back to the prompts.
+ * the picker among the places of its group, a way back to the prompts, and for
+ * a local folder whether the edit copies from it or merges it.
  */
 function SourceHeader({
   workspace,
@@ -537,53 +511,58 @@ function SourceHeader({
     };
   });
   const location = resource.kind === "remote" ? resource.sourceName : resource.rootPath;
+  // A local folder's Copy or Merge switch says what the edit may do there.
+  const switches = place === "local" && Boolean(workspace.merge);
   return (
-    <>
-      <PaneHead
-        tone={place}
-        icon={placeIcon(place)}
-        leading={<BackButton onClick={onClose} />}
-        title={
-          group.length < 2 ? (
-            <h3 className="flex min-w-0 items-baseline gap-2 text-sm font-semibold">
-              <span className="truncate">{resourceTitle(resource, t)}</span>
-              <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground">
-                {resource.editionCode}
-              </span>
-            </h3>
-          ) : (
-            <FloatingSelect
-              value={resource.id}
-              options={options}
-              onValueChange={onPick}
-              ariaLabel={t(place === "local" ? "fileWorkspace.pickLocal" : "fileWorkspace.pickRemote")}
-              disabled={workspace.applying}
-              className="-ml-2 h-7 border-transparent bg-transparent px-2 text-sm font-semibold hover:bg-background/70"
-            />
-          )
-        }
-        // A local folder's Copy or Merge switch below says what the edit may do there.
-        badge={place !== "local" || !workspace.merge ? <PlaceBadge place={place} /> : undefined}
-        detail={
-          <span className="font-mono" title={location}>
-            {location}
-          </span>
-        }
-      />
-      <div className="flex shrink-0 items-center gap-3 border-b px-3 py-2 lg:px-4">
-        <p className="min-w-0 flex-1 text-2xs text-muted-foreground">{placeReason(place, t)}</p>
-        {place === "local" && <CopyMergeSwitch workspace={workspace} resource={resource} />}
-      </div>
-    </>
+    <PaneHead
+      tone={place}
+      icon={placeIcon(place)}
+      leading={<BackButton onClick={onClose} />}
+      title={
+        group.length < 2 ? (
+          <h3 className="flex min-w-0 items-baseline gap-2 text-sm font-semibold">
+            <span className="truncate">{resourceTitle(resource, t)}</span>
+            <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground">
+              {resource.editionCode}
+            </span>
+          </h3>
+        ) : (
+          <FloatingSelect
+            value={resource.id}
+            options={options}
+            onValueChange={onPick}
+            ariaLabel={t(place === "local" ? "fileWorkspace.pickLocal" : "fileWorkspace.pickRemote")}
+            disabled={workspace.applying}
+            className="-ml-2 h-7 border-transparent bg-transparent px-2 text-sm font-semibold hover:bg-background/70"
+          />
+        )
+      }
+      badge={switches ? undefined : <PlaceBadge place={place} />}
+      detail={
+        <span className="font-mono" title={location}>
+          {location}
+        </span>
+      }
+      actions={switches && <CopyMergeSwitch workspace={workspace} resource={resource} />}
+    />
   );
 }
 
 /**
  * This folder's fixed head: the folder the edit changes, in its own color and
- * words, the way to switch to another of the work's folders, and the way to
- * find its identical files.
+ * words, the way to switch to another of the work's folders, and what can be
+ * done with the folder as a whole.
  */
-function TargetHeader({ workspace, manage }: { workspace: FolderWorkspace; manage: FolderWorkspaceManage }) {
+function TargetHeader({
+  workspace,
+  manage,
+  checkSources,
+}: {
+  workspace: FolderWorkspace;
+  manage: FolderWorkspaceManage;
+  /** Offers Check sources here while there are no other places to hold it and the head has room. */
+  checkSources: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <PaneHead
@@ -600,9 +579,11 @@ function TargetHeader({ workspace, manage }: { workspace: FolderWorkspace; manag
       }
       actions={
         <>
-          {manage.folderPicker}
+          {manage.folderPicker && <div className="w-full min-w-0 max-w-56">{manage.folderPicker}</div>}
+          {checkSources && <CheckSourcesButton workspace={workspace} placement="folder" />}
           {manage.refresh}
           {manage.identical?.entry}
+          {manage.menu}
         </>
       }
     />

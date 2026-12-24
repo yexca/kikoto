@@ -57,6 +57,30 @@
   translated and follow a language change on the page, and so are the messages
   for a remote source that times out and a busy database. They were always
   English.
+- **Manage files**, **Manage lyrics**, **Edit display names**, and **Translate
+  with AI** show less at once: explanations of ordinary controls are gone, and
+  a column shows only while it holds something. In **Manage files**, the other
+  places appear when the work has any and **To be deleted** once the edit
+  deletes something; before, both columns stayed open while empty.
+- **Delete folder** in the **More folder actions** menu of **Manage files**
+  deletes a work's folder and keeps the work with its metadata, playback
+  history, Quick mark, and Lists, or forgets it too. Before, the folder could
+  only be deleted together with the work, and not at all for a user who may not
+  forget works or for a work with several folders.
+- Deleting files of a work, its folder, merged folders, or a Record file asks
+  once. A checkbox accepts what is lost and turns on the delete button, in
+  place of a second screen that repeated the first. On a phone the dialog is
+  one short column, with the files of a deleted folder folded.
+- On a phone and in a narrow window, **Manage files** leaves the screen to the
+  files. **Find identical files**, **Refresh**, and **Check sources** are in the
+  same menu beside the title, **Keep all** and **Delete all** are in **Quick
+  select**, **Sources** and **To delete** appear once they hold something, and
+  **Final folder** marks only the files that change.
+- On a phone layout, **Esc** pressed right after a menu opens closes the menu. In
+  a dialog such as **Manage files** or **Edit metadata** it could close the
+  dialog and drop its changes instead.
+- **Translate with AI** is a smaller dialog. The bottom of it says how much text
+  and how many lyrics tracks are sent, in place of the **What is sent** box.
 
 </details>
 

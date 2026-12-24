@@ -10,6 +10,7 @@ import {
   type FolderEditFile,
 } from "@/features/work-detail/folder-edit/folderEditModel";
 import type { FolderEditFilesState } from "@/features/work-detail/folder-edit/folderWorkspace";
+import { cn } from "@/lib/tailwindClassNames";
 
 const noFiles: FolderEditFile[] = [];
 const noSelection: ReadonlySet<string> = new Set();
@@ -49,16 +50,18 @@ export function SelectAllNone({
   applying,
   allLabel,
   noneLabel,
+  className,
 }: {
   selection: ResourceSelection;
   applying: boolean;
   allLabel?: string;
   noneLabel?: string;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const { files, allPaths, setIncluded } = selection;
   return (
-    <div className="-mr-2 flex shrink-0 gap-1">
+    <div className={cn("-mr-2 flex shrink-0 gap-1", className)}>
       <Button
         variant="ghost"
         size="sm"

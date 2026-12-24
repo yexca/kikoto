@@ -95,7 +95,7 @@ async function deleteFromMenu(page: Page, scope: Page | Locator, menu: string) {
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
 }
 
-test("a Record photo moves to the trash after two confirmations and the viewer shows the next photo @desktop", async ({
+test("a Record photo moves to the trash once its loss is accepted and the viewer shows the next photo @desktop", async ({
   page,
 }) => {
   const { deleted } = await mockRecordPhotos(page);
@@ -105,7 +105,7 @@ test("a Record photo moves to the trash after two confirmations and the viewer s
   await deleteFromMenu(page, viewer, "More actions");
 
   // The review names the file by its path inside the record root.
-  const review = page.getByRole("dialog", { name: "Review deletion" });
+  const review = page.getByRole("dialog", { name: "Move to the trash?" });
   await expect(review.getByText("Trip/Beach.png", { exact: true })).toBeVisible();
   // Escape closes the review, not the viewer under it.
   await page.keyboard.press("Escape");
@@ -113,26 +113,26 @@ test("a Record photo moves to the trash after two confirmations and the viewer s
   await expect(viewer).toBeVisible();
 
   await deleteFromMenu(page, viewer, "More actions");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  expect(deleted).toEqual([]);
-  await page.getByRole("button", { name: "Move to trash", exact: true }).click();
+  const moveToTrash = review.getByRole("button", { name: "Move to trash", exact: true });
+  await expect(moveToTrash).toBeDisabled();
+  await review.getByRole("checkbox", { name: /progress on it is lost/ }).click();
+  await moveToTrash.click();
 
   await expect.poll(() => deleted).toEqual(["1 Trip/Beach.png"]);
   await expect(page.getByRole("dialog", { name: "Photo viewer: Harbor" })).toBeVisible();
   await expect(page.getByText("Moved Beach.png to the trash.")).toBeVisible();
 });
 
-test("a Record folder moves to the trash with everything in it after two confirmations @desktop", async ({ page }) => {
+test("a Record folder moves to the trash with everything in it @desktop", async ({ page }) => {
   const { deletedFolders } = await mockRecordPhotos(page);
   await page.goto("/records");
   await deleteFromMenu(page, page, "More actions for Trip");
 
-  const review = page.getByRole("dialog", { name: "Review deletion" });
-  await expect(review.getByText("Delete the folder Trip with everything in it.")).toBeVisible();
+  const review = page.getByRole("dialog", { name: "Move to the trash?" });
+  await expect(review.getByText(/with everything in it/)).toBeVisible();
   await expect(review.getByText("Trip", { exact: true })).toBeVisible();
-  await review.getByRole("button", { name: "Continue", exact: true }).click();
-  expect(deletedFolders).toEqual([]);
-  await page.getByRole("button", { name: "Move to trash", exact: true }).click();
+  await review.getByRole("checkbox", { name: /progress on it is lost/ }).click();
+  await review.getByRole("button", { name: "Move to trash", exact: true }).click();
 
   await expect.poll(() => deletedFolders).toEqual(["3 Trip"]);
   await expect(page.getByText("Moved Trip to the trash.")).toBeVisible();

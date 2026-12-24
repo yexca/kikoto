@@ -82,21 +82,23 @@ export type FolderWorkspace = {
 };
 
 /**
- * What Manage files adds to the workspace: a toolbar for the whole folder,
+ * What Manage files adds to the workspace: actions for the whole folder,
  * tools and notes for the edited folder's files, and everything the edit
  * deletes, which each file's menu can add to or take from.
  */
 export type FolderWorkspaceManage = {
-  toolbar?: ReactNode;
   /**
-   * The toolbar's parts for a wide workspace, which shows them where they
-   * belong instead: switching folders in This folder's head, and forgetting
-   * the work below what the edit deletes.
+   * A narrow workspace's menu beside the title, with every action for the
+   * whole folder. `showFolder` brings This folder's files into view, for an
+   * action that reports there.
    */
+  titleMenu?: (showFolder: () => void) => ReactNode;
+  /** Switches to another of the work's folders: in This folder's head on a wide workspace, or below the title. */
   folderPicker?: ReactNode;
   /** Reads This folder from disk again, in its head on a wide workspace. */
   refresh?: ReactNode;
-  forget?: ReactNode;
+  /** A wide workspace's menu of what else Manage files does to the whole folder, such as forgetting the work. */
+  menu?: ReactNode;
   /** Shown above the edited folder's files. */
   thisFolderTools?: ReactNode;
   /**
@@ -117,8 +119,10 @@ export type FolderWorkspaceManage = {
  * find, mark, and review them.
  */
 export type FolderWorkspaceIdentical = {
-  /** Starts a check after saying what it does; it sits in This folder's head. */
+  /** Starts a check after saying what it does; it sits in This folder's head on a wide workspace. */
   entry: ReactNode;
+  /** Starts a check from a menu; `again` once one has finished. */
+  check: { again: boolean; running: boolean; start: () => void };
   /** The check's progress, or what it found with the way to the review. */
   status: ReactNode;
   /** Every set of identical files with the copy each keeps, once a check found some. */
@@ -134,6 +138,14 @@ export type FolderWorkspaceIdentical = {
   /** Changes with each finished check, so the edited folder opens the folders that hold identical files. */
   revision: number;
 };
+
+/**
+ * Whether there is a place besides the edited folder to list, or a failed
+ * list to retry. Without one, the workspace shows no column of places.
+ */
+export function folderWorkspaceHasPlaces(workspace: Pick<FolderWorkspace, "resources" | "sourcesStatus">) {
+  return workspace.sourcesStatus === "error" || workspace.resources.some((resource) => resource.kind !== "current");
+}
 
 /** A file to bring into view, by the place that holds it and its path there. */
 export type FolderWorkspaceRevealTarget = { resourceId: string; path: string };

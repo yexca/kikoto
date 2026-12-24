@@ -213,10 +213,10 @@ select it to show the whole name, and again to fold it back.
 
 An account with file management access (`downloads:manage`) can delete Record
 files and folders. **Delete** is in the [**More actions** menu](#details), under
-**Details**. A review names the file or
-folder by its path inside the record root and lists what goes and what stays;
-**Continue**, then **Move to trash**, deletes it. After a file is deleted, the
-viewer moves on to the next video or photo, or closes when there is none.
+**Details**. A dialog names the file or folder by its path inside the record
+root; select **I understand that everyone's progress on it is lost**, then
+**Move to trash**, to delete it. After a file is deleted, the viewer moves on to
+the next video or photo, or closes when there is none.
 
 Deleting moves the file or folder into `.kikoto-trash/records` in the record
 root, under a folder named for the time and the item, with its folders inside

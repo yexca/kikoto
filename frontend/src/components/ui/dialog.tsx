@@ -248,6 +248,7 @@ export function DialogHeader({
   title,
   description,
   icon,
+  actions,
   onClose,
   closeLabel,
   className,
@@ -256,6 +257,8 @@ export function DialogHeader({
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
+  /** Shown before the close button, such as an overflow menu for the whole dialog. */
+  actions?: React.ReactNode;
   onClose?: () => void;
   closeLabel?: string;
   className?: string;
@@ -302,6 +305,7 @@ export function DialogHeader({
           {children}
         </div>
       </div>
+      {actions ? <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div> : null}
       {onClose ? (
         <button
           type="button"

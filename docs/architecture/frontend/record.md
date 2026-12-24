@@ -136,9 +136,10 @@ facts about the item; the open folder's heading opens it for that folder.
 
 The delete dialog renders outside the overlay, so its keys never
 reach the viewer, and the media overlay leaves Escape to a dialog opened over
-it. The dialog is the shared two-step delete review (`components/delete-review`)
-that work detail's media batch delete also uses; it shows only the path inside
-the record root. Once the item is in the trash, the tracks of the files removed
-leave the global player queue, an open viewer steps to the next sibling, or
-the previous one, or closes, and the folder and Continue watching list load
-again.
+it. The dialog is the shared delete review (`components/delete-review`) that
+work detail's file and folder deletions also use: one step, whose checkbox
+accepts what is lost and turns on the destructive action. It shows only the
+path inside the record root. Once the item is in the trash, the tracks of the
+files removed leave the global player queue, an open viewer steps to the next
+sibling, or the previous one, or closes, and the folder and Continue watching
+list load again.

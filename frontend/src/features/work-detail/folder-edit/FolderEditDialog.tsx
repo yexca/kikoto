@@ -1,26 +1,32 @@
-import { FolderCog, RefreshCw, ShieldAlert } from "lucide-react";
+import { Cloud, CopyCheck, FolderCog, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { LibraryOfflineNotice } from "@/components/library-offline/LibraryOfflineNotice";
+import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { FloatingSelect } from "@/components/ui/floating-select";
 import { ConfirmMediaBatchDeleteDialog } from "@/features/work-detail/dialogs/ConfirmMediaBatchDeleteDialog";
+import { DeleteFolderDialog, type FolderDeletion } from "@/features/work-detail/folder-edit/DeleteFolderDialog";
 import type { PendingDeletion } from "@/features/work-detail/folder-edit/fileWorkspaceModel";
 import {
   CURRENT_FOLDER_RESOURCE,
   currentFileKey,
   folderEditResourceItemKey,
+  localFolderFiles,
   withFolderEditPaths,
-  type FolderEditResource,
   type FolderEditResultEntry,
   type FolderEditTarget,
 } from "@/features/work-detail/folder-edit/folderEditModel";
 import { FolderEditMergeConfirmDialog } from "@/features/work-detail/folder-edit/FolderEditMergeConfirmDialog";
-import type { FolderWorkspaceManage } from "@/features/work-detail/folder-edit/folderWorkspace";
+import {
+  folderWorkspaceHasPlaces,
+  type FolderWorkspaceManage,
+} from "@/features/work-detail/folder-edit/folderWorkspace";
+import { useCanCheckSources } from "@/features/work-detail/folder-edit/FolderWorkspaceColumns";
 import { FolderLyricsNote, ManagedLyricsTag } from "@/features/work-detail/folder-edit/FolderWorkspaceTools";
 import { FolderWorkspaceView } from "@/features/work-detail/folder-edit/FolderWorkspaceView";
 import { IdenticalFolderCount } from "@/features/work-detail/folder-edit/IdenticalFiles";
@@ -31,7 +37,8 @@ import {
 import { useIdenticalFiles } from "@/features/work-detail/folder-edit/useIdenticalFiles";
 import { managedLyricsLanguage } from "@/features/work-detail/lyrics/managedLyricsModel";
 import { isLyricsFilePath } from "@/features/work-detail/lyrics/remoteLyricsModel";
-import type { MediaCleanupMode, MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
+import type { MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import type { MediaItem, WorkFolderEditResult } from "@/lib/api";
 import { isLocalOffline } from "@/lib/localAvailability";
 import { lyricsRootFolderName } from "@/lib/lyricsLanguage";
@@ -44,15 +51,8 @@ export type FolderEditFolders = {
   /** The work's local folders when it has several; the workspace edits one at a time. */
   folders: { id: number; rootPath: string; availability?: string }[];
   onSelectFolder: (folderId: number) => void;
-  /**
-   * Deletes the folder entirely and forgets the work. Present only while the
-   * viewer may forget the work and this is its only folder.
-   */
-  forget?: {
-    targets: () => MediaDeleteTarget[];
-    deleting: boolean;
-    onConfirm: (targets: MediaDeleteTarget[], mode: MediaCleanupMode) => void;
-  };
+  /** Deletes the edited folder as a whole, with the work kept or forgotten. */
+  deleteFolder?: FolderDeletion;
   /** Opens Manage lyrics on the lyrics Kikoto manages in this folder. */
   onManageLyrics?: () => void;
   /** Opens Manage lyrics on this folder's other lyrics, to make them lyrics of a language. */
@@ -99,7 +99,11 @@ export function FolderEditDialog({
           onClose={onClose}
           closeLabel={t("content.close")}
         />
-        <ManageToolbar folder={folder} manage={{ ...manage, refresh: undefined }} disabled={false} changed={false} />
+        {manage.folders.length > 1 && (
+          <div className="shrink-0 border-b px-3 py-2 sm:px-5">
+            <FolderPicker folder={folder} manage={manage} disabled={false} />
+          </div>
+        )}
         <DialogBody>
           <LibraryOfflineNotice detail={t("libraryOffline.editBlocked")} />
         </DialogBody>
@@ -153,7 +157,9 @@ function FolderEditWorkspaceDialog({
     demo: auth.demoMode,
     onApplied,
   });
-  const [confirmation, setConfirmation] = useState<{ step: 1 | 2; targets: MediaDeleteTarget[] } | null>(null);
+  // The folder is deleted by its files, so an empty one offers nothing to delete.
+  const hasFiles = useMemo(() => localFolderFiles(currentItems, folder.id).length > 0, [currentItems, folder.id]);
+  const [confirmation, setConfirmation] = useState<MediaDeleteTarget[] | null>(null);
   const [reviewingMerge, setReviewingMerge] = useState(false);
   const removalTargets = useMemo<MediaDeleteTarget[]>(
     () =>
@@ -174,12 +180,9 @@ function FolderEditWorkspaceDialog({
   // also counts the files the edit removes from this folder.
   const startApply = () => {
     if (merging) setReviewingMerge(true);
-    else if (removalTargets.length > 0) setConfirmation({ step: 1, targets: removalTargets });
+    else if (removalTargets.length > 0) setConfirmation(removalTargets);
     else void workspace.apply();
   };
-  // Another place's Copy, Merge, or Read-only mark already says what selecting its files does.
-  const hints = (resource: FolderEditResource) =>
-    resource.kind === "current" ? t("folderEdit.currentHint") : undefined;
   const moveCount = workspace.request.moves?.length ?? 0;
   const statusReady = [
     t("folderEdit.statusReady", { add: workspace.addCount, remove: workspace.removeCount }),
@@ -235,39 +238,72 @@ function FolderEditWorkspaceDialog({
       return;
     }
   };
+  const busy = shownWorkspace.applying;
+  const changed = workspace.undo?.canUndo ?? false;
+  const canFindIdentical = Boolean(manage.canCheckDuplicates) && workspace.currentFiles.length > 0;
+  const canCheckSources = useCanCheckSources(shownWorkspace);
+  const remoteCheck = workspace.remoteCheck;
+  // What a wide workspace shows as buttons in This folder's head.
+  const folderActions = (showFolder: () => void): ActionMenuItem[] => [
+    ...(canFindIdentical
+      ? [
+          {
+            key: "identical",
+            label: t(identical.check.again ? "fileWorkspace.identical.findAgain" : "fileWorkspace.identical.find"),
+            hint: identical.check.again ? undefined : t("fileWorkspace.identical.intro.time"),
+            icon: <CopyCheck className="h-4 w-4" />,
+            disabled: busy || identical.check.running,
+            onSelect: () => {
+              // The files' own view shows the progress and what the check found.
+              showFolder();
+              identical.check.start();
+            },
+          },
+        ]
+      : []),
+    ...(manage.refresh
+      ? [
+          {
+            key: "refresh",
+            label: t("fileWorkspace.refresh"),
+            hint: changed ? t("fileWorkspace.refreshBlocked") : undefined,
+            icon: <RefreshCw className="h-4 w-4" />,
+            disabled: busy || changed,
+            onSelect: manage.refresh.onRefresh,
+          },
+        ]
+      : []),
+    // The places' own view holds the check while there are any.
+    ...(remoteCheck && canCheckSources && !folderWorkspaceHasPlaces(workspace)
+      ? [
+          {
+            key: "check-sources",
+            label: t(remoteCheck.checking ? "folderEdit.checkingRemote" : "folderEdit.checkRemote"),
+            icon: <Cloud className="h-4 w-4" />,
+            disabled: busy || remoteCheck.checking || workspace.sourcesStatus === "loading",
+            onSelect: remoteCheck.check,
+          },
+        ]
+      : []),
+  ];
   const manageExtras: FolderWorkspaceManage = {
-    toolbar: (
-      <ManageToolbar
-        folder={folder}
-        manage={manage}
-        disabled={workspace.applying || refreshing}
-        changed={workspace.undo?.canUndo ?? false}
+    titleMenu: (showFolder) => (
+      <FolderMenu
+        actions={folderActions(showFolder)}
+        rootPath={folder.rootPath}
+        deletion={manage.deleteFolder}
+        disabled={busy || !hasFiles}
       />
     ),
     folderPicker:
-      manage.folders.length > 1 ? (
-        <FolderPicker
-          folder={folder}
-          manage={manage}
-          disabled={workspace.applying || refreshing}
-          className="w-full max-w-56"
-        />
-      ) : undefined,
-    refresh: manage.refresh ? (
-      <RefreshFolder
-        refresh={manage.refresh}
-        disabled={workspace.applying || refreshing}
-        changed={workspace.undo?.canUndo ?? false}
-      />
-    ) : undefined,
-    forget: manage.forget ? (
-      <ForgetWork forget={manage.forget} disabled={workspace.applying || refreshing} />
-    ) : undefined,
+      manage.folders.length > 1 ? <FolderPicker folder={folder} manage={manage} disabled={busy} /> : undefined,
+    refresh: manage.refresh ? <RefreshFolder refresh={manage.refresh} disabled={busy} changed={changed} /> : undefined,
+    menu: <FolderMenu rootPath={folder.rootPath} deletion={manage.deleteFolder} disabled={busy || !hasFiles} />,
     thisFolderTools:
       manage.onManageFolderLyrics && folderLyricsCount > 0 ? (
         <FolderLyricsNote count={folderLyricsCount} onOpen={manage.onManageFolderLyrics} />
       ) : undefined,
-    identical: manage.canCheckDuplicates && workspace.currentFiles.length > 0 ? identical : undefined,
+    identical: canFindIdentical ? identical : undefined,
     folderNote: (path, files) => {
       const count = identical.count > 0 ? files.filter((file) => identical.paths.has(file)).length : 0;
       if (path !== lyricsRootFolderName && count === 0) return null;
@@ -290,7 +326,6 @@ function FolderEditWorkspaceDialog({
         title={t("libraryDetail.manageFiles")}
         icon={<FolderCog className="h-4 w-4" />}
         marker="folder-edit"
-        hints={hints}
         emptyResult={t("folderEdit.emptyResult")}
         statusIdle={t("folderEdit.statusIdle")}
         statusReady={statusReady}
@@ -317,12 +352,9 @@ function FolderEditWorkspaceDialog({
       )}
       {confirmation && (
         <ConfirmMediaBatchDeleteDialog
-          targets={confirmation.targets}
-          mode="files_only"
-          step={confirmation.step}
+          targets={confirmation}
           deleting={workspace.applying}
           onCancel={() => setConfirmation(null)}
-          onContinue={() => setConfirmation({ ...confirmation, step: 2 })}
           onConfirm={() => {
             setConfirmation(null);
             void workspace.apply();
@@ -333,55 +365,7 @@ function FolderEditWorkspaceDialog({
   );
 }
 
-/**
- * What Manage files does to the folder and the work as a whole: switching to
- * another of the work's folders, reading the folder from disk again, and
- * forgetting the work, which deletes the whole folder and is kept apart from
- * the edit's own file changes. A refresh waits until the edit has no changes,
- * so it never replaces the files a pending change refers to.
- */
-function ManageToolbar({
-  folder,
-  manage,
-  disabled,
-  changed,
-}: {
-  folder: { id: number; rootPath: string };
-  manage: FolderEditFolders;
-  disabled: boolean;
-  /** Whether the edit has changes that are not applied. */
-  changed: boolean;
-}) {
-  const { t } = useTranslation();
-  const { forget, refresh } = manage;
-  const canSwitch = manage.folders.length > 1;
-  if (!canSwitch && !forget && !refresh) return null;
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
-      {canSwitch && (
-        <>
-          <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-            {t("libraryDetail.manageFolder")}
-          </span>
-          <FloatingSelect
-            value={String(folder.id)}
-            options={folderOptions(manage, t)}
-            onValueChange={(value) => manage.onSelectFolder(Number(value))}
-            ariaLabel={t("libraryDetail.manageFolder")}
-            disabled={disabled}
-            className="h-8 min-w-0 flex-1 text-xs sm:max-w-md"
-          />
-        </>
-      )}
-      <div className="ml-auto flex flex-wrap items-center gap-1">
-        {refresh && <RefreshFolder refresh={refresh} disabled={disabled} changed={changed} />}
-        {forget && <ForgetWork forget={forget} disabled={disabled} />}
-      </div>
-    </div>
-  );
-}
-
-/** Reads the folder from disk again, once the edit has no changes a refresh would replace. */
+/** Reads the folder from disk again, once the edit has no changes, so it never replaces files a change refers to. */
 function RefreshFolder({
   refresh,
   disabled,
@@ -389,6 +373,7 @@ function RefreshFolder({
 }: {
   refresh: NonNullable<FolderEditFolders["refresh"]>;
   disabled: boolean;
+  /** Whether the edit has changes that are not applied. */
   changed: boolean;
 }) {
   const { t } = useTranslation();
@@ -416,17 +401,15 @@ function folderOptions(manage: FolderEditFolders, t: (key: string) => string) {
   }));
 }
 
-/** Switches Manage files to another of the work's folders, where a wide workspace names This folder. */
+/** Switches Manage files to another of the work's folders. */
 function FolderPicker({
   folder,
   manage,
   disabled,
-  className,
 }: {
   folder: { id: number };
   manage: FolderEditFolders;
   disabled: boolean;
-  className?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -436,54 +419,62 @@ function FolderPicker({
       onValueChange={(value) => manage.onSelectFolder(Number(value))}
       ariaLabel={t("libraryDetail.manageFolder")}
       disabled={disabled}
-      className={cn("h-8 min-w-0 bg-background font-mono text-xs", className)}
+      className="h-8 w-full min-w-0 bg-background font-mono text-xs"
     />
   );
 }
 
-/** Forgets the work after a two-step confirmation, apart from the edit's own file changes. */
-function ForgetWork({
-  forget,
+/**
+ * The folder's overflow menu: `actions`, and deleting the folder as a whole,
+ * which has its own confirmation and is kept apart from the edit's own file
+ * changes.
+ */
+function FolderMenu({
+  actions = [],
+  rootPath,
+  deletion,
   disabled,
-  className,
 }: {
-  forget: NonNullable<FolderEditFolders["forget"]>;
+  actions?: ActionMenuItem[];
+  rootPath: string;
+  deletion: FolderDeletion | undefined;
   disabled: boolean;
-  className?: string;
 }) {
   const { t } = useTranslation();
-  const [forgetting, setForgetting] = useState<{ step: 1 | 2; targets: MediaDeleteTarget[] } | null>(null);
+  const sheet = useMobileNavigationLayout();
+  const [deleting, setDeleting] = useState(false);
+  if (actions.length === 0 && !deletion) return null;
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cn("text-muted-foreground hover:bg-destructive/10 hover:text-destructive", className)}
-        disabled={disabled || forget.deleting}
-        title={t("fileWorkspace.forgetHint")}
-        onClick={() => {
-          const targets = forget.targets();
-          if (targets.length > 0) setForgetting({ step: 1, targets });
-        }}
-      >
-        <ShieldAlert className="h-4 w-4" />
-        {t("fileWorkspace.forget")}
-      </Button>
-      {forgetting &&
+      <ActionMenu
+        quiet
+        sheet={sheet}
+        align="end"
+        label={t("fileWorkspace.moreActions")}
+        buttonLabel=""
+        buttonLabelClassName="hidden"
+        triggerClassName="touch-target h-8 w-8 text-muted-foreground"
+        items={[
+          ...actions,
+          ...(deletion
+            ? [
+                {
+                  key: "delete-folder",
+                  label: t("fileWorkspace.deleteFolder.action"),
+                  icon: <Trash2 className="h-4 w-4" />,
+                  destructive: true,
+                  disabled: disabled || deletion.deleting,
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {deletion &&
+        deleting &&
         // Portaled: the workspace panel's backdrop-filter would otherwise contain and clip this fixed overlay.
         createPortal(
-          <ConfirmMediaBatchDeleteDialog
-            targets={forgetting.targets}
-            mode="files_and_forget_work"
-            step={forgetting.step}
-            deleting={forget.deleting}
-            onCancel={() => setForgetting(null)}
-            onContinue={() => setForgetting({ ...forgetting, step: 2 })}
-            onConfirm={() => {
-              setForgetting(null);
-              forget.onConfirm(forgetting.targets, "files_and_forget_work");
-            }}
-          />,
+          <DeleteFolderDialog rootPath={rootPath} deletion={deletion} onClose={() => setDeleting(false)} />,
           document.body,
         )}
     </>

@@ -19,10 +19,11 @@ const refusalKeys: Record<string, string> = {
 };
 
 /**
- * Reviews the deletion of one Record file or folder in two steps and moves it
- * to the trash in the record root. A folder goes with everything in it. What
- * was deleted leaves the global player's queue. Only the path inside the
- * record root is shown.
+ * Asks before one Record file or folder moves to the trash in the record root.
+ * A folder goes with everything in it. The files can be moved back, so the
+ * checkbox accepts what cannot: everyone's progress on them. What was deleted
+ * leaves the global player's queue. Only the path inside the record root is
+ * shown.
  */
 export function RecordDeleteDialog({
   target,
@@ -39,7 +40,6 @@ export function RecordDeleteDialog({
   const { t } = useTranslation();
   const toast = useToast();
   const player = usePlayer();
-  const [step, setStep] = useState<1 | 2>(1);
   const [deleting, setDeleting] = useState(false);
   const folder = target.kind === "folder";
   const name = folder ? target.folder.name : target.asset.name;
@@ -81,26 +81,13 @@ export function RecordDeleteDialog({
 
   return (
     <DeleteReviewDialog
-      step={step}
-      reviewTitle={t("records.delete.reviewTitle")}
-      reviewDescription={t(folder ? "records.delete.folderReviewDescription" : "records.delete.reviewDescription")}
-      confirmDescription={t("records.delete.confirmDescription")}
-      summary={t(folder ? "records.delete.folderSummary" : "records.delete.summary", { name })}
+      title={t("records.delete.reviewTitle")}
+      description={t(folder ? "records.delete.folderReviewDescription" : "records.delete.reviewDescription")}
       items={[{ path, folder }]}
-      removed={
-        folder
-          ? [t("records.delete.removedFolder"), t("records.delete.removedFolderState")]
-          : [t("records.delete.removedFile"), t("records.delete.removedState")]
-      }
-      kept={
-        folder
-          ? [t("records.delete.keptOtherFolders"), t("records.delete.keptFolderTrash")]
-          : [t("records.delete.keptFolder"), t("records.delete.keptTrash")]
-      }
+      acknowledgement={t("records.delete.acknowledge")}
       confirmLabel={t("records.delete.confirm")}
       deleting={deleting}
       onCancel={onCancel}
-      onContinue={() => setStep(2)}
       onConfirm={() => void confirm()}
     />
   );

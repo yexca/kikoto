@@ -1,5 +1,6 @@
+import type { DeleteReviewItem } from "@/components/delete-review";
 import type { TreeNode, TreeTrack } from "@/features/work-detail/media/mediaTreeModel";
-import type { MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
+import type { MediaCleanupMode, MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
 import { naturalNameCompare } from "@/lib/naturalNameOrder";
 
 export function directoryManageTargets(
@@ -38,18 +39,21 @@ export function mediaDeleteTargetsForFile(
 }
 
 /**
- * What forgetting a work deletes: every local and cached copy of its files and
- * its complete local folder, which the server requires to forget it. Without a
- * local file inside the folder there is nothing to name the folder by.
+ * What deleting a work's folder deletes: its files, then the folder itself,
+ * which the server removes only once it is empty. Forgetting the work also
+ * takes the cached copies of its files. Without a local file inside the folder
+ * there is nothing to name the folder by.
  */
-export function forgetWorkTargets(
+export function deleteFolderTargets(
   root: TreeNode,
   folder: { id: number; rootPath: string },
   workId: number,
-  /** How the folder itself is named in the deletion review. */
-  rootTitle: string,
+  mode: MediaCleanupMode,
 ): MediaDeleteTarget[] {
-  const files = directoryManageTargets(root, { allowCacheDelete: true, allowLocalDelete: true }).map((target) => ({
+  const files = directoryManageTargets(root, {
+    allowCacheDelete: mode === "files_and_forget_work",
+    allowLocalDelete: true,
+  }).map((target) => ({
     ...target,
     workId,
   }));
@@ -64,12 +68,32 @@ export function forgetWorkTargets(
       locationId: representative.localLocationId,
       folderId: folder.id,
       expectedPath: folder.rootPath,
-      title: rootTitle,
+      title: folder.rootPath,
       path: folder.rootPath,
       sizeBytes: null,
       workId,
     },
   ];
+}
+
+/**
+ * The files a deletion lists. They say whether they are cached or local only
+ * when both are deleted, and paths below `rootPath` leave it out.
+ */
+export function mediaDeleteReviewItems(
+  targets: readonly MediaDeleteTarget[],
+  kindLabel: (target: MediaDeleteTarget) => string,
+  rootPath = "",
+): DeleteReviewItem[] {
+  const mixed = new Set(targets.map((target) => target.kind)).size > 1;
+  const prefix = rootPath ? `${rootPath}/` : "";
+  return targets.map((target) => ({
+    ...(mixed ? { label: kindLabel(target) } : {}),
+    path:
+      prefix && target.kind === "local" && target.path.startsWith(prefix)
+        ? target.path.slice(prefix.length)
+        : target.path,
+  }));
 }
 
 export function mediaDeleteTargetKey(target: MediaDeleteTarget) {

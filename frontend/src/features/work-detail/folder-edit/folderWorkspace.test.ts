@@ -6,7 +6,7 @@ vi.hoisted(() => {
 
 import { emptyFolderEditLayout } from "./folderEditLayout";
 import { folderEditResourceItemKey, type FolderEditResource } from "./folderEditModel";
-import { folderWorkspaceArrange, sharedLoad } from "./folderWorkspace";
+import { folderWorkspaceArrange, folderWorkspaceHasPlaces, sharedLoad } from "./folderWorkspace";
 
 const other: FolderEditResource = {
   id: "local:12",
@@ -35,6 +35,17 @@ describe("folder workspace loads", () => {
     await expect(second).resolves.toEqual(["mp3/01.mp3"]);
     await expect(first).resolves.toEqual(["mp3/01.mp3"]);
     expect(inFlight.size).toBe(0);
+  });
+});
+
+describe("folder workspace places", () => {
+  const current: FolderEditResource = { ...other, id: "local:11", kind: "current", folderId: 11, workId: 1 };
+
+  it("shows other places only when there are any, or when their list failed", () => {
+    expect(folderWorkspaceHasPlaces({ resources: [current], sourcesStatus: "loading" })).toBe(false);
+    expect(folderWorkspaceHasPlaces({ resources: [current], sourcesStatus: "ready" })).toBe(false);
+    expect(folderWorkspaceHasPlaces({ resources: [current, other], sourcesStatus: "ready" })).toBe(true);
+    expect(folderWorkspaceHasPlaces({ resources: [current], sourcesStatus: "error" })).toBe(true);
   });
 });
 

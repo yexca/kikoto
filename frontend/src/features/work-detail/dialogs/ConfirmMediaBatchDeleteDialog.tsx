@@ -1,70 +1,31 @@
-import { DeleteReviewDialog } from "@/components/delete-review";
-import { mediaDeleteTargetKindLabel } from "@/features/work-detail/dialogs/mediaFilePresentation";
-import type { MediaCleanupMode, MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
-import i18n from "@/i18n";
+import { useTranslation } from "react-i18next";
 
+import { DeleteReviewDialog } from "@/components/delete-review";
+import { mediaDeleteReviewItems } from "@/features/work-detail/dialogs/mediaDeleteTargets";
+import { mediaDeleteTargetKindLabel } from "@/features/work-detail/dialogs/mediaFilePresentation";
+import type { MediaDeleteTarget } from "@/features/work-detail/workflows/useMediaCleanupWorkflow";
+
+/** Asks before the chosen files of a work are deleted; the work itself stays as it is. */
 export function ConfirmMediaBatchDeleteDialog({
   targets,
-  mode,
-  step,
   deleting,
   onCancel,
-  onContinue,
   onConfirm,
 }: {
   targets: MediaDeleteTarget[];
-  mode: MediaCleanupMode;
-  step: 1 | 2;
   deleting: boolean;
   onCancel: () => void;
-  onContinue: () => void;
   onConfirm: () => void;
 }) {
-  const forgetWork = mode === "files_and_forget_work";
-  const localCount = targets.filter((target) => target.kind === "local").length;
-  const cacheCount = targets.filter((target) => target.kind === "cache").length;
-  const rootCount = targets.filter((target) => target.kind === "local_root").length;
+  const { t } = useTranslation();
   return (
     <DeleteReviewDialog
-      step={step}
-      reviewTitle={
-        forgetWork ? i18n.t("libraryDetail.reviewDeletionForget") : i18n.t("libraryDetail.reviewFileDeletion")
-      }
-      reviewDescription={
-        forgetWork
-          ? i18n.t("libraryDetail.reviewDeletionForgetDescription")
-          : i18n.t("libraryDetail.reviewDeletionFilesOnlyDescription")
-      }
-      confirmDescription={
-        forgetWork ? i18n.t("libraryDetail.actionCannotUndoReview") : i18n.t("libraryDetail.deletedFilesCannotRestore")
-      }
-      summary={
-        <>
-          {i18n.t("libraryDetail.deleteSelectedLocations", { count: targets.length })}
-          {localCount > 0 ? `, ${i18n.t("libraryDetail.includingLocal", { count: localCount })}` : ""}
-          {cacheCount > 0 ? ` ${i18n.t("libraryDetail.includingCache", { count: cacheCount })}` : ""}
-          {rootCount > 0 ? `, ${i18n.t("libraryDetail.includingWorkRoot")}` : ""}.
-        </>
-      }
-      items={targets.map((target) => ({
-        label: mediaDeleteTargetKindLabel(target),
-        path: target.path,
-        folder: target.kind === "local_root",
-      }))}
-      removed={[
-        i18n.t("libraryDetail.selectedFilesLocations"),
-        forgetWork ? i18n.t("libraryDetail.noSourceRemainsDeleted") : i18n.t("libraryDetail.noWorkLevelData"),
-      ]}
-      kept={
-        forgetWork
-          ? [i18n.t("libraryDetail.otherSourcesKept"), i18n.t("libraryDetail.sharedHistoryKept")]
-          : [i18n.t("libraryDetail.playbackStateKept"), i18n.t("libraryDetail.metadataKept")]
-      }
-      notice={forgetWork ? i18n.t("libraryDetail.sourceStillAvailablePartial") : undefined}
-      confirmLabel={forgetWork ? i18n.t("libraryDetail.deleteFilesForget") : i18n.t("libraryDetail.deleteFilesOnly")}
+      title={t("libraryDetail.deleteFilesTitle", { count: targets.length })}
+      description={t("libraryDetail.deleteKeepsWork")}
+      items={mediaDeleteReviewItems(targets, mediaDeleteTargetKindLabel)}
+      confirmLabel={t("libraryDetail.deleteFiles")}
       deleting={deleting}
       onCancel={onCancel}
-      onContinue={onContinue}
       onConfirm={onConfirm}
     />
   );

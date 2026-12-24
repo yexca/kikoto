@@ -121,14 +121,10 @@ export const recordsJapanese = {
     },
     delete: {
       action: "削除",
-      reviewTitle: "削除を確認",
-      reviewDescription: "ファイルは記録ルートのゴミ箱に移動します。",
-      confirmDescription: "Kikoto はゴミ箱を空にしません。ファイルを元に戻してスキャンすると、再び一覧に表示されます。",
-      summary: "{{name}} を削除します。",
-      removedFile: "ファイル本体。記録ルートの .kikoto-trash/records に移動します。",
-      removedState: "全員の再生位置、サムネイル、再生用キャッシュ。",
-      keptFolder: "同じフォルダーの他のファイル (字幕を含む)。",
-      keptTrash: "ゴミ箱が空にされるまでのファイル本体。",
+      reviewTitle: "ゴミ箱に移動しますか？",
+      reviewDescription:
+        "Kikoto は記録ルートのゴミ箱を空にしません。ファイルを元の場所に戻してスキャンすると復元できます。",
+      acknowledge: "全員の再生位置が失われることを理解しました",
       confirm: "ゴミ箱に移動",
       done: "{{name}} をゴミ箱に移動しました。",
       failed: "ファイルを削除できませんでした。",
@@ -136,12 +132,8 @@ export const recordsJapanese = {
       rootUnavailable: "記録ルートがオフラインのため、何も削除していません。",
       changed:
         "ページを開いた後にこの項目が変更または削除されたため、何も削除していません。再読み込みしてやり直してください。",
-      folderReviewDescription: "フォルダーは中身ごと記録ルートのゴミ箱に移動します。",
-      folderSummary: "フォルダー {{name}} を中身ごと削除します。",
-      removedFolder: "フォルダーとそのサブフォルダー、ファイル。記録ルートの .kikoto-trash/records に移動します。",
-      removedFolderState: "全員のその中のファイルの再生位置、サムネイル、再生用キャッシュ。",
-      keptOtherFolders: "隣にある他のフォルダーとファイル。",
-      keptFolderTrash: "ゴミ箱が空にされるまでのフォルダー本体。",
+      folderReviewDescription:
+        "フォルダーは中身ごと移動します。Kikoto は記録ルートのゴミ箱を空にしません。元の場所に戻してスキャンすると復元できます。",
       folderNotDeletable: "このフォルダーは削除できません。存在しないか、リンク経由の可能性があります。",
     },
   },

@@ -342,7 +342,7 @@ export function FileDisplayNamesDialog({
         </div>
       )}
       {rows.length > 0 && (
-        <div className="shrink-0 space-y-2.5 border-b bg-muted/20 px-4 py-3 sm:px-5">
+        <div className="shrink-0 border-b bg-muted/20 px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <LanguageCountTabs
               label={t("fileDisplayNames.language")}
@@ -354,6 +354,12 @@ export function FileDisplayNamesDialog({
               countTitle={(count) => t("fileDisplayNames.coverage", { count, total: rows.length })}
               onSelect={chooseLanguage}
             />
+            <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+              <CoverageBar count={named} total={rows.length} className="w-24" />
+              <span className="tabular-nums">
+                {t("fileDisplayNames.coverage", { count: named, total: rows.length })}
+              </span>
+            </p>
             <div className="flex min-w-0 flex-1 basis-64 items-center justify-end gap-1.5">
               {view === "list" && (
                 <label className="relative min-w-0 flex-1 sm:max-w-64">
@@ -387,19 +393,6 @@ export function FileDisplayNamesDialog({
                 ))}
               </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            <p className="min-w-0 flex-1 basis-80 text-xs text-muted-foreground">
-              {view === "text"
-                ? t("fileDisplayNames.textHint", { language: languageLabel })
-                : t("fileDisplayNames.languageHint", { language: languageLabel })}
-            </p>
-            <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-              <CoverageBar count={named} total={rows.length} className="w-24" />
-              <span className="tabular-nums">
-                {t("fileDisplayNames.coverage", { count: named, total: rows.length })}
-              </span>
-            </p>
           </div>
         </div>
       )}

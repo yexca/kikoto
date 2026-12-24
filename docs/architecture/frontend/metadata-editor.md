@@ -130,7 +130,8 @@ server's plan for the chosen languages, which counts what each category
 lacks, and builds the lyrics request from the work's local tracks: it selects
 every missing track and language and reads each track from its default source
 file; a track without lyrics links to Manage lyrics → Transcribe. A matrix
-edits that selection. The dialog's Results tab reuses the shared translation
+edits that selection. The footer adds up what is sent and says whether results
+apply at once. The dialog's Results tab reuses the shared translation
 review list with a lyrics preview: items waiting for review when auto-accept
 is off, then running, stopped and applied items.
 

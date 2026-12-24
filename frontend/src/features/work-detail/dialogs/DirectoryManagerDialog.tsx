@@ -83,7 +83,7 @@ export function DirectoryManagerDialog({
   workId?: number;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
-  const [confirmation, setConfirmation] = useState<{ step: 1 | 2; targets: MediaDeleteTarget[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<MediaDeleteTarget[] | null>(null);
   const [showOnlyDeletable, setShowOnlyDeletable] = useState(showCachedFilter);
   const options = useMemo<DirectoryManagerOptions>(
     () => ({ allowCacheDelete, allowLocalDelete }),
@@ -104,7 +104,7 @@ export function DirectoryManagerDialog({
     setSelectedKeys((current) => withTargetKeys(current, keys, included));
   const confirmDelete = () => {
     if (!confirmation) return;
-    onDeleteTargets?.(confirmation.targets, "files_only");
+    onDeleteTargets?.(confirmation, "files_only");
     setConfirmation(null);
     setSelectedKeys(new Set());
   };
@@ -239,17 +239,14 @@ export function DirectoryManagerDialog({
           selectedTargets={selectedTargets}
           total={targets.length}
           deleting={deleting}
-          onReview={() => setConfirmation({ step: 1, targets: selectedTargets })}
+          onReview={() => setConfirmation(selectedTargets)}
         />
       </Dialog>
       {confirmation && (
         <ConfirmMediaBatchDeleteDialog
-          targets={confirmation.targets}
-          mode="files_only"
-          step={confirmation.step}
+          targets={confirmation}
           deleting={deleting}
           onCancel={() => setConfirmation(null)}
-          onContinue={() => setConfirmation({ ...confirmation, step: 2 })}
           onConfirm={confirmDelete}
         />
       )}

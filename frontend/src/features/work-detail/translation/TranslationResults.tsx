@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, FileText, Inbox, Loader2, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FileText, Inbox, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { TranslationReviewList } from "@/components/translation/TranslationReviewList";
@@ -33,9 +33,7 @@ const sectionDots: Record<ResultsSection, string> = {
  */
 export function TranslationResults({
   items,
-  autoAccept,
   busyIds,
-  onRefresh,
   onAccept,
   onReject,
   onResend,
@@ -43,10 +41,7 @@ export function TranslationResults({
   renderLyricsPreview,
 }: {
   items: readonly TranslationItem[];
-  /** Whether finished items apply at once; null while the plan loads. */
-  autoAccept: boolean | null;
   busyIds: ReadonlySet<number>;
-  onRefresh: () => void;
   onAccept: (ids: number[]) => void;
   onReject: (ids: number[]) => void;
   onResend: (ids: number[], acknowledgeUncertain: boolean) => void;
@@ -66,36 +61,20 @@ export function TranslationResults({
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 pt-1.5 text-sm text-muted-foreground">
-            {autoAccept !== null && t(autoAccept ? "aiTranslation.resultsIntro" : "aiTranslation.reviewIntro")}
-          </p>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("aiTranslation.refresh")}
-            title={t("aiTranslation.refresh")}
-            onClick={onRefresh}
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-        </div>
-        {progress && (
-          <div className="space-y-1" role="status">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5 text-info-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                {t("aiTranslation.running")}
-              </span>
-              <span className="tabular-nums">
-                {t("aiTranslation.runProgress", { done: progress.done, total: progress.total })}
-              </span>
-            </div>
-            <CoverageBar count={progress.done} total={progress.total} />
+      {progress && (
+        <div className="space-y-1" role="status">
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-info-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              {t("aiTranslation.running")}
+            </span>
+            <span className="tabular-nums">
+              {t("aiTranslation.runProgress", { done: progress.done, total: progress.total })}
+            </span>
           </div>
-        )}
-      </div>
+          <CoverageBar count={progress.done} total={progress.total} />
+        </div>
+      )}
 
       {count === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">

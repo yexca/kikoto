@@ -765,11 +765,7 @@ export function PersistedWorkDetailController({
         manage={{
           folders: files.workspaceFolders.length > 1 ? files.workspaceFolders : [],
           onSelectFolder: files.selectWorkspaceFolder,
-          // Forgetting a work removes it entirely, which one of several folders must not do.
-          forget:
-            canForgetWork && files.workspaceFolders.length <= 1
-              ? { targets: files.forgetTargets, deleting: mediaCleanup.isSubmitting, onConfirm: mediaCleanup.submit }
-              : undefined,
+          deleteFolder: files.folderDeletion(mediaCleanup, canForgetWork),
           onManageLyrics: files.manageLyrics,
           onManageFolderLyrics: files.manageFolderLyrics,
           // Comparing files reads the library, which the server allows only to users who manage its files.

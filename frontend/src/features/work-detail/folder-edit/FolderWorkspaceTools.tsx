@@ -89,15 +89,21 @@ export function ManagedLyricsTag({ onManageLyrics }: { onManageLyrics?: () => vo
   );
 }
 
-/** Points the edited folder's own lyrics files to Manage lyrics, which makes them lyrics of a language. */
+/** One line that points the edited folder's own lyrics files to Manage lyrics, which makes them lyrics of a language. */
 export function FolderLyricsNote({ count, onOpen }: { count: number; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-dashed px-2.5 py-1.5 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 basis-48">{t("fileWorkspace.folderLyrics", { count })}</span>
-      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onOpen}>
-        {t("fileWorkspace.openFolderLyrics")}
+      <span className="min-w-0">{t("fileWorkspace.folderLyrics", { count })}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="touch-target h-7 shrink-0 px-2 text-xs text-primary"
+        aria-label={t("fileWorkspace.openFolderLyrics")}
+        onClick={onOpen}
+      >
+        {t("detailActions.manageLyrics")}
       </Button>
     </div>
   );

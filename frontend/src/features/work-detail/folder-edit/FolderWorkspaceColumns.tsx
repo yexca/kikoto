@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Cloud,
   Copy,
   Download,
   FolderInput,
@@ -41,10 +42,11 @@ import {
   type FolderEditResource,
   type FolderEditResultEntry,
 } from "@/features/work-detail/folder-edit/folderEditModel";
-import type {
-  FolderEditReveal,
-  FolderWorkspace,
-  FolderWorkspaceManage,
+import {
+  folderWorkspaceHasPlaces,
+  type FolderEditReveal,
+  type FolderWorkspace,
+  type FolderWorkspaceManage,
 } from "@/features/work-detail/folder-edit/folderWorkspace";
 import {
   ColumnLabel,
@@ -200,25 +202,47 @@ export function CopyMergeSwitch({ workspace, resource }: { workspace: FolderWork
   );
 }
 
+/** Whether the viewer may ask the remote sources again; Demo shows the action and asks nothing. */
+export function useCanCheckSources(workspace: FolderWorkspace) {
+  const auth = useAuth();
+  return Boolean(workspace.remoteCheck) && (Boolean(workspace.demo) || auth.hasPermission("remote:track"));
+}
+
 /**
  * Asks every remote source again about each edition of the work, for users who
- * may check sources. Demo shows it and asks nothing.
+ * may check sources. It sits with the places, or with This folder's own tools
+ * while there is no other place to list.
  */
-export function CheckSourcesButton({ workspace, className }: { workspace: FolderWorkspace; className?: string }) {
+export function CheckSourcesButton({
+  workspace,
+  placement = "places",
+  className,
+}: {
+  workspace: FolderWorkspace;
+  placement?: "places" | "folder";
+  className?: string;
+}) {
   const { t } = useTranslation();
-  const auth = useAuth();
-  if (!workspace.remoteCheck || (!workspace.demo && !auth.hasPermission("remote:track"))) return null;
+  const canCheck = useCanCheckSources(workspace);
+  if (!workspace.remoteCheck || !canCheck) return null;
   const checking = workspace.remoteCheck.checking;
   return (
     <Button
       variant="ghost"
       size="sm"
-      className={cn("h-6 gap-1 px-2 text-2xs", className)}
+      className={cn(placement === "folder" ? "text-muted-foreground" : "h-6 gap-1 px-2 text-2xs", className)}
       disabled={checking || workspace.sourcesStatus === "loading" || workspace.applying}
       onClick={workspace.remoteCheck.check}
       title={t("folderEdit.checkRemoteHint")}
     >
-      <RefreshCw className={cn("h-3 w-3", checking && "animate-spin")} />
+      {placement === "places" ? (
+        <RefreshCw className={cn("h-3 w-3", checking && "animate-spin")} />
+      ) : checking ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : (
+        // Beside Refresh, which reads the folder, it takes the remote places' own icon.
+        <Cloud className="h-4 w-4" />
+      )}
       {checking ? t("folderEdit.checkingRemote") : t("folderEdit.checkRemote")}
     </Button>
   );
@@ -325,6 +349,10 @@ export function SelectionColumn({
   const selection = useResourceSelection(workspace, resource.id);
   const { files, selected, selectedCount, bytes, setIncluded } = selection;
   const current = resource.kind === "current";
+  // Manage files edits this folder, so its files are kept or deleted.
+  const managed = current && Boolean(manage);
+  // The edited folder needs its name only beside other places.
+  const named = !header && !(managed && !folderWorkspaceHasPlaces(workspace));
   // The edited folder's identical files: marked, opened after each check, and shown alone on request.
   const identical = current ? manage?.identical : undefined;
   const onlyIdentical = identical?.only ? identical.paths : null;
@@ -400,7 +428,7 @@ export function SelectionColumn({
       <div className="flex shrink-0 flex-col gap-2 border-b px-3 py-2.5 lg:px-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            {!header && (
+            {named && (
               <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                 <span className="truncate">{resourceTitle(resource, t)}</span>
                 {!current && (
@@ -423,12 +451,25 @@ export function SelectionColumn({
               {selectedCount > 0 && bytes > 0 ? ` · ${formatBytes(bytes)}` : ""}
             </div>
           </div>
-          <SelectAllNone
-            selection={selection}
-            applying={workspace.applying}
-            allLabel={current && manage ? t("fileWorkspace.keepAll") : undefined}
-            noneLabel={current && manage ? t("fileWorkspace.deleteAll") : undefined}
-          />
+          {managed ? (
+            // Choosing many files at once folds away, so the folder's files keep the room on a phone.
+            <Button
+              variant="toolbar"
+              size="sm"
+              className="shrink-0"
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
+            >
+              <ListChecks className="h-4 w-4" aria-hidden="true" />
+              {t("libraryDetail.quickSelect")}
+              <ChevronDown
+                className={cn("h-3.5 w-3.5 transition-transform", toolsOpen && "rotate-180")}
+                aria-hidden="true"
+              />
+            </Button>
+          ) : (
+            <SelectAllNone selection={selection} applying={workspace.applying} />
+          )}
         </div>
         {merging ? (
           // Merging deletes the whole folder, so it says so where the files are chosen.
@@ -439,27 +480,21 @@ export function SelectionColumn({
         ) : (
           hint && <p className="text-xs text-muted-foreground">{hint}</p>
         )}
-        {current && manage ? (
-          // Choosing by format folds away, so the folder's files keep the room on a phone.
+        {managed && manage ? (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="toolbar"
-                size="sm"
-                aria-expanded={toolsOpen}
-                onClick={() => setToolsOpen((open) => !open)}
-              >
-                <ListChecks className="h-4 w-4" aria-hidden="true" />
-                {t("libraryDetail.quickSelect")}
-                <ChevronDown
-                  className={cn("h-3.5 w-3.5 transition-transform", toolsOpen && "rotate-180")}
-                  aria-hidden="true"
-                />
-              </Button>
-              {identical?.entry}
-            </div>
             {toolsOpen && (
-              <div className="space-y-2" role="group" aria-label={t("libraryDetail.quickSelect")}>
+              <div
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
+                role="group"
+                aria-label={t("libraryDetail.quickSelect")}
+              >
+                <SelectAllNone
+                  selection={selection}
+                  applying={workspace.applying}
+                  allLabel={t("fileWorkspace.keepAll")}
+                  noneLabel={t("fileWorkspace.deleteAll")}
+                  className="-ml-2 mr-0"
+                />
                 <ExtensionChips
                   files={files}
                   selected={selected}
@@ -575,7 +610,12 @@ export function ResultColumn({
   const moved = workspace.result.filter((entry) => entry.state === "add_move").length;
   const showingPending = Boolean(manage) && view === "delete" && !header;
   const showingIdentical = Boolean(identical?.review) && view === "identical" && !header;
-  const views: ResultColumnView[] = identical?.review ? ["folder", "delete", "identical"] : ["folder", "delete"];
+  // What the edit deletes has a view once there is any, and while it is shown.
+  const views: ResultColumnView[] = [
+    "folder",
+    ...(view === "delete" || (manage?.pending.groups.length ?? 0) > 0 ? (["delete"] as const) : []),
+    ...(identical?.review ? (["identical"] as const) : []),
+  ];
   const ownPrefix = currentFileKey("");
   // A file of the edited folder with an identical copy carries its mark.
   const entryMark = identical
@@ -600,8 +640,8 @@ export function ResultColumn({
           {t("folderEdit.moveCount", { count: moved })}
         </span>
       )}
-      {/* A wide pane lists what the edit deletes in a column of its own. */}
-      {removed > 0 && !header && (
+      {/* Manage files lists what the edit deletes in a view of its own. */}
+      {removed > 0 && !manage && (
         <span className="rounded-full bg-error-surface px-1.5 py-px font-medium text-error-foreground">
           {t("folderEdit.removeCount", { count: removed })}
         </span>
@@ -676,6 +716,14 @@ export function ResultColumn({
                 <div className="min-w-0 flex-1 space-y-2">{tools}</div>
                 <div className="flex min-h-8 shrink-0 items-center gap-1.5 text-xs tabular-nums">{changes}</div>
               </div>
+            ) : manage ? (
+              // The view's own tab names it.
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={workspace.rootPath}>
+                  {workspace.rootPath}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">{changes}</div>
+              </div>
             ) : (
               <>
                 <div className="flex items-center justify-between gap-2">
@@ -719,8 +767,7 @@ export function ResultColumn({
                   expand={expand}
                   reveal={reveal ? { key: currentFileKey(reveal.path), seq: reveal.seq } : null}
                   onDropped={setDropped}
-                  hint={header ? t("fileWorkspace.arrangeHint") : undefined}
-                  changesOnly={Boolean(header)}
+                  changesOnly={Boolean(manage)}
                 />
               </>
             ) : workspace.result.length === 0 ? (

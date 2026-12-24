@@ -38,7 +38,8 @@ export function PaneSwitch<Pane extends string>({
   value,
   onChange,
 }: {
-  panes: readonly { value: Pane; label: string; count: number }[];
+  /** A view without a `count` shows its label alone. */
+  panes: readonly { value: Pane; label: string; count?: number }[];
   value: Pane;
   onChange: (pane: Pane) => void;
 }) {
@@ -62,9 +63,18 @@ export function PaneSwitch<Pane extends string>({
             )}
           >
             <span className="truncate">{pane.label}</span>
-            <span aria-hidden="true" className="rounded-full bg-background/60 px-1.5 text-3xs tabular-nums">
-              {pane.count}
-            </span>
+            {(pane.count !== undefined || stacked) && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "rounded-full bg-background/60 px-1.5 text-3xs tabular-nums",
+                  // Stacked labels line up, with or without a count below them.
+                  pane.count === undefined && "invisible",
+                )}
+              >
+                {pane.count ?? 0}
+              </span>
+            )}
           </button>
         ))}
       </div>

@@ -92,6 +92,11 @@ export function useIdenticalFiles({
 
   return {
     entry: <FindIdenticalButton check={check} disabled={disabled} onStart={() => void duplicateCheck.start()} />,
+    check: {
+      again: check.status === "done",
+      running: check.status === "running",
+      start: () => void duplicateCheck.start(),
+    },
     status: (
       <IdenticalFilesStatus
         check={check}

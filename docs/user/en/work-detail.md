@@ -23,12 +23,12 @@ The dialog has three tabs: **Translate**, **Lyrics** when the work has local tra
 
 - **Title** and **Description** are missing in a language that has no edition, manual value or AI translation.
 - **Shared tag names** are counted tag by tag. A tag name is shared by every work with the tag, so the cell names how many works show it, and a name already queued from another work is counted as in another task rather than sent again.
-- **File and folder names** are counted name by name. Names in the original language are skipped, and so are names without words, such as `Track01` or `mp3`. A translated name changes only what the directory shows; files keep their real names.
+- **File and folder display names** are counted name by name. Names in the original language are skipped, and so are names without words, such as `Track01` or `mp3`. A translated name changes only what the directory shows; files keep their real names.
 - **Lyrics** are counted track by track. **Choose tracks and source lyrics** in the row, with how many tracks are chosen, opens the **Lyrics** tab: a table of the local tracks against the lyrics languages. A green cell has lyrics in that language, and a red cell has none; a selected target shows a plus. A track without lyrics in any language says **No lyrics** and has nothing to translate from. Each track translates from its lyrics in the original language, then its fallback lyrics, then its first other language, and that cell is marked as the source; click another green cell in the row to translate from that file. **All missing**, the default, chooses every missing cell of the chosen languages. Choosing a cell, a source or a checkbox switches to **Custom**, which sends only the chosen cells and keeps them when the target languages change; **All missing** starts over. The checkbox in a target language's head chooses that language for every track that can create it, and the checkbox before a track chooses every target language that track can create; each clears them again once all are chosen. A remote lyrics file that matches a track by name counts as its fallback lyrics and is marked with a cloud; reading it requires administrator opt-in and remote fetch permission.
 
 A model whose service declares its translation directions, such as a Kikoto Helper model, translates only those. Titles, descriptions, tag names and display names translate from the work's original language, and each track's lyrics from the language its source file is assigned in. A cell the model cannot translate shows × and cannot be chosen, a track reads lyrics the model can translate when it has some, and the warning under the translation model names the chosen languages it translates into from no language at all. Fallback lyrics have no declared language, so they translate into any target the model declares, and the **Lyrics** tab says how many tracks read them. The server checks every item the same way and leaves out the ones the model cannot translate.
 
-Anything that is being translated counts as present, so it is never requested twice. **What is sent**, below the translation model, adds up, per language, the items, characters of text and lyrics tracks of the request, and says whether a finished item applies at once or waits for review. **Translate** queues one Translate with AI run for the work. Each item takes effect as soon as it finishes; the **Results** tab of the same dialog and the [Translation page](translation.md) follow the run.
+Anything that is being translated counts as present, so it is never requested twice. The bottom of the dialog adds up the characters of text and lyrics tracks of the request, and says whether a finished item applies at once or waits for review. **Translate** queues one Translate with AI run for the work. Each item takes effect as soon as it finishes; the **Results** tab of the same dialog and the [Translation page](translation.md) follow the run.
 
 ### Tracks without lyrics
 
@@ -359,7 +359,8 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   columns, like **Manage files**: the places lyrics can come from on the left, the
   lyrics files of the chosen place in the middle, and the managed lyrics as they
   will be on the right. When the work has several local folders, the right
-  column chooses the one to edit.
+  column chooses the one to edit; with a single folder, it shows once the
+  folder has managed lyrics or the edit adds some.
 - The places are **Managed lyrics**, where clearing a file deletes it; **Other
   lyrics in this folder**, whose selected files are copied into a lyrics folder
   and stay in their own place, or move there when **The work's own files** is
@@ -404,23 +405,28 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   for users who may check sources, asks every remote source that answers
   again about each edition of the work and refreshes the list. Anyone else,
   and **Manage cache** on a tracked source, gets a list of the source's files
-  to select and delete. Demo opens the workspace too: files can be arranged
+  to select and delete. While **This folder** is the only place, the
+  workspace shows no other places, and **Check sources** is with
+  **Refresh**. Demo opens the workspace too: files can be arranged
   and the final folder shows a sample preview, but **Check sources** and
   **Apply changes** change nothing.
-- On a phone and a narrow window the workspace has four views: **Sources**,
-  **Select** with the files of the chosen place, **Final folder** with the
-  folder as it will be, and **To delete**, and a fifth, **Identical**, once
-  **Find identical files** finds some. In **Select**, a selected file of
-  **This folder** is kept and a cleared one is deleted when the edit is
-  applied; **Keep all** and **Delete all** do this for every file. A selected
-  file anywhere else is added. **Final folder** marks each file as kept,
-  moved, copied, downloaded, replaced, or already there; a file just selected
-  shows as checking until the preview includes it.
-- From about 1280 pixels of width, the workspace has three fixed columns:
-  the other places on the left, **This folder** in the middle, and **To be
-  deleted** on the right. **This folder** always shows the folder as it will
-  be and marks only the files the edit changes, leaving a file it keeps as it
-  is unmarked. The left column starts with one prompt for the work's other local
+- On a phone and a narrow window the workspace has two views: **Select** with
+  the files of the chosen place and **Final folder** with the folder as it will
+  be. **Sources** joins them when the work has other places, **To delete** once
+  the edit deletes something, and **Identical** once **Find identical files**
+  finds some. In **Select**, a selected file of **This folder** is kept and a
+  cleared one is deleted when the edit is applied. A selected file anywhere
+  else is added. **Final folder** marks each file the edit moves, copies,
+  downloads, replaces, or removes, and one that is already there; a file just
+  selected shows as checking until the preview includes it. The **More folder
+  actions** menu beside the title holds **Find identical files**, **Refresh**,
+  **Check sources**, and **Delete folder**.
+- From about 1280 pixels of width, the workspace shows its places side by
+  side: **This folder**, the other places on its left when the work has any,
+  and **To be deleted** on its right once the edit deletes something. **This
+  folder** always shows the folder as it will be and marks only the files the
+  edit changes, leaving a file it keeps as it is unmarked. The left column starts
+  with one prompt for the work's other local
   folders and one for all its remote editions, whichever sources offer them,
   each with how many there are; the local folders' prompt names each folder
   with **Copy** or **Merge**. Opening one shows the files of one folder or
@@ -457,13 +463,15 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   takes an item back out of the edit. It is the edit before it is applied, not
   a place deleted files go to: nothing is deleted until you apply the edit,
   and what it deletes cannot be restored.
-- **Quick select** in **Select**, shown open in the wide **This folder** column,
-  keeps or deletes the files of **This folder** by format.
-- **Find identical files**, in the head of **This folder**, compares the local
+- **Quick select** in **Select** keeps or deletes the files of **This folder**
+  by format, or every file with **Keep all** and **Delete all**. The wide
+  **This folder** column shows the formats without opening it.
+- **Find identical files**, in the head of the wide **This folder** column or
+  the **More folder actions** menu, compares the local
   files of every edition and folder of the work by content, so a translated
-  edition's renamed audio is recognized as the original's. Before it starts
-  it says what it does: large files take longer, **Stop** ends the
-  comparison, and it only marks files. When it finishes, a line says how many
+  edition's renamed audio is recognized as the original's. Large files take
+  longer, **Stop** ends the comparison, and it only marks files. When it
+  finishes, a line says how many
   files of **This folder** have an identical copy and how much the suggested
   deletions free, or that none has. Each such file is marked with how many
   copies there are and whether another copy is in another folder (**Also
@@ -495,7 +503,7 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   afterwards. The folder is arranged only in **Manage lyrics**, so a dragged
   selection that holds it is not dropped. When **This folder** has other
   lyrics files (`.lrc`, `.vtt`, `.srt`, `.ass`, `.ssa`, or `.txt`), a note
-  counts them, and **Open in Manage lyrics** opens **Lyrics files** on
+  counts them, and its **Manage lyrics** opens **Lyrics files** on
   **Other lyrics in this folder**, where they become lyrics of a language.
 - Another local folder has **Copy** and **Merge** where its mark would be,
   chosen for each folder and starting on **Copy**. **Copy** takes the files
@@ -515,11 +523,12 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   link already at that name is never replaced, so only the other choices are
   offered. A file where a folder of the incoming path belongs leaves only
   keeping that file or renaming the incoming file to another path.
-- **Apply changes** asks for both deletion confirmations when files are
-  removed. With a merged folder it first compares every file of the merged
-  folders by content with the folder as it will be, lists each file that has
-  no identical copy there and is lost when its folder is deleted, and asks
-  again before deleting; files downloaded from a remote source are not
+- **Apply changes** lists the files it deletes when files are removed, and
+  deletes them once you select **I understand this cannot be undone** and then
+  **Delete files**. With a merged folder it first compares every file of the
+  merged folders by content with the folder as it will be and lists each file
+  that has no identical copy there and is lost when its folder is deleted; the
+  same checkbox accepts that. Files downloaded from a remote source are not
   compared. Metadata that a NAS or the system keeps beside files, such as
   `@eaDir` folders and `Thumbs.db`, is not compared and goes with the merged
   folder. When a merged folder or this folder changes after the comparison,
@@ -533,21 +542,24 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   that you retry continues where it stopped. A merged folder of a work that a
   Fetch is still filling is not merged. The directory reloads when it
   finishes.
-- **Refresh**, above the workspace or, in the wide workspace, in the head of
-  **This folder**, reads **This folder** from disk again for
+- **Refresh**, in the head of the wide **This folder** column or the **More
+  folder actions** menu, reads **This folder** from disk again for
   files added, changed, or removed outside Kikoto, and the workspace then
   lists what the folder holds. The work's other folders keep what is indexed.
   It waits until the edit has no changes, and nothing in the workspace can be
   changed while it runs. A folder deeper than the
   [scan depth](settings.md#library) is not refreshed until the scan depth
   reaches it.
-- **Delete folder and forget work**, above the workspace or, in the wide
-  workspace, below **To be deleted**, deletes the whole
-  folder and every copy of its files, then forgets the work if no source
-  remains. It is kept apart from the edit's file changes, asks for both
-  confirmations, and is offered to users who may forget works while the work
-  has a single local folder. A folder on an offline storage pool shows a
-  notice instead of its files until its disk is mounted.
+- **Delete folder**, in the **More folder actions** menu, deletes the whole
+  folder, apart from the edit's file changes. **Keep the work's metadata**, the
+  default, deletes only the files: the work stays in the library with its
+  metadata, playback history, Quick mark, and Lists, and has its files again
+  once a scan or a Fetch brings them back. **Forget the work's metadata** also
+  deletes the cached copies of its files, then forgets the work if no source
+  remains; it is offered to users who may forget works while the work has a
+  single local folder. Changing the choice clears **I understand this cannot be undone**. A
+  folder on an offline storage pool shows a notice instead of its files until
+  its disk is mounted, and cannot be deleted until then.
 - A work whose code a scan finds in several local folders keeps all of them.
   The directory then shows one folder per copy, **Manage files** lists one
   folder at a time with a **Folder** choice, in the head of **This folder** in
