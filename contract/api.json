@@ -1,5 +1,5 @@
 {
-  "apiLevel": 1,
+  "apiLevel": 2,
   "minClientApiLevel": 1,
   "minServerApiLevel": 0,
   "routes": {

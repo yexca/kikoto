@@ -29,6 +29,21 @@
 </details>
 
 <details>
+<summary><strong>Discover and Availability Watch</strong></summary>
+
+- Availability Watch counts a work a DLTree source lists as available. Such a
+  work has no **Track** or **Fetch**, since the source has no files, and moves
+  to a source that has them once a check finds one. The watch's settings can
+  also choose a DLTree source.
+- A DLTree sync or an OpenList index run that finds a watched work makes it
+  available and notifies at once, without waiting for the next check.
+- A work reads as **Check failed**, with the reason, when a source could not
+  answer whether it has it. It read as **Waiting**, so an OpenList source whose
+  index was incomplete looked as if it did not have the work.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - `make backend-mutation` changes one condition at a time in the named backend

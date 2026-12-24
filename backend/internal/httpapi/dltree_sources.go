@@ -85,6 +85,9 @@ func (s *Server) syncDLTreeSourceOnce(ctx context.Context, sourceID int64) (dltr
 	if err := s.updateSourceHealth(context.WithoutCancel(ctx), source.ID, status); err != nil {
 		return dltree.Result{}, errors.Join(syncErr, err)
 	}
+	if syncErr == nil && !result.Unchanged {
+		s.checkAvailabilityWatchList(context.WithoutCancel(ctx), source.ID)
+	}
 	return result, syncErr
 }
 

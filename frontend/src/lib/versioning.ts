@@ -4,7 +4,7 @@ const KIKOTO_RELEASES_URL = KIKOTO_GITHUB_ENDPOINTS.releasesURL;
 
 // The API levels this client is built for. contract/api.json records them, and
 // docs/development/api-compatibility.md has the rules for raising them.
-export const CLIENT_API_LEVEL = 1;
+export const CLIENT_API_LEVEL = 2;
 export const MIN_SERVER_API_LEVEL = 0;
 
 export type AppCompatibility =

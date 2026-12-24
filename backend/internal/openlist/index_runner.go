@@ -425,6 +425,9 @@ func (s *Store) execute(ctx context.Context, source RunSource, request RunReques
 	if work.markAdded && !shutdown && s.OnAdded != nil {
 		s.OnAdded(finishCtx, source.Scope)
 	}
+	if !shutdown && s.OnEnded != nil {
+		s.OnEnded(finishCtx, source.Scope)
+	}
 	if next == nil || ctx.Err() != nil {
 		// A run stopped on request drops its queued root listing; one cut
 		// short by a shutdown leaves the root to the next start.

@@ -127,13 +127,9 @@ func (s *Store) apply(ctx context.Context, scope Scope, dir string, depth int, e
 // unheldCodes returns, once each, the codes no work folder of the source's
 // index carries.
 func (s *Store) unheldCodes(ctx context.Context, sourceID int64, codes []string) ([]string, error) {
-	held := map[string]bool{}
-	for start := 0; start < len(codes); start += writeBatchSize {
-		query, args := sqlutil.StringInQuery(`SELECT DISTINCT code FROM openlist_index_work WHERE file_source_id = ? AND code IN (%s)`,
-			codes[start:min(start+writeBatchSize, len(codes))])
-		if err := s.collectCodes(ctx, query, append([]any{sourceID}, args...), held); err != nil {
-			return nil, err
-		}
+	held, err := s.heldCodes(ctx, sourceID, codes)
+	if err != nil {
+		return nil, err
 	}
 	unheld := []string{}
 	for _, code := range codes {
@@ -143,6 +139,19 @@ func (s *Store) unheldCodes(ctx context.Context, sourceID int64, codes []string)
 		}
 	}
 	return unheld, nil
+}
+
+// heldCodes returns which of the codes a work folder of the source carries.
+func (s *Store) heldCodes(ctx context.Context, sourceID int64, codes []string) (map[string]bool, error) {
+	held := map[string]bool{}
+	for start := 0; start < len(codes); start += writeBatchSize {
+		query, args := sqlutil.StringInQuery(`SELECT DISTINCT code FROM openlist_index_work WHERE file_source_id = ? AND code IN (%s)`,
+			codes[start:min(start+writeBatchSize, len(codes))])
+		if err := s.collectCodes(ctx, query, append([]any{sourceID}, args...), held); err != nil {
+			return nil, err
+		}
+	}
+	return held, nil
 }
 
 // collectCodes adds the codes a one-column query returns to codes.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/dltree"
+	"github.com/yexca/kikoto/backend/internal/watchpool"
 )
 
 // The release feed lists one entry per work family, newest event first. A
@@ -197,12 +198,12 @@ func (s *Server) attachReleaseFeedWatchTargets(ctx context.Context, families []r
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT target.work_code, target.id, COALESCE(NULLIF(target.available_code, ''), target.work_code),
 			target.available_source_id, COALESCE(track_run.status, ''), COALESCE(fetch_run.status, ''),
-			`+availabilityWatchInLibrarySQL+`
+			`+watchpool.InLibrarySQL+`
 		FROM availability_watch_target AS target
 		LEFT JOIN workflow_run AS track_run ON track_run.id = target.track_run_id
 		LEFT JOIN workflow_run AS fetch_run ON fetch_run.id = target.fetch_run_id
 		WHERE target.watch_id = ? AND target.active = 1 AND target.state = 'ready'
-			AND target.available_source_id IS NOT NULL
+			AND `+watchpool.HasFilesSQL+`
 			AND target.work_code IN (SELECT value FROM json_each(?))
 	`, availabilityWatchID, mustJSON(codes))
 	if err != nil {

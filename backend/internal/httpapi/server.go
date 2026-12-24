@@ -31,6 +31,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/record"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/storage"
+	"github.com/yexca/kikoto/backend/internal/watchpool"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -106,6 +107,8 @@ type Server struct {
 	openListTokens             *openlist.TokenStore
 	openListIndex              *openlist.Store
 	dltree                     *dltree.Store
+	watchPool                  *watchpool.Store
+	watchListUpdates           availabilityWatchListUpdates
 	// codeCards fills the cards of folder-source pages and the card fills of
 	// OpenList sources; see newCodeCardFiller.
 	codeCards *codecard.Filler
@@ -168,6 +171,7 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 		openListTokens:                 openlist.NewTokenStore(),
 		openListIndex:                  openlist.NewStore(db),
 		dltree:                         dltree.NewStore(db),
+		watchPool:                      watchpool.NewStore(db),
 		remoteWorkCacheCalls:           map[string]*remoteWorkCall{},
 		remoteWorkTracksCache:          map[string]remoteWorkTracksSnapshot{},
 		remoteWorkTracksCacheCalls:     map[string]*remoteWorkTracksCall{},
@@ -196,6 +200,9 @@ func NewServer(db *sqlutil.DB, cfg config.Config) *Server {
 	server.openListIndex.Spawn = server.Go
 	server.openListIndex.OnComplete = server.queueSourceChangePresenceCheck
 	server.openListIndex.OnAdded = server.autoFillOpenListCards
+	server.openListIndex.OnEnded = func(ctx context.Context, scope openlist.Scope) {
+		server.checkAvailabilityWatchList(ctx, scope.SourceID)
+	}
 	server.dltree.OnNewCodes = server.autoFillDLTreeCards
 	server.codeCards = server.newCodeCardFiller()
 	server.rankings = ranking.NewStore(db, server.workflowStore, server.remoteSourceResourceKey)

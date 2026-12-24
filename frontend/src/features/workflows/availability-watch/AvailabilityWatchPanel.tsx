@@ -11,7 +11,7 @@ import { OptionField, SegmentedControl } from "@/features/workflows/RunOptionCon
 import { useLatestRun } from "@/features/workflows/useLatestRun";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
 import { ErrorPanel, WorkflowMetadataErrorState } from "@/features/workflows/WorkflowPanelParts";
-import { api, type AvailabilityWatch, type LibrarySource } from "@/lib/api";
+import { api, type AvailabilityWatch, type AvailabilityWatchSource } from "@/lib/api";
 
 const AVAILABILITY_WATCH_CODE = "availability_watch";
 
@@ -36,7 +36,7 @@ export function AvailabilityWatchLoadState({ state }: { state: AvailabilityWatch
 }
 
 /**
- * The watch's one setting, in the page's settings: which remote source it
+ * The watch's one setting, in the page's settings: which source it
  * checks, and the latest check. The watch only monitors; checking, Track, and
  * Fetch are on the Watch view, which shares this watch state and its poll. It
  * has no schedule: it runs after each subscription refresh that includes it,
@@ -64,7 +64,7 @@ export function AvailabilityWatchSettings({
 }
 
 /** Any healthy source, then each enabled compatible source; a saved source that is no longer listed stays selectable. */
-function availabilityWatchSourceOptions(sources: LibrarySource[], selectedId: number) {
+function availabilityWatchSourceOptions(sources: AvailabilityWatchSource[], selectedId: number) {
   const options = [
     { value: "0", label: workflowCopy("anyHealthySource") },
     ...sources.map((source) => ({ value: String(source.id), label: source.displayName })),
@@ -83,7 +83,7 @@ function AvailabilityWatchSourceForm({
   onSaved,
 }: {
   watch: AvailabilityWatch;
-  sources: LibrarySource[];
+  sources: AvailabilityWatchSource[];
   readOnly: boolean;
   onSaved: (watch: AvailabilityWatch) => void;
 }) {

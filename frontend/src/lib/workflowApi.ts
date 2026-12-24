@@ -266,8 +266,10 @@ export type AvailabilityWatchTarget = {
   lastStatus: string;
   lastError: string;
   availableSourceId: number | null;
-  /** The family edition the remote source offered. */
+  /** The family edition the source offered. */
   availableCode: string;
+  /** The available source holds the work's files; false for a DLTree source, and absent from a server that asks none. */
+  availableHasFiles?: boolean;
   trackRunId: number | null;
   fetchRunId: number | null;
   /** The status of the referenced Track or Fetch run; empty when there is none. */
@@ -288,7 +290,12 @@ export type AvailabilityWatch = {
   sourceId: number | null;
   revision: number;
   targets: AvailabilityWatchTarget[];
+  /** Enabled DLTree sources, which the watch checks beside the remote sources; absent from a server that does not. */
+  indexSources?: AvailabilityWatchSource[];
 };
+
+/** A source the watch can check. */
+export type AvailabilityWatchSource = { id: number; displayName: string };
 
 /** What a Track or Fetch of watched works queued: one bulk run per remote source. */
 export type AvailabilityWatchActionResult = {

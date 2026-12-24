@@ -219,6 +219,9 @@ type Store struct {
 	// and call nothing; a run cut short by a shutdown calls it when it resumes
 	// and ends.
 	OnAdded func(ctx context.Context, scope Scope)
+	// OnEnded is called when any run ends, other than by a shutdown: the index
+	// may hold other works than before it, complete or not.
+	OnEnded func(ctx context.Context, scope Scope)
 
 	now   func() time.Time
 	mu    sync.Mutex

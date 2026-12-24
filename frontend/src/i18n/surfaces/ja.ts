@@ -1514,7 +1514,7 @@ export const surfaceJapanese = {
     readyPoolRefreshFailed: "準備完了プールを更新できませんでした。",
     availabilityWatchSaved: "可用性ウォッチ設定を保存しました。",
     availabilityWatchSaveFailed: "可用性ウォッチを保存できませんでした。",
-    remoteSource: "リモートソース",
+    remoteSource: "ソース",
     anyHealthySource: "正常なソースすべて",
     track: "追跡",
     fetch: "取得",
@@ -1534,7 +1534,8 @@ export const surfaceJapanese = {
       actions: "ウォッチの操作",
       actionsButton: "操作",
       checkPool: "今すぐ確認",
-      checkPoolHint: "待機中の作品と確認に失敗した作品をすべてリモートソースで確認します。",
+      checkPoolHint:
+        "待機中の作品と確認に失敗した作品をすべて確認し、収録されているだけの作品はファイルのあるソースを探します。",
       fetchAll_one: "利用可能な作品をすべて取得（{{count}}）",
       fetchAll_other: "利用可能な作品をすべて取得（{{count}}）",
       fetchAllHint: "ライブラリにまだない利用可能な作品をすべて取得します。",
@@ -1606,7 +1607,8 @@ export const surfaceJapanese = {
       select: "選択",
       empty: "プールは空です。コードを追加するか、新着やランキングのウォッチボタンで作品をウォッチできます。",
       noMatches: "検索に一致するウォッチ中の作品はありません。",
-      sourceHint: "ウォッチ中の作品があるかどうかを問い合わせるリモートソースです。",
+      sourceHint:
+        "ウォッチ中の作品があるかどうかを確認するソースです。DLTree ソースは作品を収録するだけでファイルがないため、そこで見つかった作品は追跡も取得もできません。",
       settingsNote: "可用性ウォッチは監視のみを行います。今すぐ確認、追跡、取得、整理は 監視ビューから行います。",
       groups: {
         available: "利用可能",
@@ -1661,7 +1663,7 @@ export const surfaceJapanese = {
     workFamilyTitle: "{{workCode}} の作品ファミリー",
     availableAs: "利用可能な版",
     familyEditions: "版",
-    familyEditionsDescription: "いずれかの版をリモートソースが提供していれば、作品は利用可能です。",
+    familyEditionsDescription: "いずれかの版をソースが提供していれば、作品は利用可能です。",
     familyUnknown: "このコードのファミリーメタデータがないため、コード自体のみを確認します。",
     familyPending: "次回の実行で、確認の前にこのコードのファミリーメタデータを取得します。",
     editionWithoutMetadata: "保存済みメタデータなし",

@@ -197,9 +197,10 @@ origins needs the storage hosts listed under **Network and storage**.
 
 A DLTree source reads a DLTree index server, which keeps a list of work
 codes. It tells you which works the server lists; it has no files to play,
-Track, cache, or Fetch, so its works never appear in a source tab, a source
-picker, or the Library because of it. **Add source** offers it as a source
-type with these settings:
+Track, cache, or Fetch, so its works never appear in a source tab, a Track or
+Fetch source picker, or the Library because of it.
+[Availability Watch](discover.md#watch) reports a watched work it lists as
+available. **Add source** offers it as a source type with these settings:
 
 - **DLTree address**, the address the index server answers at. An address
   pasted with the API path `/work-index/v1` is saved without it.

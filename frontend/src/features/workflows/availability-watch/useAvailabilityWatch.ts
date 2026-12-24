@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
-import { api, type AvailabilityWatch, type LibrarySource } from "@/lib/api";
+import { api, type AvailabilityWatch, type AvailabilityWatchSource } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { remoteSourceServesFiles } from "@/lib/remoteSourceCapabilities";
 
 const POLL_INTERVAL_MS = 5000;
 
 export type AvailabilityWatchState = ReturnType<typeof useAvailabilityWatch>;
 
 /**
- * The shared watch, its compatible remote sources, and one poll, for every
+ * The shared watch, the sources it can check, and one poll, for every
  * surface of a page that shows the watch. It loads the first time it becomes
  * active, reads the watch again on each later activation, and polls only
  * while active and the page is visible.
  */
 export function useAvailabilityWatch(active: boolean) {
   const [watch, setWatch] = useState<AvailabilityWatch | null>(null);
-  const [sources, setSources] = useState<LibrarySource[]>([]);
+  const [remoteSources, setRemoteSources] = useState<AvailabilityWatchSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [loadKey, setLoadKey] = useState(0);
@@ -38,13 +39,7 @@ export function useAvailabilityWatch(active: boolean) {
       onSuccess: ([next, nextSources]) => {
         fresh.current = true;
         setWatch(next);
-        setSources(
-          nextSources.filter(
-            (source) =>
-              source.enabled &&
-              ["kikoeru_compatible", "kikoeru_compatible_number178", "openlist"].includes(source.sourceType),
-          ),
-        );
+        setRemoteSources(nextSources.filter((source) => source.enabled && remoteSourceServesFiles(source)));
         setLoadError("");
       },
       onError: (error) =>
@@ -70,6 +65,8 @@ export function useAvailabilityWatch(active: boolean) {
     };
   }, [active, loaded, refresh]);
 
+  const indexSources = watch?.indexSources;
+  const sources = useMemo(() => [...remoteSources, ...(indexSources ?? [])], [remoteSources, indexSources]);
   const sourceName = useCallback(
     (sourceId: number | null) =>
       sourceId ? (sources.find((source) => source.id === sourceId)?.displayName ?? `#${sourceId}`) : "",

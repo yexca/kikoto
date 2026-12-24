@@ -177,8 +177,8 @@ path.
 ## DLTree Listings
 
 A DLTree source answers only whether its server lists a code, so it takes no
-part in source availability, presence checks, or Availability Watch. Each
-source keeps a mirror (`dltree_entry`) that a sync brings to the server's
+part in source availability or presence checks. [Availability Watch](#availability-watch)
+reads its mirror. Each source keeps a mirror (`dltree_entry`) that a sync brings to the server's
 revision: it reads the health probe, stops when the revision and the declared
 optional fields are unchanged, reads the changes since the stored revision or,
 without one, when the server answers `since_expired`, when the server's
@@ -300,10 +300,9 @@ nowhere left to show.
 
 Availability Watch is one instance-level system workflow with a shared
 monitoring pool, rather than one watch per user. It only monitors: a check
-reports which watched works a remote source offers and never tracks or
+reports which watched works a source offers and never tracks or
 fetches. Authorized users edit the pool of normalized work codes, and its one
-setting selects a compatible remote source, or any healthy compatible
-source. A change to that setting records the user whose permissions govern
+setting selects a compatible remote source or a DLTree source, or any source. A change to that setting records the user whose permissions govern
 the scheduled checks.
 
 It has no trigger of its own. The [subscription refresh](catalog-refresh-and-subscriptions.md#creator-subscriptions)
@@ -320,14 +319,41 @@ DLsite family metadata when it has not been refreshed within a day; a watched
 code is an explicitly requested metadata root, so this may create its edition
 works. A metadata failure marks only the metadata node partial and the check
 uses the family already known; a code DLsite does not list is checked alone.
-The target is available when a remote source offers any edition of its
+The target is available when a source offers any edition of its
 family: the watched code first, then the other editions and provider-declared
-edition codes, at most 32. The target records which source and edition was
-found, and Track, Fetch, and opening the remote work use that edition. Remote
-results never materialize new `work` rows, and an available target is not
-checked again.
+edition codes, at most 32. The healthy remote sources are asked first; when
+none offers an edition, the mirrors of the enabled DLTree sources are read,
+without a request to their servers. The target records which source and
+edition was found, and Track, Fetch, and opening the remote work use that
+edition. Results never materialize new `work` rows.
 
-Because every check refreshes DLsite metadata, the source setting, target
+A DLTree source has no files, so a target available there has no Track or
+Fetch (`availableHasFiles` is false in the view), and every check asks the
+remote sources about it again until one offers it or the library has the
+work. It then moves to that source without being reported a second time; one
+its DLTree source no longer lists waits again. A target a remote source
+offers is not checked again.
+
+A target waits only when every source in scope answered that it has no
+edition. When a source did not answer, no other offers the work, and no
+DLTree source lists it, the check of that target failed and the run is
+partial. The target's error says why: no remote source is healthy, the check
+failed, or the index of an OpenList source is incomplete, since a code such
+an index lacks may be in a folder it has not listed.
+
+An OpenList source's index and a DLTree source's mirror are stored lists.
+After an index run that ends other than by a shutdown, and after a sync that
+changed the mirror, the targets no source offers are looked up in that list,
+as are the ones only a DLTree source lists when the list is an index. When it
+holds any, a check of those targets is queued with the trigger reason
+`source_list_updated:{sourceId}` for the account that last configured the
+watch. That check reads the list alone: it refreshes no family metadata,
+probes no source, and leaves a target the list does not hold as it is. A
+watch set to another source ignores the list. A list that changes while a
+check is queued or running is looked up when that check ends; the ones still
+to look up are kept in memory, so after a restart the next check covers them.
+
+Because a check refreshes DLsite metadata, the source setting, target
 edits, cleanup, and checks require `workflows:run` and `metadata:sync`. A check
 the subscription refresh queues re-checks the configuring account's
 permissions.
@@ -343,8 +369,8 @@ at most 100 `targetIds`, and Fetch an `excludeExtensions` list. They need the
 permissions of a bulk Track or Fetch (see
 [Workflow Permissions](workflows-page.md#workflow-permissions)): `remote:track`, or
 `remote:fetch` with `metadata:sync`. Each queues one `remote_bulk_action`
-run per source for the listed targets that are available, are not in the
-library, and have no run of that action queued or running, acting on the
+run per source for the listed targets that are available on a remote source,
+are not in the library, and have no run of that action queued or running, acting on the
 edition each target found. In
 the same transaction the targets reference the bulk run; when the bulk run
 starts a target's Track or Fetch, the target references that run instead, and
@@ -369,4 +395,6 @@ and have no Track or Fetch queued or running, so a target that no longer
 qualifies stays; nothing removes targets on its own. The view returns each target's title and cached cover (its own, or the
 family original's), its known family editions with their titles and
 languages, when it was added, its release date when known, whether it is in
-the library, and the status of its Track and Fetch runs.
+the library, and the status of its Track and Fetch runs. The view also names
+the enabled DLTree sources as `indexSources`, since the library source list
+leaves them out.

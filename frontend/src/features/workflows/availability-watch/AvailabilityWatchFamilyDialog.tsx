@@ -1,6 +1,6 @@
 import { Activity, ExternalLink, GitFork, HardDriveDownload, Loader2, RefreshCw, Trash2 } from "lucide-react";
 
-import { openWorkDetail } from "@/lib/workDetailNavigation";
+import { openWorkDetail, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import i18n, { intlLocaleFor } from "@/i18n";
@@ -19,6 +19,8 @@ import {
   watchTargetActionCode,
   watchTargetAllows,
   watchTargetGroup,
+  watchTargetHasFiles,
+  watchTargetKnownCode,
   watchTargetRun,
 } from "./availabilityWatchModel";
 import type { WatchTargetActions } from "./useWatchTargetActions";
@@ -35,9 +37,9 @@ function editionLanguageLabel(language: string) {
 }
 
 /**
- * One watched code's family: every known edition, which one a remote source
- * offers, and the actions for the target: Track and Fetch of the edition
- * found, Check now, and Remove.
+ * One watched code's family: every known edition, which one a source offers,
+ * and the actions for the target: Track and Fetch of the edition found where
+ * its source holds the files, Check now, and Remove.
  */
 export function AvailabilityWatchFamilyDialog({
   target,
@@ -59,17 +61,24 @@ export function AvailabilityWatchFamilyDialog({
   const locale = intlLocaleFor(resolvedLocale);
   const confirm = useArmedConfirm<"remove">();
   const available = isAvailableTarget(target);
+  const hasFiles = watchTargetHasFiles(target);
   const availableCode = watchTargetActionCode(target);
+  const knownCode = watchTargetKnownCode(target);
   const checkedAt = parseWorkflowTimestamp(target.lastCheckedAt);
   const runId = watchTargetRun(target)?.runId ?? null;
   const busy = actions.busy !== null;
 
+  const openAt = (intent: WorkDetailIntent) =>
+    openWorkDetail(intent, {
+      returnTo: watchTargetLocation(target.id),
+      returnLabel: workflowCopy("backToAvailabilityWatch"),
+    });
   const open = () => {
-    if (!target.availableSourceId) return;
-    openWorkDetail(
-      { kind: "remote-only", sourceId: target.availableSourceId, remoteCode: availableCode },
-      { returnTo: watchTargetLocation(target.id), returnLabel: workflowCopy("backToAvailabilityWatch") },
-    );
+    if (hasFiles && target.availableSourceId) {
+      openAt({ kind: "remote-only", sourceId: target.availableSourceId, remoteCode: availableCode });
+    } else if (knownCode) {
+      openAt({ kind: "known", canonicalCode: knownCode });
+    }
   };
   const remove = () => {
     if (confirm.armed !== "remove") {
@@ -198,8 +207,8 @@ export function AvailabilityWatchFamilyDialog({
                 {workflowCopy("activity")}
               </Button>
             )}
-            {available && (
-              <Button size="sm" variant="outline" onClick={open} disabled={!target.availableSourceId}>
+            {available && (hasFiles || knownCode) && (
+              <Button size="sm" variant="outline" onClick={open}>
                 <ExternalLink className="h-4 w-4" />
                 {workflowCopy("open")}
               </Button>
@@ -219,7 +228,7 @@ export function AvailabilityWatchFamilyDialog({
                 {workflowCopy("watchView.checkNow")}
               </Button>
             )}
-            {permissions && available && !target.inLibrary && (
+            {permissions && hasFiles && !target.inLibrary && (
               <>
                 <Button
                   size="sm"

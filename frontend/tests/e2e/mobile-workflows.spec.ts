@@ -1313,7 +1313,7 @@ test("availability watch keeps only its source in settings and acts on works fro
   await expect(save).toBeDisabled();
   await expect(settings.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("group", { name: "When available", exact: true })).toHaveCount(0);
-  const sourceTabs = settings.getByRole("group", { name: "Remote source", exact: true });
+  const sourceTabs = settings.getByRole("group", { name: "Source", exact: true });
   await sourceTabs.getByRole("button", { name: "Remote Test", exact: true }).click();
   await save.click();
   await expect.poll(() => updates).toContainEqual({ sourceId: 8 });

@@ -90,20 +90,32 @@ func (s *Server) loadAvailabilityWatchFamilies(ctx context.Context, rootsSQL str
 	return families, rows.Err()
 }
 
-// availabilityWatchFamilyCodes lists the codes whose remote availability
-// satisfies a watched code: the code itself first, then its family editions.
+// loadWatchedFamilies returns the known family of each active target.
+func (s *Server) loadWatchedFamilies(ctx context.Context) (map[string][]availabilityWatchFamilyMember, error) {
+	return s.loadAvailabilityWatchFamilies(ctx, `
+		SELECT work_code FROM availability_watch_target WHERE watch_id = ? AND active = 1
+	`, availabilityWatchID)
+}
+
+// availabilityWatchFamilyCodes lists the codes whose availability satisfies a
+// watched code: the code itself first, then its family editions.
 func (s *Server) availabilityWatchFamilyCodes(ctx context.Context, code string) ([]string, error) {
 	families, err := s.loadAvailabilityWatchFamilies(ctx, "SELECT ?", code)
 	if err != nil {
 		return nil, err
 	}
+	return familyCodesOf(code, families[code]), nil
+}
+
+// familyCodesOf lists a watched code and then the editions of its family.
+func familyCodesOf(code string, family []availabilityWatchFamilyMember) []string {
 	codes := []string{code}
-	for _, member := range families[code] {
+	for _, member := range family {
 		if member.Code != code && len(codes) < availabilityWatchMaxFamilyCodes {
 			codes = append(codes, member.Code)
 		}
 	}
-	return codes, nil
+	return codes
 }
 
 // refreshAvailabilityWatchFamilyMetadata synchronizes the DLsite family of a

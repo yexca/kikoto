@@ -10,6 +10,8 @@ import {
   sortWatchTargets,
   watchTargetAllows,
   watchTargetGroup,
+  watchTargetHasFiles,
+  watchTargetKnownCode,
   watchTargetMatches,
 } from "./availabilityWatchModel";
 
@@ -92,6 +94,30 @@ describe("watchTargetAllows", () => {
     expect(watchTargetAllows(available(3), "check")).toBe(false);
     expect(watchTargetAllows(target(4, { inLibrary: true }), "check")).toBe(false);
     expect(watchTargetAllows(available(3), "remove")).toBe(true);
+  });
+
+  it("keeps checking an available work whose source has no files, without Track or Fetch", () => {
+    const listed = available(1, { availableHasFiles: false });
+    expect(watchTargetGroup(listed)).toBe("available");
+    expect(watchTargetAllows(listed, "track")).toBe(false);
+    expect(watchTargetAllows(listed, "fetch")).toBe(false);
+    expect(watchTargetAllows(listed, "check")).toBe(true);
+    expect(watchTargetAllows({ ...listed, inLibrary: true }, "check")).toBe(false);
+    // A server that does not say offers files, as every source of it does.
+    expect(watchTargetHasFiles(available(2))).toBe(true);
+  });
+});
+
+describe("watchTargetKnownCode", () => {
+  it("opens the edition found, else the watched code, and nothing without a work", () => {
+    const [watched, found] = [syntheticWorkCode("RJ", 1), syntheticWorkCode("RJ", 2)];
+    const member = (code: string, title: string) => ({ code, title, language: "", canonical: false });
+    const listed = available(1, { availableHasFiles: false, availableCode: found });
+    expect(watchTargetKnownCode(listed)).toBeNull();
+    expect(watchTargetKnownCode({ ...listed, family: [member(watched, "Example"), member(found, "")] })).toBe(watched);
+    expect(watchTargetKnownCode({ ...listed, family: [member(watched, "Example"), member(found, "Example 2")] })).toBe(
+      found,
+    );
   });
 });
 

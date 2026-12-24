@@ -12,13 +12,14 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/watchpool"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 const (
-	availabilityWatchID          int64 = 1
-	availabilityWatchDisplayName       = "Availability Watch"
-	availabilityWatchDescription       = "Monitor a shared pool of work codes and report when a remote source offers one of them."
+	availabilityWatchID          = watchpool.ID
+	availabilityWatchDisplayName = "Availability Watch"
+	availabilityWatchDescription = "Monitor a shared pool of work codes and report when a remote source offers one of them."
 	// availabilityWatchMaxTargets bounds the shared pool and one request's
 	// target list.
 	availabilityWatchMaxTargets = 1000
@@ -37,6 +38,15 @@ type availabilityWatchView struct {
 	SourceID *int64                    `json:"sourceId"`
 	Revision int                       `json:"revision"`
 	Targets  []availabilityWatchTarget `json:"targets"`
+	// IndexSources are the enabled sources that only list which works their
+	// server has. The watch checks them beside the remote sources, which the
+	// library source list names.
+	IndexSources []availabilityWatchIndexSource `json:"indexSources"`
+}
+
+type availabilityWatchIndexSource struct {
+	ID          int64  `json:"id"`
+	DisplayName string `json:"displayName"`
 }
 
 type availabilityWatchTarget struct {
@@ -50,10 +60,13 @@ type availabilityWatchTarget struct {
 	LastStatus        string `json:"lastStatus"`
 	LastError         string `json:"lastError"`
 	AvailableSourceID *int64 `json:"availableSourceId"`
-	// AvailableCode is the family edition a remote source offered.
+	// AvailableCode is the family edition a source offered.
 	AvailableCode string `json:"availableCode"`
-	TrackRunID    *int64 `json:"trackRunId"`
-	FetchRunID    *int64 `json:"fetchRunId"`
+	// AvailableHasFiles is true when the available source holds the work's
+	// files; without them there is nothing to open, track, or fetch there.
+	AvailableHasFiles bool   `json:"availableHasFiles"`
+	TrackRunID        *int64 `json:"trackRunId"`
+	FetchRunID        *int64 `json:"fetchRunId"`
 	// TrackRunStatus and FetchRunStatus are the status of the referenced run,
 	// empty when there is none.
 	TrackRunStatus string `json:"trackRunStatus"`
@@ -100,16 +113,9 @@ type availabilityWatchJobPayload struct {
 	RequestedByUserID int64                             `json:"requestedByUserId"`
 	SourceID          int64                             `json:"sourceId"`
 	Targets           []availabilityWatchTargetSnapshot `json:"targets"`
-}
-
-type availabilityWatchExecutionTarget struct {
-	State             string
-	Revision          int
-	LastStatus        string
-	Epoch             int
-	AvailableSourceID int64
-	AvailableCode     string
-	Active            bool
+	// ListOnly checks the targets against the stored list of SourceID alone
+	// (see checkAvailabilityWatchList).
+	ListOnly bool `json:"listOnly,omitempty"`
 }
 
 type availabilityWatchExecution struct {
@@ -117,6 +123,19 @@ type availabilityWatchExecution struct {
 	readySeen map[string]bool
 	syncer    dlsiteFamilyMetadataSyncer
 	metadata  availabilityWatchFamilyMetadata
+	listOnly  bool
+}
+
+// availabilityWatchCheckRequest is one check to queue.
+type availabilityWatchCheckRequest struct {
+	userID  int64
+	trigger workflowRunTrigger
+	// targetIDs limits the check to these active targets; empty checks the
+	// pool.
+	targetIDs []int64
+	// listSourceID checks the targets against that source's stored list
+	// alone, instead of asking the source the watch is set to.
+	listSourceID int64
 }
 
 type availabilityWatchTargetIDs struct {
@@ -303,7 +322,7 @@ func (s *Server) validateAvailabilityWatchSource(ctx context.Context, sourceID *
 		return nil
 	}
 	source, err := s.loadRemoteSourceForUse(ctx, *sourceID)
-	if err != nil || !source.Enabled || !isRemoteSourceType(source.SourceType) {
+	if err != nil || !source.Enabled || !watchpool.OffersWorks(source.SourceType) {
 		return fmt.Errorf("sourceId must identify an enabled compatible remote source")
 	}
 	return nil
@@ -387,22 +406,17 @@ func (s *Server) persistAvailabilityWatchTargets(ctx context.Context, userID int
 	return tx.Commit()
 }
 
-// availabilityWatchInLibrarySQL is true for a target row named `target` whose
-// watched code or found edition has a work with an available local, cached,
-// or tracked remote file location.
-const availabilityWatchInLibrarySQL = `EXISTS (
-	SELECT 1 FROM work
-	INNER JOIN media_item ON media_item.work_id = work.id
-	INNER JOIN media_file_location AS location ON location.media_item_id = media_item.id
-	WHERE work.primary_code IN (target.work_code, NULLIF(target.available_code, ''))
-		AND location.availability = 'available'
-		AND location.location_type IN ('local', 'cache', 'remote_stream', 'remote_download')
-)`
-
 func (s *Server) loadAvailabilityWatch(ctx context.Context) (availabilityWatchView, error) {
-	view := availabilityWatchView{Targets: []availabilityWatchTarget{}}
+	view := availabilityWatchView{Targets: []availabilityWatchTarget{}, IndexSources: []availabilityWatchIndexSource{}}
+	indexSources, err := s.dltree.EnabledSources(ctx)
+	if err != nil {
+		return view, err
+	}
+	for _, source := range indexSources {
+		view.IndexSources = append(view.IndexSources, availabilityWatchIndexSource{ID: source.SourceID, DisplayName: source.DisplayName})
+	}
 	var sourceID sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `
+	err = s.db.QueryRowContext(ctx, `
 		SELECT id, source_id, revision FROM availability_watch WHERE id = ?
 	`, availabilityWatchID).Scan(&view.ID, &sourceID, &view.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -417,9 +431,9 @@ func (s *Server) loadAvailabilityWatch(ctx context.Context) (availabilityWatchVi
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT target.id, target.work_code, target.state, COALESCE(target.next_check_at, ''),
 			COALESCE(target.last_checked_at, ''), target.last_status, target.last_error,
-			target.available_source_id, target.available_code, target.track_run_id, target.fetch_run_id,
+			target.available_source_id, target.available_code, `+watchpool.HasFilesSQL+`, target.track_run_id, target.fetch_run_id,
 			COALESCE(track_run.status, ''), COALESCE(fetch_run.status, ''),
-			`+availabilityWatchInLibrarySQL+`, target.created_at,
+			`+watchpool.InLibrarySQL+`, target.created_at,
 			COALESCE((SELECT release_date FROM work WHERE work.primary_code = target.work_code), ''),
 			COALESCE((SELECT title FROM work WHERE work.primary_code = target.work_code), '')
 		FROM availability_watch_target AS target
@@ -437,7 +451,7 @@ func (s *Server) loadAvailabilityWatch(ctx context.Context) (availabilityWatchVi
 		var availableSourceID, trackRunID, fetchRunID sql.NullInt64
 		if err := rows.Scan(
 			&target.ID, &target.WorkCode, &target.State, &target.NextCheckAt, &target.LastCheckedAt, &target.LastStatus,
-			&target.LastError, &availableSourceID, &target.AvailableCode, &trackRunID, &fetchRunID,
+			&target.LastError, &availableSourceID, &target.AvailableCode, &target.AvailableHasFiles, &trackRunID, &fetchRunID,
 			&target.TrackRunStatus, &target.FetchRunStatus, &target.InLibrary, &target.AddedAt, &target.ReleaseDate,
 			&target.Title,
 		); err != nil {
@@ -459,9 +473,7 @@ func (s *Server) loadAvailabilityWatch(ctx context.Context) (availabilityWatchVi
 		return view, err
 	}
 	_ = rows.Close()
-	families, err := s.loadAvailabilityWatchFamilies(ctx, `
-		SELECT work_code FROM availability_watch_target WHERE watch_id = ? AND active = 1
-	`, availabilityWatchID)
+	families, err := s.loadWatchedFamilies(ctx)
 	if err != nil {
 		return view, err
 	}
@@ -547,6 +559,11 @@ func normalizeExtensionList(values []string) []string {
 // enqueueAvailabilityWatch queues a check of the pool, or of the listed
 // active targets when targetIDs names some.
 func (s *Server) enqueueAvailabilityWatch(ctx context.Context, userID int64, trigger workflowRunTrigger, targetIDs ...int64) (availabilityWatchRunResult, error) {
+	return s.enqueueAvailabilityWatchCheck(ctx, availabilityWatchCheckRequest{userID: userID, trigger: trigger, targetIDs: targetIDs})
+}
+
+func (s *Server) enqueueAvailabilityWatchCheck(ctx context.Context, request availabilityWatchCheckRequest) (availabilityWatchRunResult, error) {
+	trigger, targetIDs := request.trigger, request.targetIDs
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return availabilityWatchRunResult{}, err
@@ -592,16 +609,19 @@ func (s *Server) enqueueAvailabilityWatch(ctx context.Context, userID int64, tri
 	if err := rows.Close(); err != nil {
 		return availabilityWatchRunResult{}, err
 	}
-	payload := availabilityWatchJobPayload{RequestedByUserID: userID, Targets: targets}
+	payload := availabilityWatchJobPayload{RequestedByUserID: request.userID, Targets: targets}
 	if sourceID.Valid {
 		payload.SourceID = sourceID.Int64
+	}
+	if request.listSourceID > 0 {
+		payload.SourceID, payload.ListOnly = request.listSourceID, true
 	}
 	definitionID, err := workflow.EnsureDefinition(ctx, tx, "availability_watch", availabilityWatchDisplayName, availabilityWatchDescription, availabilityWatchDefinition())
 	if err != nil {
 		return availabilityWatchRunResult{}, err
 	}
 	result := availabilityWatchRunResult{Status: "queued", TargetCount: len(targets), NewlyAvailableCodes: []string{}, ReadyCodes: []string{}, Failures: []string{}}
-	input := map[string]any{"source_id": payload.SourceID, "target_count": len(targets), workflowRunRequesterKey: userID}
+	input := map[string]any{"source_id": payload.SourceID, "target_count": len(targets), workflowRunRequesterKey: request.userID}
 	if subset {
 		input["target_ids"] = targetIDs
 	}
@@ -669,6 +689,7 @@ func availabilityWatchNodes() []map[string]string {
 }
 
 func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJobRecord) error {
+	defer s.checkUpdatedAvailabilityWatchLists(ctx)
 	var payload availabilityWatchJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
 		s.failJobOrLog(ctx, job, "Availability Watch snapshot is invalid")
@@ -692,10 +713,10 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 		s.failJobOrLog(ctx, job, err.Error())
 		return err
 	}
-	healthy, healthErr := s.healthyRemoteSourceIDsForAvailability(ctx, payload.SourceID)
-	if healthErr != nil {
+	scope, err := s.availabilityWatchScope(ctx, payload)
+	if err != nil {
 		s.failJobOrLog(ctx, job, "Availability Watch source health check failed")
-		return healthErr
+		return err
 	}
 	execution := availabilityWatchExecution{
 		result: availabilityWatchRunResult{
@@ -704,12 +725,13 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 		},
 		readySeen: map[string]bool{},
 		syncer:    s.newDLsiteMetadataSyncer(ctx),
+		listOnly:  payload.ListOnly,
 	}
 	for index, snapshot := range payload.Targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.executeAvailabilityWatchTarget(ctx, job, payload, snapshot, healthy, &execution); err != nil {
+		if err := s.executeAvailabilityWatchTarget(ctx, job, snapshot, scope, &execution); err != nil {
 			return err
 		}
 		s.checkpointJobOrLog(ctx, job, "checking", execution.result, index+1, len(payload.Targets))
@@ -725,176 +747,6 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 	return nil
 }
 
-// executeAvailabilityWatchTarget checks a waiting or failed target and
-// records an available one; it never tracks or fetches.
-func (s *Server) executeAvailabilityWatchTarget(
-	ctx context.Context,
-	job workflowJobRecord,
-	payload availabilityWatchJobPayload,
-	snapshot availabilityWatchTargetSnapshot,
-	healthy map[int64]bool,
-	execution *availabilityWatchExecution,
-) error {
-	target, err := s.loadAvailabilityWatchExecutionTarget(ctx, snapshot.ID)
-	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch target state could not be loaded")
-		return err
-	}
-	if !target.Active || target.Revision != snapshot.Revision {
-		return nil
-	}
-	code := strings.ToUpper(strings.TrimSpace(snapshot.WorkCode))
-	if availabilityWatchTargetNeedsCheck(target.State) {
-		ready, err := s.checkAvailabilityWatchExecutionTarget(ctx, job, payload, snapshot.ID, code, healthy, &target, execution)
-		if err != nil || !ready {
-			return err
-		}
-	}
-	execution.recordReady(code, target.State)
-	return nil
-}
-
-func availabilityWatchTargetNeedsCheck(state string) bool {
-	return state == "monitoring" || state == "error"
-}
-
-func (s *Server) checkAvailabilityWatchExecutionTarget(
-	ctx context.Context,
-	job workflowJobRecord,
-	payload availabilityWatchJobPayload,
-	targetID int64,
-	code string,
-	healthy map[int64]bool,
-	target *availabilityWatchExecutionTarget,
-	execution *availabilityWatchExecution,
-) (bool, error) {
-	result := &execution.result
-	result.Checked++
-	if err := s.refreshAvailabilityWatchFamilyMetadata(ctx, execution.syncer, targetID, code, &execution.metadata); err != nil {
-		if ctx.Err() == nil {
-			s.failJobOrLog(ctx, job, "Availability Watch family metadata state could not be saved")
-		}
-		return false, err
-	}
-	if len(healthy) == 0 {
-		result.Failures = append(result.Failures, code+": no healthy remote source")
-		logWorkflowWriteError(ctx, "record Availability Watch target error", job, s.updateAvailabilityWatchTargetError(ctx, targetID, target.Revision, "Remote source is unavailable"))
-		return false, nil
-	}
-	familyCodes, err := s.availabilityWatchFamilyCodes(ctx, code)
-	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch family could not be loaded")
-		return false, err
-	}
-	// Any edition of the family satisfies the watch; the watched code is
-	// asked first.
-	var available *sourceAvailabilitySummary
-	availableCode := ""
-	for _, familyCode := range familyCodes {
-		response, err := s.checkWorkSourceAvailabilityForSourcesWithHealth(ctx, familyCode, payload.SourceID, healthy, "availability_watch", "workflow_run")
-		if err != nil {
-			if ctx.Err() != nil {
-				return false, ctx.Err()
-			}
-			result.Failures = append(result.Failures, code+": availability check failed")
-			logWorkflowWriteError(ctx, "record Availability Watch target error", job, s.updateAvailabilityWatchTargetError(ctx, targetID, target.Revision, "Availability check failed"))
-			return false, nil
-		}
-		if hit := firstAvailableSource(response); hit != nil {
-			available, availableCode = hit, familyCode
-			break
-		}
-	}
-	if available == nil {
-		if err := s.updateAvailabilityWatchTargetNotFound(ctx, targetID, target.Revision); err != nil {
-			s.failJobOrLog(ctx, job, "Availability Watch result could not be saved")
-			return false, err
-		}
-		return false, nil
-	}
-	if target.LastStatus != "available" {
-		target.Epoch++
-		result.NewlyAvailableCodes = append(result.NewlyAvailableCodes, code)
-	}
-	if err := s.updateAvailabilityWatchTargetReady(ctx, targetID, target.Revision, available.SourceID, availableCode, target.Epoch); err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch result could not be saved")
-		return false, err
-	}
-	target.State = "ready"
-	target.AvailableSourceID = available.SourceID
-	target.AvailableCode = availableCode
-	return true, nil
-}
-
-func (execution *availabilityWatchExecution) recordReady(code string, state string) {
-	if state != "ready" || execution.readySeen[code] {
-		return
-	}
-	execution.readySeen[code] = true
-	execution.result.ReadyCodes = append(execution.result.ReadyCodes, code)
-}
-
-func (s *Server) loadAvailabilityWatchExecutionTarget(ctx context.Context, targetID int64) (availabilityWatchExecutionTarget, error) {
-	var target availabilityWatchExecutionTarget
-	var nullableSourceID sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `
-		SELECT state, revision, last_status, availability_epoch, available_source_id, available_code, active
-		FROM availability_watch_target WHERE id = ? AND watch_id = ?
-	`, targetID, availabilityWatchID).Scan(
-		&target.State, &target.Revision, &target.LastStatus, &target.Epoch, &nullableSourceID, &target.AvailableCode, &target.Active,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return availabilityWatchExecutionTarget{}, nil
-	}
-	if err != nil {
-		return availabilityWatchExecutionTarget{}, err
-	}
-	if nullableSourceID.Valid {
-		target.AvailableSourceID = nullableSourceID.Int64
-	}
-	return target, nil
-}
-
-func (s *Server) updateAvailabilityWatchTargetError(ctx context.Context, targetID int64, revision int, message string) error {
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE availability_watch_target
-		SET state = 'error', last_checked_at = CURRENT_TIMESTAMP, last_status = 'error',
-			last_error = ?, next_check_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND active = 1 AND revision = ?
-	`, message, targetID, revision)
-	return err
-}
-
-func (s *Server) updateAvailabilityWatchTargetNotFound(ctx context.Context, targetID int64, revision int) error {
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE availability_watch_target
-		SET state = 'monitoring', last_checked_at = CURRENT_TIMESTAMP, last_status = 'not_found',
-			last_error = '', available_source_id = NULL, available_code = '', next_check_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND active = 1 AND revision = ?
-	`, targetID, revision)
-	return err
-}
-
-func (s *Server) updateAvailabilityWatchTargetReady(ctx context.Context, targetID int64, revision int, sourceID int64, availableCode string, epoch int) error {
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE availability_watch_target
-		SET state = 'ready', last_checked_at = CURRENT_TIMESTAMP, last_status = 'available',
-			last_error = '', available_source_id = ?, available_code = ?, availability_epoch = ?,
-			next_check_at = NULL, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND active = 1 AND revision = ?
-	`, sourceID, availableCode, epoch, targetID, revision)
-	return err
-}
-
-func firstAvailableSource(response sourceAvailabilityResponse) *sourceAvailabilitySummary {
-	for index := range response.Sources {
-		if response.Sources[index].Status == "available" {
-			return &response.Sources[index]
-		}
-	}
-	return nil
-}
-
 // finishAvailabilityWatchJob records the watch's result. What the watch found
 // available is true whatever became of the run, so a cancelled run still
 // notifies about it.
@@ -905,6 +757,9 @@ func (s *Server) finishAvailabilityWatchJob(ctx context.Context, job workflowJob
 	metadataStatus, checkStatus := "succeeded", "succeeded"
 	if len(metadata.Failed) > 0 {
 		metadataStatus = "partial"
+	}
+	if execution.listOnly {
+		metadataStatus = "skipped"
 	}
 	if len(result.Failures) > 0 {
 		checkStatus = "partial"

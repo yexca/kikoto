@@ -1506,7 +1506,7 @@ export const surfaceKorean = {
     readyPoolRefreshFailed: "준비됨 풀을 새로 고치지 못했습니다.",
     availabilityWatchSaved: "가용성 감시 구성을 저장했습니다.",
     availabilityWatchSaveFailed: "가용성 감시를 저장하지 못했습니다.",
-    remoteSource: "원격 소스",
+    remoteSource: "소스",
     anyHealthySource: "정상 소스 모두",
     track: "추적",
     fetch: "가져오기",
@@ -1526,7 +1526,8 @@ export const surfaceKorean = {
       actions: "감시 작업",
       actionsButton: "작업",
       checkPool: "지금 확인",
-      checkPoolHint: "대기 중인 작품과 확인에 실패한 작품을 모두 원격 소스에서 확인합니다.",
+      checkPoolHint:
+        "대기 중인 작품과 확인에 실패한 작품을 모두 확인하고, 등재만 된 작품은 파일이 있는 소스를 찾습니다.",
       fetchAll_one: "사용 가능한 작품 모두 가져오기 ({{count}})",
       fetchAll_other: "사용 가능한 작품 모두 가져오기 ({{count}})",
       fetchAllHint: "라이브러리에 아직 없는 사용 가능한 작품을 모두 가져옵니다.",
@@ -1599,7 +1600,8 @@ export const surfaceKorean = {
       select: "선택",
       empty: "풀이 비어 있습니다. 코드를 추가하거나 신작이나 랭킹의 감시 버튼으로 작품을 감시하세요.",
       noMatches: "검색과 일치하는 감시 중인 작품이 없습니다.",
-      sourceHint: "감시 중인 작품을 제공하는지 확인할 원격 소스입니다.",
+      sourceHint:
+        "감시 중인 작품이 있는지 확인할 소스입니다. DLTree 소스는 작품을 등재할 뿐 파일이 없으므로 거기서 찾은 작품은 추적하거나 가져올 수 없습니다.",
       settingsNote: "가용성 감시는 감시만 합니다. 지금 확인, 추적, 가져오기, 정리는 모니터링 보기에서 합니다.",
       groups: {
         available: "사용 가능",
@@ -1654,7 +1656,7 @@ export const surfaceKorean = {
     workFamilyTitle: "{{workCode}} 작품 패밀리",
     availableAs: "사용 가능한 판",
     familyEditions: "판",
-    familyEditionsDescription: "원격 소스가 이 중 어느 판이든 제공하면 작품은 사용 가능합니다.",
+    familyEditionsDescription: "소스가 이 중 어느 판이든 제공하면 작품은 사용 가능합니다.",
     familyUnknown: "이 코드의 패밀리 메타데이터가 저장되어 있지 않아 코드 자체만 확인합니다.",
     familyPending: "다음 실행에서 확인하기 전에 이 코드의 패밀리 메타데이터를 가져옵니다.",
     editionWithoutMetadata: "저장된 메타데이터 없음",

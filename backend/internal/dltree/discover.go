@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -325,11 +326,22 @@ func (s *Store) Ownerships(ctx context.Context, codes []string) (map[string]stri
 
 // ListedAmong returns which of the codes an enabled source lists.
 func (s *Store) ListedAmong(ctx context.Context, codes []string) (map[string]bool, error) {
+	return s.codesAmong(ctx, `SELECT code FROM dltree_listed WHERE code IN (%s)`, codes)
+}
+
+// MirroredAmong returns which of the codes one source's mirror lists.
+func (s *Store) MirroredAmong(ctx context.Context, sourceID int64, codes []string) (map[string]bool, error) {
+	return s.codesAmong(ctx, `SELECT code FROM dltree_entry WHERE file_source_id = ? AND code IN (%s)`, codes, sourceID)
+}
+
+// codesAmong runs a query of one code column over the codes, in batches bound
+// after args.
+func (s *Store) codesAmong(ctx context.Context, statement string, codes []string, args ...any) (map[string]bool, error) {
 	result := map[string]bool{}
 	unique := uniqueCatalogCodes(codes)
 	for start := 0; start < len(unique); start += 200 {
-		query, args := sqlutil.StringInQuery(`SELECT code FROM dltree_listed WHERE code IN (%s)`, unique[start:min(start+200, len(unique))])
-		rows, err := s.db.QueryContext(ctx, query, args...)
+		query, batch := sqlutil.StringInQuery(statement, unique[start:min(start+200, len(unique))])
+		rows, err := s.db.QueryContext(ctx, query, append(slices.Clone(args), batch...)...)
 		if err != nil {
 			return nil, err
 		}

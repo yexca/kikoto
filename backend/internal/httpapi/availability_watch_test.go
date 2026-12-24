@@ -100,18 +100,7 @@ func TestAvailabilityWatchRunRecordsActivityWithoutMaterializingUnknownWork(t *t
 
 func TestAvailabilityWatchRunKeepsUnavailableTargetsMonitoring(t *testing.T) {
 	t.Parallel()
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/health":
-			_ = json.NewEncoder(w).Encode("ok")
-		case "/api/search/RJ00000001":
-			_ = json.NewEncoder(w).Encode(kikoeru.WorksPage{Works: []kikoeru.Work{}})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer remote.Close()
-
+	remote := presenceRemote(t, true)
 	db := openMigratedTestDB(t)
 	for _, statement := range []string{
 		`INSERT INTO user_account (id, username, role) VALUES (1, 'watch-admin', 'admin')`,

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/watchpool"
 )
 
 // remoteBulkMaxWorks bounds the works one Availability Watch Track or Fetch
@@ -89,9 +91,9 @@ func (s *Server) queueAvailabilityWatchAction(ctx context.Context, userID int64,
 		FROM availability_watch_target AS target
 		LEFT JOIN workflow_run AS run ON run.id = target.`+column+`
 		WHERE target.watch_id = ? AND target.active = 1 AND target.state = 'ready'
-			AND target.available_source_id IS NOT NULL
+			AND `+watchpool.HasFilesSQL+`
 			AND COALESCE(run.status, '') NOT IN ('queued', 'running')
-			AND NOT `+availabilityWatchInLibrarySQL+`
+			AND NOT `+watchpool.InLibrarySQL+`
 			AND target.id IN (SELECT value FROM json_each(?))
 		ORDER BY target.id
 	`, availabilityWatchID, mustJSON(targetIDs))
@@ -191,7 +193,7 @@ func (s *Server) cleanUpAvailabilityWatchTargets(w http.ResponseWriter, r *http.
 			SELECT 1 FROM workflow_run AS run
 			WHERE run.id IN (target.track_run_id, target.fetch_run_id) AND run.status IN ('queued', 'running')
 		)
-		AND (`+availabilityWatchInLibrarySQL+`
+		AND (`+watchpool.InLibrarySQL+`
 		OR EXISTS (SELECT 1 FROM workflow_run AS run WHERE run.id IN (target.track_run_id, target.fetch_run_id) AND run.status = 'succeeded'))`)
 }
 

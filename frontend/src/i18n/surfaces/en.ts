@@ -1389,7 +1389,7 @@ export const surfaceEnglish = {
     readyPoolRefreshFailed: "Ready pool could not be refreshed.",
     availabilityWatchSaved: "Availability Watch configuration saved.",
     availabilityWatchSaveFailed: "Availability Watch could not be saved.",
-    remoteSource: "Remote source",
+    remoteSource: "Source",
     anyHealthySource: "Any healthy source",
     track: "Track",
     fetch: "Fetch",
@@ -1409,7 +1409,8 @@ export const surfaceEnglish = {
       actions: "Watch actions",
       actionsButton: "Actions",
       checkPool: "Check now",
-      checkPoolHint: "Check every waiting work and failed check on the remote source.",
+      checkPoolHint:
+        "Check every waiting work and failed check, and look for a source with files for works only listed.",
       fetchAll_one: "Fetch all available ({{count}})",
       fetchAll_other: "Fetch all available ({{count}})",
       fetchAllHint: "Fetch every available work the library does not have yet.",
@@ -1481,7 +1482,8 @@ export const surfaceEnglish = {
       select: "Select",
       empty: "The pool is empty. Add codes, or a Watch button elsewhere in Discover, to watch works.",
       noMatches: "No watched work matches the search.",
-      sourceHint: "Which remote source the watch asks whether it offers a watched work.",
+      sourceHint:
+        "Which source the watch checks for a watched work. A DLTree source only lists works, so a work found there has no Track or Fetch.",
       settingsNote: "Availability Watch only monitors. Check now, Track, Fetch, and Clean up are on the Watch view.",
       groups: {
         available: "Available",
@@ -1536,7 +1538,7 @@ export const surfaceEnglish = {
     workFamilyTitle: "{{workCode}} work family",
     availableAs: "Available as",
     familyEditions: "Editions",
-    familyEditionsDescription: "A remote source offering any of these editions makes the work available.",
+    familyEditionsDescription: "A source offering any of these editions makes the work available.",
     familyUnknown: "No family metadata is stored for this code, so only the code itself is checked.",
     familyPending: "The next run fetches this code's family metadata before checking it.",
     editionWithoutMetadata: "No stored metadata",

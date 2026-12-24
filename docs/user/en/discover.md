@@ -3,7 +3,7 @@
 
 Discover is where you find what to listen to next beyond your own library.
 **New releases** collects new works from the circles, series, and voice
-actors you subscribe to, and works that Availability Watch finds on a remote
+actors you subscribe to, and works that Availability Watch finds on a
 source; **Rankings** follows popular rankings and shows how they change;
 **Listed** browses the works your DLTree sources list; and **Watch** holds the
 works Availability Watch waits for. The switch at the top chooses the view,
@@ -81,10 +81,10 @@ The views show works the same way, as [For you](for-you.md) does.
     feed is new releases, so they carry no label.
   - **New edition**: a new language edition of a work released long before,
     such as a translation.
-  - **Now available**: Availability Watch found the work on a remote source.
+  - **Now available**: Availability Watch found the work on a source.
     Every account that can open Workflows receives these. While the library
-    does not have the work, its card offers **Track** and **Fetch**, as in
-    [Watch](#watch).
+    does not have the work and the source has its files, its card offers
+    **Track** and **Fetch**, as in [Watch](#watch).
   A family with several events keeps one card, on the day of its newest event.
 - **Display options** also choose how many days a page holds: 5, 10 (the
   default), or 15. Days without new works are skipped, so a page holds that
@@ -265,10 +265,17 @@ the filter.
 
 **Watch** shows the Availability Watch pool, which every account that can
 open Workflows shares. Availability Watch only monitors: it reports when a
-remote source offers a watched work and never tracks or fetches on its own.
+source offers a watched work and never tracks or fetches on its own.
 Each check first refreshes the code's DLsite family, and any edition of the
-family on a remote source makes the work available. What to do with an
+family on a source makes the work available. What to do with an
 available work is your choice, here.
+
+A [DLTree source](sources.md#dltree-sources) counts as well, although it only
+lists works and has no files. A work found only there is **Available**
+without **Track** and **Fetch**, and checks go on looking until a source that
+has its files offers it. When a DLTree sync or an OpenList index run finds a
+watched work, the work becomes available then, without waiting for the next
+check.
 
 - At the top are how many works the pool watches, how many are available, in
   progress, waiting, or failed their last check, and when it last checked
@@ -279,13 +286,15 @@ available work is your choice, here.
 - Below them, search the pool by code or title, choose **Date added** or
   **Release date** to order it, newest first, and **Select** works.
 - The works come in five groups, in this order:
-  - **Available**: a remote source offers the work, or another edition of
+  - **Available**: a source offers the work, or another edition of
     its family, and the library does not have it.
   - **In progress**: a Track or Fetch was started. The line above the card
     says whether it is queued, running, failed, or done, with **View run**.
   - **Waiting**: no source has the work yet.
-  - **Check failed**: the last check failed; the line above the card says
-    why.
+  - **Check failed**: a source did not answer the last check, and no other
+    has the work; the line above the card says why. An OpenList source whose
+    [index](sources.md#openlist-index) is incomplete cannot answer for a work
+    the index does not hold yet.
   - **Already in library**: the work has local or cached files or is tracked
     from a remote source, the same rule as a ranking's **Not in library**.
     These stay in the pool until you clean them up.
@@ -295,25 +304,29 @@ available work is your choice, here.
   match.
 - A watched work need not be in the library, so its card shows the code and
   the title and cover Kikoto knows for its family. The line above it shows
-  its state, then the remote source for an available work, with the edition
+  its state, then the source for an available work, with the edition
   found when it is another edition of the family, when it was last checked
   for a waiting work, or why the last check failed.
 - The bottom of a card holds, after DLsite, **Track** and **Fetch** on an
-  available work, as on a remote source's cards. When a source offers only
-  another edition, the buttons name that edition's code and Fetch shows it,
-  since that is the code tracked or fetched. A waiting or failed work has
+  available work whose source has its files, as on a remote source's cards.
+  When a source offers only another edition, the buttons name that edition's
+  code and Fetch shows it, since that is the code tracked or fetched. A
+  waiting or failed work, and one found only on a DLTree source, has
   **Check now**, which checks only that work. Every card has **Remove**,
   which removes the work from the pool after a second press.
 - Select a card to open the work's family: every known edition, which one a
-  remote source offers, and **Open**, **Track**, **Fetch**, **Check now**, and
-  **Remove from watch**.
+  source offers, and **Open**, **Track**, **Fetch**, **Check now**, and
+  **Remove from watch**. A work found only on a DLTree source has **Open**
+  once Kikoto has its metadata.
 - **Select** turns on checkboxes on the cards and a bar with **Fetch**,
   **Track**, **Check now**, and **Remove**. Each action counts the selected
   works it applies to; in a mixed selection it says so, such as "3 of 5 can
   be fetched", and acts only on those. Removing several works asks first.
 - **Actions** at the top right has:
-  - **Check now**: checks every waiting work and failed check.
-  - **Fetch all available**: fetches every available work.
+  - **Check now**: checks every waiting work, failed check, and work found
+    only on a DLTree source.
+  - **Fetch all available**: fetches every available work whose source has
+    its files.
   - **Clean up**: removes the works already in the library and the works
     whose Track or Fetch is done, after a confirmation that counts both.
 - Fetch asks first. The confirmation states how many works it fetches, which
@@ -378,8 +391,8 @@ selecting outside.
 ## Availability Watch
 
 - The **Availability Watch** tab of the settings holds the watch's one
-  setting: the remote source it checks, **Any healthy source** or one source,
-  and **Save**. The works it watches, and what to do with them, are in the
+  setting: the source it checks, **Any healthy source** or one remote or
+  DLTree source, and **Save**. The works it watches, and what to do with them, are in the
   [Watch](#watch) view. The tab is shown to accounts that can open Workflows;
   changing the source needs the permission to sync metadata.
 - The subscription refresh checks the watch on its schedule; **Check now** in

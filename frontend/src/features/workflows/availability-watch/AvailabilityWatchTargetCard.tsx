@@ -19,6 +19,7 @@ import type { AvailabilityWatchTarget } from "@/lib/api";
 import {
   watchTargetAllows,
   watchTargetGroup,
+  watchTargetHasFiles,
   watchTargetOtherEdition,
   watchTargetRun,
   type WatchTargetGroup,
@@ -82,9 +83,10 @@ export type WatchCardPermissions = {
  * its state, then the source that made it available or when it was last
  * checked, the edition found, and how many other editions the family has; a
  * failed check states its error, and a started Track or Fetch links to its
- * run. The footer keeps the shared order: DLsite, then Track and Fetch on an
- * available work, Check now on a waiting or failed one, and Remove on every
- * card, which confirms on a second press. Selecting the card opens the family.
+ * run. The footer keeps the shared order: DLsite, then Track and Fetch on a
+ * work whose source holds its files, Check now on any other, and Remove on
+ * every card, which confirms on a second press. Selecting the card opens the
+ * family.
  */
 export function AvailabilityWatchTargetCard({
   target,
@@ -161,7 +163,7 @@ export function AvailabilityWatchTargetCard({
       left={<WorkCardDLsiteAction href={dlsiteWorkURL(target.workCode)} />}
       right={
         <>
-          {offered && !target.inLibrary && (
+          {offered && watchTargetHasFiles(target) && !target.inLibrary && (
             <WatchTrackFetchButtons
               target={target}
               canTrack={permissions.track}

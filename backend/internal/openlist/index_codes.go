@@ -51,6 +51,17 @@ func ClearAdded(ctx context.Context, db sqlutil.Execer, sourceID int64) error {
 	return err
 }
 
+// HeldAmong returns which of the codes a work folder of the index carries,
+// whether or not the index is complete. An index that follows other settings
+// than scope holds none.
+func (s *Store) HeldAmong(ctx context.Context, scope Scope, codes []string) (map[string]bool, error) {
+	scope = scope.normalized()
+	if _, ok, err := s.current(ctx, scope); err != nil || !ok {
+		return map[string]bool{}, err
+	}
+	return s.heldCodes(ctx, scope.SourceID, codes)
+}
+
 // CodesAmong is Codes over the whole index, kept to the given codes: those of
 // them a work folder of the index still carries.
 func (s *Store) CodesAmong(ctx context.Context, scope Scope, codes []string) (query string, args []any, found bool, err error) {

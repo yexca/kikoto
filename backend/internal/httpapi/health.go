@@ -11,7 +11,7 @@ import (
 // them with every route; docs/development/api-compatibility.md has the rules
 // for raising them.
 const (
-	apiLevel          = 1
+	apiLevel          = 2
 	minClientAPILevel = 1
 )
 

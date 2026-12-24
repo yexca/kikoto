@@ -67,9 +67,27 @@ export function watchTargetRun(target: AvailabilityWatchTarget): WatchTargetRun 
   return fetch ?? track;
 }
 
-/** A remote source offers some edition of the target's family. */
+/** A source offers some edition of the target's family. */
 export function isAvailableTarget(target: AvailabilityWatchTarget): boolean {
   return target.state === "ready" && target.availableSourceId !== null;
+}
+
+/**
+ * The source that offers the target holds its files, so it can be tracked,
+ * fetched, and opened there. A DLTree source only lists the code.
+ */
+export function watchTargetHasFiles(target: AvailabilityWatchTarget): boolean {
+  return isAvailableTarget(target) && target.availableHasFiles !== false;
+}
+
+/**
+ * The work a target its source has no files of opens: the edition found, else
+ * the watched code, whichever Kikoto has a work for, or null when it has none.
+ * An edition without a title is a code DLsite names and has no work.
+ */
+export function watchTargetKnownCode(target: AvailabilityWatchTarget): string | null {
+  const known = new Set(target.family.filter((member) => member.title).map((member) => member.code));
+  return [watchTargetActionCode(target), target.workCode].find((code) => known.has(code)) ?? null;
 }
 
 /**
@@ -110,10 +128,11 @@ export function watchTargetAllows(target: AvailabilityWatchTarget, action: Watch
     case "fetch":
     case "track":
       // A failed Track or Fetch can be started again; one in progress cannot.
-      return isAvailableTarget(target) && !target.inLibrary && !activeRun(targetRun(target, action));
+      return watchTargetHasFiles(target) && !target.inLibrary && !activeRun(targetRun(target, action));
     case "check":
-      // A work the library has needs no source.
-      return (target.state === "monitoring" || target.state === "error") && !target.inLibrary;
+      // A work the library has needs no source, and one a source holds the
+      // files of is settled.
+      return target.state !== "disabled" && !watchTargetHasFiles(target) && !target.inLibrary;
     case "remove":
       return true;
   }

@@ -91,6 +91,9 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   comparison and timeline a page reads. HTTP composition adds the works a page
   shows and the client that asks a provider; see
   [Rankings](../workflows/rankings.md).
+- `backend/internal/watchpool`: the targets of the shared Availability Watch
+  pool as a check reads and settles them. HTTP composition asks the sources and
+  runs the workflow; see [Availability Watch](../workflows/source-availability.md#availability-watch).
 - `backend/internal/personal`: account-owned tag changes, favorite lists with
   their smart rules and membership, durable listening history, and
   transactional personal data transfer. One function,
