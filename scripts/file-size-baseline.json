@@ -9,7 +9,7 @@
   "backend/internal/httpapi/work_folder_edit_merge.go": 820,
   "backend/internal/httpapi/work_folder_edit.go": 993,
   "backend/internal/library/query.go": 966,
-  "backend/internal/record/store.go": 924,
+  "backend/internal/record/store.go": 891,
   "backend/internal/storage/migration.go": 985,
   "frontend/src/features/listening-history/ListeningHistoryPage.tsx": 838,
   "frontend/src/features/maintenance/WorkMaintenance.tsx": 812,

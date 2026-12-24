@@ -1,5 +1,6 @@
 import type {
   RecordAsset,
+  RecordFavorites,
   RecordFolder,
   RecordSectionName,
   RecordSectionPage,
@@ -72,6 +73,21 @@ export function recordTreeResponse(
     },
   };
   return tree;
+}
+
+/** The favorites among a folder's children, as the tree and a favorite request answer them. */
+export function recordFavorites(
+  folders: readonly RecordFolder[],
+  assets: readonly RecordAsset[],
+  marked: { folders: ReadonlySet<number>; assets: ReadonlySet<number> },
+): RecordFavorites {
+  const markedAssets = assets.filter((asset) => marked.assets.has(asset.id));
+  return {
+    folders: folders.filter((folder) => marked.folders.has(folder.id)),
+    videos: markedAssets.filter((asset) => inSection(asset, "videos")),
+    photos: markedAssets.filter((asset) => inSection(asset, "photos")),
+    files: markedAssets.filter((asset) => inSection(asset, "files")),
+  };
 }
 
 /** Answers a mocked `/api/records/assets/{id}/siblings` request, or null for a file in no viewer section. */

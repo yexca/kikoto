@@ -29,8 +29,8 @@ export function VideoPlayerHeader({
   children,
 }: {
   title: string;
-  /** The item's zero-based place in the list it steps through. */
-  index: number;
+  /** The item's zero-based place in the list it steps through, or null while it is unknown. */
+  index: number | null;
   total: number;
   /** Offers the shortcut guide; shortcuts need a keyboard, so phones leave it out. */
   shortcuts: boolean;
@@ -52,7 +52,10 @@ export function VideoPlayerHeader({
       >
         <X className="h-5 w-5" />
       </Button>
-      <MediaOverlayTitle title={title} detail={t("videoPlayback.position", { current: index + 1, total })} />
+      <MediaOverlayTitle
+        title={title}
+        detail={index === null ? undefined : t("videoPlayback.position", { current: index + 1, total })}
+      />
       {shortcuts && <VideoShortcutsButton />}
       {children}
       {[

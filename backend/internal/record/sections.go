@@ -72,6 +72,8 @@ type FolderView struct {
 	// Trail is the listed folder and the folders above it, below the root.
 	Trail    []Folder
 	Sections []SectionPage
+	// Favorites are the folder's children the viewer marked.
+	Favorites Favorites
 }
 
 // sectionCursor is where a page starts: just after the child it names.
@@ -116,7 +118,7 @@ func (s *Store) resolveFolder(ctx context.Context, folderID int64) (int64, bool,
 
 // FolderView lists the first page of every section of one folder, the root
 // when folderID is 0, with userID's saved progress on each video and audio
-// file.
+// file, and the children userID marked as favorites.
 func (s *Store) FolderView(ctx context.Context, folderID int64, limit int, userID int64) (FolderView, error) {
 	view := FolderView{Trail: []Folder{}, Sections: []SectionPage{}}
 	if err := s.ensureDerived(ctx); err != nil {
@@ -139,6 +141,9 @@ func (s *Store) FolderView(ctx context.Context, folderID int64, limit int, userI
 			}
 		}
 		view.Sections = append(view.Sections, page)
+	}
+	if view.Favorites, err = s.favorites(ctx, resolved, userID); err != nil {
+		return FolderView{}, err
 	}
 	return view, nil
 }
@@ -186,38 +191,17 @@ func (s *Store) listSection(ctx context.Context, folderID int64, section string,
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_folder WHERE parent_id=? AND state='active'`, folderID).Scan(&page.Total); err != nil {
 			return SectionPage{}, err
 		}
-		var parentKey string
-		if err := s.db.QueryRowContext(ctx, `SELECT path_key FROM record_folder WHERE id=?`, folderID).Scan(&parentKey); err != nil {
-			return SectionPage{}, err
-		}
-		rows, err := s.db.QueryContext(ctx, `SELECT `+folderColumns+`, f.sort_key, f.path_key FROM record_folder f `+folderArtworkJoins+`
-			WHERE f.parent_id=? AND f.state='active'`+strings.ReplaceAll(after, "x.", "f.")+`
-			ORDER BY f.sort_key, f.name, f.id LIMIT ?`, append(append([]any{folderID}, args...), limit+1)...)
+		folders, folderKeys, err := s.queryFolders(ctx, userID, folderID, `1`+strings.ReplaceAll(after, "x.", "f."), limit+1, args...)
 		if err != nil {
 			return SectionPage{}, err
 		}
-		defer func() { _ = rows.Close() }()
-		pathKeys := []string{}
-		for rows.Next() {
-			var f Folder
-			var key []byte
-			var pathKey string
-			if err := rows.Scan(&f.ID, &f.ParentID, &f.Name, &f.RelativePath, &f.Depth, &f.ChildCount, &f.AssetCount, &f.HasPoster, &f.HasBackdrop, &key, &pathKey); err != nil {
-				return SectionPage{}, err
-			}
-			page.Folders = append(page.Folders, f)
-			pathKeys = append(pathKeys, pathKey)
-			keys = append(keys, keyed{key, f.Name, f.ID})
+		for i, f := range folders {
+			keys = append(keys, keyed{folderKeys[i], f.Name, f.ID})
 		}
-		if err := rows.Err(); err != nil {
-			return SectionPage{}, err
+		if len(folders) > limit {
+			folders = folders[:limit]
 		}
-		if len(page.Folders) > limit {
-			page.Folders, pathKeys = page.Folders[:limit], pathKeys[:limit]
-		}
-		if err := s.addFolderProgress(ctx, userID, parentKey, page.Folders, pathKeys); err != nil {
-			return SectionPage{}, err
-		}
+		page.Folders = folders
 	} else {
 		filter := assetSectionFilters[section]
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_asset a WHERE a.folder_id=? AND a.availability='available' AND `+filter, folderID).Scan(&page.Total); err != nil {
@@ -247,6 +231,40 @@ func (s *Store) listSection(ctx context.Context, folderID int64, section string,
 		page.Next = encodeCursor(last.key, last.name, last.id)
 	}
 	return page, nil
+}
+
+// queryFolders lists the active subfolders of parentID matching where, on
+// record_folder f, in natural name order, with userID's progress through each
+// and each one's sort key. A parent the catalog does not hold is
+// sql.ErrNoRows.
+func (s *Store) queryFolders(ctx context.Context, userID, parentID int64, where string, limit int, args ...any) ([]Folder, [][]byte, error) {
+	var parentKey string
+	if err := s.db.QueryRowContext(ctx, `SELECT path_key FROM record_folder WHERE id=?`, parentID).Scan(&parentKey); err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+folderColumns+`, f.sort_key, f.path_key FROM record_folder f `+folderArtworkJoins+`
+		WHERE f.parent_id=? AND f.state='active' AND `+where+`
+		ORDER BY f.sort_key, f.name, f.id LIMIT ?`, append(append([]any{parentID}, args...), limit)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	folders, keys, pathKeys := []Folder{}, [][]byte{}, []string{}
+	for rows.Next() {
+		var key []byte
+		var pathKey string
+		f, err := scanFolder(rows, &key, &pathKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		folders = append(folders, f)
+		keys = append(keys, key)
+		pathKeys = append(pathKeys, pathKey)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return folders, keys, s.addFolderProgress(ctx, userID, parentKey, folders, pathKeys)
 }
 
 // queryAssets lists assets matching where, with userID's progress on videos

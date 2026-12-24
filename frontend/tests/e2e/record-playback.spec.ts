@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-import type { RecordAsset, RecordProgress, RecordRoot, VideoPlaybackInfo } from "../../src/lib/api";
+import type { RecordAsset, RecordFolder, RecordProgress, RecordRoot, VideoPlaybackInfo } from "../../src/lib/api";
 import { rolePermissions, runtimeSettingsFixture } from "./fixtures/api";
 import { mockApplication, silentWav } from "./fixtures/player-library";
-import { recordSiblingsResponse, recordTreeResponse } from "./fixtures/records";
+import { recordFavorites, recordSiblingsResponse, recordTreeResponse } from "./fixtures/records";
 
 const savedProgress: RecordProgress = { positionSeconds: 60, durationSeconds: 180, completed: false };
 
@@ -42,7 +42,13 @@ const coverImage = Buffer.from(
   "base64",
 );
 
-async function mockRecordLibrary(page: Page, assets: readonly RecordAsset[] = [clip, episode], pageSize?: number) {
+async function mockRecordLibrary(
+  page: Page,
+  assets: readonly RecordAsset[] = [clip, episode],
+  pageSize?: number,
+  folders: readonly RecordFolder[] = [],
+  favoriteAssets: readonly number[] = [],
+) {
   await mockApplication(page, undefined, false, 1, 0, [], undefined, {
     authenticated: true,
     // A listener who cannot manage the library still saves where they stopped.
@@ -69,6 +75,7 @@ async function mockRecordLibrary(page: Page, assets: readonly RecordAsset[] = [c
   const playbackRequests: URL[] = [];
   const savedPositions: RecordProgress[] = [];
   const savedAudioPositions: RecordProgress[] = [];
+  const marked = { folders: new Set<number>(), assets: new Set<number>(favoriteAssets) };
   await page.route("**/api/records**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -82,7 +89,18 @@ async function mockRecordLibrary(page: Page, assets: readonly RecordAsset[] = [c
       };
       return route.fulfill({ json: { root } });
     }
-    if (path === "/api/records/tree") return route.fulfill({ json: recordTreeResponse(url, [], assets, pageSize) });
+    if (path === "/api/records/tree") {
+      const tree = recordTreeResponse(url, folders, assets, pageSize);
+      const favorites = recordFavorites(folders, assets, marked);
+      return route.fulfill({ json: url.searchParams.has("section") ? tree : { ...tree, favorites } });
+    }
+    const favorite = /^\/api\/records\/(assets|folders)\/(\d+)\/favorite$/.exec(path);
+    if (favorite) {
+      const ids = marked[favorite[1] as "assets" | "folders"];
+      if ((route.request().postDataJSON() as { favorite: boolean }).favorite) ids.add(Number(favorite[2]));
+      else ids.delete(Number(favorite[2]));
+      return route.fulfill({ json: { folderId: 0, favorites: recordFavorites(folders, assets, marked) } });
+    }
     const siblings = /^\/api\/records\/assets\/(\d+)\/siblings$/.exec(path);
     if (siblings) return route.fulfill({ json: recordSiblingsResponse(assets, Number(siblings[1])) });
     if (path === "/api/records/continue") return route.fulfill({ json: { assets: [] } });
@@ -235,6 +253,92 @@ test("the Record list view stays after a reload, and its menus play a video's so
   await page.getByRole("menuitem", { name: "Play as audio", exact: true }).click();
   await expect(page.locator("audio")).toHaveJSProperty("paused", false);
   await expect.poll(() => audioTime(page)).toBeGreaterThan(60);
+});
+
+test("Record favorites show first in their folder and leave the order of playback alone @desktop", async ({ page }) => {
+  const episodes = [1, 2, 3].map((number) => ({
+    ...episode,
+    id: number + 1,
+    name: `Episode ${number}.wav`,
+    relativePath: `Episode ${number}.wav`,
+    streamUrl: `/api/records/assets/${number + 1}/stream`,
+    thumbnailUrl: undefined,
+  }));
+  const photo: RecordAsset = {
+    id: 9,
+    folderId: 0,
+    name: "Beach.png",
+    relativePath: "Beach.png",
+    kind: "image",
+    mimeType: "image/png",
+    availability: "available",
+  };
+  // A folder may carry the number of a file.
+  const folder: RecordFolder = { id: 2, name: "Extras", depth: 1, childCount: 0, assetCount: 1, artwork: {} };
+  await mockRecordLibrary(page, [...episodes, photo], undefined, [folder]);
+  await page.goto("/records");
+  const favorites = page.getByRole("region", { name: "Favorites", exact: true });
+  const files = page.getByRole("region", { name: "Files", exact: true });
+  await expect(files).toBeVisible();
+  await expect(favorites).toHaveCount(0);
+
+  await page.getByRole("button", { name: "More actions for Episode 3.wav", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add favorite", exact: true }).click();
+  await expect(favorites.getByText("Episode 3.wav", { exact: true })).toBeVisible();
+  await expect(files.getByRole("button", { name: "More actions for Episode 3.wav", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "More actions for Extras", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add favorite", exact: true }).click();
+  await expect(favorites.getByText("Extras", { exact: true })).toBeVisible();
+  // A photo tile has no menu; its viewer marks it.
+  await page.getByRole("button", { name: "Beach" }).click();
+  const viewer = page.getByRole("dialog", { name: "Photo viewer: Beach" });
+  await viewer.getByRole("button", { name: "Add favorite", exact: true }).click();
+  await expect(viewer.getByRole("button", { name: "Remove favorite", exact: true })).toBeVisible();
+  await viewer.getByRole("button", { name: "Close photo", exact: true }).click();
+
+  // The marks are saved, and the section keeps every file in its place.
+  await page.reload();
+  await expect(favorites.getByRole("button", { name: /^Favorite (Extras|Episode 3)/ })).toHaveCount(2);
+  await expect(favorites.getByRole("button", { name: /^Beach/ })).toBeVisible();
+  await expect(files.getByRole("listitem")).toHaveText([/Episode 1/, /Episode 2/, /Episode 3/]);
+
+  await favorites.getByRole("button", { name: "More actions for Extras", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove favorite", exact: true }).click();
+  await expect(favorites.getByText("Extras", { exact: true })).toHaveCount(0);
+  // Its menu button left with it, so focus is on the next favorite.
+  await expect(favorites.getByRole("button", { name: /^Beach/ })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Folders", exact: true }).getByText("Extras")).toBeVisible();
+
+  // A favorite plays among the whole folder, in the order of the names.
+  await favorites
+    .getByRole("button", { name: /Episode 3\.wav/ })
+    .first()
+    .click();
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+  await page.getByRole("button", { name: "Playback queue" }).click();
+  const queue = page.getByRole("list", { name: "Playback queue" });
+  await expect(queue.getByRole("listitem")).toHaveText([/Episode 1/, /Episode 2/, /Episode 3/]);
+});
+
+test("a Record favorite past the listed page opens before the server places it @desktop", async ({ page }) => {
+  const photos = [1, 2, 3].map((number): RecordAsset => ({
+    id: number,
+    folderId: 0,
+    name: `Photo ${number}.png`,
+    relativePath: `Photo ${number}.png`,
+    kind: "image",
+    mimeType: "image/png",
+    availability: "available",
+  }));
+  await mockRecordLibrary(page, photos, 2, [], [3]);
+  await page.route("**/api/records/assets/*/siblings", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto("/records");
+  await page
+    .getByRole("region", { name: "Favorites", exact: true })
+    .getByRole("button", { name: /^Photo 3/ })
+    .click();
+  const viewer = page.getByRole("dialog", { name: "Photo viewer: Photo 3" });
+  await expect(viewer.getByRole("button", { name: "Remove favorite", exact: true })).toBeVisible();
 });
 
 test("a Record video continues from its saved position, retries as a conversion, and saves where it stopped @desktop", async ({

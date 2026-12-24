@@ -40,10 +40,12 @@ func (s *Server) queueRecordMediaDetails(assets []record.Asset) int {
 		details.queued = map[int64]bool{}
 	}
 	waiting := 0
+	seen := map[int64]bool{}
 	for _, asset := range assets {
-		if !asset.ProbePending || asset.Availability != "available" {
+		if !asset.ProbePending || asset.Availability != "available" || seen[asset.ID] {
 			continue
 		}
+		seen[asset.ID] = true
 		if !details.queued[asset.ID] {
 			if len(details.queue) >= recordMediaDetailsQueueSize {
 				continue

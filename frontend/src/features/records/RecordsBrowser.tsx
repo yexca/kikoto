@@ -10,18 +10,11 @@ import { useLibraryPlayer } from "@/player/PlayerProvider";
 import { RECORD_PROGRESS_SAVED_EVENT, type RecordProgressSavedDetail } from "@/player/recordTrackProgress";
 
 import { RecordDeleteDialog, type RecordDeleteTarget } from "./RecordDeleteDialog";
-import {
-  RecordFileList,
-  RecordFolderTile,
-  RecordPhotoTile,
-  RecordSection,
-  RecordSectionMore,
-  RecordVideoTile,
-} from "./RecordGrid";
+import { RecordSection, RecordSectionMore } from "./RecordGrid";
 import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
+import { RecordItems, type RecordItemHandlers } from "./RecordItems";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
-import { RecordFolderRows, RecordPhotoRows, RecordVideoRows } from "./RecordRows";
 import { RecordEmptyNotice, RecordLoading, RecordRetryNotice, RecordSetupNotice } from "./RecordStates";
 import { RecordsToolbar } from "./RecordsToolbar";
 import {
@@ -37,12 +30,16 @@ import { recordPlayerTrack, recordTrackLocationId } from "./recordPlayerTrack";
 import { resumePosition } from "./recordProgress";
 import { useRecordViewMode } from "./recordViewMode";
 import { crumbFromFolder, siblingIds } from "./recordsModel";
+import { useRecordFavorites } from "./useRecordFavorites";
 import { useRecordRoot, useRecordSiblings, useRecordTree } from "./useRecordLibrary";
 import { useRecordContinue, useRecordProgress } from "./useRecordProgress";
 import { useRecordScan } from "./useRecordScan";
 import { useRecordsLocation } from "./useRecordsLocation";
 
 const noMedia: readonly RecordAsset[] = [];
+
+/** The sections in the order a folder shows them; its audio files are among the files. */
+const shownSectionNames = ["folders", "videos", "photos", "files"] as const;
 
 function isEditableElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -57,8 +54,9 @@ function isEditableElement(target: EventTarget | null) {
  * video's sound on request, play in the global player with the folder's other
  * files of the same kind as the queue. An account that may delete files moves
  * a file or a folder to the record trash after a review. Any file or folder shows its details, its whole
- * name among them, from its More menu. The folder and any open overlay live in
- * the URL, so Back, Forward, and reload keep the place.
+ * name among them, from its More menu. The folder's favorites are listed once
+ * more above its sections, which keep every item in its place. The folder and
+ * any open overlay live in the URL, so Back, Forward, and reload keep the place.
  */
 export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: string }) {
   const auth = useAuth();
@@ -82,6 +80,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     version,
     loadMore,
     readWhole,
+    showFavorites,
     reload: reloadTree,
   } = useRecordTree(location.folderId, historyState, online);
   const scan = useRecordScan({
@@ -102,6 +101,17 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const listing = tree.status === "ready" && tree.folderId === location.folderId ? tree : null;
   const sections = listing?.sections ?? null;
   const listedFolder = listing?.folder ?? null;
+  const favorites = listing?.favorites ?? null;
+  const { ids: favoriteIds, toggle: toggleFavorite } = useRecordFavorites({
+    folderId: location.folderId,
+    listedFolderId: listedFolder?.id ?? 0,
+    favorites,
+    show: showFavorites,
+  });
+  // A server older than the favorites lists none, so nothing offers to add one.
+  const canFavorite = !demo && favorites !== null && auth.hasPermission("favorites:write");
+  const toggleFileFavorite = useStableCallback((asset: RecordAsset) => toggleFavorite("file", asset.id));
+  const toggleFolderFavorite = useStableCallback((folder: RecordFolder) => toggleFavorite("folder", folder.id));
 
   const playableItems = useMemo(
     () =>
@@ -110,9 +120,11 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
             ...sections.videos.items,
             ...sections.audio.items,
             ...sections.files.items.filter((item) => item.kind === "audio"),
+            // A favorite may be on a page of its section not read yet.
+            ...(favorites ? [...favorites.videos, ...favorites.files] : noMedia),
           ]
         : noMedia,
-    [sections],
+    [favorites, sections],
   );
   const { progress, remember } = useRecordProgress(location.folderId, playableItems);
   const [savedToken, setSavedToken] = useState(0);
@@ -249,8 +261,17 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const overlay = location.overlay;
   const overlaySection = overlay && sections ? (overlay.kind === "video" ? sections.videos : sections.photos) : null;
   const placed = overlay && placement?.siblings?.asset.id === overlay.assetId ? placement.siblings : null;
-  const overlayAsset = placed?.asset ?? overlaySection?.items.find((item) => item.id === overlay?.assetId) ?? null;
-  // The server places the open file in its whole section; until it answers, the listed files stand in.
+  const overlayFavorites = overlay && favorites ? (overlay.kind === "video" ? favorites.videos : favorites.photos) : [];
+  const overlayListed = overlaySection?.items.find((item) => item.id === overlay?.assetId);
+  const overlayAsset =
+    placed?.asset ?? overlayListed ?? overlayFavorites.find((item) => item.id === overlay?.assetId) ?? null;
+  // The marks of the listing say nothing of a file in another folder, which an edited address can open.
+  const favoriteOverlay =
+    canFavorite && overlayAsset && overlaySection?.items[0]?.folderId === overlayAsset.folderId
+      ? () => toggleFileFavorite(overlayAsset)
+      : undefined;
+  // The server places the open file in its whole section; until it answers, the listed files stand in,
+  // and a favorite past the pages read has no place yet.
   const overlaySiblings =
     overlay && overlaySection && overlayAsset
       ? placed
@@ -263,7 +284,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
             nextId: placed.next?.id ?? null,
           }
         : {
-            index: Math.max(0, overlaySection.items.indexOf(overlayAsset)),
+            index: overlayListed ? overlaySection.items.indexOf(overlayListed) : null,
             total: overlaySection.total,
             previous: neighbour(overlaySection.items, overlayAsset.id, "previous"),
             next: neighbour(overlaySection.items, overlayAsset.id, "next"),
@@ -339,97 +360,38 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
 
   const overlayVideo = overlay?.kind === "video" ? overlayAsset : null;
   const overlayPhoto = overlay?.kind === "photo" ? overlayAsset : null;
-  const shown = sections ? [sections.folders, sections.videos, sections.photos, sections.files] : [];
-  const isEmpty = sections !== null && shown.every((section) => section.total === 0);
+  const shownSections = sections ? shownSectionNames.filter((name) => sections[name].total > 0) : [];
+  const isEmpty = sections !== null && shownSections.length === 0;
+  const favoriteCount = favoriteIds.folders.size + favoriteIds.files.size;
   const scanBusy =
     scan.state.status === "queueing" || scan.state.status === "queued" || scan.state.status === "running";
-  const showSectionHeadings = shown.filter((section) => section.total > 0).length > 1;
+  const showSectionHeadings = shownSections.length > 1 || favoriteCount > 0;
   // The end of a section with more to read reads the next page as it nears the viewport.
-  const more = (name: "folders" | "videos" | "photos" | "files") => {
+  const more = (name: (typeof shownSectionNames)[number]) => {
     const section = sections?.[name];
     return section?.next ? (
       <RecordSectionMore loading={section.loading} failed={section.failed} onMore={() => loadMore(name)} />
     ) : null;
   };
 
-  const asList = viewMode === "list";
-  const deleteAsset = canDelete ? reviewDelete : undefined;
-  const deleteFolder = canDelete ? reviewFolderDelete : undefined;
-
-  const folderItems =
-    sections &&
-    sections.folders.total > 0 &&
-    (asList ? (
-      <RecordFolderRows
-        folders={sections.folders.items}
-        onOpen={openFolder}
-        onInfo={inspectFolder}
-        onDelete={deleteFolder}
-      />
-    ) : (
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
-        {sections.folders.items.map((folder) => (
-          <RecordFolderTile
-            key={folder.id}
-            folder={folder}
-            onOpen={openFolder}
-            onInfo={inspectFolder}
-            onDelete={deleteFolder}
-          />
-        ))}
-      </div>
-    ));
-
-  const videoItems =
-    sections &&
-    sections.videos.total > 0 &&
-    (asList ? (
-      <RecordVideoRows
-        videos={sections.videos.items}
-        progress={progress}
-        onOpen={openVideo}
-        onListen={listenToVideoTile}
-        onInfo={inspectAsset}
-        onDelete={deleteAsset}
-      />
-    ) : (
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
-        {sections.videos.items.map((video) => (
-          <RecordVideoTile
-            key={video.id}
-            video={video}
-            progress={progress.get(video.id)}
-            onOpen={openVideo}
-            onListen={listenToVideoTile}
-            onInfo={inspectAsset}
-            onDelete={deleteAsset}
-          />
-        ))}
-      </div>
-    ));
-
-  const photoItems =
-    sections &&
-    sections.photos.total > 0 &&
-    (asList ? (
-      <RecordPhotoRows photos={sections.photos.items} onOpen={openPhoto} onInfo={inspectAsset} onDelete={deleteAsset} />
-    ) : (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {sections.photos.items.map((photo) => (
-          <RecordPhotoTile key={photo.id} photo={photo} onOpen={openPhoto} />
-        ))}
-      </div>
-    ));
-
-  const filesList = sections && sections.files.total > 0 && (
-    <RecordFileList
-      files={sections.files.items}
-      progress={progress}
-      onPlay={playAudio}
-      onInfo={inspectAsset}
-      onDelete={deleteAsset}
-    />
-  );
+  const items = {
+    viewMode,
+    progress,
+    favorites: favoriteIds,
+    on: {
+      openFolder,
+      openVideo,
+      openPhoto,
+      playAudio,
+      listenToVideo: listenToVideoTile,
+      folderInfo: inspectFolder,
+      fileInfo: inspectAsset,
+      toggleFolderFavorite: canFavorite ? toggleFolderFavorite : undefined,
+      toggleFileFavorite: canFavorite ? toggleFileFavorite : undefined,
+      deleteFolder: canDelete ? reviewFolderDelete : undefined,
+      deleteFile: canDelete ? reviewDelete : undefined,
+    } satisfies RecordItemHandlers,
+  };
 
   return (
     <div className="space-y-4">
@@ -472,54 +434,22 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         />
       ) : (
         <div className="space-y-8">
-          {folderItems &&
-            (showSectionHeadings ? (
-              <RecordSection title={t("records.sections.folders")} count={sections.folders.total}>
-                {folderItems}
-                {more("folders")}
-              </RecordSection>
-            ) : (
-              <>
-                {folderItems}
-                {more("folders")}
-              </>
-            ))}
-          {videoItems &&
-            (showSectionHeadings ? (
-              <RecordSection title={t("records.sections.videos")} count={sections.videos.total}>
-                {videoItems}
-                {more("videos")}
-              </RecordSection>
-            ) : (
-              <>
-                {videoItems}
-                {more("videos")}
-              </>
-            ))}
-          {photoItems &&
-            (showSectionHeadings ? (
-              <RecordSection title={t("records.sections.photos")} count={sections.photos.total}>
-                {photoItems}
-                {more("photos")}
-              </RecordSection>
-            ) : (
-              <>
-                {photoItems}
-                {more("photos")}
-              </>
-            ))}
-          {filesList &&
-            (showSectionHeadings ? (
-              <RecordSection title={t("records.sections.files")} count={sections.files.total}>
-                {filesList}
-                {more("files")}
-              </RecordSection>
-            ) : (
-              <>
-                {filesList}
-                {more("files")}
-              </>
-            ))}
+          {favorites && favoriteCount > 0 && (
+            <RecordSection title={t("records.sections.favorites")} count={favoriteCount}>
+              <RecordItems {...favorites} {...items} />
+            </RecordSection>
+          )}
+          {shownSections.map((name) => (
+            <RecordSection
+              key={name}
+              title={t(`records.sections.${name}`)}
+              count={sections[name].total}
+              heading={showSectionHeadings}
+            >
+              <RecordItems {...{ [name]: sections[name].items }} {...items} />
+              {more(name)}
+            </RecordSection>
+          ))}
         </div>
       )}
 
@@ -536,6 +466,8 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           autoResume={autoResumeId === overlayVideo.id}
           canSaveProgress={canSaveProgress}
           phone={phone}
+          favorite={favoriteIds.files.has(overlayVideo.id)}
+          onFavorite={favoriteOverlay}
           onStep={stepOverlay}
           onListen={(position) => listenToVideo(overlayVideo.id, position)}
           onBackgroundListen={(position) => playSection("videos", overlayVideo.id, position)}
@@ -552,6 +484,8 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           total={overlaySiblings.total}
           previous={overlaySiblings.previous}
           next={overlaySiblings.next}
+          favorite={favoriteIds.files.has(overlayPhoto.id)}
+          onFavorite={favoriteOverlay}
           onStep={(id) => navigate((at, state) => stepOverlayNavigation(at, state, id))}
           onInfo={() => inspectAsset(overlayPhoto)}
           onDelete={canDelete ? () => reviewDelete(overlayPhoto) : undefined}

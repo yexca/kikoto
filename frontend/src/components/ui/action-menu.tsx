@@ -158,6 +158,8 @@ export function ActionMenu({
               // Items often navigate or open a dialog, which defers this
               // page's updates; close first so the menu does not linger.
               flushSync(() => setOpen(false));
+              // The item is gone; a dialog it opens takes focus from here and gives it back.
+              buttonRef.current?.focus({ preventScroll: true });
               item.onSelect();
             }}
           >

@@ -68,6 +68,7 @@ export const recordsKorean = {
       probingQueued: "미디어 정보 읽기 대기 중",
     },
     sections: {
+      favorites: "즐겨찾기",
       continue: "이어서 보기",
       folders: "폴더",
       videos: "동영상",
@@ -98,6 +99,12 @@ export const recordsKorean = {
       more: "추가 작업",
       moreFor: "{{name}} 추가 작업",
       listenTo: "{{name}} 오디오로 재생",
+    },
+    favorite: {
+      add: "즐겨찾기에 추가",
+      remove: "즐겨찾기에서 제거",
+      marked: "즐겨찾기",
+      failed: "즐겨찾기를 저장하지 못했습니다.",
     },
     info: {
       action: "세부 정보",

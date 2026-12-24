@@ -68,6 +68,7 @@ export const recordsEnglish = {
       probingQueued: "Media details queued",
     },
     sections: {
+      favorites: "Favorites",
       continue: "Continue watching",
       folders: "Folders",
       videos: "Videos",
@@ -98,6 +99,12 @@ export const recordsEnglish = {
       more: "More actions",
       moreFor: "More actions for {{name}}",
       listenTo: "Play {{name}} as audio",
+    },
+    favorite: {
+      add: "Add favorite",
+      remove: "Remove favorite",
+      marked: "Favorite",
+      failed: "The favorite could not be saved.",
     },
     info: {
       action: "Details",

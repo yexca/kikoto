@@ -63,6 +63,7 @@ export const recordsHant = {
       probingQueued: "媒體資訊讀取已排入佇列",
     },
     sections: {
+      favorites: "收藏",
       continue: "繼續觀看",
       folders: "資料夾",
       videos: "影片",
@@ -93,6 +94,12 @@ export const recordsHant = {
       more: "更多操作",
       moreFor: "{{name}} 的更多操作",
       listenTo: "將 {{name}} 以音訊播放",
+    },
+    favorite: {
+      add: "加入收藏",
+      remove: "移除收藏",
+      marked: "已收藏",
+      failed: "收藏未能儲存。",
     },
     info: {
       action: "詳細資訊",

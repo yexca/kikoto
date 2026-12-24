@@ -83,12 +83,22 @@ export type RecordSectionPages = {
   files: RecordSectionPage<RecordAsset>;
 };
 
+/** Every child of a folder the viewer marked as a favorite, split and ordered as its sections. */
+export type RecordFavorites = {
+  folders: RecordFolder[];
+  videos: RecordAsset[];
+  photos: RecordAsset[];
+  files: RecordAsset[];
+};
+
 /** A folder: its trail and the first page of each section. */
 export type RecordTree = {
   folderId: number;
   /** The listed folder and the folders above it, below the root; empty at the root. */
   trail: RecordFolder[];
   sections: RecordSectionPages;
+  /** Absent from a server older than Record favorites. */
+  favorites?: RecordFavorites;
   /** Listed videos and audio files whose length or cover art the server is reading now. */
   mediaDetailsPending?: number;
 };
@@ -195,6 +205,16 @@ export const recordsApi = {
     sendJSONBody<{ ok: boolean; stored?: boolean } | undefined>("PUT", `/api/records/assets/${id}/progress`, progress, {
       keepalive: true,
     }),
+  /**
+   * Marks a file or a folder as the viewer's favorite, or takes the mark away.
+   * The answer holds the favorites of the folder it is in, 0 for the root.
+   */
+  setRecordFavorite: (kind: "file" | "folder", id: number, favorite: boolean) =>
+    sendJSONBody<{ folderId: number; favorites: RecordFavorites }>(
+      "PUT",
+      `/api/records/${kind === "folder" ? "folders" : "assets"}/${id}/favorite`,
+      { favorite },
+    ),
   /**
    * Moves a record file to the trash in the record root; `trashPath` is relative to that root.
    * `expectedPath` is the relative path the viewer confirmed; the server refuses an id that names another path.

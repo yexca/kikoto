@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import type { RecordAsset, RecordFolder, RecordProgress } from "@/lib/api";
 
+import { FavoriteMark } from "./RecordFavorite";
 import { FolderProgressBar, RecordItemMenu, RecordPicture, WatchedBar } from "./RecordGrid";
 import { folderProgressCounts, watchedFraction } from "./recordProgress";
 import { baseName, fileTypeLabel, formatFileSize, formatPlaybackTime } from "./recordsModel";
 
 /** The list view's rows: one column on a phone, and as many as fit on a wider screen. */
-function RecordRows({ children }: { children: ReactNode }) {
+export function RecordRows({ children }: { children: ReactNode }) {
   // The rows' padding hangs outside, so their pictures line up with the section heading.
   return (
     <div className="-mx-1.5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-x-3 gap-y-1">
@@ -22,12 +23,14 @@ function RecordRows({ children }: { children: ReactNode }) {
 function RecordRow({
   picture,
   name,
+  favorite,
   details,
   onOpen,
   menu,
 }: {
   picture: ReactNode;
   name: string;
+  favorite: boolean;
   details: ReactNode;
   onOpen: () => void;
   menu: ReactNode;
@@ -42,6 +45,7 @@ function RecordRow({
         {picture}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-3 break-words text-sm font-medium leading-snug group-hover:text-primary [overflow-wrap:anywhere]">
+            {favorite && <FavoriteMark />}
             {name}
           </span>
           <span className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted-foreground">
@@ -64,14 +68,18 @@ function factLine(facts: readonly (string | null)[]) {
     .join(" · ");
 }
 
-const FolderRow = memo(function FolderRow({
+export const FolderRow = memo(function FolderRow({
   folder,
+  favorite,
   onOpen,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   folder: RecordFolder;
+  favorite: boolean;
   onOpen: (folder: RecordFolder) => void;
+  onFavorite?: (folder: RecordFolder) => void;
   onInfo: (folder: RecordFolder) => void;
   onDelete?: (folder: RecordFolder) => void;
 }) {
@@ -88,12 +96,15 @@ const FolderRow = memo(function FolderRow({
         </RecordPicture>
       }
       name={folder.name}
+      favorite={favorite}
       details={details}
       onOpen={() => onOpen(folder)}
       menu={
         <RecordItemMenu
           name={folder.name}
           subject={{ title: folder.name, detail: details, media: <RecordPicture src={cover} icon={icon} /> }}
+          favorite={favorite}
+          onFavorite={onFavorite && (() => onFavorite(folder))}
           onInfo={() => onInfo(folder)}
           onDelete={onDelete && (() => onDelete(folder))}
         />
@@ -102,39 +113,22 @@ const FolderRow = memo(function FolderRow({
   );
 });
 
-export function RecordFolderRows({
-  folders,
-  onOpen,
-  onInfo,
-  onDelete,
-}: {
-  folders: readonly RecordFolder[];
-  onOpen: (folder: RecordFolder) => void;
-  onInfo: (folder: RecordFolder) => void;
-  /** Reviews deleting a folder; absent for a viewer who may not delete files. */
-  onDelete?: (folder: RecordFolder) => void;
-}) {
-  return (
-    <RecordRows>
-      {folders.map((folder) => (
-        <FolderRow key={folder.id} folder={folder} onOpen={onOpen} onInfo={onInfo} onDelete={onDelete} />
-      ))}
-    </RecordRows>
-  );
-}
-
-const VideoRow = memo(function VideoRow({
+export const VideoRow = memo(function VideoRow({
   video,
   progress,
+  favorite,
   onOpen,
   onListen,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   video: RecordAsset;
   progress?: RecordProgress;
+  favorite: boolean;
   onOpen: (id: number) => void;
   onListen: (id: number) => void;
+  onFavorite?: (video: RecordAsset) => void;
   onInfo: (video: RecordAsset) => void;
   onDelete?: (video: RecordAsset) => void;
 }) {
@@ -155,6 +149,7 @@ const VideoRow = memo(function VideoRow({
         </RecordPicture>
       }
       name={baseName(video.name)}
+      favorite={favorite}
       details={
         <>
           <span>{details}</span>
@@ -175,7 +170,9 @@ const VideoRow = memo(function VideoRow({
             detail: details,
             media: <RecordPicture src={video.thumbnailUrl} icon={icon} />,
           }}
+          favorite={favorite}
           onListen={() => onListen(video.id)}
+          onFavorite={onFavorite && (() => onFavorite(video))}
           onInfo={() => onInfo(video)}
           onDelete={onDelete && (() => onDelete(video))}
         />
@@ -184,48 +181,18 @@ const VideoRow = memo(function VideoRow({
   );
 });
 
-export function RecordVideoRows({
-  videos,
-  progress,
-  onOpen,
-  onListen,
-  onInfo,
-  onDelete,
-}: {
-  videos: readonly RecordAsset[];
-  progress: ReadonlyMap<number, RecordProgress>;
-  onOpen: (id: number) => void;
-  /** Plays a video's sound in the global player from where it was left. */
-  onListen: (id: number) => void;
-  onInfo: (video: RecordAsset) => void;
-  /** Reviews deleting a video; absent for a viewer who may not delete files. */
-  onDelete?: (video: RecordAsset) => void;
-}) {
-  return (
-    <RecordRows>
-      {videos.map((video) => (
-        <VideoRow
-          key={video.id}
-          video={video}
-          progress={progress.get(video.id)}
-          onOpen={onOpen}
-          onListen={onListen}
-          onInfo={onInfo}
-          onDelete={onDelete}
-        />
-      ))}
-    </RecordRows>
-  );
-}
-
-const PhotoRow = memo(function PhotoRow({
+export const PhotoRow = memo(function PhotoRow({
   photo,
+  favorite,
   onOpen,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   photo: RecordAsset;
+  favorite: boolean;
   onOpen: (id: number) => void;
+  onFavorite?: (photo: RecordAsset) => void;
   onInfo: (photo: RecordAsset) => void;
   onDelete?: (photo: RecordAsset) => void;
 }) {
@@ -248,12 +215,15 @@ const PhotoRow = memo(function PhotoRow({
     <RecordRow
       picture={picture(rowPicture)}
       name={baseName(photo.name)}
+      favorite={favorite}
       details={details}
       onOpen={() => onOpen(photo.id)}
       menu={
         <RecordItemMenu
           name={photo.name}
           subject={{ title: photo.name, detail: details, media: picture() }}
+          favorite={favorite}
+          onFavorite={onFavorite && (() => onFavorite(photo))}
           onInfo={() => onInfo(photo)}
           onDelete={onDelete && (() => onDelete(photo))}
         />
@@ -261,24 +231,3 @@ const PhotoRow = memo(function PhotoRow({
     />
   );
 });
-
-export function RecordPhotoRows({
-  photos,
-  onOpen,
-  onInfo,
-  onDelete,
-}: {
-  photos: readonly RecordAsset[];
-  onOpen: (id: number) => void;
-  onInfo: (photo: RecordAsset) => void;
-  /** Reviews deleting a photo; absent for a viewer who may not delete files. */
-  onDelete?: (photo: RecordAsset) => void;
-}) {
-  return (
-    <RecordRows>
-      {photos.map((photo) => (
-        <PhotoRow key={photo.id} photo={photo} onOpen={onOpen} onInfo={onInfo} onDelete={onDelete} />
-      ))}
-    </RecordRows>
-  );
-}

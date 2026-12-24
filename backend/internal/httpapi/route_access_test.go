@@ -126,6 +126,7 @@ GET /api/recommendation-telemetry
 GET /api/records
 GET /api/records/assets/{id}
 GET /api/records/assets/{id}/download
+PUT /api/records/assets/{id}/favorite
 GET /api/records/assets/{id}/hls/{file}
 GET /api/records/assets/{id}/playback
 GET /api/records/assets/{id}/progress
@@ -137,6 +138,7 @@ GET /api/records/assets/{id}/subtitles/{file}
 GET /api/records/assets/{id}/thumbnail
 GET /api/records/continue
 GET /api/records/folders/{id}/artwork/{role}
+PUT /api/records/folders/{id}/favorite
 GET /api/records/tree
 POST /api/remote-sources/{id}/recommendations
 GET /api/remote-track-runs/{id}

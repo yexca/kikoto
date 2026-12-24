@@ -63,6 +63,7 @@ export const recordsHans = {
       probingQueued: "媒体信息读取已排队",
     },
     sections: {
+      favorites: "收藏",
       continue: "继续观看",
       folders: "文件夹",
       videos: "视频",
@@ -93,6 +94,12 @@ export const recordsHans = {
       more: "更多操作",
       moreFor: "{{name}} 的更多操作",
       listenTo: "将 {{name}} 作为音频播放",
+    },
+    favorite: {
+      add: "添加收藏",
+      remove: "取消收藏",
+      marked: "已收藏",
+      failed: "收藏未能保存。",
     },
     info: {
       action: "详细信息",

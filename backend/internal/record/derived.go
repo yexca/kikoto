@@ -218,9 +218,9 @@ const folderColumns = `f.id, f.parent_id, f.name, f.relative_path, f.depth,
 const folderArtworkJoins = `LEFT JOIN record_asset pa ON pa.id=f.poster_asset_id AND pa.availability='available'
 	LEFT JOIN record_asset ba ON ba.id=f.backdrop_asset_id AND ba.availability='available'`
 
-func scanFolder(row rowScanner) (Folder, error) {
+func scanFolder(row rowScanner, extra ...any) (Folder, error) {
 	var f Folder
-	err := row.Scan(&f.ID, &f.ParentID, &f.Name, &f.RelativePath, &f.Depth, &f.ChildCount, &f.AssetCount, &f.HasPoster, &f.HasBackdrop)
+	err := row.Scan(append([]any{&f.ID, &f.ParentID, &f.Name, &f.RelativePath, &f.Depth, &f.ChildCount, &f.AssetCount, &f.HasPoster, &f.HasBackdrop}, extra...)...)
 	return f, err
 }
 

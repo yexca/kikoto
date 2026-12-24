@@ -395,39 +395,6 @@ func (s *Store) InitializeRoot(ctx context.Context, fresh bool) (Root, error) {
 	return s.rootRecord(ctx)
 }
 
-// adoptRootIdentity records the root's path and identity, forgetting the
-// catalog of an earlier identity in the same transaction.
-func (s *Store) adoptRootIdentity(ctx context.Context, path, id string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var previous string
-	if err := tx.QueryRowContext(ctx, `SELECT marker_id FROM record_root WHERE id=1`).Scan(&previous); err != nil {
-		return err
-	}
-	statements := []string{}
-	if previous != "" && previous != id {
-		statements = append(statements,
-			`DELETE FROM record_asset_progress WHERE asset_id IN (SELECT id FROM record_asset WHERE root_id=1)`,
-			`DELETE FROM record_asset_state WHERE asset_id IN (SELECT id FROM record_asset WHERE root_id=1)`,
-			`DELETE FROM record_asset WHERE root_id=1`,
-			`DELETE FROM record_folder WHERE root_id=1`,
-			`UPDATE record_root SET last_scan_run_id=NULL, last_scanned_at=NULL WHERE id=1`,
-		)
-	}
-	for _, statement := range statements {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE record_root SET configured_path=?, marker_id=?, state='online', updated_at=CURRENT_TIMESTAMP WHERE id=1`, path, id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (s *Store) rootRecord(ctx context.Context) (Root, error) {
 	var out Root
 	var last sql.NullString

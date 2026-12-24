@@ -103,6 +103,10 @@
   one column on a phone, several on a wide screen. A photo has its **More
   actions** menu there, and the device remembers the view. The grid stays the
   default.
+- Files and folders can be marked as favorites from **More actions**, and from
+  a heart button in the photo viewer and, on a computer, the video player. A
+  folder lists its favorites in a section at the top; everything also stays in
+  its usual place, and the order of playback does not change.
 
 </details>
 

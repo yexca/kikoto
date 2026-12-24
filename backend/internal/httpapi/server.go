@@ -454,6 +454,8 @@ func (s *Server) registerRoutes(mux routeRegistrar) map[string]bool {
 	mux.HandleFunc("POST /api/records/probes", recordRoute(s.probeRecords))
 	mux.HandleFunc("GET /api/records/assets/{id}/progress", recordRoute(s.getRecordProgress))
 	mux.HandleFunc("PUT /api/records/assets/{id}/progress", recordRoute(s.updateRecordProgress))
+	mux.HandleFunc("PUT /api/records/assets/{id}/favorite", recordRoute(s.setRecordAssetFavorite))
+	mux.HandleFunc("PUT /api/records/folders/{id}/favorite", recordRoute(s.setRecordFolderFavorite))
 	mux.HandleFunc("GET /api/records/continue", recordRoute(s.listRecordContinue))
 	handleSlowFirstResponse("GET /api/records/assets/{id}/thumbnail", recordRoute(s.endsOnShutdown(s.serveRecordThumbnail)))
 	mux.HandleFunc("GET /api/records/assets/{id}/subtitle", recordRoute(s.serveRecordSubtitle))

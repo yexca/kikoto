@@ -15,8 +15,8 @@ marker that names this root; scanning only starts after that explicit
 initialization. Another disk mounted at `/record`, even one initialized for
 Record elsewhere, shows Record as offline and leaves this library as it was.
 Choosing **Start a new catalog** for that disk, after a confirmation, makes it
-the Record root and starts the library afresh: the earlier disk's folders and
-watched positions are forgotten.
+the Record root and starts the library afresh: the earlier disk's folders,
+watched positions, and favorites are forgotten.
 When the directory is there but its `.kikoto-record` marker is gone, Record keeps its
 library: everyone can still browse and play it, a scan adds new files without
 marking any missing, and files cannot be deleted. Under **Record** in
@@ -61,7 +61,7 @@ the same place; Backspace also steps up one folder.
 
 Items are ordered naturally by name: subfolders first, then videos, then
 photos, then the folder's other files. Group headings appear when a folder
-holds more than one kind of item.
+holds more than one kind of item or a [favorite](#favorites).
 Subfolders appear as wide tiles, two to a row on a phone, that show their
 backdrop, their poster when they have no backdrop, or a folder icon when they
 have neither. Once you have started anything in a folder, including in the
@@ -94,6 +94,20 @@ you stopped part way through, most recent first, with the folder each one is in.
 one plays it from where you stopped. A video opens over its folder, and closing
 the player returns to the folder where you opened it; an audio file opens its
 folder and plays in the global audio player.
+
+## Favorites
+
+**Add favorite**, in the [**More actions** menu](#details) of a file or folder,
+marks it with a heart. The photo viewer, and on a computer the video player,
+has a heart button for it at the top. The open folder lists what you marked in
+it under **Favorites**, above its other groups. Each favorite also stays in its
+usual place below, and playback keeps its order: a favorite plays among the
+folder's other files, ordered by name. **Remove favorite**, in the same places,
+takes the mark away.
+
+Favorites belong to your account, and each folder lists only its own; no page
+gathers those of every folder. A file or folder that is renamed or moved on
+disk loses its mark.
 
 ## Scanning and artwork
 
@@ -156,8 +170,10 @@ videos, and Back or Esc closes the player.
 
 At the top right of the video player, **Play as audio** closes the player and
 continues the video's sound in the global audio player from the same moment,
-with the folder's other videos queued after it as sound. **More actions** beside it
-holds [**Details**](#details) and **Delete**.
+with the folder's other videos queued after it as sound. On a computer, the heart
+beside it marks the video as a [favorite](#favorites); on a phone, **More
+actions** does. **More actions** also holds [**Details**](#details) and
+**Delete**.
 
 On Android and on iPhone or iPad, **Background playback** along the bottom of
 the video is on unless you turn it off, and the choice is kept for your
@@ -221,7 +237,7 @@ the next video or photo, or closes when there is none.
 Deleting moves the file or folder into `.kikoto-trash/records` in the record
 root, under a folder named for the time and the item, with its folders inside
 the root kept. A folder goes with everything in it, including files Record
-does not list. The progress of every account, the thumbnails, and the playback
+does not list. The progress and favorites of every account, the thumbnails, and the playback
 cache of the files removed go too, and those files leave the global audio
 player's queue. Files beside a deleted file, such as its subtitles, stay.
 Kikoto never empties the trash: to restore a file or folder, move it back and

@@ -70,6 +70,7 @@ export const recordsJapanese = {
       probingQueued: "メディア情報の読み取りを待機中",
     },
     sections: {
+      favorites: "お気に入り",
       continue: "続きを見る",
       folders: "フォルダー",
       videos: "動画",
@@ -100,6 +101,12 @@ export const recordsJapanese = {
       more: "その他の操作",
       moreFor: "{{name}} のその他の操作",
       listenTo: "{{name}} を音声として再生",
+    },
+    favorite: {
+      add: "お気に入りに追加",
+      remove: "お気に入りから削除",
+      marked: "お気に入り",
+      failed: "お気に入りを保存できませんでした。",
     },
     info: {
       action: "詳細",

@@ -93,6 +93,10 @@ func TestOpeningARecordFolderReadsItsPendingMediaDetails(t *testing.T) {
 	if err := srv.server.db.QueryRow(`SELECT id FROM record_folder WHERE name = 'trip'`).Scan(&folderID); err != nil {
 		t.Fatal(err)
 	}
+	// A favorite is in the response twice and still waits once.
+	if _, _, err := srv.server.recordStore.SetFavorite(context.Background(), 1, srv.ids["Day 1.mp4"], false, true); err != nil {
+		t.Fatal(err)
+	}
 	query := "?folderId=" + strconv.FormatInt(folderID, 10)
 	pending, durations := srv.listingDetails(t, query)
 	if pending != 2 || durations["Day 1.mp4"] != nil {

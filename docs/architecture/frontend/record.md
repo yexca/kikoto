@@ -48,7 +48,7 @@ pending, so the lengths and covers the server read meanwhile appear.
 Tiles show the server's thumbnails,
 falling back to an icon for a video and to the full image for a photo, and the
 folder's artwork images stay out of the photos. Group headings appear only when
-a folder contains more than one kind of item. Saved progress arrives with the
+a folder contains more than one kind of item or a favorite. Saved progress arrives with the
 folder listing; the positions the video player and the global player save
 during the visit overlay it, so tiles update without reading the folder again.
 A folder tile with any file played or started shows a bar along the foot of
@@ -65,6 +65,16 @@ in as many columns as fit, one on a phone. Rows show the same thumbnails,
 fallbacks, and progress bars as tiles, but fit a photo whole in its frame and
 give it a menu, and hold a video's **Play as audio** in the menu instead of a
 button of its own. The other files are rows in both views.
+
+A Favorites section above the others repeats the folder's favorite children,
+in the same view and through the same components (`RecordItems`); their own
+sections, the overlays' siblings, and the playback queue keep the folder's
+order. The hearts on tiles and rows follow the listing's `favorites` alone
+(`useRecordFavorites`), which the answer to a change replaces; changes are sent
+one at a time, and a listing that began before one keeps the newer favorites.
+When an item leaves the section with its menu button in focus, focus moves to
+the next control. A server that sends no `favorites` gets no favorite actions, and neither does
+Demo or an account without `favorites:write`.
 
 The Continue watching picker lists the viewer's unfinished videos and audio
 files in a popover on wide screens or a sheet on phones. It opens a video over
@@ -85,7 +95,9 @@ embedded text subtitles from playback info follow it.
 
 Both overlays place their file in its whole section through the siblings
 route, so the position, count, and previous and next files cover pages the
-folder has not read yet; until it answers, the listed files stand in. The
+folder has not read yet; until it answers, the listed files stand in, and a
+favorite past the pages read opens without a position. A file outside the
+listed folder, which only an edited address opens, offers no favorite action. The
 photo viewer steps through photos by button, arrow key, or touch swipe and
 shows each photo in the shared zoomable stage of the work file viewer. Both
 overlays are modal dialogs over authenticated asset routes; a record video that
@@ -124,10 +136,12 @@ of a work.
 Tiles clamp names to two lines, and rows to three, the file rows narrowed to a
 readable width; the overlays' header titles fold to one line and expand when
 selected. The full name lives in Details. The Record video player keeps its
-actions in a row under the stage: **Play as audio** and an action menu. That
-menu, one at the top of the photo viewer, one at the end of each row, and
-one beside each video and folder tile's name hold Details for every viewer and
-Delete for an account with `downloads:manage` (`recordItemActions`); the phone
+actions in its header: **Play as audio**, a favorite button except on a phone,
+where the name needs the room, and an action menu. That
+menu, one at the top of the photo viewer beside its favorite button, one at the
+end of each row, and one beside each video and folder tile's name hold Details
+for every viewer, the favorite action where no button offers it, and Delete for
+an account with `downloads:manage` (`recordItemActions`); the phone
 sheet names the item on up to three lines. Details is a dialog with the whole
 name and the path inside the record root, each copyable, and the listing's
 facts about the item; the open folder's heading opens it for that folder.

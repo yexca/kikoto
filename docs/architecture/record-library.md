@@ -245,6 +245,9 @@ The HTTP surface is under `/api/records`:
   `&section=<name>&after=<cursor>` returns that next page of one section. An
   unknown section is refused with `invalid_record_section` and a cursor the
   server did not hand out with `invalid_record_cursor`.
+  `favorites` holds all the children the viewer marked, as `folders`,
+  `videos`, `photos`, and `files` in the shape and order of the sections,
+  which list them too; a page of one section leaves it out.
 - `GET /api/records/assets/{id}/siblings` places an available video, photo,
   or audio file in its section: the `asset` with the viewer's progress, its
   `section`, its zero-based `index`, the section's `total`, and the
@@ -291,6 +294,14 @@ The HTTP surface is under `/api/records`:
   A write without a positive order is refused as `invalid_record_progress`,
   and one more than five minutes ahead of the server's clock is ordered by
   when the server receives it.
+- `PUT /api/records/assets/{id}/favorite` and `PUT
+  /api/records/folders/{id}/favorite` mark a file or folder a listing shows as
+  the viewer's favorite, or take the mark away, by the JSON body's `favorite`;
+  they need `favorites:write`. The answer names the folder the item is in as
+  `folderId`, 0 for the root, with that folder's `favorites` as the tree gives
+  them. A body without a boolean `favorite` is refused as
+  `invalid_record_favorite`. A mark changes the order of no section, sibling,
+  or queue, and the root folder and artwork images take none.
 - `DELETE /api/records/assets/{id}` moves an available record file to the
   trash for `downloads:manage` users and answers its `trashPath` relative to
   the record root; `DELETE /api/records/folders/{id}` moves a folder with

@@ -24,6 +24,7 @@ import {
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback } from "@/player/videoPlaybackModel";
 
+import { RecordFavoriteButton } from "./RecordFavorite";
 import { recordItemActions } from "./recordItemActions";
 import { RecordProgressTracker, resumePosition } from "./recordProgress";
 import { baseName } from "./recordsModel";
@@ -56,9 +57,11 @@ export function RecordMediaPlayer({
   autoResume,
   canSaveProgress,
   phone,
+  favorite,
   onStep,
   onListen,
   onBackgroundListen,
+  onFavorite,
   onInfo,
   onDelete,
   onClose,
@@ -66,7 +69,8 @@ export function RecordMediaPlayer({
 }: {
   asset: RecordAsset;
   subtitle?: RecordAsset;
-  index: number;
+  /** Null until the video's place in the folder is known. */
+  index: number | null;
   total: number;
   previousId: number | null;
   nextId: number | null;
@@ -77,11 +81,14 @@ export function RecordMediaPlayer({
   canSaveProgress: boolean;
   /** A phone layout, which leaves out the keyboard shortcut list. */
   phone: boolean;
+  favorite: boolean;
   onStep: (id: number) => void;
   /** Plays the video's sound in the global player from `position`; the player closes. */
   onListen: (position: number) => void;
   /** Plays the video's sound in the global player from `position` while the page is hidden; the player stays. */
   onBackgroundListen: (position: number) => void;
+  /** Marks the video as a favorite or takes the mark away; absent for a viewer who may not. */
+  onFavorite?: () => void;
   /** Shows the video's details, its whole name among them. */
   onInfo: () => void;
   /** Reviews deleting the video, which pauses; absent for a viewer who may not delete files. */
@@ -300,6 +307,8 @@ export function RecordMediaPlayer({
         >
           <Headphones className="h-5 w-5" />
         </Button>
+        {/* A phone's header has room for the name only without this button; its menu has the action. */}
+        {!phone && onFavorite && <RecordFavoriteButton favorite={favorite} onToggle={onFavorite} />}
         <ActionMenu
           sheet={phone}
           quiet
@@ -309,15 +318,17 @@ export function RecordMediaPlayer({
           triggerClassName="h-11 w-11"
           align="end"
           subject={{ title: asset.name }}
-          items={recordItemActions(
-            t,
+          items={recordItemActions(t, {
+            favorite,
+            onFavorite: phone ? onFavorite : undefined,
             onInfo,
-            onDelete &&
+            onDelete:
+              onDelete &&
               (() => {
                 stage.current?.pause();
                 onDelete();
               }),
-          )}
+          })}
         />
       </VideoPlayerHeader>
       {/* The stage fits both the width and the height, so the controls stay on screen. */}

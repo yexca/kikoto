@@ -119,6 +119,7 @@ func TestDemoStartupServesTheGeneratedRecordLibrary(t *testing.T) {
 		httptest.NewRequest(http.MethodPost, "/api/records/probes", nil),
 		httptest.NewRequest(http.MethodPost, "/api/records/root/initialize", strings.NewReader(`{"fresh":true}`)),
 		httptest.NewRequest(http.MethodPut, "/api/records/assets/"+id+"/progress", strings.NewReader(`{"positionSeconds":1}`)),
+		httptest.NewRequest(http.MethodPut, "/api/records/assets/"+id+"/favorite", strings.NewReader(`{"favorite":true}`)),
 		httptest.NewRequest(http.MethodDelete, "/api/records/assets/"+id+"?path=x", nil),
 	} {
 		response := httptest.NewRecorder()

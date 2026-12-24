@@ -121,7 +121,8 @@ func decorateRecordFolder(folder *record.Folder) {
 // it answers the folder's trail and the first page of every section; with
 // section it answers the page of that section after the cursor in after.
 // Either queues the listed files whose media details are pending and, while
-// any are, says how many in mediaDetailsPending.
+// any are, says how many in mediaDetailsPending. The answer without section
+// also carries the viewer's favorites among the folder's children.
 func (s *Server) listRecordTree(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requirePermission(w, r, "library:read")
 	if !ok {
@@ -156,7 +157,9 @@ func (s *Server) listRecordTree(w http.ResponseWriter, r *http.Request) {
 			}
 			listed = append(listed, page.Assets...)
 		}
-		response := map[string]any{"folderId": parent, "trail": view.Trail, "sections": sections}
+		decorateRecordFavorites(&view.Favorites)
+		listed = append(append(listed, view.Favorites.Videos...), view.Favorites.Files...)
+		response := map[string]any{"folderId": parent, "trail": view.Trail, "sections": sections, "favorites": view.Favorites}
 		if pending := s.queueRecordMediaDetails(listed); pending > 0 {
 			response["mediaDetailsPending"] = pending
 		}

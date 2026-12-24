@@ -20,6 +20,7 @@ import { assetURL, type RecordAsset, type RecordFolder, type RecordProgress } fr
 import { cn } from "@/lib/tailwindClassNames";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
+import { FavoriteMark } from "./RecordFavorite";
 import { recordItemActions } from "./recordItemActions";
 import { folderProgressCounts, watchedFraction, type FolderProgressCounts } from "./recordProgress";
 import { baseName, fileTypeLabel, formatFileSize, formatPlaybackTime } from "./recordsModel";
@@ -75,16 +76,29 @@ export function RecordSectionMore({
   );
 }
 
-export function RecordSection({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+/** A group of a folder's items; its heading comes and goes without drawing the items again. */
+export function RecordSection({
+  title,
+  count,
+  heading = true,
+  children,
+}: {
+  title: string;
+  count: number;
+  heading?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section aria-label={title} className="space-y-3">
-      <div className="flex items-center gap-3">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <Badge variant="secondary" className="tabular-nums">
-          {count}
-        </Badge>
-        <span className="h-px flex-1 bg-border" aria-hidden="true" />
-      </div>
+      {heading && (
+        <div className="flex items-center gap-3">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <Badge variant="secondary" className="tabular-nums">
+            {count}
+          </Badge>
+          <span className="h-px flex-1 bg-border" aria-hidden="true" />
+        </div>
+      )}
       {children}
     </section>
   );
@@ -134,12 +148,17 @@ export function WatchedBar({ fraction }: { fraction: number }) {
 
 export const RecordFolderTile = memo(function RecordFolderTile({
   folder,
+  favorite,
   onOpen,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   folder: RecordFolder;
+  favorite: boolean;
   onOpen: (folder: RecordFolder) => void;
+  /** Marks the folder as a favorite or takes the mark away; absent for a viewer who may not. */
+  onFavorite?: (folder: RecordFolder) => void;
   /** Shows the folder's details, its whole name among them. */
   onInfo: (folder: RecordFolder) => void;
   /** Reviews deleting the folder; absent for a viewer who may not delete files. */
@@ -174,7 +193,10 @@ export const RecordFolderTile = memo(function RecordFolderTile({
         {counts && <FolderProgressBar counts={counts} />}
       </span>
       <span className="min-w-0 px-0.5 pr-9">
-        <span className="line-clamp-2 break-words text-sm font-medium group-hover:text-primary">{folder.name}</span>
+        <span className="line-clamp-2 break-words text-sm font-medium group-hover:text-primary">
+          {favorite && <FavoriteMark />}
+          {folder.name}
+        </span>
         <span className="block text-xs text-muted-foreground">{t("records.itemCount", { count: items })}</span>
       </span>
     </button>
@@ -193,6 +215,8 @@ export const RecordFolderTile = memo(function RecordFolderTile({
               <RecordPicture src={cover} icon={<Folder className="h-5 w-5 text-primary/70" aria-hidden="true" />} />
             ),
           }}
+          favorite={favorite}
+          onFavorite={onFavorite && (() => onFavorite(folder))}
           onInfo={() => onInfo(folder)}
           onDelete={onDelete && (() => onDelete(folder))}
         />
@@ -255,21 +279,25 @@ export function RecordPicture({
 }
 
 /**
- * The More menu of a Record file or folder, which holds Details, for a viewer
- * who may delete files Delete, and with `onListen` a video's Play as audio. On
- * a phone it opens as a sheet that names the item it acts on.
+ * The More menu of a Record file or folder, with the actions its handlers
+ * give it (`recordItemActions`). On a phone it opens as a sheet that names the
+ * item it acts on.
  */
 export function RecordItemMenu({
   name,
   subject,
+  favorite,
   onListen,
+  onFavorite,
   onInfo,
   onDelete,
   triggerClassName = "h-9 w-9 text-muted-foreground",
 }: {
   name: string;
   subject: ActionMenuSubject;
+  favorite: boolean;
   onListen?: () => void;
+  onFavorite?: () => void;
   onInfo: () => void;
   onDelete?: () => void;
   triggerClassName?: string;
@@ -286,7 +314,7 @@ export function RecordItemMenu({
       buttonLabelClassName="hidden"
       triggerClassName={triggerClassName}
       subject={subject}
-      items={recordItemActions(t, onInfo, onDelete, onListen)}
+      items={recordItemActions(t, { favorite, onListen, onFavorite, onInfo, onDelete })}
     />
   );
 }
@@ -294,19 +322,24 @@ export function RecordItemMenu({
 export const RecordVideoTile = memo(function RecordVideoTile({
   video,
   progress,
+  favorite,
   caption,
   onOpen,
   onListen,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   video: RecordAsset;
   progress?: RecordProgress;
+  favorite: boolean;
   /** A muted line under the name, such as the folder a Continue watching tile comes from. */
   caption?: string;
   onOpen: (id: number) => void;
   /** Plays the video's sound in the global player from where it was left. */
   onListen?: (id: number) => void;
+  /** Marks the video as a favorite or takes the mark away; absent for a viewer who may not. */
+  onFavorite?: (video: RecordAsset) => void;
   /** Shows the video's details, its whole name among them. */
   onInfo: (video: RecordAsset) => void;
   /** Reviews deleting the video; absent for a viewer who may not delete files. */
@@ -361,7 +394,10 @@ export const RecordVideoTile = memo(function RecordVideoTile({
         {fraction !== null && <WatchedBar fraction={fraction} />}
       </span>
       <span className={cn("min-w-0 px-0.5", onListen ? "pr-14" : "pr-7")}>
-        <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">{title}</span>
+        <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">
+          {favorite && <FavoriteMark />}
+          {title}
+        </span>
         {caption && <span className="block truncate text-xs text-muted-foreground">{caption}</span>}
       </span>
     </button>
@@ -402,6 +438,8 @@ export const RecordVideoTile = memo(function RecordVideoTile({
                 />
               ),
             }}
+            favorite={favorite}
+            onFavorite={onFavorite && (() => onFavorite(video))}
             onInfo={() => onInfo(video)}
             onDelete={onDelete && (() => onDelete(video))}
             triggerClassName={plainTileAction}
@@ -414,9 +452,11 @@ export const RecordVideoTile = memo(function RecordVideoTile({
 
 export const RecordPhotoTile = memo(function RecordPhotoTile({
   photo,
+  favorite,
   onOpen,
 }: {
   photo: RecordAsset;
+  favorite: boolean;
   onOpen: (id: number) => void;
 }) {
   const title = baseName(photo.name);
@@ -427,7 +467,7 @@ export const RecordPhotoTile = memo(function RecordPhotoTile({
   return (
     <button
       type="button"
-      className={`group block aspect-square w-full overflow-hidden border bg-muted ${tileFocus}`}
+      className={`group relative block aspect-square w-full overflow-hidden border bg-muted ${tileFocus}`}
       title={title}
       onClick={() => onOpen(photo.id)}
     >
@@ -439,6 +479,9 @@ export const RecordPhotoTile = memo(function RecordPhotoTile({
         decoding="async"
         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
       />
+      {favorite && (
+        <FavoriteMark className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-background/85" />
+      )}
     </button>
   );
 });
@@ -478,19 +521,24 @@ function FileThumbnail({ file }: { file: RecordAsset }) {
 /**
  * A folder's files that are not tiles, one row each with its type and size.
  * Audio rows play in the global player and show how much was heard. A long
- * name wraps over up to three lines. Each row ends with a More menu holding
- * Details and, for a viewer who may delete files, Delete.
+ * name wraps over up to three lines. Each row ends with a More menu.
  */
 export const RecordFileList = memo(function RecordFileList({
   files,
   progress,
+  favorites,
   onPlay,
+  onFavorite,
   onInfo,
   onDelete,
 }: {
   files: readonly RecordAsset[];
   progress: ReadonlyMap<number, RecordProgress>;
+  /** The ids of the files marked as favorites. */
+  favorites: ReadonlySet<number>;
   onPlay: (id: number) => void;
+  /** Marks a file as a favorite or takes the mark away; absent for a viewer who may not. */
+  onFavorite?: (file: RecordAsset) => void;
   /** Shows a file's details, its whole name among them. */
   onInfo: (file: RecordAsset) => void;
   /** Reviews deleting a file; absent for a viewer who may not delete files. */
@@ -520,6 +568,7 @@ export const RecordFileList = memo(function RecordFileList({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="line-clamp-3 break-words text-sm font-medium leading-snug group-hover:text-primary [overflow-wrap:anywhere]">
+                {favorites.has(file.id) && <FavoriteMark />}
                 {file.name}
               </span>
               <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
@@ -570,6 +619,8 @@ export const RecordFileList = memo(function RecordFileList({
                   </span>
                 ),
               }}
+              favorite={favorites.has(file.id)}
+              onFavorite={onFavorite && (() => onFavorite(file))}
               onInfo={() => onInfo(file)}
               onDelete={onDelete && (() => onDelete(file))}
             />

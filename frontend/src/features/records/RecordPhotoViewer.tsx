@@ -9,6 +9,7 @@ import { type ImageZoom, ZoomableImage } from "@/components/zoomable-image";
 import { assetURL, type RecordAsset } from "@/lib/api";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
+import { RecordFavoriteButton } from "./RecordFavorite";
 import { recordItemActions } from "./recordItemActions";
 import { baseName } from "./recordsModel";
 
@@ -23,17 +24,23 @@ export function RecordPhotoViewer({
   total,
   previous,
   next,
+  favorite,
   onStep,
+  onFavorite,
   onInfo,
   onDelete,
   onClose,
 }: {
   photo: RecordAsset;
-  index: number;
+  /** Null until the photo's place in the folder is known. */
+  index: number | null;
   total: number;
   previous: RecordAsset | null;
   next: RecordAsset | null;
+  favorite: boolean;
   onStep: (id: number) => void;
+  /** Marks the photo as a favorite or takes the mark away; absent for a viewer who may not. */
+  onFavorite?: () => void;
   /** Shows the photo's details, its whole name among them. */
   onInfo: () => void;
   /** Reviews deleting the photo; absent for a viewer who may not delete files. */
@@ -80,7 +87,11 @@ export function RecordPhotoViewer({
         >
           <X className="h-5 w-5" />
         </Button>
-        <MediaOverlayTitle title={title} detail={t("records.photo.position", { current: index + 1, total })} />
+        <MediaOverlayTitle
+          title={title}
+          detail={index === null ? undefined : t("records.photo.position", { current: index + 1, total })}
+        />
+        {onFavorite && <RecordFavoriteButton favorite={favorite} onToggle={onFavorite} />}
         <ActionMenu
           sheet={sheet}
           quiet
@@ -90,7 +101,7 @@ export function RecordPhotoViewer({
           triggerClassName="h-11 w-11"
           align="end"
           subject={{ title: photo.name }}
-          items={recordItemActions(t, onInfo, onDelete)}
+          items={recordItemActions(t, { onInfo, onDelete })}
         />
       </div>
       <div className="relative flex min-h-0 flex-1 select-none">

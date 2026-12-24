@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import {
   api,
   type RecordActivity,
+  type RecordFavorites,
   type RecordFolder,
   type RecordRoot,
   type RecordSectionName,
@@ -39,6 +40,8 @@ export type RecordTreeState =
       /** The listed folder as the server names it; null at the root. */
       folder: RecordFolder | null;
       sections: RecordSections;
+      /** The folder's favorite children; null from a server without them. */
+      favorites: RecordFavorites | null;
     };
 
 type AnySection = RecordSectionState<{ id: number }>;
@@ -115,6 +118,8 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
   const generationRef = useRef(0);
   const inflightRef = useRef(new Set<string>());
   const wholeReadsRef = useRef(new Map<string, Promise<readonly { id: number }[] | null>>());
+  // The favorites the last change answered with; a read of that folder that began before it keeps them.
+  const changedFavoritesRef = useRef<{ folderId: number; favorites: RecordFavorites } | null>(null);
   const storedTrail = recordTrailFromState(historyState, folderId);
 
   useEffect(() => {
@@ -126,6 +131,7 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
     const readSoFar = refreshing ? current.sections : null;
     if (!refreshing) setTree({ status: "loading", folderId });
     let detailsPending = false;
+    const changedBefore = changedFavoritesRef.current;
     const load = async (signal: AbortSignal): Promise<RecordTreeState> => {
       const result = await api.listRecordTree(folderId || undefined, signal);
       detailsPending = (result.mediaDetailsPending ?? 0) > 0;
@@ -147,11 +153,17 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
         trail: result.trail.map(crumbFromFolder),
         folder: result.trail[result.trail.length - 1] ?? null,
         sections: sections as unknown as RecordSections,
+        favorites: result.favorites ?? null,
       };
     };
     return startLoad(load, {
       onSuccess: (state) => {
-        setTree(state);
+        const changed = changedFavoritesRef.current;
+        setTree(
+          changed && changed !== changedBefore && changed.folderId === folderId && state.status === "ready"
+            ? { ...state, favorites: changed.favorites }
+            : state,
+        );
         if (!refreshing) setDetailsRefreshFolder(detailsPending ? folderId : null);
       },
       onError: () => setTree({ status: "error", folderId }),
@@ -254,6 +266,14 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
     [folderId, updateSection],
   );
 
+  /** Shows the favorites of a folder as a change to them answered, while the folder is open. */
+  const showFavorites = useCallback((changedFolderId: number, favorites: RecordFavorites) => {
+    changedFavoritesRef.current = { folderId: changedFolderId, favorites };
+    setTree((current) =>
+      current.status === "ready" && current.folderId === changedFolderId ? { ...current, favorites } : current,
+    );
+  }, []);
+
   const listedTrail =
     tree.status === "ready" && tree.folderId === folderId && (folderId === 0 || tree.trail.length > 0)
       ? tree.trail
@@ -270,6 +290,7 @@ export function useRecordTree(folderId: number, historyState: unknown, enabled: 
     version: reloadToken,
     loadMore,
     readWhole,
+    showFavorites,
     reload: () => setReloadToken((value) => value + 1),
   };
 }

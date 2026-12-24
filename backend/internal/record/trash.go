@@ -167,6 +167,7 @@ func (s *Store) TrashFolder(ctx context.Context, id int64, expectedPath string, 
 			`DELETE FROM record_asset_progress WHERE asset_id IN (SELECT id FROM record_asset WHERE root_id=1 AND path_key>=?2 AND path_key<?3)`,
 			`DELETE FROM record_asset_state WHERE asset_id IN (SELECT id FROM record_asset WHERE root_id=1 AND path_key>=?2 AND path_key<?3)`,
 			`DELETE FROM record_asset WHERE root_id=1 AND path_key>=?2 AND path_key<?3`,
+			`DELETE FROM record_folder_state WHERE folder_id IN (SELECT id FROM record_folder WHERE root_id=1 AND (id=?1 OR (path_key>=?2 AND path_key<?3)))`,
 			`DELETE FROM record_folder WHERE root_id=1 AND (id=?1 OR (path_key>=?2 AND path_key<?3))`,
 		}, id, low, high)
 	})
