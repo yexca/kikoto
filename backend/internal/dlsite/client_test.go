@@ -646,10 +646,15 @@ func TestParseWorkCodesKeepsNestedSearchResults(t *testing.T) {
 	}
 }
 
-func TestParseMakerNameRemovesProfileSuffix(t *testing.T) {
-	raw := `<html><head><title>Example Circle サークルプロフィール | 作品一覧「DLsite 同人 - R18」</title></head></html>`
-	if got := parseMakerName(raw); got != "Example Circle" {
-		t.Fatalf("maker name = %q", got)
+func TestParseMakerNameReadsTheProfileName(t *testing.T) {
+	title := `<title>Example &amp; Circle / Example Label（エグザンプル） ブランドプロフィール | 作品一覧「DLsite」</title>`
+	for _, test := range []struct{ name, raw, want string }{
+		{"profile name", title + `<strong class="prof_maker_name">Example &amp; Circle / Example Label</strong>`, "Example & Circle / Example Label"},
+		{"title without a profile name", `<title>Example Circle サークルプロフィール | 作品一覧「DLsite 同人 - R18」</title>`, "Example Circle"},
+	} {
+		if got := parseMakerName(test.raw); got != test.want {
+			t.Errorf("%s: maker name = %q, want %q", test.name, got, test.want)
+		}
 	}
 }
 

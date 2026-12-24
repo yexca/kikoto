@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	makerNamePattern          = regexp.MustCompile(`(?is)<strong\b[^>]*\bclass=["'][^"']*\bprof_maker_name\b[^"']*["'][^>]*>(.*?)</strong>`)
 	titlePattern              = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	workLinkPattern           = regexp.MustCompile(`(?is)<a\b[^>]*\bhref=["'][^"']*/work/=/product_id/((?:RJ|BJ|VJ)[0-9]{5,8})\.html[^"']*["'][^>]*>`)
 	rankingEntryPattern       = regexp.MustCompile(`(?is)<(?:dl|li|div)\b[^>]*\bclass=["'][^"']*\bwork_1col\b[^"']*["'][^>]*>`)
@@ -68,7 +69,15 @@ func rankingText(raw string, limit int) string {
 	return text
 }
 
+// parseMakerName returns the name the profile shows for the maker. The page
+// title is the fallback: it adds the name's reading and the kind of profile,
+// and it can hold a " / " that is part of the name.
 func parseMakerName(rawHTML string) string {
+	if match := makerNamePattern.FindStringSubmatch(rawHTML); len(match) >= 2 {
+		if name := strings.Join(strings.Fields(html.UnescapeString(stripTags(match[1]))), " "); name != "" {
+			return name
+		}
+	}
 	match := titlePattern.FindStringSubmatch(rawHTML)
 	if len(match) < 2 {
 		return ""

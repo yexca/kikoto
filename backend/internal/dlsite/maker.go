@@ -75,6 +75,8 @@ func (c *Client) FetchMakerProfile(ctx context.Context, makerID string) (MakerPr
 	return c.FetchMakerCatalog(ctx, makerID, MakerCatalogOptions{Mode: "incremental"})
 }
 
+// FetchMakerCatalog reads the maker's catalog pages. It returns an error when a
+// page cannot be read, so a partial list never passes for the whole catalog.
 func (c *Client) FetchMakerCatalog(ctx context.Context, makerID string, options MakerCatalogOptions) (MakerProfile, error) {
 	makerID = strings.ToUpper(strings.TrimSpace(makerID))
 	if makerID == "" {
@@ -93,6 +95,11 @@ func (c *Client) FetchMakerCatalog(ctx context.Context, makerID string, options 
 			return profile, nil
 		}
 		lastErr = err
+		// The other site redirects every page of a maker it does not own to the
+		// maker's first page, which would pass for a complete catalog.
+		if !isMissingPage(err) {
+			break
+		}
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("no candidate sites for %s", makerID)
@@ -117,7 +124,7 @@ func (c *Client) fetchMakerCatalogFromSite(ctx context.Context, site string, mak
 		}
 		profile, err := c.fetchMakerProfilePageCandidates(ctx, site, makerID, page, languages)
 		if err != nil {
-			if page > 1 && len(state.allCodes) > 0 {
+			if page > 1 && isMissingPage(err) {
 				state.reachedEnd = true
 				break
 			}
@@ -153,6 +160,13 @@ func (c *Client) fetchMakerCatalogFromSite(ctx context.Context, site string, mak
 		}
 	}
 	return state.firstProfile, nil
+}
+
+// isMissingPage reports a 404, the only answer that says a listing has no such
+// page. Any other failure leaves the page unread.
+func isMissingPage(err error) bool {
+	var statusErr HTTPStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound
 }
 
 type makerCatalogPageState struct {
@@ -340,9 +354,7 @@ func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries
 		}
 		pageCodes, err := c.fetchMakerSeriesPage(ctx, series.TitleID, pageURL)
 		if err != nil {
-			// A page past the last one answers 404.
-			var statusErr HTTPStatusError
-			if page > 1 && errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
+			if page > 1 && isMissingPage(err) {
 				break
 			}
 			return nil, err

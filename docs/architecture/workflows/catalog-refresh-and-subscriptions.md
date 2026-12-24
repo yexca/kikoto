@@ -34,7 +34,12 @@ pull or manual refresh through the same catalog sync workflow.
 DLsite circle catalogs request newest-release order explicitly. The HTML
 parser isolates the result-list element from surrounding recommendations.
 Incremental pulls collect every unknown code on a page and stop at a page
-that adds no codes, within the catalog page limit.
+that adds no codes, within the catalog page limit. Only a `404` past the first
+page ends the listing: a page that fails in any other way fails the pull,
+which stores nothing and leaves the stored catalog as it is. The maker's other
+DLsite site is asked only when the first one answers `404`, because it
+redirects a later page to the maker's first page. The circle takes the name
+its profile shows, not the page title, which adds the name's reading.
 
 Every pull also reads each series the circle's profile lists, page by page,
 waiting the request delay before each request. A series that fails, or that

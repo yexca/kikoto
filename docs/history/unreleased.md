@@ -16,6 +16,15 @@
   series; it was skipped for good.
 - A work you put in a series by hand stays there after a circle refresh.
 - A circle refresh waits the request delay before each series page.
+- A circle refresh fails when DLsite does not return one of the catalog pages,
+  and keeps the stored catalog. It reported success: a full refresh marked the
+  works of the unread pages as missing on DLsite, and a first refresh left them
+  out for good. Run a full refresh on a circle that lacks works or shows such
+  marks.
+- A circle keeps its own name after a refresh. The refresh added the name's
+  reading or the words for "brand profile", or cut the name at a slash, until
+  the next metadata sync of one of its works. Refresh a circle to correct its
+  name.
 
 </details>
 

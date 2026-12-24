@@ -52,6 +52,42 @@ func TestMakerCatalogIncrementalReadsPastKnownWorks(t *testing.T) {
 	}
 }
 
+func TestMakerCatalogKeepsNoPartialListWhenAPageFails(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		failedPage int
+		status     int
+		want       []string
+	}{
+		{"past the last page", 2, http.StatusNotFound, []string{"RJ00000001"}},
+		{"server error", 2, http.StatusInternalServerError, nil},
+		{"rate limited", 2, http.StatusTooManyRequests, nil},
+		{"refused", 2, http.StatusForbidden, nil},
+		{"first page unread", 1, http.StatusInternalServerError, nil},
+		{"not on the first site", 1, http.StatusNotFound, []string{"RJ00000001"}},
+	} {
+		for _, mode := range []string{"incremental", "full"} {
+			t.Run(test.name+" "+mode, func(t *testing.T) {
+				client := DefaultEndpoints().NewClient(&http.Client{Transport: makerRoundTripper(func(request *http.Request) (int, string) {
+					page := 1
+					if _, suffix, paged := strings.Cut(request.URL.Path, "/page/"); paged {
+						_, _ = fmt.Sscan(suffix, &page)
+					}
+					// The other site lists its first page whatever page is asked.
+					if page == test.failedPage && strings.HasPrefix(request.URL.Path, "/maniax/") {
+						return test.status, ""
+					}
+					return http.StatusOK, `<div class="page_total">100</div>` + seriesWorkList(1)
+				})})
+				profile, err := client.FetchMakerCatalog(context.Background(), "RG00001", MakerCatalogOptions{Mode: mode, MaxPages: 5})
+				if !reflect.DeepEqual(profile.WorkCodes, test.want) || (err != nil) != (test.want == nil) {
+					t.Fatalf("catalog codes = %v, error = %v, want %v", profile.WorkCodes, err, test.want)
+				}
+			})
+		}
+	}
+}
+
 func TestParseWorkCodesStopsAtTheCatalogElementBoundary(t *testing.T) {
 	for _, test := range []struct {
 		name      string
