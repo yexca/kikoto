@@ -1,5 +1,15 @@
 import type { TFunction } from "i18next";
-import { AlertTriangle, Check, ChevronRight, Clapperboard, Folder, Info, Loader2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  Clapperboard,
+  Folder,
+  Info,
+  LayoutGrid,
+  List as ListIcon,
+  Loader2,
+} from "lucide-react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +21,7 @@ import { openWorkflowPath, workflowRunPath } from "@/lib/workflowLinks";
 
 import { RecordContinuePicker } from "./RecordContinuePicker";
 import type { RecordCrumb } from "./recordsLocation";
+import type { RecordViewMode } from "./recordViewMode";
 import type { RecordScanState } from "./useRecordScan";
 
 const crumbButton =
@@ -204,9 +215,29 @@ function RecordFolderHeading({ name, onInfo }: { name: string; onInfo?: () => vo
   );
 }
 
+/** Switches between the grid and the list view; it shows and names the view it switches to. */
+function RecordViewButton({
+  viewMode,
+  onChange,
+}: {
+  viewMode: RecordViewMode;
+  onChange: (viewMode: RecordViewMode) => void;
+}) {
+  const { t } = useTranslation();
+  const other = viewMode === "grid" ? "list" : "grid";
+  const label = t(other === "list" ? "collection.listView" : "collection.gridView");
+  const Icon = other === "list" ? ListIcon : LayoutGrid;
+  return (
+    <Button variant="toolbar" size="icon" aria-label={label} title={label} onClick={() => onChange(other)}>
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </Button>
+  );
+}
+
 /**
- * The header: one row with the breadcrumb on the left and scan status and
- * Continue watching on the right, and below the root the open folder's heading.
+ * The header: one row with the breadcrumb on the left and scan status, the
+ * view, and Continue watching on the right, and below the root the open
+ * folder's heading.
  */
 export function RecordsToolbar({
   trail,
@@ -214,6 +245,8 @@ export function RecordsToolbar({
   phone,
   canOpenRun,
   scan,
+  viewMode,
+  onViewModeChange,
   onOpenCrumb,
   onOpenContinue,
   onFolderInfo,
@@ -224,6 +257,8 @@ export function RecordsToolbar({
   /** Whether the account may open a workflow run on Workflows. */
   canOpenRun: boolean;
   scan: RecordScanState;
+  viewMode: RecordViewMode;
+  onViewModeChange: (viewMode: RecordViewMode) => void;
   onOpenCrumb: (index: number) => void;
   onOpenContinue: (video: RecordAsset) => void;
   /** Shows the open folder's details; absent at the root and until the folder's listing arrives. */
@@ -237,6 +272,7 @@ export function RecordsToolbar({
         <RecordBreadcrumb trail={trail} phone={phone} onOpenCrumb={onOpenCrumb} />
         <div className="flex shrink-0 items-center gap-2">
           <RecordScanStatus scan={scan} canOpenRun={canOpenRun} />
+          <RecordViewButton viewMode={viewMode} onChange={onViewModeChange} />
           <RecordContinuePicker assets={continueAssets} phone={phone} onOpen={onOpenContinue} />
         </div>
       </div>

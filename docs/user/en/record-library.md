@@ -75,6 +75,14 @@ the folder's other videos queued after it as sound. Thumbnails are made the firs
 folder shows them, so a large folder can take a moment the first time. The
 folder's artwork images stay hidden. A tile shows up to two lines of its name.
 
+**List view**, beside **Continue watching**, shows subfolders, videos, and
+photos as rows instead: a small picture, then the name on up to three lines
+over the number of items in a folder, a video's length, type, and size, or a
+photo's type, picture size, and file size. A phone shows one column and a wide
+screen several. **Play as audio** is in a video's **More actions** menu there.
+**Grid view**, in the same place, brings the tiles back, and the device
+remembers the choice.
+
 **Files** lists everything else in the folder, one row each with its name on up
 to three lines, its type, and its size: audio files with their length and a bar for how much you have heard,
 subtitles, metadata, and any other file. An audio file that carries cover art
@@ -190,13 +198,13 @@ out of the queue the player restores after a reload.
 
 Every file and folder has a **More actions** menu: at the top right of the
 video player, at the top of the photo viewer, at the end of each row under
-**Files**, and beside the name of each video and folder tile. On a phone it
-rises from the bottom of the screen and names the file or folder at its top, on
-up to three lines, with a video's length and size. Its **Details** shows the
-whole name and the path inside the record root, each with a copy button, and
-what Record knows about the item: a file's type, size, length, picture size,
-and subtitle file, or how many subfolders and files a folder holds. Photos have
-no menu in the grid; open one to reach it.
+**Files** and in the list view, and beside the name of each video and folder
+tile. On a phone it rises from the bottom of the screen and names the file or
+folder at its top, on up to three lines, with a video's length and size. Its
+**Details** shows the whole name and the path inside the record root, each with
+a copy button, and what Record knows about the item: a file's type, size,
+length, picture size, and subtitle file, or how many subfolders and files a
+folder holds. Photos have no menu in the grid view; open one to reach it.
 
 The video player and the photo viewer show the name on one line at the top;
 select it to show the whole name, and again to fold it back.

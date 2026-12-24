@@ -61,6 +61,17 @@
 </details>
 
 <details>
+<summary><strong>Record</strong></summary>
+
+- **List view**, beside **Continue watching**, shows subfolders, videos, and
+  photos as rows with a small picture, a longer name, and the type and size:
+  one column on a phone, several on a wide screen. A photo has its **More
+  actions** menu there, and the device remembers the view. The grid stays the
+  default.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - `make backend-mutation` changes one condition at a time in the named backend

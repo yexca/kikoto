@@ -31,11 +31,11 @@ above it saying the files are samples. It saves no progress, and its delete
 review ends in the read-only warning instead of the trash.
 
 The header row places the breadcrumb of the folders above the open one on the
-left and the inline workflow status and the Continue watching picker on the
-right; below the root, the open folder's name follows under it as a wrapping
-heading, with a Details button once the folder's listing arrives. It has no
-Scan or Refresh: a scan starts from Workflows or a trigger, or from the
-never-scanned empty page.
+left and the inline workflow status, the view button, and the Continue
+watching picker on the right; below the root, the open folder's name follows
+under it as a wrapping heading, with a Details button once the folder's listing
+arrives. It has no Scan or Refresh: a scan starts from Workflows or a trigger,
+or from the never-scanned empty page.
 The page follows the record workflows through the root's `activity`: while a
 scan or a media details run is queued or running, including one started
 elsewhere or before the page opened, it reads the root again, and the inline
@@ -57,6 +57,14 @@ progress, and the rest, each by its share of the folder's videos and audio
 files at any depth; its accessible name and tooltip give the three counts.
 A folder nothing in which has been started shows no bar. Folder counts change
 only when a listing is read again.
+
+The view button switches the subfolders, videos, and photos between the tile
+grid and rows (`RecordRows`), a device preference that starts as the grid. A
+row is a small picture, the name, a muted line of facts, and the item's menu,
+in as many columns as fit, one on a phone. Rows show the same thumbnails,
+fallbacks, and progress bars as tiles, but fit a photo whole in its frame and
+give it a menu, and hold a video's **Play as audio** in the menu instead of a
+button of its own. The other files are rows in both views.
 
 The Continue watching picker lists the viewer's unfinished videos and audio
 files in a popover on wide screens or a sheet on phones. It opens a video over
@@ -113,11 +121,11 @@ of a work.
 
 ## Item Menus and Details
 
-Tiles clamp names to two lines and file rows, which are narrowed to a readable
-width, to three; the overlays' header titles fold to one line and expand when
+Tiles clamp names to two lines, and rows to three, the file rows narrowed to a
+readable width; the overlays' header titles fold to one line and expand when
 selected. The full name lives in Details. The Record video player keeps its
 actions in a row under the stage: **Play as audio** and an action menu. That
-menu, one at the top of the photo viewer, one at the end of each file row, and
+menu, one at the top of the photo viewer, one at the end of each row, and
 one beside each video and folder tile's name hold Details for every viewer and
 Delete for an account with `downloads:manage` (`recordItemActions`); the phone
 sheet names the item on up to three lines. Details is a dialog with the whole

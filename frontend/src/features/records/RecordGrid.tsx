@@ -91,12 +91,12 @@ export function RecordSection({ title, count, children }: { title: string; count
 }
 
 /**
- * A folder tile's bar along the foot of its cover: the files played to the
+ * A folder's bar along the foot of its cover: the files played to the
  * end, then those part way, then the rest, each as its share of the folder's
  * videos and audio files. A share that is not empty stays visible however
  * small it is.
  */
-function FolderProgressBar({ counts }: { counts: FolderProgressCounts }) {
+export function FolderProgressBar({ counts }: { counts: FolderProgressCounts }) {
   const { t } = useTranslation();
   const label = t("records.folderProgress", counts);
   const share = (count: number) =>
@@ -110,6 +110,24 @@ function FolderProgressBar({ counts }: { counts: FolderProgressCounts }) {
     >
       <span className="block h-full shrink-0 bg-primary" style={share(counts.finished)} />
       <span className="block h-full shrink-0 bg-primary/40" style={share(counts.started)} />
+    </span>
+  );
+}
+
+/** A video's bar along the foot of its thumbnail: the share of it watched, 0 to 1. */
+export function WatchedBar({ fraction }: { fraction: number }) {
+  const { t } = useTranslation();
+  const percent = Math.round(fraction * 100);
+  return (
+    <span
+      role="progressbar"
+      aria-label={t("records.watchedShare", { percent })}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      className="absolute inset-x-0 bottom-0 h-1 bg-foreground/15"
+    >
+      <span className="block h-full bg-primary" style={{ width: `${fraction * 100}%` }} />
     </span>
   );
 }
@@ -172,9 +190,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
             title: folder.name,
             detail: t("records.itemCount", { count: items }),
             media: (
-              <MenuSubjectPicture src={cover}>
-                <Folder className="h-5 w-5 text-primary/70" aria-hidden="true" />
-              </MenuSubjectPicture>
+              <RecordPicture src={cover} icon={<Folder className="h-5 w-5 text-primary/70" aria-hidden="true" />} />
             ),
           }}
           onInfo={() => onInfo(folder)}
@@ -189,40 +205,71 @@ export const RecordFolderTile = memo(function RecordFolderTile({
 const plainTileAction =
   "h-6 w-6 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground";
 
-/** The small picture that names a file or folder at the top of its phone menu. */
-function MenuSubjectPicture({ src, children }: { src?: string; children: ReactNode }) {
-  const [failed, setFailed] = useState(false);
+/**
+ * A file or folder's small wide picture, at the start of its row in the list
+ * view and at the top of its phone menu: the first of `src` and
+ * `fallbackSrc` that loads, or `icon`.
+ */
+export function RecordPicture({
+  src,
+  fallbackSrc,
+  icon,
+  whole = false,
+  className = "w-16",
+  children,
+}: {
+  src?: string;
+  fallbackSrc?: string;
+  icon: ReactNode;
+  /** Fits the whole picture inside instead of filling the frame. */
+  whole?: boolean;
+  /** Sets the width; the height follows. */
+  className?: string;
+  /** Drawn over the picture, such as a progress bar. */
+  children?: ReactNode;
+}) {
+  const [failures, setFailures] = useState(0);
+  const source = [src, fallbackSrc].filter(Boolean)[failures];
   return (
-    <span className="grid aspect-video w-16 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted">
-      {src && !failed ? (
+    <span
+      className={cn(
+        "relative grid aspect-video shrink-0 place-items-center overflow-hidden rounded-md border bg-muted",
+        className,
+      )}
+    >
+      {source ? (
         <img
-          src={assetURL(src)}
+          src={assetURL(source)}
           alt=""
+          loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
+          onError={() => setFailures((count) => count + 1)}
+          className={cn("absolute inset-0 h-full w-full", whole ? "object-contain" : "object-cover")}
         />
       ) : (
-        children
+        icon
       )}
+      {children}
     </span>
   );
 }
 
 /**
- * The More menu of a Record file row, video tile, or folder tile, which holds
- * Details and, for a viewer who may delete files, Delete. On a phone it opens
- * as a sheet that names the item it acts on.
+ * The More menu of a Record file or folder, which holds Details, for a viewer
+ * who may delete files Delete, and with `onListen` a video's Play as audio. On
+ * a phone it opens as a sheet that names the item it acts on.
  */
-function RecordItemMenu({
+export function RecordItemMenu({
   name,
   subject,
+  onListen,
   onInfo,
   onDelete,
   triggerClassName = "h-9 w-9 text-muted-foreground",
 }: {
   name: string;
   subject: ActionMenuSubject;
+  onListen?: () => void;
   onInfo: () => void;
   onDelete?: () => void;
   triggerClassName?: string;
@@ -239,7 +286,7 @@ function RecordItemMenu({
       buttonLabelClassName="hidden"
       triggerClassName={triggerClassName}
       subject={subject}
-      items={recordItemActions(t, onInfo, onDelete)}
+      items={recordItemActions(t, onInfo, onDelete, onListen)}
     />
   );
 }
@@ -311,18 +358,7 @@ export const RecordVideoTile = memo(function RecordVideoTile({
             {t("records.watched")}
           </span>
         ) : null}
-        {fraction !== null && (
-          <span
-            role="progressbar"
-            aria-label={t("records.watchedShare", { percent: Math.round(fraction * 100) })}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(fraction * 100)}
-            className="absolute inset-x-0 bottom-0 h-1 bg-foreground/15"
-          >
-            <span className="block h-full bg-primary" style={{ width: `${fraction * 100}%` }} />
-          </span>
-        )}
+        {fraction !== null && <WatchedBar fraction={fraction} />}
       </span>
       <span className={cn("min-w-0 px-0.5", onListen ? "pr-14" : "pr-7")}>
         <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">{title}</span>
@@ -360,9 +396,10 @@ export const RecordVideoTile = memo(function RecordVideoTile({
                 .filter(Boolean)
                 .join(" · "),
               media: (
-                <MenuSubjectPicture src={video.thumbnailUrl}>
-                  <Video className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />
-                </MenuSubjectPicture>
+                <RecordPicture
+                  src={video.thumbnailUrl}
+                  icon={<Video className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />}
+                />
               ),
             }}
             onInfo={() => onInfo(video)}

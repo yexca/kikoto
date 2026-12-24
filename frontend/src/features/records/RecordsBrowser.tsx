@@ -21,6 +21,7 @@ import {
 import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
+import { RecordFolderRows, RecordPhotoRows, RecordVideoRows } from "./RecordRows";
 import { RecordEmptyNotice, RecordLoading, RecordRetryNotice, RecordSetupNotice } from "./RecordStates";
 import { RecordsToolbar } from "./RecordsToolbar";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./recordsLocation";
 import { recordPlayerTrack, recordTrackLocationId } from "./recordPlayerTrack";
 import { resumePosition } from "./recordProgress";
+import { useRecordViewMode } from "./recordViewMode";
 import { crumbFromFolder, siblingIds } from "./recordsModel";
 import { useRecordRoot, useRecordSiblings, useRecordTree } from "./useRecordLibrary";
 import { useRecordContinue, useRecordProgress } from "./useRecordProgress";
@@ -62,6 +64,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const auth = useAuth();
   const { t } = useTranslation();
   const phone = useMobileNavigationLayout();
+  const [viewMode, setViewMode] = useRecordViewMode();
   const demo = auth.demoMode;
   const canScan = auth.hasPermission("library:write");
   const canOpenRun = auth.hasPermission("workflows:run");
@@ -349,43 +352,74 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     ) : null;
   };
 
-  const foldersGrid = sections && sections.folders.total > 0 && (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
-      {sections.folders.items.map((folder) => (
-        <RecordFolderTile
-          key={folder.id}
-          folder={folder}
-          onOpen={openFolder}
-          onInfo={inspectFolder}
-          onDelete={canDelete ? reviewFolderDelete : undefined}
-        />
-      ))}
-    </div>
-  );
+  const asList = viewMode === "list";
+  const deleteAsset = canDelete ? reviewDelete : undefined;
+  const deleteFolder = canDelete ? reviewFolderDelete : undefined;
 
-  const videosGrid = sections && sections.videos.total > 0 && (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
-      {sections.videos.items.map((video) => (
-        <RecordVideoTile
-          key={video.id}
-          video={video}
-          progress={progress.get(video.id)}
-          onOpen={openVideo}
-          onListen={listenToVideoTile}
-          onInfo={inspectAsset}
-          onDelete={canDelete ? reviewDelete : undefined}
-        />
-      ))}
-    </div>
-  );
+  const folderItems =
+    sections &&
+    sections.folders.total > 0 &&
+    (asList ? (
+      <RecordFolderRows
+        folders={sections.folders.items}
+        onOpen={openFolder}
+        onInfo={inspectFolder}
+        onDelete={deleteFolder}
+      />
+    ) : (
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
+        {sections.folders.items.map((folder) => (
+          <RecordFolderTile
+            key={folder.id}
+            folder={folder}
+            onOpen={openFolder}
+            onInfo={inspectFolder}
+            onDelete={deleteFolder}
+          />
+        ))}
+      </div>
+    ));
 
-  const photosGrid = sections && sections.photos.total > 0 && (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-      {sections.photos.items.map((photo) => (
-        <RecordPhotoTile key={photo.id} photo={photo} onOpen={openPhoto} />
-      ))}
-    </div>
-  );
+  const videoItems =
+    sections &&
+    sections.videos.total > 0 &&
+    (asList ? (
+      <RecordVideoRows
+        videos={sections.videos.items}
+        progress={progress}
+        onOpen={openVideo}
+        onListen={listenToVideoTile}
+        onInfo={inspectAsset}
+        onDelete={deleteAsset}
+      />
+    ) : (
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
+        {sections.videos.items.map((video) => (
+          <RecordVideoTile
+            key={video.id}
+            video={video}
+            progress={progress.get(video.id)}
+            onOpen={openVideo}
+            onListen={listenToVideoTile}
+            onInfo={inspectAsset}
+            onDelete={deleteAsset}
+          />
+        ))}
+      </div>
+    ));
+
+  const photoItems =
+    sections &&
+    sections.photos.total > 0 &&
+    (asList ? (
+      <RecordPhotoRows photos={sections.photos.items} onOpen={openPhoto} onInfo={inspectAsset} onDelete={deleteAsset} />
+    ) : (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        {sections.photos.items.map((photo) => (
+          <RecordPhotoTile key={photo.id} photo={photo} onOpen={openPhoto} />
+        ))}
+      </div>
+    ));
 
   const filesList = sections && sections.files.total > 0 && (
     <RecordFileList
@@ -393,7 +427,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
       progress={progress}
       onPlay={playAudio}
       onInfo={inspectAsset}
-      onDelete={canDelete ? reviewDelete : undefined}
+      onDelete={deleteAsset}
     />
   );
 
@@ -414,6 +448,8 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         phone={phone}
         canOpenRun={canOpenRun}
         scan={scan.state}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
         onOpenCrumb={openCrumb}
         onOpenContinue={openContinue}
         onFolderInfo={listedFolder ? () => inspectFolder(listedFolder) : undefined}
@@ -436,39 +472,39 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         />
       ) : (
         <div className="space-y-8">
-          {foldersGrid &&
+          {folderItems &&
             (showSectionHeadings ? (
               <RecordSection title={t("records.sections.folders")} count={sections.folders.total}>
-                {foldersGrid}
+                {folderItems}
                 {more("folders")}
               </RecordSection>
             ) : (
               <>
-                {foldersGrid}
+                {folderItems}
                 {more("folders")}
               </>
             ))}
-          {videosGrid &&
+          {videoItems &&
             (showSectionHeadings ? (
               <RecordSection title={t("records.sections.videos")} count={sections.videos.total}>
-                {videosGrid}
+                {videoItems}
                 {more("videos")}
               </RecordSection>
             ) : (
               <>
-                {videosGrid}
+                {videoItems}
                 {more("videos")}
               </>
             ))}
-          {photosGrid &&
+          {photoItems &&
             (showSectionHeadings ? (
               <RecordSection title={t("records.sections.photos")} count={sections.photos.total}>
-                {photosGrid}
+                {photoItems}
                 {more("photos")}
               </RecordSection>
             ) : (
               <>
-                {photosGrid}
+                {photoItems}
                 {more("photos")}
               </>
             ))}

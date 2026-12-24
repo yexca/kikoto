@@ -206,6 +206,37 @@ test("a Record video tile plays its sound in the global player from where the vi
   await expect.poll(() => audioTime(page)).toBeGreaterThan(60);
 });
 
+test("the Record list view stays after a reload, and its menus play a video's sound and show a photo's details @desktop", async ({
+  page,
+}) => {
+  const photo: RecordAsset = {
+    id: 3,
+    folderId: 0,
+    name: "Beach.png",
+    relativePath: "Beach.png",
+    kind: "image",
+    mimeType: "image/png",
+    availability: "available",
+    thumbnailUrl: "/api/records/assets/3/thumbnail?v=1",
+  };
+  await mockRecordLibrary(page, [clip, photo]);
+  await page.goto("/records");
+  await page.getByRole("button", { name: "List view", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Grid view", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "More actions for Beach.png", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "Details" });
+  await expect(details.getByText("Beach.png", { exact: true }).first()).toBeVisible();
+  await details.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByRole("button", { name: "More actions for Example clip.mp4", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Play as audio", exact: true }).click();
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(60);
+});
+
 test("a Record video continues from its saved position, retries as a conversion, and saves where it stopped @desktop", async ({
   page,
 }) => {
