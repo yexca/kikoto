@@ -28,6 +28,7 @@
     "PUT /api/availability-watch": 1,
     "POST /api/availability-watch/fetch": 1,
     "POST /api/availability-watch/run": 1,
+    "PUT /api/availability-watch/schedule": 2,
     "POST /api/availability-watch/targets": 1,
     "PUT /api/availability-watch/targets": 1,
     "POST /api/availability-watch/targets/clean-up": 1,

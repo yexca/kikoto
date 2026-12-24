@@ -176,7 +176,7 @@ func (s *Server) normalizeSystemWorkflowTriggerConfig(
 func (s *Server) storedWorkflowTriggerPermissions(ctx context.Context, definition workflowDefinitionRecord, trigger workflowTriggerRecord) []string {
 	permissions := []string{"workflows:run"}
 	switch definition.Code {
-	case "local_library_scan", localMediaIndexWorkflowCode, "metadata_sync", creatorSubscriptionWorkflowCode,
+	case "local_library_scan", localMediaIndexWorkflowCode, "metadata_sync", creatorSubscriptionWorkflowCode, availabilityWatchWorkflowCode,
 		ranking.DLsiteWorkflowCode, ranking.RemoteWorkflowCode:
 		return append(permissions, "metadata:sync")
 	case sourcePresenceCheckWorkflowCode:
@@ -216,7 +216,7 @@ func systemWorkflowSupportsConfigurableTriggers(code string) bool {
 // their dispatchers, planned from the ranking lists.
 func scheduledSystemWorkflowCodes() []string {
 	return []string{
-		creatorSubscriptionWorkflowCode, "local_library_scan", localMediaIndexWorkflowCode, sourcePresenceCheckWorkflowCode,
+		creatorSubscriptionWorkflowCode, availabilityWatchWorkflowCode, "local_library_scan", localMediaIndexWorkflowCode, sourcePresenceCheckWorkflowCode,
 		"metadata_sync", ranking.DLsiteWorkflowCode, ranking.RemoteWorkflowCode, recordScanWorkflowCode, recordProbeWorkflowCode,
 	}
 }
@@ -377,7 +377,7 @@ func (s *Server) dispatchDueSystemWorkflowTrigger(ctx context.Context, definitio
 	if ranking.IsWorkflowCode(definition.Code) {
 		return s.rankings.Dispatch(ctx, definition.Code, trigger.ID)
 	}
-	if !systemWorkflowSupportsConfigurableTriggers(definition.Code) && definition.Code != creatorSubscriptionWorkflowCode {
+	if !systemWorkflowSupportsConfigurableTriggers(definition.Code) && !hasDiscoverSchedule(definition.Code) {
 		return s.disableInvalidWorkflowTrigger(ctx, trigger.ID, "system workflow schedule is not supported")
 	}
 	schedule, err := validateWorkflowIntervalSchedule(trigger.ScheduleJSON)
@@ -385,6 +385,11 @@ func (s *Server) dispatchDueSystemWorkflowTrigger(ctx context.Context, definitio
 		return s.disableInvalidWorkflowTrigger(ctx, trigger.ID, err.Error())
 	}
 	now := time.Now().UTC()
+	if definition.Code == availabilityWatchWorkflowCode {
+		if waiting, err := s.postponeAvailabilityWatchTrigger(ctx, trigger.ID, now); err != nil || waiting {
+			return err
+		}
+	}
 	nextRunAt := formatWorkflowTimestamp(now.Add(time.Duration(schedule.IntervalMinutes) * time.Minute))
 	var active int
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM workflow_run WHERE trigger_id = ? AND status IN ('queued', 'running')", trigger.ID).Scan(&active); err != nil {
@@ -488,6 +493,8 @@ func (s *Server) dispatchSystemWorkflowTrigger(ctx context.Context, definition w
 	switch definition.Code {
 	case creatorSubscriptionWorkflowCode:
 		return s.executeCreatorSubscriptionSystemTrigger(ctx, trigger, triggerType, triggerReason)
+	case availabilityWatchWorkflowCode:
+		return s.executeAvailabilityWatchSystemTrigger(ctx, trigger, triggerType, triggerReason)
 	case "local_library_scan":
 		return s.executeLocalLibrarySystemTrigger(ctx, trigger, triggerType, triggerReason)
 	case localMediaIndexWorkflowCode:
@@ -538,7 +545,7 @@ func (s *Server) executeMetadataSystemTrigger(ctx context.Context, trigger workf
 
 func systemWorkflowTriggerIsAsync(code string) bool {
 	switch code {
-	case creatorSubscriptionWorkflowCode, "local_library_scan", localMediaIndexWorkflowCode, sourcePresenceCheckWorkflowCode, "metadata_sync",
+	case creatorSubscriptionWorkflowCode, availabilityWatchWorkflowCode, "local_library_scan", localMediaIndexWorkflowCode, sourcePresenceCheckWorkflowCode, "metadata_sync",
 		recordScanWorkflowCode, recordProbeWorkflowCode:
 		return true
 	default:

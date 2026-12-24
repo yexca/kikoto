@@ -5,10 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Creator subscriptions record which circles, series, and voice actors an
@@ -694,109 +695,22 @@ func (s *Server) loadCreatorSubscriptions(ctx context.Context, where string, arg
 	return result, rows.Err()
 }
 
-// The schedule is the fixed interval trigger of the subscription refresh
-// workflow. Its options live in the trigger configuration.
-
-type creatorSubscriptionScheduleConfig struct {
+// creatorSubscriptionSchedule is the interval schedule of the subscription
+// refresh.
+type creatorSubscriptionSchedule struct {
+	workflow.IntervalSchedule
+	// AvailabilityWatch is whether Availability Watch checks on its own
+	// schedule. Clients of API level 1 show it as an option of this one.
 	AvailabilityWatch bool `json:"availabilityWatch"`
 }
 
-type creatorSubscriptionSchedule struct {
-	Enabled           bool    `json:"enabled"`
-	IntervalHours     int     `json:"intervalHours"`
-	AvailabilityWatch bool    `json:"availabilityWatch"`
-	NextRunAt         *string `json:"nextRunAt"`
-	LastRunAt         *string `json:"lastRunAt"`
-	LastSuccessAt     *string `json:"lastSuccessAt"`
-	LastError         string  `json:"lastError"`
-	LatestRun         *struct {
-		ID     int64  `json:"id"`
-		Status string `json:"status"`
-	} `json:"latestRun"`
-	triggerID int64
-}
-
-const (
-	creatorSubscriptionMinIntervalHours     = 1
-	creatorSubscriptionMaxIntervalHours     = 168
-	creatorSubscriptionDefaultIntervalHours = 24
-)
-
 func (s *Server) loadCreatorSubscriptionSchedule(ctx context.Context) (creatorSubscriptionSchedule, error) {
-	schedule := creatorSubscriptionSchedule{IntervalHours: creatorSubscriptionDefaultIntervalHours}
-	var scheduleJSON, configJSON string
-	var nextRunAt, lastRunAt, lastSuccessAt sql.NullString
-	err := s.db.QueryRowContext(ctx, `
-		SELECT trigger.id, trigger.enabled, trigger.schedule_json, trigger.config_json,
-			trigger.next_run_at, trigger.last_run_at, trigger.last_success_at, trigger.last_error_message
-		FROM workflow_trigger AS trigger
-		INNER JOIN workflow_definition AS definition ON definition.id = trigger.workflow_definition_id
-		WHERE definition.code = ? AND trigger.trigger_type = 'schedule'
-		ORDER BY trigger.id
-		LIMIT 1
-	`, creatorSubscriptionWorkflowCode).Scan(&schedule.triggerID, &schedule.Enabled, &scheduleJSON, &configJSON,
-		&nextRunAt, &lastRunAt, &lastSuccessAt, &schedule.LastError)
-	if errors.Is(err, sql.ErrNoRows) {
-		return schedule, nil
-	}
+	refresh, err := s.workflowStore.IntervalSchedule(ctx, creatorSubscriptionWorkflowCode)
 	if err != nil {
-		return schedule, err
+		return creatorSubscriptionSchedule{}, err
 	}
-	var interval workflowIntervalSchedule
-	if json.Unmarshal([]byte(scheduleJSON), &interval) == nil && interval.IntervalMinutes > 0 {
-		schedule.IntervalHours = max(creatorSubscriptionMinIntervalHours, (interval.IntervalMinutes+59)/60)
-	}
-	var config creatorSubscriptionScheduleConfig
-	if json.Unmarshal([]byte(configJSON), &config) == nil {
-		schedule.AvailabilityWatch = config.AvailabilityWatch
-	}
-	if nextRunAt.Valid && schedule.Enabled {
-		schedule.NextRunAt = &nextRunAt.String
-	}
-	if lastRunAt.Valid {
-		schedule.LastRunAt = &lastRunAt.String
-	}
-	if lastSuccessAt.Valid {
-		schedule.LastSuccessAt = &lastSuccessAt.String
-	}
-	var latest struct {
-		ID     int64  `json:"id"`
-		Status string `json:"status"`
-	}
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, status FROM workflow_run WHERE workflow_code = ? ORDER BY id DESC LIMIT 1
-	`, creatorSubscriptionWorkflowCode).Scan(&latest.ID, &latest.Status)
-	if err == nil {
-		schedule.LatestRun = &latest
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return schedule, err
-	}
-	return schedule, nil
-}
-
-// ensureCreatorSubscriptionSchedule keeps the fixed schedule present and
-// plans its first run after startup, since the migration cannot know when the
-// server starts.
-func (s *Server) ensureCreatorSubscriptionSchedule(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO workflow_trigger (workflow_definition_id, trigger_type, display_name, enabled, schedule_json, config_json)
-		SELECT definition.id, 'schedule', 'Subscription refresh', 1, ?, ?
-		FROM workflow_definition AS definition
-		WHERE definition.code = ? AND NOT EXISTS (
-			SELECT 1 FROM workflow_trigger AS trigger WHERE trigger.workflow_definition_id = definition.id
-		)
-	`, mustJSON(workflowIntervalSchedule{IntervalMinutes: creatorSubscriptionDefaultIntervalHours * 60}),
-		mustJSON(creatorSubscriptionScheduleConfig{AvailabilityWatch: true}), creatorSubscriptionWorkflowCode); err != nil {
-		return err
-	}
-	schedule, err := s.loadCreatorSubscriptionSchedule(ctx)
-	if err != nil || schedule.triggerID == 0 || !schedule.Enabled {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `
-		UPDATE workflow_trigger SET next_run_at = ? WHERE id = ? AND enabled = 1 AND next_run_at IS NULL
-	`, formatWorkflowTimestamp(time.Now().UTC().Add(time.Duration(schedule.IntervalHours)*time.Hour)), schedule.triggerID)
-	return err
+	watch, err := s.workflowStore.IntervalSchedule(ctx, availabilityWatchWorkflowCode)
+	return creatorSubscriptionSchedule{IntervalSchedule: refresh, AvailabilityWatch: watch.Enabled}, err
 }
 
 func (s *Server) updateCreatorSubscriptionSchedule(w http.ResponseWriter, r *http.Request) {
@@ -804,48 +718,22 @@ func (s *Server) updateCreatorSubscriptionSchedule(w http.ResponseWriter, r *htt
 		return
 	}
 	var payload struct {
-		Enabled           *bool `json:"enabled"`
-		IntervalHours     *int  `json:"intervalHours"`
+		workflow.IntervalScheduleChange
 		AvailabilityWatch *bool `json:"availabilityWatch"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid JSON body", false)
+	if !decodeIntervalScheduleChange(w, r, &payload, &payload.IntervalScheduleChange) {
 		return
 	}
-	current, err := s.loadCreatorSubscriptionSchedule(r.Context())
-	if err != nil {
-		writeError(w, err)
+	if _, err := s.workflowStore.UpdateIntervalSchedule(r.Context(), creatorSubscriptionWorkflowCode, payload.IntervalScheduleChange); err != nil {
+		writeIntervalScheduleError(w, err)
 		return
-	}
-	if current.triggerID == 0 {
-		writeAPIError(w, http.StatusConflict, "conflict", "the subscription schedule is unavailable", false)
-		return
-	}
-	enabled, interval, watch := current.Enabled, current.IntervalHours, current.AvailabilityWatch
-	if payload.Enabled != nil {
-		enabled = *payload.Enabled
-	}
-	if payload.IntervalHours != nil {
-		interval = *payload.IntervalHours
 	}
 	if payload.AvailabilityWatch != nil {
-		watch = *payload.AvailabilityWatch
-	}
-	if interval < creatorSubscriptionMinIntervalHours || interval > creatorSubscriptionMaxIntervalHours {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("intervalHours must be between %d and %d", creatorSubscriptionMinIntervalHours, creatorSubscriptionMaxIntervalHours), false)
-		return
-	}
-	var nextRunAt any
-	if enabled {
-		nextRunAt = formatWorkflowTimestamp(time.Now().UTC().Add(time.Duration(interval) * time.Hour))
-	}
-	if _, err := s.db.ExecContext(r.Context(), `
-		UPDATE workflow_trigger
-		SET enabled = ?, schedule_json = ?, config_json = ?, next_run_at = ?, last_error_message = '', updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, enabled, mustJSON(workflowIntervalSchedule{IntervalMinutes: interval * 60}), mustJSON(creatorSubscriptionScheduleConfig{AvailabilityWatch: watch}), nextRunAt, current.triggerID); err != nil {
-		writeError(w, err)
-		return
+		change := workflow.IntervalScheduleChange{Enabled: payload.AvailabilityWatch}
+		if _, err := s.workflowStore.UpdateIntervalSchedule(r.Context(), availabilityWatchWorkflowCode, change); err != nil {
+			writeIntervalScheduleError(w, err)
+			return
+		}
 	}
 	schedule, err := s.loadCreatorSubscriptionSchedule(r.Context())
 	if err != nil {
@@ -860,12 +748,7 @@ func (s *Server) runCreatorSubscriptionRefresh(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	schedule, err := s.loadCreatorSubscriptionSchedule(r.Context())
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	result, err := s.enqueueCreatorSubscriptionRefresh(r.Context(), workflowRunTrigger{Type: "manual", Reason: "manual_run"}, actor.ID, schedule.AvailabilityWatch)
+	result, err := s.enqueueCreatorSubscriptionRefresh(r.Context(), workflowRunTrigger{Type: "manual", Reason: "manual_run"}, actor.ID)
 	if errors.Is(err, errCreatorSubscriptionRunActive) {
 		writeAPIError(w, http.StatusConflict, "conflict", err.Error(), false)
 		return
@@ -878,13 +761,7 @@ func (s *Server) runCreatorSubscriptionRefresh(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) executeCreatorSubscriptionSystemTrigger(ctx context.Context, trigger workflowTriggerRecord, triggerType, triggerReason string) (string, []string, error) {
-	var config creatorSubscriptionScheduleConfig
-	if strings.TrimSpace(trigger.ConfigJSON) != "" {
-		if err := json.Unmarshal([]byte(trigger.ConfigJSON), &config); err != nil {
-			return "", nil, fmt.Errorf("subscription refresh trigger config is invalid")
-		}
-	}
-	_, err := s.enqueueCreatorSubscriptionRefresh(ctx, workflowRunTrigger{Type: triggerType, Reason: triggerReason, ID: trigger.ID}, 0, config.AvailabilityWatch)
+	_, err := s.enqueueCreatorSubscriptionRefresh(ctx, workflowRunTrigger{Type: triggerType, Reason: triggerReason, ID: trigger.ID}, 0)
 	if errors.Is(err, errCreatorSubscriptionRunActive) {
 		return "succeeded", nil, nil
 	}

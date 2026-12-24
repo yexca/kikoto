@@ -301,16 +301,23 @@ nowhere left to show.
 Availability Watch is one instance-level system workflow with a shared
 monitoring pool, rather than one watch per user. It only monitors: a check
 reports which watched works a source offers and never tracks or
-fetches. Authorized users edit the pool of normalized work codes, and its one
-setting selects a compatible remote source or a DLTree source, or any source. A change to that setting records the user whose permissions govern
-the scheduled checks.
+fetches. Authorized users edit the pool of normalized work codes, and its
+settings select a compatible remote source or a DLTree source, or any source,
+and hold its schedule. A change to either records the user whose permissions
+govern the scheduled checks.
 
-It has no trigger of its own. The [subscription refresh](catalog-refresh-and-subscriptions.md#creator-subscriptions)
-queues it after each refresh while its Availability Watch option is on, using
-the account that last configured the watch, and Check now on the Discover
-page's Watch view queues it directly, for the whole pool or for listed
+It has one fixed interval trigger, like the
+[subscription refresh](catalog-refresh-and-subscriptions.md#creator-subscriptions):
+on or off, and an interval from 1 to 168 hours (24 by default), set with
+`PUT /api/availability-watch/schedule`. Startup plans its first run. A due
+check runs for the account that last configured the watch and is skipped while
+the pool has nothing to check. While a subscription refresh or another check
+is queued or running, it waits in steps of five minutes, so the works a
+refresh adds to the pool are in the check that follows. **Check now** on the
+Discover page queues a check directly, for the whole pool or for listed
 targets (`POST /api/availability-watch/run` with optional `targetIds`). The
-settings hold the source. The run lists show its runs and link to that page.
+run lists show its runs and link to that page; no page edits or deletes the
+trigger.
 Each execution snapshots the active targets it checks and records a normal
 workflow run, node runs (pool, family metadata, availability check, available
 works), and a durable job; only one check is queued or running at a time.
@@ -353,10 +360,9 @@ watch set to another source ignores the list. A list that changes while a
 check is queued or running is looked up when that check ends; the ones still
 to look up are kept in memory, so after a restart the next check covers them.
 
-Because a check refreshes DLsite metadata, the source setting, target
-edits, cleanup, and checks require `workflows:run` and `metadata:sync`. A check
-the subscription refresh queues re-checks the configuring account's
-permissions.
+Because a check refreshes DLsite metadata, the settings, target
+edits, cleanup, and checks require `workflows:run` and `metadata:sync`. A
+scheduled check re-checks the configuring account's permissions.
 
 A successful check that finds new available works creates a notification for
 every enabled account that holds `workflows:run`, which opens the Watch view

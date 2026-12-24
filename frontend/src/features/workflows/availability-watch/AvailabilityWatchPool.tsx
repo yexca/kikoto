@@ -17,7 +17,7 @@ import { WorkSectionHeading } from "@/components/work-collection/WorkSectionHead
 import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { formatRelativeTime, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
-import { useNow } from "@/features/workflows/useRunClock";
+import { useNow } from "@/hooks/useNow";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
 import { useArmedConfirm } from "@/hooks/useArmedConfirm";
 import { api, type AvailabilityWatch, type AvailabilityWatchTarget } from "@/lib/api";
@@ -363,7 +363,6 @@ export function AvailabilityWatchPool({
           {permissions?.manage && (
             <form className="flex w-full min-w-0 gap-2 sm:w-[28rem]" onSubmit={(event) => void add(event)}>
               <Input
-                fieldSize="sm"
                 className="min-w-0 flex-1 font-mono"
                 value={draft}
                 onChange={(event) => {
@@ -377,12 +376,7 @@ export function AvailabilityWatchPool({
                 autoComplete="off"
                 spellCheck={false}
               />
-              <Button
-                type="submit"
-                size="sm"
-                variant="outline"
-                disabled={adding || !parsed || parsed.codes.length === 0}
-              >
+              <Button type="submit" variant="outline" disabled={adding || !parsed || parsed.codes.length === 0}>
                 {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 {parsed && parsed.codes.length > 0
                   ? workflowCopy("watchView.addCount", { count: parsed.codes.length })
@@ -402,9 +396,8 @@ export function AvailabilityWatchPool({
             aria-hidden="true"
           />
           <Input
-            fieldSize="sm"
             type="search"
-            className="pl-8"
+            className="w-full pl-8"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={workflowCopy("watchView.searchPlaceholder")}
@@ -423,7 +416,6 @@ export function AvailabilityWatchPool({
         />
         {permissions && (
           <Button
-            size="sm"
             variant={selectionMode ? "secondary" : "outline"}
             aria-pressed={selectionMode}
             onClick={() => setSelectionMode(!selectionMode)}

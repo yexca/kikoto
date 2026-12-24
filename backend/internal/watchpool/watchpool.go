@@ -102,17 +102,34 @@ type Config struct {
 	// UserID is the account whose permissions govern the checks nobody
 	// starts, or 0 when it is gone.
 	UserID int64
+	// Targets counts the watched codes.
+	Targets int
 }
 
 // Config reads the watch's setting; found is false for a pool nobody used.
 func (s *Store) Config(ctx context.Context) (config Config, found bool, err error) {
 	err = s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(source_id, 0), COALESCE(configured_by_user_id, 0) FROM availability_watch WHERE id = ?
-	`, ID).Scan(&config.SourceID, &config.UserID)
+		SELECT COALESCE(source_id, 0), COALESCE(configured_by_user_id, 0),
+			(SELECT COUNT(*) FROM availability_watch_target AS target WHERE target.watch_id = watch.id AND target.active = 1)
+		FROM availability_watch AS watch WHERE id = ?
+	`, ID).Scan(&config.SourceID, &config.UserID, &config.Targets)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Config{}, false, nil
 	}
 	return config, err == nil, err
+}
+
+// SetUser makes an account the one whose permissions govern the checks nobody
+// starts.
+func (s *Store) SetUser(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO availability_watch (id, configured_by_user_id)
+		VALUES (?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			configured_by_user_id = excluded.configured_by_user_id,
+			updated_at = CURRENT_TIMESTAMP
+	`, ID, userID)
+	return err
 }
 
 // Unsettled lists, by code, the active targets a source can still change: for

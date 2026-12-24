@@ -9,7 +9,7 @@ import {
   parseWorkflowTimestamp,
   runStatusTone,
 } from "@/features/workflows/runPresentation";
-import { useNow } from "@/features/workflows/useRunClock";
+import { useNow } from "@/hooks/useNow";
 import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { cn } from "@/lib/tailwindClassNames";

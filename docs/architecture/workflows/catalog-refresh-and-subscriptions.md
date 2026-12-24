@@ -119,7 +119,6 @@ One system workflow, `creator_subscription_refresh`, serves every account:
 catalogs (each subscribed circle and voice actor once)
   -> metadata (DLsite family sync of codes outside the seen sets)
   -> feed (one entry per subscriber whose subscription covers the code)
-  -> watch (queue Availability Watch)
 ```
 
 A catalog pulled within the last six hours, for example by a detail refresh,
@@ -159,14 +158,15 @@ Availability Watch option is on also adds its new works to the shared watch
 pool, on behalf of a subscriber who may edit the pool.
 
 The workflow has one fixed interval trigger, configured only on the
-Discover page by a user with `metadata:sync`: on or off, an interval from
-1 to 168 hours (24 by default), and whether each refresh checks Availability
-Watch. Startup plans its first run. The trigger needs no owner: the run holds
-only refresh steps, and the Availability Watch run it queues uses the watch's
-configuring account. The run lists show its runs and link to the Discover
-page; no page edits or deletes the trigger. `POST
+Discover page by a user with `metadata:sync`: on or off, and an interval from
+1 to 168 hours (24 by default). Startup plans its first run. The trigger needs
+no owner, since the run holds only refresh steps. The run lists show its runs
+and link to the Discover page; no page edits or deletes the trigger. `POST
 /api/subscriptions/refresh` queues a run now; a run that is already queued or
-running is kept.
+running is kept. [Availability Watch](source-availability.md#availability-watch)
+checks on a schedule of its own. The schedule's `availabilityWatch` field
+reads and sets whether that schedule is on, for clients that know the watch
+only as an option of the refresh.
 
 Demo shows a fixed sample feed and subscription list built from obviously
 synthetic names and reserved codes. It stores, refreshes, and links nothing.

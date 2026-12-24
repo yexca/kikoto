@@ -8,7 +8,8 @@ type creatorSubscriptionExecution struct {
 	catalogs []string
 	metadata []string
 	feed     map[int64][]string
-	watch    string
+	// watched counts the new works added to Availability Watch.
+	watched int
 	// failures holds each node's failures; the run lists all of them.
 	failures map[string][]string
 }

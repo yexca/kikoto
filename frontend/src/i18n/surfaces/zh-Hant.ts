@@ -1303,9 +1303,9 @@ export const surfaceHant = {
       },
       creator_subscription_refresh: {
         name: "重新整理訂閱",
-        description: "重新整理已訂閱的社團和聲優目錄，同步新作中繼資料並加入訂閱者的新作清單，然後檢查可用性監視。",
+        description: "重新整理已訂閱的社團和聲優目錄，同步新作中繼資料並加入訂閱者的新作清單。",
       },
-      availability_watch: { name: "可用性監視", description: "監視作品代碼，並在遠端來源可用時執行設定的操作。" },
+      availability_watch: { name: "可用性監視", description: "檢查被監視的作品代碼，並標出來源中已有的作品。" },
       asr_transcription: {
         name: "轉寫語音",
         description: "將一條本機音軌轉寫為帶時間軸的歌詞，供審核。",
@@ -1416,8 +1416,6 @@ export const surfaceHant = {
     triggerUpdateFailed: "無法{{action}}觸發器。",
     availabilityWatchLoadFailed: "可用性監視載入失敗。",
     readyPoolRefreshFailed: "就緒池重新整理失敗。",
-    availabilityWatchSaved: "已儲存可用性監視設定。",
-    availabilityWatchSaveFailed: "無法儲存可用性監視。",
     remoteSource: "來源",
     anyHealthySource: "任何健康來源",
     track: "追蹤",
@@ -1432,7 +1430,6 @@ export const surfaceHant = {
     openRelatedActivity: "開啟相關活動",
     removeFromWatch: "從監視移除",
     removeFromWatchAria: "從監視移除 {{workCode}}",
-    discardChanges: "捨棄變更",
     watchPool: "監視池",
     watchView: {
       actions: "監視操作",
@@ -1486,7 +1483,6 @@ export const surfaceHant = {
       checkQueued_other: "正在檢查 {{count}} 部作品。",
       poolCheckQueued: "正在檢查監視池。",
       viewRun: "檢視執行",
-      latestRun: "最近一次檢查",
       checkNow: "立即檢查",
       trackCode: "追蹤 {{code}}",
       fetchCode: "取得 {{code}}",
@@ -1508,8 +1504,7 @@ export const surfaceHant = {
       select: "選取",
       empty: "監視池為空。新增代碼，或使用新作和排行榜中的「監視」按鈕來監視作品。",
       noMatches: "沒有與搜尋相符的監視作品。",
-      sourceHint: "監視在哪個來源檢查被監視的作品。DLTree 來源只收錄作品，在那裡找到的作品不能追蹤或取得。",
-      settingsNote: "可用性監視只負責監視。立即檢查、追蹤、取得和清理在監視檢視中進行。",
+      sourceHint: "在 DLTree 來源找到的作品不能追蹤或取得。",
       groups: {
         available: "可用",
         inProgress: "進行中",
@@ -1571,8 +1566,7 @@ export const surfaceHant = {
     confirmRemoveFromWatch: "確認移除",
     activity: "查看執行",
     loadingWorkflowData: "正在載入工作流程資料",
-    availabilityWatchManagedOnSubscriptions:
-      "可用性監視在發現頁面設定，並由訂閱重新整理依排程執行。執行歷史保留在這裡。",
+    availabilityWatchManagedOnSubscriptions: "可用性監視及其排程在發現頁面設定。執行歷史保留在這裡。",
     subscriptionRefreshManagedOnSubscriptions: "訂閱重新整理排程在發現頁面設定。執行歷史保留在這裡。",
     rankingsManagedOnSubscriptions: "每個排行榜依發現頁面排行榜設定中的排程各自拉取。執行歷史保留在這裡。",
     openSubscriptions: "開啟發現",

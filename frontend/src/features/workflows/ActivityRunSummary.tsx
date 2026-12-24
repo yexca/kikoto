@@ -18,7 +18,7 @@ import {
   runStatusTone,
   runTitle,
 } from "./runPresentation";
-import { useNow } from "./useRunClock";
+import { useNow } from "@/hooks/useNow";
 
 const statusText = {
   info: "text-info-foreground",

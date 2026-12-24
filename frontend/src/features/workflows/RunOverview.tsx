@@ -17,7 +17,7 @@ import {
   runStatusTone,
   type RunTone,
 } from "./runPresentation";
-import { useNow } from "./useRunClock";
+import { useNow } from "@/hooks/useNow";
 
 const badgeVariant: Record<RunTone, "info" | "success" | "warning" | "error" | "outline"> = {
   info: "info",

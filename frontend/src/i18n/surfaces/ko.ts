@@ -1344,11 +1344,11 @@ export const surfaceKorean = {
       creator_subscription_refresh: {
         name: "구독 새로 고침",
         description:
-          "구독 중인 서클과 성우 카탈로그를 새로 고치고 신작 메타데이터를 동기화해 구독자의 신작 목록에 추가한 뒤 가용성 모니터링을 확인합니다.",
+          "구독 중인 서클과 성우 카탈로그를 새로 고치고 신작 메타데이터를 동기화해 구독자의 신작 목록에 추가합니다.",
       },
       availability_watch: {
         name: "가용성 감시",
-        description: "작품 코드를 감시하고 원격 소스를 사용할 수 있게 되면 구성된 작업을 실행합니다.",
+        description: "모니터링 중인 작품 코드를 확인하고 소스에 있는 작품을 표시합니다.",
       },
       asr_transcription: {
         name: "음성 전사",
@@ -1504,8 +1504,6 @@ export const surfaceKorean = {
     triggerUpdateFailed: "트리거를 {{action}}하지 못했습니다.",
     availabilityWatchLoadFailed: "가용성 감시를 불러오지 못했습니다.",
     readyPoolRefreshFailed: "준비됨 풀을 새로 고치지 못했습니다.",
-    availabilityWatchSaved: "가용성 감시 구성을 저장했습니다.",
-    availabilityWatchSaveFailed: "가용성 감시를 저장하지 못했습니다.",
     remoteSource: "소스",
     anyHealthySource: "정상 소스 모두",
     track: "추적",
@@ -1520,7 +1518,6 @@ export const surfaceKorean = {
     openRelatedActivity: "관련 활동 열기",
     removeFromWatch: "감시에서 제거",
     removeFromWatchAria: "감시에서 {{workCode}} 제거",
-    discardChanges: "변경 취소",
     watchPool: "감시 풀",
     watchView: {
       actions: "감시 작업",
@@ -1578,7 +1575,6 @@ export const surfaceKorean = {
       checkQueued_other: "작품 {{count}}개를 확인하고 있습니다.",
       poolCheckQueued: "감시 풀을 확인하고 있습니다.",
       viewRun: "실행 보기",
-      latestRun: "최근 확인",
       checkNow: "지금 확인",
       trackCode: "{{code}} 추적",
       fetchCode: "{{code}} 가져오기",
@@ -1600,9 +1596,7 @@ export const surfaceKorean = {
       select: "선택",
       empty: "풀이 비어 있습니다. 코드를 추가하거나 신작이나 랭킹의 감시 버튼으로 작품을 감시하세요.",
       noMatches: "검색과 일치하는 감시 중인 작품이 없습니다.",
-      sourceHint:
-        "감시 중인 작품이 있는지 확인할 소스입니다. DLTree 소스는 작품을 등재할 뿐 파일이 없으므로 거기서 찾은 작품은 추적하거나 가져올 수 없습니다.",
-      settingsNote: "가용성 감시는 감시만 합니다. 지금 확인, 추적, 가져오기, 정리는 모니터링 보기에서 합니다.",
+      sourceHint: "DLTree 소스에서 찾은 작품은 추적하거나 가져올 수 없습니다.",
       groups: {
         available: "사용 가능",
         inProgress: "진행 중",
@@ -1665,7 +1659,7 @@ export const surfaceKorean = {
     activity: "실행 보기",
     loadingWorkflowData: "워크플로 데이터 로드 중",
     availabilityWatchManagedOnSubscriptions:
-      "가용성 모니터링은 둘러보기 페이지에서 설정하며, 구독 새로 고침이 일정에 따라 실행합니다. 실행 기록은 여기에 남습니다.",
+      "가용성 모니터링과 그 일정은 둘러보기 페이지에서 설정합니다. 실행 기록은 여기에 남습니다.",
     subscriptionRefreshManagedOnSubscriptions:
       "구독 새로 고침 일정은 둘러보기 페이지에서 설정합니다. 실행 기록은 여기에 남습니다.",
     rankingsManagedOnSubscriptions:

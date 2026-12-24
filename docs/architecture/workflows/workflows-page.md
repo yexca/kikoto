@@ -171,7 +171,7 @@ the backend.
   The scheduler repeats this dependency check to cover a concurrent or
   out-of-band source change. Re-enabling a source does not resume its paused
   triggers automatically; an administrator must review and enable them.
-- Availability Watch: its source setting, targets, and checks require
+- Availability Watch: its source and schedule, targets, and checks require
   `metadata:sync`; Track and Fetch of its targets require the permissions of
   a bulk Track or Fetch.
 - Ownership: a run records its requester as `requested_by_user_id` in its

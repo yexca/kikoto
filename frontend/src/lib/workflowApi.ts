@@ -285,11 +285,26 @@ export type AvailabilityWatchTarget = {
   family: AvailabilityWatchFamilyMember[];
 };
 
+/** A shared schedule the Discover settings hold: whether it runs by itself, how often, and how it last went. */
+export type IntervalSchedule = {
+  enabled: boolean;
+  intervalHours: number;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string;
+  latestRun: { id: number; status: string } | null;
+};
+
+export type IntervalSchedulePatch = Partial<Pick<IntervalSchedule, "enabled" | "intervalHours">>;
+
 export type AvailabilityWatch = {
   id: number;
   sourceId: number | null;
   revision: number;
   targets: AvailabilityWatchTarget[];
+  /** The watch's own schedule; absent from a server whose subscription refresh checks it. */
+  schedule?: IntervalSchedule;
   /** Enabled DLTree sources, which the watch checks beside the remote sources; absent from a server that does not. */
   indexSources?: AvailabilityWatchSource[];
 };
@@ -515,6 +530,8 @@ export const workflowApi = {
   getAvailabilityWatch: () => getJSON<AvailabilityWatch>("/api/availability-watch"),
   updateAvailabilityWatch: (payload: { sourceId: number | null }) =>
     putJSONBody<AvailabilityWatch>("/api/availability-watch", payload),
+  updateAvailabilityWatchSchedule: (patch: IntervalSchedulePatch) =>
+    putJSONBody<AvailabilityWatch>("/api/availability-watch/schedule", patch),
   updateAvailabilityWatchTargets: (targetCodes: string[]) =>
     putJSONBody<AvailabilityWatch>("/api/availability-watch/targets", { targetCodes }),
   addAvailabilityWatchTargets: (targetCodes: string[]) =>

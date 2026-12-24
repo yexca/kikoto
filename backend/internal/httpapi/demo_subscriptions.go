@@ -3,6 +3,8 @@ package httpapi
 import (
 	"strings"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Demo shows Subscriptions with a fixed synthetic feed. Every name is an
@@ -75,7 +77,7 @@ func demoCreatorSubscriptionView() map[string]any {
 	}
 	return map[string]any{
 		"subscriptions": subscriptions,
-		"schedule":      creatorSubscriptionSchedule{Enabled: true, IntervalHours: creatorSubscriptionDefaultIntervalHours, AvailabilityWatch: true},
+		"schedule":      creatorSubscriptionSchedule{IntervalSchedule: workflow.IntervalSchedule{Enabled: true, IntervalHours: workflow.IntervalScheduleDefaultHours}, AvailabilityWatch: true},
 		"demo":          true,
 	}
 }

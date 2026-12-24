@@ -135,15 +135,20 @@ always names its view.
 
 ### Discover Settings
 
-The settings hold the subscription list with the refresh schedule, the ranking
-settings, and the Availability Watch source setting, which they take from the
-workflows feature. The Watch view and that setting read one Availability Watch
-state, which loads when either is first shown and polls while either is shown
-and the page is visible.
+The settings have three tabs: the subscription list with the refresh schedule,
+the rankings with their pulls, and Availability Watch with its schedule and
+source, which the workflows feature provides. Each tab starts with the shared
+`ScheduleCard`: what a run does, the button that starts one, the Run
+automatically and Interval rows, when it runs next, and the latest runs. A
+ranking has its own interval, so its row holds the same two rows and the card
+shows the soonest pull. Every choice saves as it changes. The Watch view and
+its tab read one Availability Watch state, which loads when either is first
+shown and polls while either is shown and the page is visible. A server
+without a watch schedule leaves those rows out of the tab.
 
 Each of the four Discover workflows (the two ranking pulls, the subscription
-refresh, and Availability Watch) shows its latest run as one line at the top
-of its panel: the run's state, when it ended, and a link to it in Workflows.
+refresh, and Availability Watch) shows its latest run as one line in the card
+of its tab: the run's state, when it ended, and a link to it in Workflows.
 The line comes from the run list by workflow code, which includes every
 trigger, read again every 4 seconds while a run is active and every 20 seconds
 otherwise, merged with the run the panel's endpoint reports by keeping the

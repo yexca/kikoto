@@ -523,32 +523,3 @@ func TestNewlyAvailableWatchTargetsReachEveryWorkflowAccountsFeed(t *testing.T) 
 		t.Fatalf("available feed recipients = %v, want only the workflow account", recipients)
 	}
 }
-
-func TestSubscriptionScheduleIsOnlyConfiguredOnTheSubscriptionsPage(t *testing.T) {
-	t.Parallel()
-	env := newSubscriptionTestEnv(t)
-	if err := env.server.ensureCreatorSubscriptionSchedule(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	schedule, err := env.server.loadCreatorSubscriptionSchedule(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if schedule.triggerID == 0 || !schedule.Enabled || schedule.IntervalHours != 24 || schedule.NextRunAt == nil {
-		t.Fatalf("default schedule = %+v", schedule)
-	}
-	update := env.request(t, env.adminID, http.MethodPut, "/api/subscriptions/schedule", map[string]any{"intervalHours": 6, "availabilityWatch": false}, env.server.updateCreatorSubscriptionSchedule)
-	if update.Code != http.StatusOK || !strings.Contains(update.Body.String(), `"intervalHours":6`) {
-		t.Fatalf("schedule update = %d %s", update.Code, update.Body.String())
-	}
-	deleted := env.request(t, env.adminID, http.MethodDelete, "/api/workflow-triggers/x", nil, env.server.deleteWorkflowTrigger, "id", jsonNumber(schedule.triggerID))
-	if deleted.Code != http.StatusConflict {
-		t.Fatalf("generic delete of the subscription schedule = %d %s", deleted.Code, deleted.Body.String())
-	}
-	listener := insertWorkflowGraphAPIUser(t, env.db, "listener")
-	env.exec(t, "UPDATE user_account SET role = 'user' WHERE username = 'listener'")
-	forbidden := env.request(t, listener, http.MethodPut, "/api/subscriptions/schedule", map[string]any{"intervalHours": 2}, env.server.updateCreatorSubscriptionSchedule)
-	if forbidden.Code != http.StatusForbidden {
-		t.Fatalf("listener schedule update = %d", forbidden.Code)
-	}
-}

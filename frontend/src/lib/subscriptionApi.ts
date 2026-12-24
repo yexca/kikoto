@@ -2,7 +2,7 @@ import { deleteJSON, getJSON, patchJSONBody, postJSON, postJSONBody, putJSONBody
 import type { CatalogSyncState } from "@/lib/catalogSyncState";
 import type { Work } from "@/lib/libraryApi";
 import { deviceTimeZone } from "@/lib/timeZone";
-import type { ShownWorksActionResult } from "@/lib/workflowApi";
+import type { IntervalSchedule, IntervalSchedulePatch, ShownWorksActionResult } from "@/lib/workflowApi";
 
 export type CreatorSubscriptionKind = "circle" | "series" | "voice";
 
@@ -24,20 +24,9 @@ export type CreatorSubscription = {
   catalogSyncedAt: string | null;
 };
 
-export type CreatorSubscriptionSchedule = {
-  enabled: boolean;
-  intervalHours: number;
-  availabilityWatch: boolean;
-  nextRunAt: string | null;
-  lastRunAt: string | null;
-  lastSuccessAt: string | null;
-  lastError: string;
-  latestRun: { id: number; status: string } | null;
-};
-
 export type CreatorSubscriptionView = {
   subscriptions: CreatorSubscription[];
-  schedule: CreatorSubscriptionSchedule;
+  schedule: IntervalSchedule;
   demo: boolean;
 };
 
@@ -159,9 +148,8 @@ export const subscriptionApi = {
   updateCreatorSubscription: (id: number, patch: { watchAvailability: boolean }) =>
     patchJSONBody<CreatorSubscription>(`/api/subscriptions/${id}`, patch),
   deleteCreatorSubscription: (id: number) => deleteJSON<{ ok: boolean }>(`/api/subscriptions/${id}`),
-  updateCreatorSubscriptionSchedule: (
-    patch: Partial<Pick<CreatorSubscriptionSchedule, "enabled" | "intervalHours" | "availabilityWatch">>,
-  ) => putJSONBody<CreatorSubscriptionSchedule>("/api/subscriptions/schedule", patch),
+  updateCreatorSubscriptionSchedule: (patch: IntervalSchedulePatch) =>
+    putJSONBody<IntervalSchedule>("/api/subscriptions/schedule", patch),
   runCreatorSubscriptionRefresh: () => postJSON<{ runId: number; status: string }>("/api/subscriptions/refresh"),
   /** `listedOnly` keeps the works an enabled DLTree source lists, and those the library holds locally. */
   getReleaseFeed: (page: number, days: number, signal?: AbortSignal, listedOnly = false) => {

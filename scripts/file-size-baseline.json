@@ -1,6 +1,4 @@
 {
-  "backend/internal/httpapi/availability_watch.go": 853,
-  "backend/internal/httpapi/creator_subscriptions.go": 892,
   "backend/internal/httpapi/local_work_cleanup.go": 817,
   "backend/internal/httpapi/manual_overrides.go": 1001,
   "backend/internal/httpapi/media_cleanup.go": 1178,

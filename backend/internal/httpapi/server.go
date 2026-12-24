@@ -592,6 +592,7 @@ func (s *Server) registerRoutes(mux routeRegistrar) map[string]bool {
 	mux.HandleFunc("POST /api/workflow-runs/dlsite-sync", s.createDLsiteSyncRun)
 	mux.HandleFunc("GET /api/availability-watch", s.getAvailabilityWatch)
 	mux.HandleFunc("PUT /api/availability-watch", s.updateAvailabilityWatch)
+	mux.HandleFunc("PUT /api/availability-watch/schedule", s.updateAvailabilityWatchSchedule)
 	mux.HandleFunc("PUT /api/availability-watch/targets", s.updateAvailabilityWatchTargets)
 	mux.HandleFunc("POST /api/availability-watch/targets", s.addAvailabilityWatchTargets)
 	mux.HandleFunc("DELETE /api/availability-watch/targets/{id}", s.deleteAvailabilityWatchTarget)
@@ -634,7 +635,7 @@ func (s *Server) RunStartupWorkflows(ctx context.Context) error {
 	if err := s.ensureSystemWorkflowDefinitions(ctx); err != nil {
 		return err
 	}
-	if err := s.ensureCreatorSubscriptionSchedule(ctx); err != nil {
+	if err := s.ensureDiscoverSchedules(ctx); err != nil {
 		return err
 	}
 	if err := s.rankings.EnsureDispatchers(ctx); err != nil {

@@ -13,7 +13,7 @@ import {
   transferProgress,
   type RunTone,
 } from "@/features/workflows/runPresentation";
-import { useNow } from "@/features/workflows/useRunClock";
+import { useNow } from "@/hooks/useNow";
 import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { WorkflowRun } from "@/lib/api";

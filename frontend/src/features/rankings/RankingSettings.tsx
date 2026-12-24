@@ -1,14 +1,15 @@
 import type { TFunction } from "i18next";
-import { ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ScheduleCard, ScheduleNextRun, ScheduleRunButton } from "@/components/settings/ScheduleCard";
 import { Button } from "@/components/ui/button";
 import { FloatingSelect } from "@/components/ui/floating-select";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { LatestRunStatus } from "@/features/workflows/LatestRunStatus";
 import { useLatestRun } from "@/features/workflows/useLatestRun";
-import { useLocale } from "@/i18n/LocaleProvider";
+import { useNow } from "@/hooks/useNow";
 import {
   api,
   type LibrarySource,
@@ -21,8 +22,7 @@ import { cn } from "@/lib/tailwindClassNames";
 
 import { EarlierYearsRow, RankingDeleteDialog, RankingSettingRowView } from "./RankingSettingRow";
 import {
-  formatRankingRelative,
-  latestRankingPull,
+  nextRankingPull,
   RANKING_DAILY_RETENTION_DAYS,
   RANKING_FULL_RETENTION_DAYS,
   rankingSettingRows,
@@ -67,19 +67,14 @@ export function RankingSettings({
   const [sources, setSources] = useState<LibrarySource[]>([]);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<RankingSettingRow | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  // Pull times read relative to now, so they follow the clock.
+  const now = useNow(true, 30_000);
 
   useEffect(() => {
     return startLoad((signal) => api.listLibrarySources(signal), {
       onSuccess: setSources,
       onError: () => setSources([]),
     });
-  }, []);
-
-  // Pull times read relative to now, so they follow the clock.
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
   }, []);
 
   if (!overview) {
@@ -161,11 +156,10 @@ export function RankingSettings({
 
   return (
     <div className="grid grid-cols-1 gap-5">
-      <RankingPullsHeader
+      <RankingPullsCard
         overview={overview}
         editable={editable}
         canOpenRuns={canOpenRuns}
-        now={now}
         onQueued={() => void reload()}
         onOpenRun={onOpenRun}
       />
@@ -242,32 +236,28 @@ function RankingRowSection({
 }
 
 /**
- * Who shares the rankings and when they were last pulled, refresh every shown
- * ranking, and the latest run of each pulling workflow. A remote workflow
- * shows once a remote list exists or it has run.
+ * The pulls of all rankings together: Refresh all, the soonest next pull, and
+ * the latest run of each pulling workflow. A remote workflow shows once a
+ * remote list exists or it has run. Each ranking keeps its own interval in its
+ * row.
  */
-function RankingPullsHeader({
+function RankingPullsCard({
   overview,
   editable,
   canOpenRuns,
-  now,
   onQueued,
   onOpenRun,
 }: {
   overview: RankingOverview;
   editable: boolean;
   canOpenRuns: boolean;
-  now: number;
   onQueued: () => void;
   onOpenRun: (runId: number) => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
   const queuedNotice = useRankingQueuedNotice(canOpenRuns);
-  const { resolvedLocale } = useLocale();
   const [running, setRunning] = useState(false);
-  const canRun = editable && overview.lists.some((list) => list.enabled);
-  const latest = latestRankingPull(overview.lists);
   const runNow = async () => {
     setRunning(true);
     try {
@@ -286,32 +276,29 @@ function RankingPullsHeader({
       workflow.code === "dlsite_popular_collection" ||
       overview.lists.some((list) => list.provider !== "dlsite"),
   );
-  const summary = [t("subscriptions.rankings.settings.shared")];
-  if (latest) {
-    summary.push(
-      t("subscriptions.rankings.settings.lastPull", {
-        time: formatRankingRelative(latest, resolvedLocale, overview.timeZone, now),
-      }),
-    );
-  }
   return (
-    <section className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" aria-labelledby="ranking-pulls">
-      <div className="min-w-0 space-y-0.5">
-        <h2 id="ranking-pulls" className="sr-only">
-          {t("subscriptions.rankings.settings.title")}
-        </h2>
-        <p className="text-xs text-muted-foreground">{summary.join(" · ")}</p>
-        {workflows.map((workflow) => (
-          <RankingRunLine key={workflow.code} workflow={workflow} canOpenRuns={canOpenRuns} onOpenRun={onOpenRun} />
-        ))}
-      </div>
-      {editable && (
-        <Button size="sm" variant="outline" disabled={!canRun || running} onClick={() => void runNow()}>
-          {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-          {t("subscriptions.rankings.settings.refreshAll")}
-        </Button>
-      )}
-    </section>
+    <ScheduleCard
+      title={t("subscriptions.rankings.settings.title")}
+      description={t("subscriptions.rankings.settings.description")}
+      action={
+        editable && (
+          <ScheduleRunButton
+            label={t("subscriptions.rankings.settings.refreshAll")}
+            busy={running}
+            disabled={!overview.lists.some((list) => list.enabled)}
+            onClick={() => void runNow()}
+          />
+        )
+      }
+      status={
+        <>
+          <ScheduleNextRun label={t("subscriptions.rankings.settings.nextPull")} at={nextRankingPull(overview.lists)} />
+          {workflows.map((workflow) => (
+            <RankingRunLine key={workflow.code} workflow={workflow} canOpenRuns={canOpenRuns} onOpenRun={onOpenRun} />
+          ))}
+        </>
+      }
+    />
   );
 }
 

@@ -81,7 +81,7 @@ func (s *Server) checkUpdatedAvailabilityWatchLists(ctx context.Context) {
 
 // enqueueAvailabilityWatchListCheck queues a check, against the source's list
 // alone, of the targets that list holds and no source offers. It runs for the
-// account that configured the watch, as the subscription refresh's check does.
+// account that configured the watch, as a scheduled check does.
 func (s *Server) enqueueAvailabilityWatchListCheck(ctx context.Context, sourceID int64) error {
 	watch, found, err := s.watchPool.Config(ctx)
 	if err != nil || !found || (watch.SourceID > 0 && watch.SourceID != sourceID) {

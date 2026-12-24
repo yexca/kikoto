@@ -6,13 +6,13 @@ import {
   circleDetailFixture,
   circleSummaryFixture,
   creatorSubscriptionFixture,
+  intervalScheduleFixture,
   librarySourceFixture,
   releaseFeedFamilyFixture,
   releaseFeedPageFixture,
   rolePermissions,
   runtimeSettingsFixture,
   subscriptionLookupFixture,
-  subscriptionScheduleFixture,
   subscriptionViewFixture,
   workFixture,
   workflowRunDetailFixture,
@@ -22,7 +22,7 @@ import {
 } from "./fixtures/api";
 import type {
   CreatorSubscriptionLookup,
-  CreatorSubscriptionSchedule,
+  IntervalSchedule,
   RankingItem,
   RankingList,
   RankingOrder,
@@ -50,7 +50,7 @@ type SubscriptionServer = {
   /** The runs a ranking refresh queues. */
   refreshRuns?: RankingRefreshRun[];
   /** The subscription refresh schedule. */
-  schedule?: CreatorSubscriptionSchedule;
+  schedule?: IntervalSchedule;
   /** The newest run of each workflow, as the run list answers by workflow code. */
   workflowRuns?: Record<string, WorkflowRun>;
   /**
@@ -520,10 +520,10 @@ test("@desktop the feed groups families by day, pages by days, and opening it cl
   await expect(navigation.getByLabel("1 new release")).toHaveCount(0);
 
   // The settings open in a dialog named in the address; Close ends it.
-  const settingsButton = page.getByRole("button", { name: "Subscription settings" });
+  const settingsButton = page.getByRole("button", { name: "Discover settings" });
   await settingsButton.click();
   await expect(page).toHaveURL(/\/discover\?panel=subscriptions$/);
-  const settings = page.getByRole("dialog", { name: "Subscription settings" });
+  const settings = page.getByRole("dialog", { name: "Discover settings" });
   await expect(settings.getByRole("tab", { name: "Subscriptions", selected: true })).toBeVisible();
   await expect(settings.getByText("Refresh schedule")).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
@@ -654,8 +654,8 @@ test("@desktop rankings mark changes since the last visit and compare with the p
   await expect(ranking.getByRole("listitem", { name: "Example Work 9" })).toContainText("Was #3");
 
   // The settings icon opens the ranking settings from this view.
-  await page.getByRole("button", { name: "Subscription settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Subscription settings" });
+  await page.getByRole("button", { name: "Discover settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Discover settings" });
   await expect(settings.getByRole("tab", { name: "Rankings", selected: true })).toBeVisible();
   await expect(
     settings
@@ -821,7 +821,7 @@ test("@desktop a ranking's orders keep their own place in the location and their
   const ranking = page.getByRole("region", { name: "Rankings", exact: true });
   const items = ranking.getByRole("list").first().getByRole("listitem");
   const sortOrder = ranking.getByRole("radiogroup", { name: "Ranking order" });
-  const newReleases = ranking.getByRole("switch", { name: "Released within 30 days" });
+  const newReleases = ranking.getByRole("switch", { name: "Released in the last 30 days" });
 
   // The chips follow the fixed order, and each dot reflects the order its chip shows.
   await expect(ranking.getByRole("tab")).toHaveCount(2);
@@ -899,7 +899,7 @@ test("@desktop annual rankings share one chip and finished years read as an arch
   await expect(ranking.getByRole("tab", { name: "DLsite · Annual", selected: true })).toBeVisible();
   // An annual ranking is ordered by popularity or sales, without the 30-day window.
   await expect(ranking.getByRole("radio", { name: "Sales" })).toBeVisible();
-  await expect(ranking.getByRole("switch", { name: "Released within 30 days" })).toHaveCount(0);
+  await expect(ranking.getByRole("switch", { name: "Released in the last 30 days" })).toHaveCount(0);
 
   await ranking.getByRole("combobox", { name: "Year" }).click();
   await page.getByRole("option", { name: "2025" }).click();
@@ -923,7 +923,7 @@ test("@desktop ranking settings show fixed rows and start a ranking when it is f
   };
   await mockSubscriptions(page, server);
   await page.goto("/discover?view=rankings&panel=rankings");
-  const settings = page.getByRole("dialog", { name: "Subscription settings" });
+  const settings = page.getByRole("dialog", { name: "Discover settings" });
   const dlsite = settings.getByRole("region", { name: "DLsite voice rankings" });
   // The rows follow the fixed order of the chips.
   await expect
@@ -943,7 +943,7 @@ test("@desktop ranking settings show fixed rows and start a ranking when it is f
   const summary = dayRow.getByRole("button", { name: "24 hours: Every hour · Top 100" });
   await summary.click();
   await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await dayRow.getByRole("combobox", { name: "Pull interval · 24 hours" }).click();
+  await dayRow.getByRole("combobox", { name: "Interval · 24 hours" }).click();
   await page.getByRole("option", { name: "20 minutes" }).click();
   await dayRow.getByRole("combobox", { name: "Depth · 24 hours" }).click();
   await page.getByRole("option", { name: "Top 50" }).click();
@@ -1030,7 +1030,7 @@ test("@desktop the settings state each workflow's latest run and open it in Work
     }),
     rankingPages: { "1:": rankingPageFixture(day, null, []) },
     refreshRuns: [{ runId: 65, status: "queued", workflowCode: "dlsite_popular_collection" }],
-    schedule: subscriptionScheduleFixture({ latestRun: { id: 62, status: "succeeded" } }),
+    schedule: intervalScheduleFixture({ latestRun: { id: 62, status: "succeeded" } }),
     workflowRuns: {
       dlsite_popular_collection: endedRun(61, "dlsite_popular_collection", "failed"),
       creator_subscription_refresh: endedRun(62, "creator_subscription_refresh", "succeeded"),
@@ -1039,7 +1039,7 @@ test("@desktop the settings state each workflow's latest run and open it in Work
   };
   await mockSubscriptions(page, server);
   await page.goto("/discover?view=rankings&panel=rankings");
-  const settings = page.getByRole("dialog", { name: "Subscription settings" });
+  const settings = page.getByRole("dialog", { name: "Discover settings" });
 
   // A failed pull is named with its time and opens its run. A remote workflow shows once a remote list exists.
   const pull = settings.getByRole("group", { name: "Latest DLsite pull" });
@@ -1065,7 +1065,7 @@ test("@desktop the settings state each workflow's latest run and open it in Work
   await page.getByRole("button", { name: "View run" }).click();
   await expect(page).toHaveURL(/\/workflows\?run=63$/);
 
-  // The watch has no schedule of its own; its latest run is whichever ran last, a subscription refresh's included.
+  // The watch's latest run is whichever ran last, its schedule's or one started by hand.
   await page.goto("/discover?view=watch&panel=watch");
   const check = settings.getByRole("group", { name: "Latest check" });
   await expect(check).toContainText("Succeeded");
@@ -1081,7 +1081,7 @@ test("@desktop an account that only syncs metadata runs the refresh and sees its
     requests: [],
     feedQueries: [],
     permissions: ["library:read", "metadata:sync"],
-    schedule: subscriptionScheduleFixture({
+    schedule: intervalScheduleFixture({
       latestRun: { id: 62, status: "failed" },
       lastRunAt: "2026-10-14 09:00:00",
       lastError: "upstream refused",
@@ -1089,12 +1089,12 @@ test("@desktop an account that only syncs metadata runs the refresh and sees its
   };
   await mockSubscriptions(page, server);
   await page.goto("/discover?panel=subscriptions");
-  const settings = page.getByRole("dialog", { name: "Subscription settings" });
+  const settings = page.getByRole("dialog", { name: "Discover settings" });
   const refresh = settings.getByRole("group", { name: "Latest refresh" });
   await expect(refresh).toContainText("Failed");
   await expect(refresh.getByRole("button")).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Refresh now" })).toBeEnabled();
-  await expect(settings.getByRole("switch", { name: "Refresh automatically" })).toBeEnabled();
+  await expect(settings.getByRole("switch", { name: "Run automatically" })).toBeEnabled();
   await settings.getByRole("button", { name: "Refresh now" }).click();
   await expect.poll(() => server.requests.some((request) => request.path === "/api/subscriptions/refresh")).toBe(true);
   // The notice has no run to open.

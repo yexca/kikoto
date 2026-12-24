@@ -419,7 +419,11 @@ export function SubscriptionsPage({
   const settings = activePanel && (
     <div className="flex min-h-0 flex-col gap-4">
       <div className="flex items-center justify-between gap-1">
-        <div role="tablist" aria-label={t("subscriptions.settings")} className={segmentedListClassName()}>
+        <div
+          role="tablist"
+          aria-label={t("subscriptions.settings")}
+          className={segmentedListClassName("w-full sm:w-fit")}
+        >
           {panels.map((item) => (
             <button
               key={item}
@@ -428,7 +432,7 @@ export function SubscriptionsPage({
               id={`subscriptions-tab-${item}`}
               aria-selected={activePanel === item}
               aria-controls="subscriptions-settings-panel"
-              className={segmentedItemClassName(activePanel === item)}
+              className={segmentedItemClassName(activePanel === item, "grow justify-center px-2 sm:grow-0 sm:px-3")}
               onClick={() => showPanel(item)}
             >
               {t(`subscriptions.panels.${item}`)}

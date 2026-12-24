@@ -75,8 +75,8 @@ ranking pulls, Availability Watch, and the subscription refresh) have no row on
 the Workflows page, so each Discover settings panel states the workflow's
 latest run in one line: never run, queued or running, or how and when the run
 ended, with a link to that run. Every run of the workflow counts,
-whoever or whatever started it, so the Watch's line includes the checks a
-subscription refresh queued. The line shows for every account that can open
+whoever or whatever started it, so the Watch's line includes the checks an
+updated source list queued. The line shows for every account that can open
 the settings. The time and the link need `workflows:run`, which the workflow
 status (`GET /api/workflow-status`, whose `latestRun` states the line) and the
 run lists require; an account without it sees the run's status as the

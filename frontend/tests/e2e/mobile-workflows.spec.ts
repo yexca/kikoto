@@ -4,6 +4,7 @@ import type {
   AvailabilityWatch,
   AvailabilityWatchActionResult,
   AvailabilityWatchRunResult,
+  IntervalSchedulePatch,
   LocalMediaIndexResult,
   LocalScanResult,
   MaintenanceWorkPage,
@@ -24,6 +25,7 @@ import {
   authenticatedStateFixture,
   currentUserFixture,
   fixtureTimestamp,
+  intervalScheduleFixture,
   librarySourceFixture,
   notificationSummaryFixture,
   runtimeSettingsFixture,
@@ -287,6 +289,7 @@ async function mockWorkflows(
     id: 1,
     sourceId: null,
     revision: 2,
+    schedule: intervalScheduleFixture({ enabled: false }),
     targets: [
       {
         id: 1,
@@ -434,6 +437,16 @@ async function mockWorkflows(
           revision: availabilityWatch.revision + 1,
         };
       }
+      await route.fulfill({ json: availabilityWatch });
+      return;
+    }
+    if (url.pathname === "/api/availability-watch/schedule" && route.request().method() === "PUT") {
+      const payload = route.request().postDataJSON() as IntervalSchedulePatch;
+      onAvailabilityWatch?.(payload);
+      availabilityWatch = {
+        ...availabilityWatch,
+        schedule: intervalScheduleFixture({ ...availabilityWatch.schedule, ...payload }),
+      };
       await route.fulfill({ json: availabilityWatch });
       return;
     }
@@ -1293,7 +1306,7 @@ test("another trigger of a kind already switched is listed apart to pause or del
   await expect(index.getByRole("button", { name: /Every 7 days/ })).toHaveCount(0);
 });
 
-test("availability watch keeps only its source in settings and acts on works from the Watch view on mobile", async ({
+test("availability watch saves its schedule and source at once and acts on works from the Watch view on mobile", async ({
   page,
 }) => {
   const updates: unknown[] = [];
@@ -1301,23 +1314,30 @@ test("availability watch keeps only its source in settings and acts on works fro
   await page.goto("/workflows?tab=history&workflow=availability_watch");
 
   // Workflows keeps the run history and links to the Discover page,
-  // whose Watch view holds the pool and whose settings hold the source.
+  // whose Watch view holds the pool and whose settings hold the schedule.
   await page.getByRole("button", { name: "Open Discover", exact: true }).click();
   await expect(page).toHaveURL(/\/discover\?view=watch&panel=watch$/);
-  const settings = page.getByRole("dialog", { name: "Subscription settings", exact: true });
-  await expect(settings.getByRole("tab")).toHaveText(["Subscriptions", "Rankings", "Availability Watch"]);
-  await expect(settings.getByRole("tab", { name: "Availability Watch", selected: true })).toBeVisible();
+  const settings = page.getByRole("dialog", { name: "Discover settings", exact: true });
+  await expect(settings.getByRole("tab")).toHaveText(["Subscriptions", "Rankings", "Watch"]);
+  // The last tab fits a phone without scrolling the row.
+  await expect(settings.getByRole("tab", { name: "Watch", selected: true })).toBeInViewport({ ratio: 1 });
 
-  // The watch only monitors: the settings choose the source, with no action, exclusion, or Run.
-  const save = settings.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeDisabled();
-  await expect(settings.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
-  await expect(settings.getByRole("group", { name: "When available", exact: true })).toHaveCount(0);
-  const sourceTabs = settings.getByRole("group", { name: "Source", exact: true });
-  await sourceTabs.getByRole("button", { name: "Remote Test", exact: true }).click();
-  await save.click();
+  // The watch has its own schedule, off here, and each choice saves as it is made.
+  const next = settings.getByRole("group", { name: "Next check", exact: true });
+  await expect(next).toContainText("Off");
+  const interval = settings.getByRole("combobox", { name: "Interval", exact: true });
+  await expect(interval).toBeDisabled();
+  await settings.getByRole("switch", { name: "Run automatically", exact: true }).click();
+  await expect.poll(() => updates).toContainEqual({ enabled: true });
+  await expect(next).not.toContainText("Off");
+  await interval.click();
+  await page.getByRole("option", { name: "6 hours", exact: true }).click();
+  await expect.poll(() => updates).toContainEqual({ intervalHours: 6 });
+  await expect(interval).toContainText("6 hours");
+  await settings.getByRole("combobox", { name: "Source", exact: true }).click();
+  await page.getByRole("option", { name: "Remote Test", exact: true }).click();
   await expect.poll(() => updates).toContainEqual({ sourceId: 8 });
-  await expect(save).toBeDisabled();
+  await expect(settings.getByRole("combobox", { name: "Source", exact: true })).toContainText("Remote Test");
 
   // Behind the settings, the Watch view groups the works: available above waiting.
   await settings.getByRole("button", { name: "Close settings", exact: true }).click();

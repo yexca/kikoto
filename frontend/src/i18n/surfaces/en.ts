@@ -1387,8 +1387,6 @@ export const surfaceEnglish = {
     triggerUpdateFailed: "Could not {{action}} trigger.",
     availabilityWatchLoadFailed: "Availability Watch could not be loaded.",
     readyPoolRefreshFailed: "Ready pool could not be refreshed.",
-    availabilityWatchSaved: "Availability Watch configuration saved.",
-    availabilityWatchSaveFailed: "Availability Watch could not be saved.",
     remoteSource: "Source",
     anyHealthySource: "Any healthy source",
     track: "Track",
@@ -1403,7 +1401,6 @@ export const surfaceEnglish = {
     openRelatedActivity: "Open related activity",
     removeFromWatch: "Remove from watch",
     removeFromWatchAria: "Remove {{workCode}} from watch",
-    discardChanges: "Discard changes",
     watchPool: "Watch pool",
     watchView: {
       actions: "Watch actions",
@@ -1460,7 +1457,6 @@ export const surfaceEnglish = {
       checkQueued_other: "Checking {{count}} works.",
       poolCheckQueued: "Checking the watch pool.",
       viewRun: "View run",
-      latestRun: "Latest check",
       checkNow: "Check now",
       trackCode: "Track {{code}}",
       fetchCode: "Fetch {{code}}",
@@ -1482,9 +1478,7 @@ export const surfaceEnglish = {
       select: "Select",
       empty: "The pool is empty. Add codes, or a Watch button elsewhere in Discover, to watch works.",
       noMatches: "No watched work matches the search.",
-      sourceHint:
-        "Which source the watch checks for a watched work. A DLTree source only lists works, so a work found there has no Track or Fetch.",
-      settingsNote: "Availability Watch only monitors. Check now, Track, Fetch, and Clean up are on the Watch view.",
+      sourceHint: "A work found in a DLTree source has no Track or Fetch.",
       groups: {
         available: "Available",
         inProgress: "In progress",
@@ -1547,7 +1541,7 @@ export const surfaceEnglish = {
     activity: "View run",
     loadingWorkflowData: "Loading workflow data",
     availabilityWatchManagedOnSubscriptions:
-      "Availability Watch is configured on the Discover page, and the subscription refresh runs it on its schedule. Its run history stays here.",
+      "Availability Watch is configured and scheduled on the Discover page. Its run history stays here.",
     subscriptionRefreshManagedOnSubscriptions:
       "The subscription refresh is scheduled on the Discover page. Its run history stays here.",
     rankingsManagedOnSubscriptions:
@@ -1821,11 +1815,11 @@ export const surfaceEnglish = {
       creator_subscription_refresh: {
         name: "Refresh subscriptions",
         description:
-          "Refresh subscribed circle and voice actor catalogs, sync the metadata of new works, add them to subscribers' feeds, and check Availability Watch.",
+          "Refresh subscribed circle and voice actor catalogs, sync the metadata of new works, and add them to subscribers' feeds.",
       },
       availability_watch: {
         name: "Availability Watch",
-        description: "Monitor work codes and dispatch configured actions when a remote source becomes available.",
+        description: "Check the watched work codes and mark the ones a source has.",
       },
       asr_transcription: {
         name: "Transcribe speech",

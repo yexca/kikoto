@@ -2,18 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { appendTransferSample, transferRate, transferStallMs, type TransferSample } from "./runPresentation";
 
-/** Re-renders on an interval while `active`, so elapsed times of running work stay current. */
-export function useNow(active: boolean, intervalMs = 1000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [active, intervalMs]);
-  return now;
-}
-
 /**
  * Observes a byte counter over time and reports a smoothed transfer rate. The rate drops to zero
  * once the counter has not moved for a while, instead of freezing at the last burst.

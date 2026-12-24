@@ -59,7 +59,8 @@ and reusing the id for another work is rejected.
 
 `availability_watch` holds the single shared
 [Availability Watch](../workflows/source-availability.md#availability-watch) setting: the source it
-checks, the account that last configured it, and a revision. Its `action` is
+checks, the account that last configured it, and a revision. Its schedule is
+the workflow's one interval trigger. Its `action` is
 always `monitor`, since the watch never tracks or fetches on its own.
 `availability_watch_target` holds the normalized work codes in its pool with
 per-target check state (`monitoring`, `ready` once available, `error`, or

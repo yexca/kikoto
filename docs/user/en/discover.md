@@ -42,7 +42,7 @@ The views show works the same way, as [For you](for-you.md) does.
 - A work Kikoto has no metadata for shows its code on the cover, the title
   and circle the ranking, catalog, or list gives, and no rating line.
 - The top right always shows **Actions**, **Display options**, and
-  **Subscription settings** in the same places.
+  **Discover settings** in the same places.
 - Each group of cards, such as a day of New releases or the available works
   in Watch, starts with a heading that counts its works.
 
@@ -122,8 +122,8 @@ The views show works the same way, as [For you](for-you.md) does.
   opened it. The annual rankings share **Annual**, with a **Year** choice
   beside it. On a phone, the row scrolls sideways.
 - **Popularity** and **Sales** choose how a DLsite ranking is ordered, and
-  **Released within 30 days**, on the 24-hour, 7-day, and 30-day rankings,
-  keeps only works released within the last 30 days. Each choice is a ranking
+  **Released in the last 30 days**, on the 24-hour, 7-day, and 30-day
+  rankings, keeps only those works. Each choice is a ranking
   of its own, with its own updates, history, and seen state. The address keeps
   the choice, so a link opens the same order and Back returns to the previous
   choice; each ranking opens in the choice you last made on it on this device.
@@ -360,45 +360,55 @@ most 100 at a time, and says so when none does.
 Both run in the background. A line above the works shows the run with **View
 run**, and the page reloads when it ends.
 
-## Subscription Settings
+## Discover Settings
 
-The settings icon at the top right, **Subscription settings**, opens the
-settings with three tabs: **Subscriptions**, **Rankings**, and **Availability
-Watch**. They open in a dialog, or a sheet on a phone, on the tab of the
-view: **Subscriptions** from New releases and Listed, **Rankings** from Rankings, and
-**Availability Watch** from Watch. Close them with the `×`, Escape, or by
-selecting outside.
+The settings icon at the top right, **Discover settings**, opens the
+settings with three tabs: **Subscriptions**, **Rankings**, and **Watch**. They
+open in a dialog, or a sheet on a phone, on the tab of the view:
+**Subscriptions** from New releases and Listed, **Rankings** from Rankings, and
+**Watch** from Watch. Close them with the `×`, Escape, or by selecting outside.
 
-- **Subscriptions** lists your circle, series, and voice actor subscriptions
-  with their state (**Active** or **Waiting for first pull**), when the catalog
-  was last pulled, and their **Watch availability** option.
-- **Refresh schedule** is shared by every account. One refresh pulls each
-  subscribed catalog once, syncs the metadata of new works, adds them to the
-  subscribers' feeds, and then checks Availability Watch. A catalog pulled in
-  the last six hours, for example by a detail page refresh, is not pulled
-  again, and one refresh syncs at most 60 new works; the rest wait for the
-  next refresh.
-- Accounts that may sync metadata can turn **Refresh automatically** on or off,
-  choose **Refresh every** (1 hour to 7 days; 24 hours by default), choose
-  whether each refresh checks Availability Watch, and **Refresh now**; this
-  does not need permission to change subscriptions. The notice after **Refresh
-  now** has **View run**.
-- **Latest refresh** shows how the last refresh stands, such as **Running** or
-  **Succeeded · 2 hr. ago**, or **Failed**, and opens that run in Workflows,
-  where a failure's details are. It shows for everyone who can open the
-  settings; the time and the link need the permission to open Workflows.
+Every account shares the schedules, so each tab starts with one in the same
+form:
+
+- What one run does, and a button that starts one now. Its notice has **View
+  run**.
+- **Run automatically** and **Interval**, which save as you change them. Each
+  ranking has these in its own row.
+- When it runs next, and how the last run stands, such as **Running**,
+  **Succeeded · 2 hr. ago**, or **Failed**. The last run opens in Workflows,
+  where a failure's details are; the time and the link need the permission to
+  open Workflows.
+
+Accounts that may sync metadata change the schedules and start runs; the
+others can read them.
+
+The **Subscriptions** tab holds:
+
+- **Refresh schedule**: one refresh pulls each subscribed catalog once, syncs
+  the metadata of new works, and adds them to the subscribers' feeds. A
+  catalog pulled in the last six hours, for example by a detail page refresh,
+  is not pulled again, and one refresh syncs at most 60 new works; the rest
+  wait for the next refresh. The interval is 1 hour to 7 days, 24 hours by
+  default, and **Refresh now** starts a refresh at any time. Neither needs
+  permission to change subscriptions.
+- Your circle, series, and voice actor subscriptions with their state
+  (**Active** or **Waiting for first pull**), when the catalog was last
+  pulled, and their **Watch availability** option.
 
 ## Availability Watch
 
-- The **Availability Watch** tab of the settings holds the watch's one
-  setting: the source it checks, **Any healthy source** or one remote or
-  DLTree source, and **Save**. The works it watches, and what to do with them, are in the
-  [Watch](#watch) view. The tab is shown to accounts that can open Workflows;
-  changing the source needs the permission to sync metadata.
-- The subscription refresh checks the watch on its schedule; **Check now** in
-  Watch checks it at any time. **Latest check** at the top of the tab shows
-  the last check from either, such as **Succeeded · 2 hr. ago**, and opens it
-  in Workflows, which keeps the watch's run history.
+- The **Watch** tab of the settings holds the watch's own
+  **Check schedule**, from 1 hour to 7 days, 24 hours by default, and the
+  **Source** it checks: **Any healthy source**, or one remote or DLTree
+  source. The works it watches, and what to do with them, are in the
+  [Watch](#watch) view. The tab is shown to accounts that can open Workflows.
+- **Check now**, in the tab and in Watch, checks at any time. A check that
+  falls due during a subscription refresh starts when the refresh ends, so it
+  includes the works the refresh added to the watch. An empty pool is not
+  checked.
+- **Latest check** shows the last check, on schedule or started by hand;
+  Workflows keeps the watch's run history.
 - A notification about newly available works opens **Watch** at its
   **Available** works with the works that check found already selected, so
   **Fetch** in the selection bar fetches them.
@@ -408,13 +418,12 @@ selecting outside.
 The **Rankings** tab lists every ranking Kikoto can follow. Accounts that may
 sync metadata change them; others can only read them.
 
-- The top line says that rankings are shared by every account and when one was
-  last pulled. **Refresh all** pulls every shown ranking now; its notice has
-  **View run**, or **View runs** when it queued several pulls. **Latest DLsite
-  pull** and, once a remote source's list is shown, **Latest remote source
-  pull** show how each last ended, such as **Failed · 2 hr. ago**, and open
-  that run in Workflows. Accounts that cannot open Workflows see the state
-  without a time or link.
+- **Pull schedule** shows when the next ranking is pulled; each ranking has
+  its own interval, in its row. **Refresh all** pulls every shown ranking now;
+  its notice has **View run**, or **View runs** when it queued several pulls.
+  **Latest DLsite pull** and, once a remote source's list is shown, **Latest
+  remote source pull** show how each last ended, such as **Failed · 2 hr.
+  ago**.
 - **DLsite voice rankings** has, in the order of the Rankings toolbar, a row
   for 24 hours, 7 days, and 30 days, **Annual** for the year in progress,
   **Earlier years**, and **All time**. A pull of a DLsite ranking pulls each
@@ -426,7 +435,7 @@ sync metadata change them; others can only read them.
   Showing a ranking for the first time starts it and queues its first pull. A
   ranking that is not shown is dimmed and keeps only its switch.
 - The summary at the end of a shown row, such as **Every hour · Top 100**,
-  opens the row in place: **Pull automatically** with its interval, how many
+  opens the row in place: **Run automatically**, its **Interval**, how many
   places to keep (**Top 10** to **Top 100**), **Pull now** for this ranking
   alone, and **Delete with history…**, which asks before it deletes the
   ranking and every update recorded for it.

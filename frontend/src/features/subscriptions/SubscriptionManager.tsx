@@ -1,10 +1,16 @@
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  ScheduleCard,
+  scheduleHourOptions,
+  ScheduleIntervalRows,
+  ScheduleNextRun,
+  ScheduleRunButton,
+} from "@/components/settings/ScheduleCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FloatingSelect } from "@/components/ui/floating-select";
 import { Switch } from "@/components/ui/switch";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { LatestRunStatus } from "@/features/workflows/LatestRunStatus";
@@ -16,18 +22,14 @@ import {
   api,
   type CreatorSubscription,
   type CreatorSubscriptionKind,
-  type CreatorSubscriptionSchedule,
   type CreatorSubscriptionView,
+  type IntervalSchedule,
+  type IntervalSchedulePatch,
 } from "@/lib/api";
 import { createEffectScope, startLoad } from "@/lib/effectScope";
 import { parseServerTimestamp } from "@/lib/serverTimestamp";
 
-import {
-  SUBSCRIPTION_INTERVAL_HOURS,
-  SUBSCRIPTION_REFRESH_CODE,
-  subscriptionSubjectName,
-  subscriptionSubjectPath,
-} from "./subscriptionModel";
+import { SUBSCRIPTION_REFRESH_CODE, subscriptionSubjectName, subscriptionSubjectPath } from "./subscriptionModel";
 
 const kindOrder: CreatorSubscriptionKind[] = ["circle", "series", "voice"];
 
@@ -250,6 +252,7 @@ function SubscriptionRow({
   );
 }
 
+/** The shared refresh: when it runs by itself, Refresh now, and how it last went. */
 function SubscriptionSchedulePanel({
   schedule,
   editable,
@@ -257,21 +260,18 @@ function SubscriptionSchedulePanel({
   onSaved,
   onOpenRun,
 }: {
-  schedule: CreatorSubscriptionSchedule;
+  schedule: IntervalSchedule;
   editable: boolean;
   canOpenRuns: boolean;
-  onSaved: (schedule: CreatorSubscriptionSchedule) => void;
+  onSaved: (schedule: IntervalSchedule) => void;
   onOpenRun: (runId: number) => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { resolvedLocale } = useLocale();
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const save = async (
-    patch: Partial<Pick<CreatorSubscriptionSchedule, "enabled" | "intervalHours" | "availabilityWatch">>,
-  ) => {
+  const save = async (patch: IntervalSchedulePatch) => {
     setSaving(true);
     try {
       onSaved(await api.updateCreatorSubscriptionSchedule(patch));
@@ -288,32 +288,19 @@ function SubscriptionSchedulePanel({
       onSaved({ ...schedule, latestRun: { id: run.runId, status: run.status } });
       toast.notify({
         kind: "success",
-        message: t("subscriptions.schedule.queued"),
+        message: t("subscriptions.schedule.refresh.queued"),
         ...(canOpenRuns
           ? { actionLabel: t("subscriptions.actions.viewRun"), onAction: () => onOpenRun(run.runId) }
           : {}),
       });
     } catch (runError) {
-      toast.notify(toastFromError(runError, t("subscriptions.schedule.runFailed")));
+      toast.notify(toastFromError(runError, t("subscriptions.schedule.refresh.runFailed")));
     } finally {
       setRunning(false);
     }
   };
 
-  const intervalOptions = SUBSCRIPTION_INTERVAL_HOURS.map((hours) => ({
-    value: String(hours),
-    label:
-      hours % 24 === 0
-        ? t("subscriptions.schedule.days", { count: hours / 24 })
-        : t("subscriptions.schedule.hours", { count: hours }),
-  }));
-  if (!intervalOptions.some((option) => option.value === String(schedule.intervalHours))) {
-    intervalOptions.push({
-      value: String(schedule.intervalHours),
-      label: t("subscriptions.schedule.hours", { count: schedule.intervalHours }),
-    });
-  }
-  const nextRun = parseServerTimestamp(schedule.nextRunAt);
+  const active = Boolean(schedule.latestRun && isActiveRunStatus(schedule.latestRun.status));
   const latestRun = useLatestRun({
     code: SUBSCRIPTION_REFRESH_CODE,
     enabled: canOpenRuns,
@@ -321,83 +308,49 @@ function SubscriptionSchedulePanel({
       ? {
           ...schedule.latestRun,
           // The schedule's last run is the previous run's time while a new one is active.
-          at: isActiveRunStatus(schedule.latestRun.status) ? null : schedule.lastRunAt,
+          at: active ? null : schedule.lastRunAt,
         }
       : null,
   });
   return (
-    <section className="grid gap-4 rounded-lg border bg-card p-4" aria-labelledby="subscription-schedule">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h2 id="subscription-schedule" className="text-sm font-semibold">
-            {t("subscriptions.schedule.title")}
-          </h2>
-          <p className="text-xs text-muted-foreground">{t("subscriptions.schedule.description")}</p>
-        </div>
-        {editable && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={running || schedule.latestRun?.status === "running" || schedule.latestRun?.status === "queued"}
+    <ScheduleCard
+      title={t("subscriptions.schedule.refresh.title")}
+      description={t("subscriptions.schedule.refresh.description")}
+      action={
+        editable && (
+          <ScheduleRunButton
+            label={t("subscriptions.schedule.refresh.runNow")}
+            busy={running}
+            disabled={active}
             onClick={() => void runNow()}
-          >
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            {t("subscriptions.schedule.runNow")}
-          </Button>
-        )}
-      </div>
-      <div className="grid gap-3">
-        <label className="flex items-center justify-between gap-3 text-sm">
-          {t("subscriptions.schedule.enabled")}
-          <Switch
-            checked={schedule.enabled}
-            disabled={!editable || saving}
-            aria-label={t("subscriptions.schedule.enabled")}
-            onCheckedChange={(enabled) => void save({ enabled })}
           />
-        </label>
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>{t("subscriptions.schedule.interval")}</span>
-          <FloatingSelect
-            value={String(schedule.intervalHours)}
-            options={intervalOptions}
-            ariaLabel={t("subscriptions.schedule.interval")}
-            disabled={!editable || saving}
-            onValueChange={(value) => void save({ intervalHours: Number(value) })}
-            className="w-36"
+        )
+      }
+      status={
+        <>
+          <ScheduleNextRun
+            label={t("subscriptions.schedule.refresh.next")}
+            at={schedule.enabled ? schedule.nextRunAt : null}
           />
-        </div>
-        <label className="flex items-center justify-between gap-3 text-sm">
-          <span className="min-w-0">
-            {t("subscriptions.schedule.availabilityWatch")}
-            <span className="block text-xs text-muted-foreground">
-              {t("subscriptions.schedule.availabilityWatchDescription")}
-            </span>
-          </span>
-          <Switch
-            checked={schedule.availabilityWatch}
-            disabled={!editable || saving}
-            aria-label={t("subscriptions.schedule.availabilityWatch")}
-            onCheckedChange={(availabilityWatch) => void save({ availabilityWatch })}
+          <LatestRunStatus
+            label={t("subscriptions.schedule.refresh.latest")}
+            run={latestRun}
+            onOpen={canOpenRuns ? onOpenRun : undefined}
           />
-        </label>
-      </div>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-        <div className="flex gap-1">
-          <dt>{t("subscriptions.schedule.nextRun")}</dt>
-          <dd>
-            {schedule.enabled && nextRun ? formatDateTime(nextRun, resolvedLocale) : t("subscriptions.schedule.off")}
-          </dd>
-        </div>
-      </dl>
-      <LatestRunStatus
-        label={t("subscriptions.schedule.latestRun")}
-        run={latestRun}
-        onOpen={canOpenRuns ? onOpenRun : undefined}
+          {schedule.lastError && latestRun?.status !== "failed" && (
+            <p className="text-xs text-warning-foreground">{t("subscriptions.schedule.needsAttention")}</p>
+          )}
+        </>
+      }
+    >
+      <ScheduleIntervalRows
+        automatic={schedule.enabled}
+        interval={schedule.intervalHours}
+        options={scheduleHourOptions(schedule.intervalHours, t)}
+        disabled={!editable || saving}
+        onAutomaticChange={(enabled) => void save({ enabled })}
+        onIntervalChange={(intervalHours) => void save({ intervalHours })}
       />
-      {schedule.lastError && latestRun?.status !== "failed" && (
-        <p className="text-xs text-warning-foreground">{t("subscriptions.schedule.lastErrorNotice")}</p>
-      )}
-    </section>
+    </ScheduleCard>
   );
 }

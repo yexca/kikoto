@@ -31,6 +31,17 @@
 <details>
 <summary><strong>Discover and Availability Watch</strong></summary>
 
+- Availability Watch has a schedule of its own. Its tab of the settings turns
+  automatic checks on or off, sets their interval, shows the next one, and has
+  **Check now**. It ran only after a subscription refresh. An upgrade gives the
+  watch the refresh's interval, and turns it on where the refresh checked it.
+- The settings of Discover are called **Discover settings**, and their tabs
+  show and save schedules alike: **Run automatically**, **Interval**, the next
+  run, and the latest one. The source of the watch no longer needs **Save**.
+- The search field of **Watch** fills its row, the marks of works that enter or
+  return to a ranking are no longer cut off in Chinese, and the ranking filter
+  for new works reads **Released in the last 30 days**, apart from the 30-day
+  ranking.
 - Availability Watch counts a work a DLTree source lists as available. Such a
   work has no **Track** or **Fetch**, since the source has no files, and moves
   to a source that has them once a check finds one. The watch's settings can

@@ -257,7 +257,7 @@ func lateResults() []lateResult {
 			},
 		},
 		{
-			name: "subscription refresh", workerType: creatorSubscriptionWorkerType, nodes: []string{"catalogs", "metadata", "feed", "watch"},
+			name: "subscription refresh", workerType: creatorSubscriptionWorkerType, nodes: []string{"catalogs", "metadata", "feed"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, nodes map[string]int64) error {
 				return s.finishCreatorSubscriptionJob(ctx, job, nodes, &creatorSubscriptionExecution{result: creatorSubscriptionRunResult{Status: "succeeded"}})
 			},

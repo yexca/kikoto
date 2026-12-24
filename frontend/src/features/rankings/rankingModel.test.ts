@@ -13,8 +13,8 @@ import {
   encodeRankingOrder,
   formatRankingRelative,
   formatRankingStamp,
-  latestRankingPull,
   matchesRankingFilter,
+  nextRankingPull,
   rankingAtFromSearch,
   rankingChipGroups,
   rankingChipLabel,
@@ -260,15 +260,16 @@ describe("rankingModel", () => {
     });
   });
 
-  it("finds the latest pull of any list", () => {
-    expect(latestRankingPull([list({ id: 1 }), list({ id: 2 })])).toBeNull();
+  it("finds the soonest pull of a ranking that is shown and pulled automatically", () => {
+    expect(nextRankingPull([list({ id: 1, nextPullAt: null })])).toBeNull();
     expect(
-      latestRankingPull([
-        list({ id: 1, lastPulledAt: "2026-10-24 09:00:00" }),
-        list({ id: 2, lastPulledAt: "2026-10-25 01:00:00" }),
-        list({ id: 3 }),
+      nextRankingPull([
+        list({ id: 1, nextPullAt: "2026-10-25 06:00:00" }),
+        list({ id: 2, nextPullAt: "2026-10-25 03:00:00" }),
+        list({ id: 3, nextPullAt: "2026-10-25 01:00:00", autoRefresh: false }),
+        list({ id: 4, nextPullAt: "2026-10-25 02:00:00", enabled: false }),
       ]),
-    ).toBe("2026-10-25 01:00:00");
+    ).toBe("2026-10-25 03:00:00");
   });
 
   it("shortens a time to what the day and year leave unclear", () => {

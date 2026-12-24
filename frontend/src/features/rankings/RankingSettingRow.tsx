@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { ScheduleIntervalRows, ScheduleRow } from "@/components/settings/ScheduleCard";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -175,61 +176,47 @@ export function RankingSettingRowView({
         )}
       </div>
       {open && (
-        <div id={editorId} className="mb-1 mt-2 grid gap-2.5 rounded-md border bg-muted/30 p-3 text-sm">
+        <div id={editorId} className="mb-1 mt-2 divide-y rounded-md border bg-muted/30 px-3">
           {scheduled && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-2">
-                <Switch
-                  checked={list.autoRefresh}
-                  disabled={!editable || busy}
-                  aria-label={t("subscriptions.rankings.settings.autoRefresh", { name })}
-                  onCheckedChange={(autoRefresh) => onChange(row, { autoRefresh })}
-                />
-                {t("subscriptions.rankings.settings.autoRefreshLabel")}
-              </label>
-              <FloatingSelect
-                value={String(interval)}
-                options={rankingIntervalOptions(row.kind, interval).map((value) => ({
-                  value: String(value),
-                  label: intervalLabel(value, t),
-                }))}
-                ariaLabel={t("subscriptions.rankings.settings.interval", { name })}
-                disabled={!editable || !list.autoRefresh || busy}
-                onValueChange={(value) => onChange(row, { refreshIntervalMinutes: Number(value) })}
-                className="w-32"
-              />
-            </div>
+            <ScheduleIntervalRows
+              automatic={list.autoRefresh}
+              interval={interval}
+              options={rankingIntervalOptions(row.kind, interval).map((value) => ({
+                value: String(value),
+                label: intervalLabel(value, t),
+              }))}
+              name={name}
+              disabled={!editable || busy}
+              onAutomaticChange={(autoRefresh) => onChange(row, { autoRefresh })}
+              onIntervalChange={(refreshIntervalMinutes) => onChange(row, { refreshIntervalMinutes })}
+            />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{t("subscriptions.rankings.settings.depth")}</span>
+          <ScheduleRow label={t("subscriptions.rankings.settings.depth")}>
             <FloatingSelect
               value={String(list.depth)}
               options={depthOptions(list.depth, t)}
               ariaLabel={`${t("subscriptions.rankings.settings.depth")} · ${name}`}
               disabled={!editable || busy}
               onValueChange={(value) => onChange(row, { depth: Number(value) })}
-              className="w-32"
+              className="w-36"
             />
-          </div>
+          </ScheduleRow>
           {followYear && !finished && (
-            <label className="flex items-start gap-2">
+            <ScheduleRow
+              label={t("subscriptions.rankings.settings.followYear")}
+              hint={`${t("subscriptions.rankings.settings.annualFinal")} ${t("subscriptions.rankings.settings.followYearHint")}`}
+              toggle
+            >
               <Switch
                 checked={list.followCurrentYear}
                 disabled={!editable || busy}
                 aria-label={t("subscriptions.rankings.settings.followYear")}
                 onCheckedChange={(followCurrentYear) => onChange(row, { followCurrentYear })}
               />
-              <span className="min-w-0 space-y-0.5">
-                <span className="block">{t("subscriptions.rankings.settings.followYear")}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {t("subscriptions.rankings.settings.annualFinal")}{" "}
-                  {t("subscriptions.rankings.settings.followYearHint")}
-                </span>
-              </span>
-            </label>
+            </ScheduleRow>
           )}
           {editable && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               {scheduled && (
                 <Button size="sm" variant="outline" disabled={!canPull || busy} onClick={() => onPullNow(row)}>
                   <RefreshCw className="h-4 w-4" />

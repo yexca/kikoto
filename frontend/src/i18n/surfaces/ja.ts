@@ -1347,12 +1347,11 @@ export const surfaceJapanese = {
       },
       creator_subscription_refresh: {
         name: "購読を更新",
-        description:
-          "購読中のサークルと声優のカタログを更新し、新作のメタデータを同期して購読者の新着に追加し、配信状況の監視をチェックします。",
+        description: "購読中のサークルと声優のカタログを更新し、新作のメタデータを同期して購読者の新着に追加します。",
       },
       availability_watch: {
         name: "可用性ウォッチ",
-        description: "作品コードを監視し、リモートソースが利用可能になったら設定済みの操作を実行します。",
+        description: "監視中の作品コードを確認し、ソースにある作品に印を付けます。",
       },
       asr_transcription: {
         name: "音声を文字起こし",
@@ -1512,8 +1511,6 @@ export const surfaceJapanese = {
     triggerUpdateFailed: "トリガーを{{action}}できませんでした。",
     availabilityWatchLoadFailed: "可用性ウォッチを読み込めませんでした。",
     readyPoolRefreshFailed: "準備完了プールを更新できませんでした。",
-    availabilityWatchSaved: "可用性ウォッチ設定を保存しました。",
-    availabilityWatchSaveFailed: "可用性ウォッチを保存できませんでした。",
     remoteSource: "ソース",
     anyHealthySource: "正常なソースすべて",
     track: "追跡",
@@ -1528,7 +1525,6 @@ export const surfaceJapanese = {
     openRelatedActivity: "関連アクティビティを開く",
     removeFromWatch: "ウォッチから削除",
     removeFromWatchAria: "{{workCode}} をウォッチから削除",
-    discardChanges: "変更を破棄",
     watchPool: "ウォッチプール",
     watchView: {
       actions: "ウォッチの操作",
@@ -1585,7 +1581,6 @@ export const surfaceJapanese = {
       checkQueued_other: "{{count}} 件の作品を確認しています。",
       poolCheckQueued: "ウォッチプールを確認しています。",
       viewRun: "実行を表示",
-      latestRun: "最新の確認",
       checkNow: "今すぐ確認",
       trackCode: "{{code}} を追跡",
       fetchCode: "{{code}} を取得",
@@ -1607,9 +1602,7 @@ export const surfaceJapanese = {
       select: "選択",
       empty: "プールは空です。コードを追加するか、新着やランキングのウォッチボタンで作品をウォッチできます。",
       noMatches: "検索に一致するウォッチ中の作品はありません。",
-      sourceHint:
-        "ウォッチ中の作品があるかどうかを確認するソースです。DLTree ソースは作品を収録するだけでファイルがないため、そこで見つかった作品は追跡も取得もできません。",
-      settingsNote: "可用性ウォッチは監視のみを行います。今すぐ確認、追跡、取得、整理は 監視ビューから行います。",
+      sourceHint: "DLTree ソースで見つかった作品は、追跡も取得もできません。",
       groups: {
         available: "利用可能",
         inProgress: "進行中",
@@ -1672,7 +1665,7 @@ export const surfaceJapanese = {
     activity: "実行を表示",
     loadingWorkflowData: "ワークフローデータを読み込み中",
     availabilityWatchManagedOnSubscriptions:
-      "配信状況の監視は「見つける」ページで設定し、購読の更新がそのスケジュールで実行します。実行履歴はここに残ります。",
+      "配信状況の監視は「見つける」ページで設定し、スケジュールもそこで決めます。実行履歴はここに残ります。",
     subscriptionRefreshManagedOnSubscriptions:
       "購読の更新スケジュールは「見つける」ページで設定します。実行履歴はここに残ります。",
     rankingsManagedOnSubscriptions:

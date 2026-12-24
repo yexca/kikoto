@@ -123,7 +123,7 @@ administrators.
 - Editing, switching off, or deleting a trigger needs the same permissions as
   creating it.
 - Availability Watch only monitors and always refreshes family metadata, so
-  its source setting, watch pool, and checks require `metadata:sync`. Track
+  its settings, watch pool, and checks require `metadata:sync`. Track
   and Fetch of a watched work are started by hand and check their own
   permissions: Track needs `remote:track`, and Fetch needs `remote:fetch` and
   `metadata:sync`, as a remote source's bulk Fetch does.
@@ -219,11 +219,10 @@ administrators.
   when some lookups failed. One run per source is active at a time.
 - Availability Watch, **Refresh subscriptions**, **Pull DLsite rankings**, and
   **Pull remote source rankings** are configured on the
-  [Discover](discover.md) page, where the watch keeps its source setting
-  and its pool is the **Watch** view, the subscription refresh
-  its schedule, and
-  each ranking its own pull schedule. History narrowed to one of them says
-  where it is configured and links there.
+  [Discover](discover.md) page, where the watch, the subscription refresh,
+  and each ranking keep their own schedules and the watch's pool is the
+  **Watch** view. History narrowed to one of them says where it is configured
+  and links there.
 - Sync a circle catalog, Sync a series catalog, and Sync a voice actor catalog
   are preset workflows that run on demand from their target:
   **Sync catalog…** in a circle's or voice actor's **More** menu, and **Sync

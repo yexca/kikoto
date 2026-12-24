@@ -321,6 +321,7 @@ func TestAvailabilityWatchRequiresMetadataSyncAndActionsTheirRemotePermission(t 
 	}{
 		{"watch without metadata sync", []string{"workflows:run", "remote:track", "remote:fetch"}, []request{
 			{http.MethodPut, "/api/availability-watch", `{"sourceId":null}`, server.updateAvailabilityWatch},
+			{http.MethodPut, "/api/availability-watch/schedule", `{"enabled":true}`, server.updateAvailabilityWatchSchedule},
 			{http.MethodPost, "/api/availability-watch/run", `{}`, server.runAvailabilityWatch},
 			{http.MethodPost, "/api/availability-watch/targets", `{"targetCodes":["RJ00000001"]}`, server.addAvailabilityWatchTargets},
 			{http.MethodPost, "/api/availability-watch/targets/clean-up", `{"targetIds":[1]}`, server.cleanUpAvailabilityWatchTargets},

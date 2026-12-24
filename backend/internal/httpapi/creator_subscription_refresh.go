@@ -15,8 +15,8 @@ import (
 
 // The subscription refresh is one system run for every subscription: it
 // refreshes each subscribed catalog once, synchronizes the metadata of codes
-// that appeared since the baseline, adds them to the subscribers' feeds, and
-// then checks Availability Watch.
+// that appeared since the baseline, and adds them to the subscribers' feeds
+// and, for subscriptions that ask for it, to Availability Watch.
 
 const (
 	creatorSubscriptionDisplayName = "Refresh subscriptions"
@@ -36,21 +36,19 @@ var errCreatorSubscriptionRunActive = errors.New("a subscription refresh is alre
 
 type creatorSubscriptionJobPayload struct {
 	RequestedByUserID int64 `json:"requestedByUserId,omitempty"`
-	AvailabilityWatch bool  `json:"availabilityWatch"`
 }
 
 type creatorSubscriptionRunResult struct {
-	RunID      int64    `json:"runId"`
-	JobID      int64    `json:"jobId"`
-	Status     string   `json:"status"`
-	Circles    int      `json:"circles"`
-	Voices     int      `json:"voices"`
-	Refreshed  int      `json:"refreshed"`
-	NewWorks   int      `json:"newWorks"`
-	FeedItems  int      `json:"feedItems"`
-	Deferred   int      `json:"deferred"`
-	WatchRunID int64    `json:"watchRunId,omitempty"`
-	Failures   []string `json:"failures"`
+	RunID     int64    `json:"runId"`
+	JobID     int64    `json:"jobId"`
+	Status    string   `json:"status"`
+	Circles   int      `json:"circles"`
+	Voices    int      `json:"voices"`
+	Refreshed int      `json:"refreshed"`
+	NewWorks  int      `json:"newWorks"`
+	FeedItems int      `json:"feedItems"`
+	Deferred  int      `json:"deferred"`
+	Failures  []string `json:"failures"`
 }
 
 func creatorSubscriptionNodes() []map[string]string {
@@ -58,11 +56,10 @@ func creatorSubscriptionNodes() []map[string]string {
 		{"id": "catalogs", "type": "creator_catalogs", "displayName": "Refresh subscribed catalogs"},
 		{"id": "metadata", "type": "sync_metadata", "displayName": "Sync new work metadata"},
 		{"id": "feed", "type": "release_feed", "displayName": "Add new works to feeds"},
-		{"id": "watch", "type": "dispatch_child_workflows", "displayName": "Check Availability Watch"},
 	}
 }
 
-func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger workflowRunTrigger, requestedBy int64, availabilityWatch bool) (creatorSubscriptionRunResult, error) {
+func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger workflowRunTrigger, requestedBy int64) (creatorSubscriptionRunResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return creatorSubscriptionRunResult{}, err
@@ -82,7 +79,7 @@ func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger 
 		return creatorSubscriptionRunResult{}, err
 	}
 	result := creatorSubscriptionRunResult{Status: "queued", Failures: []string{}}
-	input := map[string]any{"availability_watch": availabilityWatch}
+	input := map[string]any{}
 	if requestedBy > 0 {
 		input[workflowRunRequesterKey] = requestedBy
 	}
@@ -110,7 +107,7 @@ func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger 
 	jobID, err := workflow.InsertJob(ctx, tx, runID, workflow.JobSpec{
 		NodeRunID: catalogNodeID, WorkerType: creatorSubscriptionWorkerType, Status: "queued",
 		Priority: workflow.JobPriorityForTrigger(trigger.Type), ResourceKey: "metadata:provider",
-		Payload:    creatorSubscriptionJobPayload{RequestedByUserID: requestedBy, AvailabilityWatch: availabilityWatch},
+		Payload:    creatorSubscriptionJobPayload{RequestedByUserID: requestedBy},
 		Checkpoint: map[string]any{"phase": "queued"}, Recoverable: false, MaxRetries: 1,
 	})
 	if err != nil {
@@ -123,7 +120,7 @@ func (s *Server) enqueueCreatorSubscriptionRefresh(ctx context.Context, trigger 
 	return result, nil
 }
 
-const creatorSubscriptionDescription = "Refresh subscribed circle and voice actor catalogs, sync the metadata of new works, add them to subscribers' feeds, and check Availability Watch."
+const creatorSubscriptionDescription = "Refresh subscribed circle and voice actor catalogs, sync the metadata of new works, and add them to subscribers' feeds and to Availability Watch."
 
 func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job workflowJobRecord) error {
 	var payload creatorSubscriptionJobPayload
@@ -160,11 +157,6 @@ func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job w
 			s.failJobOrLog(ctx, job, "New works could not be added to feeds")
 		}
 		return err
-	}
-	if payload.AvailabilityWatch {
-		s.dispatchSubscriptionAvailabilityWatch(ctx, job.RunID, execution)
-	} else {
-		execution.watch = "skipped"
 	}
 	if len(execution.result.Failures) > 0 {
 		execution.result.Status = "partial"
@@ -350,49 +342,11 @@ func (s *Server) addSubscriptionReleasesToAvailabilityWatch(ctx context.Context,
 			continue
 		}
 		if err := s.persistAvailabilityWatchTargets(ctx, userID, codes, false); err != nil {
-			execution.fail("watch", "new works could not be added to Availability Watch")
+			execution.fail("feed", "new works could not be added to Availability Watch")
+			continue
 		}
+		execution.watched += len(codes)
 	}
-}
-
-// dispatchSubscriptionAvailabilityWatch queues the Availability Watch check
-// with the account that configured the watch.
-func (s *Server) dispatchSubscriptionAvailabilityWatch(ctx context.Context, runID int64, execution *creatorSubscriptionExecution) {
-	var ownerID sql.NullInt64
-	var targets int
-	err := s.db.QueryRowContext(ctx, `
-		SELECT watch.configured_by_user_id, (
-			SELECT COUNT(*) FROM availability_watch_target AS target WHERE target.watch_id = watch.id AND target.active = 1
-		)
-		FROM availability_watch AS watch WHERE watch.id = ?
-	`, availabilityWatchID).Scan(&ownerID, &targets)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && targets == 0) {
-		execution.watch = "empty"
-		return
-	}
-	if err != nil {
-		execution.watch = "failed"
-		execution.fail("watch", "Availability Watch could not be read")
-		return
-	}
-	owner, err := s.loadSystemWorkflowTriggerOwner(ctx, ownerID.Int64, availabilityWatchPermissions)
-	if err != nil {
-		execution.watch = "failed"
-		execution.fail("watch", "Availability Watch: "+err.Error())
-		return
-	}
-	watchRun, err := s.enqueueAvailabilityWatch(ctx, owner.ID, workflowRunTrigger{Type: "follow_up", Reason: fmt.Sprintf("subscription_refresh:%d", runID)})
-	if errors.Is(err, errAvailabilityWatchRunActive) {
-		execution.watch = "active"
-		return
-	}
-	if err != nil {
-		execution.watch = "failed"
-		execution.fail("watch", "Availability Watch could not be queued")
-		return
-	}
-	execution.watch = "queued"
-	execution.result.WatchRunID = watchRun.RunID
 }
 
 // finishCreatorSubscriptionJob records the refresh's result. The works it
@@ -407,10 +361,6 @@ func (s *Server) finishCreatorSubscriptionJob(ctx context.Context, job workflowJ
 		}
 		return workflow.NodeResult{NodeRunID: nodeIDs[id], Status: status, Output: output, ErrorMessage: strings.Join(failures, "\n")}
 	}
-	watch := node("watch", map[string]any{"state": execution.watch, "run_id": result.WatchRunID}, execution.failures["watch"])
-	if execution.watch == "skipped" || execution.watch == "empty" {
-		watch.Status = "skipped"
-	}
 	tx, err := beginTxWithDatabaseBusyRetry(ctx, s.db)
 	if err != nil {
 		return err
@@ -421,10 +371,12 @@ func (s *Server) finishCreatorSubscriptionJob(ctx context.Context, job workflowJ
 		Nodes: []workflow.NodeResult{
 			node("catalogs", map[string]any{"circles": result.Circles, "voices": result.Voices, "refreshed": result.Refreshed, "catalogs": execution.catalogs}, execution.failures["catalogs"]),
 			node("metadata", map[string]any{"synced": len(execution.metadata), "deferred": result.Deferred, "codes": execution.metadata}, execution.failures["metadata"]),
-			node("feed", map[string]any{"new_works": result.NewWorks, "feed_items": result.FeedItems, "users": len(execution.feed)}, nil),
-			watch,
+			node("feed", map[string]any{"new_works": result.NewWorks, "feed_items": result.FeedItems, "users": len(execution.feed), "watched": execution.watched}, execution.failures["feed"]),
 		},
-		Progress: &workflow.JobProgress{}, Summary: result,
+		// A refresh queued by a release whose refresh also checked the watch
+		// has a step for it.
+		UnfinishedNodes: workflow.NodeOutcome{Status: "skipped"},
+		Progress:        &workflow.JobProgress{}, Summary: result,
 	}); err != nil {
 		return err
 	}

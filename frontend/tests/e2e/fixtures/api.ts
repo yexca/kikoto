@@ -13,13 +13,13 @@ import type {
   CircleSummaryPage,
   CreatorSubscription,
   CreatorSubscriptionLookup,
-  CreatorSubscriptionSchedule,
   CreatorSubscriptionView,
   CurrentUser,
   FavoriteList,
   ReleaseFeedFamily,
   ReleaseFeedPage,
   FileSource,
+  IntervalSchedule,
   LibrarySource,
   MediaFileLocation,
   MediaItem,
@@ -820,13 +820,11 @@ export function creatorSubscriptionFixture(overrides: Partial<CreatorSubscriptio
   };
 }
 
-export function subscriptionScheduleFixture(
-  overrides: Partial<CreatorSubscriptionSchedule> = {},
-): CreatorSubscriptionSchedule {
+/** A shared schedule of the Discover settings: the subscription refresh's or the watch's. */
+export function intervalScheduleFixture(overrides: Partial<IntervalSchedule> = {}): IntervalSchedule {
   return {
     enabled: true,
     intervalHours: 24,
-    availabilityWatch: true,
     nextRunAt: "2026-10-16 00:00:00",
     lastRunAt: null,
     lastSuccessAt: null,
@@ -837,7 +835,7 @@ export function subscriptionScheduleFixture(
 }
 
 export function subscriptionViewFixture(overrides: Partial<CreatorSubscriptionView> = {}): CreatorSubscriptionView {
-  return { subscriptions: [], schedule: subscriptionScheduleFixture(), demo: false, ...overrides };
+  return { subscriptions: [], schedule: intervalScheduleFixture(), demo: false, ...overrides };
 }
 
 /** One feed family shown through its catalog details. */

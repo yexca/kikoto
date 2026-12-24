@@ -273,14 +273,22 @@ function RankingEntryCard({
   );
 }
 
-/** Movement against the baseline: NEW and Back use the primary badge, arrows stay neutral, no change shows nothing. */
+/**
+ * Movement against the baseline: NEW and Back use the primary badge, arrows
+ * stay neutral, no change shows nothing. The badge shows a short name, since
+ * the rank's column is narrow; its title and accessible text are the full one.
+ */
 function RankingChangeMarker({ change }: { change: RankingChange }) {
   const { t } = useTranslation();
   if (change.kind === "new" || change.kind === "reentered") {
+    const full = t(`subscriptions.rankings.change.${change.kind}`);
     return (
-      <WorkCardStatusBadge tone="primary" className="uppercase tracking-wide">
-        {t(`subscriptions.rankings.change.${change.kind}`)}
-      </WorkCardStatusBadge>
+      <span title={full}>
+        <WorkCardStatusBadge tone="primary" className="px-1 uppercase tracking-wide">
+          <span aria-hidden="true">{t(`subscriptions.rankings.change.${change.kind}Short`)}</span>
+        </WorkCardStatusBadge>
+        <span className="sr-only">{full}</span>
+      </span>
     );
   }
   if (change.kind === "same") return null;
