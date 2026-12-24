@@ -30,6 +30,7 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 	maxWorks := configInt(node.Config, "maxWorks", 100)
 	codes := []string{}
 	seen := map[string]bool{}
+	failedSeries := []string{}
 	for _, circleID := range circleIDs {
 		// Only a catalog fetch may add an unknown circle; stored mode reads
 		// what this site already has.
@@ -54,7 +55,8 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 			return graphNodeExecution{}, fmt.Errorf("circle %s is translation-only", circleID)
 		}
 		if mode != "stored" {
-			if _, err := s.runCircleCatalogRefresh(ctx, partyID, circleID, mode, s.newDLsiteClient()); err != nil {
+			pulled, err := s.runCircleCatalogRefresh(ctx, partyID, circleID, mode, s.newDLsiteClient())
+			if err != nil {
 				// A stop interrupts the fetch rather than failing it, so it neither
 				// discards the placeholder nor records a failure.
 				if !shutdownInterrupted(ctx) {
@@ -67,6 +69,9 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 					s.recordCircleCatalogRefreshFailure(cleanupCtx, partyID, mode, runID)
 				}
 				return graphNodeExecution{}, err
+			}
+			for _, series := range pulled.FailedSeries() {
+				failedSeries = append(failedSeries, series.TitleID)
 			}
 		}
 		profile, err := s.loadCircleProfileForRefresh(ctx, partyID, circleID)
@@ -87,7 +92,13 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 	if err != nil && len(codes) > 0 {
 		return graphNodeExecution{}, err
 	}
-	return graphNodeExecution{Outputs: map[string]graphPortValue{"works": {Type: "work_candidates", Candidates: graphCandidatesForCodes(normalized, 0)}}}, nil
+	execution := graphNodeExecution{Outputs: map[string]graphPortValue{"works": {Type: "work_candidates", Candidates: graphCandidatesForCodes(normalized, 0)}}}
+	if len(failedSeries) > 0 {
+		execution.Partial = true
+		execution.Summary = map[string]any{"failed_series": len(failedSeries), "failed_series_ids": failedSeries[:min(len(failedSeries), graphFailureCodesLimit)]}
+		s.recordRunEventOrLog(ctx, runID, "warn", "circle_catalog.series_failed", "Some series could not be read; their stored works are kept", execution.Summary)
+	}
+	return execution, nil
 }
 
 func (s *Server) executeGraphSeriesCatalog(ctx context.Context, node workflowGraphNode, inputs map[string]graphPortValue) (graphNodeExecution, error) {

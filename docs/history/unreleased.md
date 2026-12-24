@@ -1,6 +1,25 @@
 # Unreleased
 
 <details>
+<summary><strong>Metadata and scans</strong></summary>
+
+- A circle's DLsite series list their works again. Kikoto read the loading
+  placeholder of the series page and stored 0 works, so the series link on a
+  work opened nothing and a series subscription found no new works. Refresh a
+  circle once to fill them.
+- A series with more works than one DLsite page shows is read completely.
+- A series that cannot be read during a circle refresh keeps its stored works,
+  and the run is partial and names it. Its works were removed and the run
+  still reported success.
+- A series subscription no longer misses a new work when the series could not
+  be read during that refresh. The work waits for the refresh that reads the
+  series; it was skipped for good.
+- A work you put in a series by hand stays there after a circle refresh.
+- A circle refresh waits the request delay before each series page.
+
+</details>
+
+<details>
 <summary><strong>Development and docs</strong></summary>
 
 - `make backend-mutation` changes one condition at a time in the named backend

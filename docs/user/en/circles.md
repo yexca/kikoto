@@ -110,6 +110,10 @@ Incremental refresh should prefer newest catalog rows and stop when known rows
 are reached. Full refresh can walk more provider pages but should not delete old
 catalog rows automatically.
 
+Every refresh also updates the works of each DLsite series of the circle. A
+series that cannot be read keeps its stored works, and the run is partial. A
+work whose series you set by hand stays in that series.
+
 ## Related Docs
 
 - [Library](library.md)

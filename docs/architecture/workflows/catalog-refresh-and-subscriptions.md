@@ -36,6 +36,15 @@ parser isolates the result-list element from surrounding recommendations.
 Incremental pulls collect every unknown code on a page and stop at a page
 that adds no codes, within the catalog page limit.
 
+Every pull also reads each series the circle's profile lists, page by page,
+waiting the request delay before each request. A series that fails, or that
+lists no work although the profile declares some, keeps its stored works, and
+the run is partial and names it; once DLsite refuses or rate-limits a series
+request, the remaining series count as failed without a request. A series'
+works are the ones DLsite lists plus those a manual override assigns to it. A
+full pull removes a series the profile does not list unless an override still
+assigns works to it.
+
 Reading a circle, changing its per-user state, and a detail refresh never
 create one. An unknown maker id returns `404` with `circle_not_in_database`;
 the page offers a user with `metadata:sync` and `workflows:run` the
@@ -121,7 +130,11 @@ and works without a valid release date count as seen without a release entry;
 a missing catalog date is checked through metadata sync first. A discount does
 not qualify an old work as a new release. A non-original edition whose
 original was released more than 30 days earlier is a new edition rather than a
-new release. A series subscription receives the codes its series lists.
+new release. A series subscription receives the codes its series lists. While
+the last pull could not read a subscribed series, the circle's new codes reach
+its other subscribers but stay unseen, so the run that reads the series still
+delivers the ones it lists; a code that is too old or that DLsite does not
+list is settled at once.
 
 The feed (`user_release_feed_item`) records one entry per account, code, and
 event (`released`, `edition`, or `available`). Availability Watch adds

@@ -3,12 +3,14 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"github.com/yexca/kikoto/backend/internal/account"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/account"
 	"github.com/yexca/kikoto/backend/internal/config"
 )
 
@@ -209,5 +211,60 @@ func TestCircleRefreshQueuesARefreshOnlyFollowRun(t *testing.T) {
 	}
 	if detail.Refresh == nil || detail.Refresh.RunID != queued.RunID || detail.Refresh.Status != "succeeded" {
 		t.Fatalf("detail refresh = %+v", detail.Refresh)
+	}
+}
+
+// A series page repeats the result list's id on a loading placeholder. When a
+// later refresh cannot read a series, its works stay and the run says so.
+func TestCircleCatalogRefreshReportsASeriesItCouldNotRead(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{})
+	seriesStatus := http.StatusOK
+	server.metadataHTTPClient = &http.Client{Transport: updateRoundTripper(func(request *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, `<title>Example Circle | DLsite</title>
+			<div id="search_result_list"><a href="/maniax/work/=/product_id/RJ00000001.html">Example Work</a></div>
+			<div class="prof_work_series"><a href="/maniax/fsr/=/title_id/SRI0000000001/order/release_d">「Example Series」シリーズ （1作品）</a></div>`
+		if strings.Contains(request.URL.Path, "/fsr/") {
+			status, body = seriesStatus, `<div id="search_result_list" class="loading_display"><div class="n_worklist"></div></div>
+				<div id="search_result_list"><a href="/maniax/work/=/product_id/RJ00000001.html">Example Work</a></div>`
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+	})}
+	if _, err := db.Exec("INSERT INTO workflow_run (id, workflow_code, display_name, status, trigger_type) VALUES (1, 'circle_catalog_sync', 'Sync a circle catalog', 'running', 'manual')"); err != nil {
+		t.Fatal(err)
+	}
+	node := workflowGraphNode{Type: "circle_catalog", Config: map[string]any{"circleId": "RG00001", "mode": "full"}}
+	for _, refresh := range []struct {
+		status  int
+		partial bool
+		events  int
+	}{{http.StatusOK, false, 0}, {http.StatusInternalServerError, true, 1}} {
+		seriesStatus = refresh.status
+		execution, err := server.executeGraphCircleCatalog(context.Background(), 1, node, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if execution.Partial != refresh.partial {
+			t.Fatalf("series status %d: partial = %v, want %v", refresh.status, execution.Partial, refresh.partial)
+		}
+		partyID, err := server.findCircle(context.Background(), "RG00001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		series, err := server.loadCircleSeries(context.Background(), partyID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || !reflect.DeepEqual(series[0].WorkCodes, []string{"RJ00000001"}) {
+			t.Fatalf("series status %d: series = %+v", refresh.status, series)
+		}
+		var events int
+		if err := db.QueryRow("SELECT COUNT(*) FROM workflow_event WHERE workflow_run_id = 1 AND level = 'warn'").Scan(&events); err != nil {
+			t.Fatal(err)
+		}
+		if events != refresh.events {
+			t.Fatalf("series status %d: warnings = %d, want %d", refresh.status, events, refresh.events)
+		}
 	}
 }

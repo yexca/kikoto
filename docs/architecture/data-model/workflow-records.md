@@ -72,7 +72,7 @@ the pool. A target is a code, not a work.
 `creator_subscription` holds one account's
 [creator subscription](../workflows/catalog-refresh-and-subscriptions.md#creator-subscriptions) to a circle
 (`party_id`), a series (`party_id` with the provider `series_title_id`, which
-survives full catalog refreshes that recreate `party_series` rows), or a voice
+outlives a `party_series` row that a full catalog refresh removes), or a voice
 actor (`person_id`), with its Availability Watch option and `activated_at`,
 which stays empty until the catalog has a baseline. `party_release_seen` and
 `person_release_seen` hold the catalog codes already accounted for per circle

@@ -66,6 +66,12 @@ func TestParseWorkCodesStopsAtTheCatalogElementBoundary(t *testing.T) {
 			want:      []string{"RJ00000002"},
 		},
 		{
+			name:      "loading placeholder repeats the result list id",
+			container: `<div id="search_result_list" class="loading_display_open">`,
+			prefix:    seriesLoadingPlaceholder,
+			want:      []string{"RJ00000002"},
+		},
+		{
 			name: "single quoted attributes", container: `<div class='catalog' id='search_result_list'>`,
 			want: []string{"RJ00000002"},
 		},

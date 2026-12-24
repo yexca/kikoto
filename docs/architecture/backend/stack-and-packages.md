@@ -35,6 +35,9 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   accepts both array and numeric-keyed object forms of `language_editions`,
   and splits comma-separated provider language values when family sync matches
   an edition or its availability status.
+- `backend/internal/circleseries`: the stored DLsite series of a circle and
+  their works, including the ones a manual override assigns, and which series
+  the last pull could not read.
 - `backend/internal/kikoeru`: Kikoeru-compatible client, including the
   account and SQLite readers used by personal data import.
 - `backend/internal/metasync`: metadata sync.

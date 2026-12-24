@@ -2,10 +2,12 @@ package dlsite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,20 +28,41 @@ type MakerProfile struct {
 	TotalWorks   int           `json:"total_works"`
 }
 
+// FailedSeries returns the series whose works could not be fetched.
+func (p MakerProfile) FailedSeries() []MakerSeries {
+	failed := []MakerSeries{}
+	for _, series := range p.Series {
+		if series.FetchErr != nil {
+			failed = append(failed, series)
+		}
+	}
+	return failed
+}
+
 type MakerSeries struct {
 	TitleID   string   `json:"title_id"`
 	Name      string   `json:"name"`
 	URL       string   `json:"url"`
 	WorkCount int      `json:"work_count"`
 	WorkCodes []string `json:"work_codes"`
+	// FetchErr is why WorkCodes is not the series' list of works. Stored works
+	// of such a series must be kept.
+	FetchErr error `json:"-"`
 }
+
+const (
+	// makerSeriesPageSize is the largest page a series listing offers.
+	makerSeriesPageSize = 100
+	makerSeriesMaxPages = 50
+)
 
 type MakerCatalogOptions struct {
 	Mode           string
 	MaxPages       int
 	KnownWorkCodes map[string]bool
-	Delay          time.Duration
-	Languages      []string
+	// Delay is the wait before each request after the first, series included.
+	Delay     time.Duration
+	Languages []string
 	// StopBelowCode ends paging after the first page listing a work code with
 	// the same prefix and a lower number. Profile pages list newer works
 	// first, so the codes around StopBelowCode have been seen by then.
@@ -87,7 +110,7 @@ func (c *Client) fetchMakerCatalogFromSite(ctx context.Context, site string, mak
 	maxPages := options.MaxPages
 	languages := normalizeMakerCatalogLanguages(options.Languages)
 	for page := 1; page <= maxPages; page++ {
-		if page > 1 && options.Delay > 0 {
+		if page > 1 {
 			if err := waitMakerCatalogDelay(ctx, options.Delay); err != nil {
 				return MakerProfile{}, err
 			}
@@ -125,7 +148,9 @@ func (c *Client) fetchMakerCatalogFromSite(ctx context.Context, site string, mak
 	state.firstProfile.PagesFetched = state.pagesFetched
 	state.firstProfile.ReachedEnd = state.reachedEnd
 	if !options.SkipSeries {
-		state.firstProfile.Series = c.fetchMakerSeriesCatalogs(ctx, state.firstProfile.Series, languages)
+		if err := c.fetchMakerSeriesCatalogs(ctx, state.firstProfile.Series, languages, options.Delay); err != nil {
+			return MakerProfile{}, err
+		}
 	}
 	return state.firstProfile, nil
 }
@@ -140,6 +165,9 @@ type makerCatalogPageState struct {
 }
 
 func waitMakerCatalogDelay(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return ctx.Err()
+	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
@@ -235,63 +263,111 @@ func candidateMakerSites(makerID string) []string {
 	}
 }
 
+// makerWorkListSearchSpace returns the markup of the element that lists the
+// page's works, or "" when none does. A series page repeats the result list's
+// id on a hidden loading placeholder, so the list is the first such element
+// that links a work.
 func makerWorkListSearchSpace(rawHTML string) string {
 	document, err := html.Parse(strings.NewReader(rawHTML))
 	if err != nil {
 		return ""
 	}
-	var resultList, workList *html.Node
-	var visit func(*html.Node)
-	visit = func(node *html.Node) {
-		if node.Type == html.ElementNode {
-			for _, attribute := range node.Attr {
-				if attribute.Key == "id" && attribute.Val == "search_result_list" && resultList == nil {
-					resultList = node
-				}
-				if attribute.Key == "class" && workList == nil {
-					for _, class := range strings.Fields(attribute.Val) {
-						if class == "n_worklist" {
-							workList = node
-							break
-						}
-					}
-				}
+	var lists []*html.Node
+	var workList *html.Node
+	for node := range document.Descendants() {
+		if node.Type != html.ElementNode {
+			continue
+		}
+		for _, attribute := range node.Attr {
+			if attribute.Key == "id" && attribute.Val == "search_result_list" {
+				lists = append(lists, node)
+			}
+			if attribute.Key == "class" && workList == nil && slices.Contains(strings.Fields(attribute.Val), "n_worklist") {
+				workList = node
 			}
 		}
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			visit(child)
+	}
+	if len(lists) == 0 && workList != nil {
+		lists = append(lists, workList)
+	}
+	for _, list := range lists {
+		var markup strings.Builder
+		if err := html.Render(&markup, list); err == nil && workLinkPattern.MatchString(markup.String()) {
+			return markup.String()
 		}
 	}
-	visit(document)
-	if resultList == nil {
-		resultList = workList
-	}
-	if resultList == nil {
-		return ""
-	}
-	var result strings.Builder
-	if err := html.Render(&result, resultList); err != nil {
-		return ""
-	}
-	return result.String()
+	return ""
 }
 
-func (c *Client) fetchMakerSeriesCatalogs(ctx context.Context, series []MakerSeries, languages []string) []MakerSeries {
+// fetchMakerSeriesCatalogs fills in each series' works, or its FetchErr. It
+// returns an error only when ctx ends.
+func (c *Client) fetchMakerSeriesCatalogs(ctx context.Context, series []MakerSeries, languages []string, delay time.Duration) error {
+	var refusal error
 	for index := range series {
-		catalog, err := c.fetchMakerSeriesCatalog(ctx, series[index], languages)
-		if err == nil {
-			series[index].WorkCodes = catalog
+		if refusal != nil {
+			series[index].FetchErr = refusal
+			continue
+		}
+		codes, err := c.fetchMakerSeriesCatalog(ctx, series[index], languages, delay)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		series[index].WorkCodes, series[index].FetchErr = codes, err
+		// The remaining series would get the same answer.
+		if IsRateLimited(err) || IsRefused(err) {
+			refusal = err
 		}
 	}
-	return series
+	return nil
 }
 
-func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries, languages []string) ([]string, error) {
-	endpoint := series.URL
-	if endpoint == "" {
+// fetchMakerSeriesCatalog reads every page of a series. It returns no codes
+// with an error, so a partial list never passes for the whole series.
+func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries, languages []string, delay time.Duration) ([]string, error) {
+	if series.URL == "" {
 		return nil, fmt.Errorf("empty series URL")
 	}
-	endpoint += makerLanguageOptionsPath(languages)
+	endpoint := fmt.Sprintf("%s%s/per_page/%d", series.URL, makerLanguageOptionsPath(languages), makerSeriesPageSize)
+	codes := []string{}
+	seen := map[string]bool{}
+	for page := 1; page <= makerSeriesMaxPages; page++ {
+		if err := waitMakerCatalogDelay(ctx, delay); err != nil {
+			return nil, err
+		}
+		pageURL := endpoint
+		if page > 1 {
+			pageURL = fmt.Sprintf("%s/page/%d", endpoint, page)
+		}
+		pageCodes, err := c.fetchMakerSeriesPage(ctx, series.TitleID, pageURL)
+		if err != nil {
+			// A page past the last one answers 404.
+			var statusErr HTTPStatusError
+			if page > 1 && errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
+				break
+			}
+			return nil, err
+		}
+		added := 0
+		for _, code := range pageCodes {
+			if !seen[code] {
+				seen[code] = true
+				codes = append(codes, code)
+				added++
+			}
+		}
+		// The page renders its total in the browser, so the count the maker
+		// profile declares is the only one known here.
+		if added == 0 || series.WorkCount > 0 && len(codes) >= series.WorkCount {
+			break
+		}
+	}
+	if len(codes) == 0 && series.WorkCount > 0 {
+		return nil, fmt.Errorf("dlsite series %s declares %d works but its page lists none", series.TitleID, series.WorkCount)
+	}
+	return codes, nil
+}
+
+func (c *Client) fetchMakerSeriesPage(ctx context.Context, titleID string, endpoint string) ([]string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -304,7 +380,7 @@ func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, HTTPStatusError{Operation: "dlsite series " + series.TitleID, Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
+		return nil, HTTPStatusError{Operation: "dlsite series " + titleID, Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024))
 	if err != nil {

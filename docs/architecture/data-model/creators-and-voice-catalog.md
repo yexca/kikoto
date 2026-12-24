@@ -13,7 +13,9 @@ suggestions, work search, and matching an existing circle from a remote record.
 circle, provider and canonical code, with title, release date, catalog status
 and the raw entry; a catalog item is not a work. `party_catalog_refresh_state`
 records each circle and provider's latest catalog refresh attempt, mode,
-status, run and error.
+status, run and error. `party_series` and `party_series_work` hold a circle's
+DLsite series and their works; the `work_codes` in a series' `raw_json` are
+null when the last pull could not read them.
 
 A work's primary circle is its own manual override, then from its family's
 canonical work a manual override, the circle whose maker id matches the
