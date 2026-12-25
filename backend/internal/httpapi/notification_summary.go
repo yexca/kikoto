@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -9,26 +10,24 @@ import (
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
-// notificationAttentionPreviewSize is how many runs needing attention the
-// bell's panel lists; the rest are counted and linked to Workflows.
-const notificationAttentionPreviewSize = 5
-
-// notificationAttention is the workflow half of the bell: the runs that need a
-// person's attention and the newest queued or running run.
+// notificationAttention is the workflow half of the bell for clients before
+// API level 2: the runs that need a person's attention and one queued or
+// running run.
 type notificationAttention struct {
 	// Total counts every run needing attention; Runs lists the newest few.
 	Total int64                `json:"total"`
 	Runs  []workflow.RunRecord `json:"runs"`
-	// Running counts the queued and running runs; RunningRun is the newest.
+	// Running counts the queued and running runs; RunningRun is one of them.
 	Running    int64               `json:"running"`
 	RunningRun *workflow.RunRecord `json:"runningRun"`
 }
 
-// notificationSummary is everything the header bell shows, decided here: the
-// badge count, one page of notifications, and the workflow attention state.
+// notificationSummary is everything the header bell shows, decided here. Bell
+// holds the panel's sections; the other fields are what clients before API
+// level 2 show instead.
 type notificationSummary struct {
-	// UnreadCount is the badge: undismissed notifications plus runs needing
-	// attention.
+	Bell workflow.Bell `json:"bell"`
+	// UnreadCount is undismissed notifications plus runs needing attention.
 	UnreadCount int64 `json:"unreadCount"`
 	// Notifications is null for an account without library access.
 	Notifications *workflowNotificationsPage `json:"notifications"`
@@ -75,11 +74,29 @@ func (s *Server) notificationSummaryAccess(actor currentUser) (canNotify, canLis
 }
 
 func (s *Server) loadNotificationSummary(r *http.Request, actor currentUser) (notificationSummary, error) {
+	ctx := r.Context()
 	canNotify, canListRuns := s.notificationSummaryAccess(actor)
-	var summary notificationSummary
+	bell, err := s.workflowStore.LoadBell(ctx, workflow.BellViewer{
+		UserID: actor.ID, CanNotify: canNotify, CanListRuns: canListRuns,
+		CanViewAll:   canViewAllWorkflowRuns(actor),
+		DemoShowcase: s.cfg.IsDemo(),
+	})
+	if err != nil {
+		return notificationSummary{}, err
+	}
+	if err := s.markRetryableBellRuns(ctx, actor, &bell); err != nil {
+		return notificationSummary{}, err
+	}
+	redactor := s.remoteAddressRedactorFor(ctx)
+	for _, section := range []workflow.BellRuns{bell.NeedsAction, bell.Running} {
+		for index := range section.Items {
+			redactor.run(&section.Items[index].Run)
+		}
+	}
+	summary := notificationSummary{Bell: bell}
 	if canNotify {
 		page, pageSize := notificationPageParams(r)
-		notifications, err := s.loadNotificationsPage(r.Context(), actor.ID, page, pageSize)
+		notifications, err := s.loadNotificationsPage(ctx, actor.ID, canListRuns, page, pageSize)
 		if err != nil {
 			return notificationSummary{}, err
 		}
@@ -87,14 +104,35 @@ func (s *Server) loadNotificationSummary(r *http.Request, actor currentUser) (no
 		summary.UnreadCount += notifications.Total
 	}
 	if canListRuns {
-		attention, err := s.loadNotificationAttention(r, actor)
-		if err != nil {
-			return notificationSummary{}, err
+		attention := notificationAttention{
+			Total: bell.Attention.Total, Runs: bell.Attention.Runs,
+			Running: bell.Attention.Running, RunningRun: bell.Attention.RunningRun,
+		}
+		redactor.runs(attention.Runs)
+		if attention.RunningRun != nil {
+			redactor.run(attention.RunningRun)
 		}
 		summary.Attention = &attention
 		summary.UnreadCount += attention.Total
 	}
 	return summary, nil
+}
+
+// markRetryableBellRuns decides which failures the bell offers to retry, as
+// the run lists do.
+func (s *Server) markRetryableBellRuns(ctx context.Context, actor currentUser, bell *workflow.Bell) error {
+	entries := bell.NeedsAction.Items
+	runs := make([]workflowRunRecord, len(entries))
+	for index := range entries {
+		runs[index] = entries[index].Run
+	}
+	if err := s.markRetryableRuns(ctx, actor, runs); err != nil {
+		return err
+	}
+	for index := range entries {
+		entries[index].Run.CanRetry = runs[index].CanRetry
+	}
+	return s.markRetryableRuns(ctx, actor, bell.Attention.Runs)
 }
 
 // notificationRunMark is what a bell version reads of a run: whether it is
@@ -108,19 +146,42 @@ type notificationRunMark struct {
 	PendingCandidates     int64  `json:"pendingCandidates"`
 	PendingMetadata       int64  `json:"pendingMetadata"`
 	PendingFailedMetadata int64  `json:"pendingFailedMetadata"`
+	FailureCount          int64  `json:"failureCount"`
+	CanRetry              bool   `json:"canRetry"`
 }
 
 func markNotificationRun(run workflow.RunRecord) notificationRunMark {
 	return notificationRunMark{
 		ID: run.ID, Status: run.Status, FinishedAt: run.FinishedAt, ReviewedAt: run.ReviewedAt,
 		PendingCandidates: run.PendingCandidates, PendingMetadata: run.PendingMetadata,
-		PendingFailedMetadata: run.PendingFailedMetadata,
+		PendingFailedMetadata: run.PendingFailedMetadata, FailureCount: run.FailureCount, CanRetry: run.CanRetry,
 	}
 }
 
+// bellSectionMark is what a bell version reads of a section of runs.
+type bellSectionMark struct {
+	Total   int64                 `json:"total"`
+	Runs    []notificationRunMark `json:"runs"`
+	Batches []bellBatchMark       `json:"batches"`
+}
+
+type bellBatchMark struct {
+	RunIDs   []int64 `json:"runIds"`
+	Finished int64   `json:"finished"`
+}
+
+func markBellSection(section workflow.BellRuns) bellSectionMark {
+	mark := bellSectionMark{Total: section.Total}
+	for _, item := range section.Items {
+		mark.Runs = append(mark.Runs, markNotificationRun(item.Run))
+		mark.Batches = append(mark.Batches, bellBatchMark{RunIDs: item.RunIDs, Finished: item.BatchFinished})
+	}
+	return mark
+}
+
 // notificationSummaryVersion changes whenever the bell would show something
-// else: its badge, its notifications page, or which runs need attention or
-// run. A running job's progress leaves it unchanged.
+// else: its sections, a message read elsewhere, or, for older clients, its
+// flat lists. A running job's progress leaves it unchanged.
 func notificationSummaryVersion(summary notificationSummary) (string, error) {
 	type attentionMark struct {
 		Total      int64                 `json:"total"`
@@ -132,7 +193,13 @@ func notificationSummaryVersion(summary notificationSummary) (string, error) {
 		UnreadCount   int64                      `json:"unreadCount"`
 		Notifications *workflowNotificationsPage `json:"notifications"`
 		Attention     *attentionMark             `json:"attention"`
-	}{UnreadCount: summary.UnreadCount, Notifications: summary.Notifications}
+		NeedsAction   bellSectionMark            `json:"needsAction"`
+		Running       bellSectionMark            `json:"running"`
+		News          workflow.BellNews          `json:"news"`
+	}{
+		UnreadCount: summary.UnreadCount, Notifications: summary.Notifications,
+		NeedsAction: markBellSection(summary.Bell.NeedsAction), Running: markBellSection(summary.Bell.Running), News: summary.Bell.News,
+	}
 	if attention := summary.Attention; attention != nil {
 		mark.Attention = &attentionMark{Total: attention.Total, Running: attention.Running, Runs: []notificationRunMark{}}
 		for _, run := range attention.Runs {
@@ -149,31 +216,4 @@ func notificationSummaryVersion(summary notificationSummary) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:16]), nil
-}
-
-func (s *Server) loadNotificationAttention(r *http.Request, actor currentUser) (notificationAttention, error) {
-	options := workflow.ListRunsOptions{
-		Page: 1, PageSize: notificationAttentionPreviewSize, View: "attention",
-		ViewerUserID: actor.ID, CanViewAll: canViewAllWorkflowRuns(actor), DemoShowcase: s.cfg.IsDemo(),
-	}
-	ctx := r.Context()
-	page, err := s.workflowStore.ListRuns(ctx, options)
-	if err != nil {
-		return notificationAttention{}, err
-	}
-	redactor := s.remoteAddressRedactorFor(ctx)
-	redactor.runs(page.Runs)
-	attention := notificationAttention{Total: page.Total, Runs: page.Runs, Running: page.ViewTotals.Running}
-	if attention.Running > 0 {
-		options.View, options.PageSize = "running", 1
-		running, err := s.workflowStore.ListRuns(ctx, options)
-		if err != nil {
-			return notificationAttention{}, err
-		}
-		redactor.runs(running.Runs)
-		if len(running.Runs) > 0 {
-			attention.RunningRun = &running.Runs[0]
-		}
-	}
-	return attention, nil
 }

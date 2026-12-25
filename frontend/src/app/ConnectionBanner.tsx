@@ -1,23 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CloudOff, Download, ExternalLink, Server, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CloudOff, Download, ExternalLink, RefreshCw, Server, WifiOff, X } from "lucide-react";
 
 import { useMobileRuntime } from "@/app/MobileRuntime";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { useServerReachability } from "@/hooks/useServerReachability";
 import { deviceKey, localStore } from "@/lib/clientStorage";
 import { setManualOffline } from "@/lib/offlineEntry";
 import { isNativeApp } from "@/lib/serverConfig";
+import { announceServerReachability, retryServerNow } from "@/lib/serverReachability";
 
 const DISMISSED_VERSION_NOTICE_KEY = deviceKey("kikoto:dismissed-version-notice");
 
 /**
- * The native shell's banner under the header: offline mode, or the connection
- * and version state. Offline mode turned on by hand says so and turns off here.
+ * The one status bar under the header. In a browser it reports a server that
+ * does not answer. In the native shells it reports offline mode, or the
+ * connection and version state; offline mode turned on by hand says so and
+ * turns off here.
  */
 export function ConnectionBanner({ offline, manual = false }: { offline: boolean; manual?: boolean }) {
   const mobileRuntime = useMobileRuntime();
   const reconnect = () => void mobileRuntime.reconnect();
+  if (!isNativeApp()) return <OutageBanner />;
   if (offline && manual) return <ManualOfflineBanner />;
   if (offline) return <OfflineModeBanner onReconnect={reconnect} />;
   return (
@@ -28,6 +33,47 @@ export function ConnectionBanner({ offline, manual = false }: { offline: boolean
       noticeKey={mobileRuntime.connection.noticeKey}
       onReconnect={reconnect}
     />
+  );
+}
+
+/** Stays in sight while the page scrolls, since everything that failed for the outage leaves the reason to it. */
+function OutageBanner() {
+  const { t } = useTranslation();
+  const { status, retrying } = useServerReachability();
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+
+  useEffect(announceServerReachability, []);
+
+  // What sticks under the header makes room for the bar.
+  useEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--status-bar-height", `${bar.offsetHeight}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--status-bar-height");
+    };
+  }, [bar]);
+
+  if (status !== "unreachable") return null;
+  return (
+    <div
+      ref={setBar}
+      className="sticky top-[calc(var(--header-height)+var(--safe-area-top))] z-30 border-b border-warning-border bg-warning-surface py-2 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] text-sm text-warning-foreground lg:top-[var(--header-height)] lg:px-6"
+      role="status"
+      data-toast-avoid
+    >
+      <div className="flex items-center gap-2">
+        <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1">{t("failure.outage")}</span>
+        <Button variant="outline" size="sm" className="text-foreground" disabled={retrying} onClick={retryServerNow}>
+          <RefreshCw className={`h-4 w-4 ${retrying ? "animate-spin" : ""}`} aria-hidden="true" />
+          {t(retrying ? "failure.outageRetrying" : "failure.outageRetry")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

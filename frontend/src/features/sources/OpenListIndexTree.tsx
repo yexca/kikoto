@@ -1,6 +1,7 @@
 import { ChevronRight, Folder, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { cn } from "@/lib/tailwindClassNames";
 
 import {
@@ -30,6 +31,7 @@ export function OpenListIndexTree({
   problemsOnly,
   onToggle,
   onSelect,
+  onReload,
 }: {
   rootPath: string;
   nodes: Record<string, OpenListIndexTreeNode>;
@@ -38,6 +40,7 @@ export function OpenListIndexTree({
   problemsOnly: boolean;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
+  onReload: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const root = nodes[rootPath];
@@ -53,6 +56,7 @@ export function OpenListIndexTree({
         problemsOnly={problemsOnly}
         onToggle={onToggle}
         onSelect={onSelect}
+        onReload={onReload}
       />
     </ul>
   );
@@ -67,6 +71,7 @@ function OpenListIndexTreeRow({
   problemsOnly,
   onToggle,
   onSelect,
+  onReload,
 }: {
   node: OpenListIndexTreeNode;
   rootDepth: number;
@@ -76,6 +81,7 @@ function OpenListIndexTreeRow({
   problemsOnly: boolean;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
+  onReload: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const { dir } = node;
@@ -149,12 +155,14 @@ function OpenListIndexTreeRow({
       {open && (
         <>
           {node.failed && (
-            <p
-              className="py-1 text-xs text-error-foreground"
-              style={{ paddingLeft: `${(indent + 1) * 1.25 + 1.75}rem` }}
-            >
-              {t("openListIndex.foldersLoadFailed")}
-            </p>
+            <div className="py-1" style={{ paddingLeft: `${(indent + 1) * 1.25 + 1.75}rem` }}>
+              <FailureNotice
+                size="line"
+                title={t("openListIndex.foldersLoadFailed")}
+                error={node.error}
+                onRetry={() => onReload(node.dir.path)}
+              />
+            </div>
           )}
           {children.length > 0 && (
             <ul className="min-w-0">
@@ -169,6 +177,7 @@ function OpenListIndexTreeRow({
                   problemsOnly={problemsOnly}
                   onToggle={onToggle}
                   onSelect={onSelect}
+                  onReload={onReload}
                 />
               ))}
             </ul>

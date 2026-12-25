@@ -1,25 +1,57 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/tailwindClassNames";
 import { ApiError } from "@/lib/api";
 import { LOGIN_REQUEST_EVENT } from "@/lib/appEvents";
+import { createEffectScope } from "@/lib/effectScope";
+import { failureKind, failureReason, isConnectionFailure } from "@/lib/failure";
+import {
+  connectionFailureHeld,
+  onServerReturn,
+  serverReachability,
+  subscribeServerReachability,
+} from "@/lib/serverReachability";
 import i18n from "@/i18n";
 
 export type ToastKind = "success" | "info" | "warning" | "error";
 
-type ToastInput = {
+export type ToastInput = {
   kind?: ToastKind;
+  /** What happened; for a failure, what failed. */
   message: string;
+  /** Why it failed. */
+  detail?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Stays until the viewer closes it. Errors always do; other kinds only when they report a failure. */
+  persistent?: boolean;
+  /**
+   * Set when the server gave no answer. While the status bar says so the notice
+   * waits; once the server is back it is dropped, or shown when what it offers
+   * still applies.
+   */
+  afterOutage?: "drop" | "show";
 };
 
 type ToastItem = ToastInput & {
   id: number;
   kind: ToastKind;
-  durationMs: number;
+  /** Null for a notice that stays. */
+  durationMs: number | null;
+  /** Grows each time the same notice is raised again, which starts its countdown over. */
+  repeat: number;
 };
 
 type ToastContextValue = {
@@ -30,31 +62,59 @@ type ToastContextValue = {
   error: (message: string) => void;
 };
 
+const MAX_TOASTS = 5;
+
 const ToastContext = createContext<ToastContextValue | null>(null);
+
+let nextToastID = 1;
+
+/**
+ * The notices after `toast` is raised, newest last. One that says the same as
+ * a notice on screen takes its place instead of repeating it, and over the
+ * limit the oldest notice that would leave on its own goes first.
+ */
+export function withToast(items: readonly ToastItem[], toast: ToastInput): ToastItem[] {
+  const kind = toast.kind ?? "info";
+  const same = items.find(
+    (item) =>
+      item.kind === kind &&
+      item.message === toast.message &&
+      item.detail === toast.detail &&
+      item.actionLabel === toast.actionLabel,
+  );
+  const item: ToastItem = {
+    ...toast,
+    kind,
+    id: same?.id ?? nextToastID++,
+    durationMs: kind === "error" || toast.persistent ? null : toastDuration(kind),
+    repeat: same ? same.repeat + 1 : 0,
+  };
+  const others = items.filter((other) => other !== same);
+  while (others.length >= MAX_TOASTS) {
+    const timed = others.findIndex((other) => other.durationMs !== null);
+    others.splice(Math.max(0, timed), 1);
+  }
+  return [...others, item];
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const reachability = useSyncExternalStore(subscribeServerReachability, serverReachability, serverReachability);
+  const held = connectionFailureHeld(reachability);
 
   const remove = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
   }, []);
 
-  const notify = useCallback(
-    (toast: ToastInput) => {
-      const kind = toast.kind ?? "info";
-      const item: ToastItem = {
-        id: Date.now() + Math.floor(Math.random() * 1000),
-        kind,
-        message: toast.message,
-        actionLabel: toast.actionLabel,
-        onAction: toast.onAction,
-        durationMs: toastDuration(kind),
-      };
-      setItems((current) => [...current.slice(-4), item]);
-      window.setTimeout(() => remove(item.id), item.durationMs);
-    },
-    [remove],
-  );
+  const notify = useCallback((toast: ToastInput) => setItems((current) => withToast(current, toast)), []);
+
+  const waiting = held && items.some((item) => item.afterOutage === "drop");
+  useEffect(() => {
+    if (!waiting) return;
+    const scope = createEffectScope();
+    onServerReturn(() => setItems((current) => current.filter((item) => item.afterOutage !== "drop")), scope.signal);
+    return scope.cancel;
+  }, [waiting]);
 
   const value = useMemo<ToastContextValue>(
     () => ({
@@ -70,7 +130,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <ToastViewport items={items} onClose={remove} />
+      <ToastViewport items={held ? items.filter((item) => !item.afterOutage) : items} onClose={remove} />
     </ToastContext.Provider>
   );
 }
@@ -83,7 +143,12 @@ export function useToast() {
   return value;
 }
 
-export function toastFromError(error: unknown, fallback: string): ToastInput {
+/**
+ * The notice for a failed action: `action` names what failed, and the error
+ * supplies why. Signing in and Demo's read-only answer are guidance rather
+ * than failures, so they keep their own words and leave on their own.
+ */
+export function toastFromError(error: unknown, action: string): ToastInput {
   if (error instanceof ApiError && error.status === 401) {
     return {
       kind: "warning",
@@ -92,56 +157,18 @@ export function toastFromError(error: unknown, fallback: string): ToastInput {
       onAction: () => window.dispatchEvent(new Event(LOGIN_REQUEST_EVENT)),
     };
   }
-  if (error instanceof ApiError) {
-    const messageKey = apiErrorMessageKeys[error.code];
-    if (messageKey) {
-      return {
-        // Demo rejections are expected read-only feedback, matching usePermissionGate.
-        kind:
-          error.retryable || error.code === "database_busy" || error.code === "demo_read_only" ? "warning" : "error",
-        message: i18n.t(messageKey),
-      };
-    }
+  if (error instanceof ApiError && error.code === "demo_read_only") {
+    return { kind: "warning", message: i18n.t("permissions.demoReadOnly") };
   }
-  return { kind: "error", message: fallback };
+  const reason = failureReason(error);
+  return {
+    kind: ["connection", "temporary"].includes(failureKind(error)) ? "warning" : "error",
+    message: action,
+    ...(reason === action ? {} : { detail: reason }),
+    persistent: true,
+    ...(isConnectionFailure(error) ? { afterOutage: "drop" as const } : {}),
+  };
 }
-
-// Public errors use the stable API classification; diagnostic messages stay in
-// the existing API diagnostics store instead of leaking into translated UI copy.
-const apiErrorMessageKeys: Record<string, string> = {
-  storage_pool_offline: "libraryOffline.storage_pool_offline",
-  library_offline: "libraryOffline.library_offline",
-  metadata_tag_hidden: "metadataEntries.hiddenNameConflict",
-  database_busy: "errorFeedback.databaseBusy",
-  service_model_not_installed: "errorFeedback.serviceModelNotInstalled",
-  service_agreement_required: "errorFeedback.llmServiceAgreementRequired",
-  llm_unsupported_language_pair: "errorFeedback.llmUnsupportedLanguagePair",
-  llm_service_not_ready: "errorFeedback.llmServiceNotReady",
-  llm_service_start_failed: "errorFeedback.llmServiceStartFailed",
-  llm_service_out_of_memory: "errorFeedback.llmServiceOutOfMemory",
-  llm_service_agreement_required: "errorFeedback.llmServiceAgreementRequired",
-  lyrics_folder_blocked: "errorFeedback.lyricsFolderBlocked",
-  invalid_request: "errorFeedback.invalidRequest",
-  invalid_ui_locale: "errors.invalidLanguage",
-  authentication_required: "errors.authenticationRequired",
-  permission_denied: "errors.permissionDenied",
-  demo_read_only: "permissions.demoReadOnly",
-  not_found: "errors.notFound",
-  entity_not_in_database: "errors.entityNotInDatabase",
-  conflict: "errorFeedback.conflict",
-  source_not_usable: "errorFeedback.sourceNotUsable",
-  index_run_active: "errorFeedback.indexRunActive",
-  source_index_incomplete: "errorFeedback.sourceIndexIncomplete",
-  scan_depth_too_shallow: "errorFeedback.scanDepthTooShallow",
-  save_template_too_deep: "errorFeedback.saveTemplateTooDeep",
-  download_limit_exceeded: "errorFeedback.downloadLimitExceeded",
-  insufficient_disk_space: "errorFeedback.insufficientDiskSpace",
-  unknown_file_size: "errorFeedback.unknownFileSize",
-  rate_limited: "errorFeedback.rateLimited",
-  upstream_unavailable: "errors.unavailable",
-  service_unavailable: "errors.unavailable",
-  internal_error: "errorFeedback.internalError",
-};
 
 function ToastViewport({ items, onClose }: { items: ToastItem[]; onClose: (id: number) => void }) {
   const top = useToastTopOffset(items.length > 0);
@@ -161,18 +188,51 @@ function ToastViewport({ items, onClose }: { items: ToastItem[]; onClose: (id: n
   );
 }
 
+/** Closes a notice after `durationMs`, not counting the time it is paused; `repeat` starts the time over. */
+function useToastCountdown(durationMs: number | null, repeat: number, paused: boolean, onClose: () => void) {
+  const remaining = useRef({ repeat, ms: durationMs ?? 0 });
+  const close = useRef(onClose);
+  useLayoutEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    if (durationMs === null) return;
+    if (remaining.current.repeat !== repeat) remaining.current = { repeat, ms: durationMs };
+    if (paused) return;
+    const left = remaining.current;
+    const startedAt = Date.now();
+    const timer = window.setTimeout(() => close.current(), left.ms);
+    return () => {
+      window.clearTimeout(timer);
+      left.ms = Math.max(0, left.ms - (Date.now() - startedAt));
+    };
+  }, [durationMs, paused, repeat]);
+}
+
 function ToastNotice({ toast, onClose }: { toast: ToastItem; onClose: () => void }) {
   const { t } = useTranslation();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  useToastCountdown(toast.durationMs, toast.repeat, paused, onClose);
   const Icon = toastIcon(toast.kind);
   // Every kind shares the popover surface; only the icon and the countdown carry the kind, so a
   // notice never brings a color the preset and palette do not use.
   return (
-    <div className="relative overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl duration-200 animate-in fade-in-0 slide-in-from-bottom-2">
+    <div
+      className="relative overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl duration-200 animate-in fade-in-0 slide-in-from-bottom-2"
+      // A touch leaves no pointer behind to end the pause, so only a pointer that hovers starts one.
+      onPointerEnter={(event) => setHovered(event.pointerType !== "touch")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget))}
+    >
       <div className="flex items-start gap-3 p-3 pr-10 text-sm">
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", toastIconTone(toast.kind))} aria-hidden="true" />
-        {/* The action sits under the message, so the message keeps the full width. */}
+        {/* The action sits under the text, so the text keeps the full width. */}
         <div className="min-w-0 flex-1">
-          <div className="break-words">{toast.message}</div>
+          <div className={cn("break-words", toast.detail && "font-medium")}>{toast.message}</div>
+          {toast.detail && <div className="mt-0.5 break-words text-muted-foreground">{toast.detail}</div>}
           {toast.actionLabel && toast.onAction && (
             <div className="-mb-1.5 -mr-7 mt-1 flex justify-end">
               <button
@@ -197,12 +257,18 @@ function ToastNotice({ toast, onClose }: { toast: ToastItem; onClose: () => void
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="h-1 bg-muted">
-        <div
-          className={cn("h-full origin-left animate-toast-progress", toastProgressTone(toast.kind))}
-          style={{ animationDuration: `${toast.durationMs}ms` }}
-        />
-      </div>
+      {toast.durationMs !== null && (
+        <div className="h-1 bg-muted">
+          <div
+            key={toast.repeat}
+            className={cn("h-full origin-left animate-toast-progress", toastProgressTone(toast.kind))}
+            style={{
+              animationDuration: `${toast.durationMs}ms`,
+              animationPlayState: paused ? "paused" : "running",
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -250,7 +316,7 @@ type ToastAvoidRect = Pick<DOMRect, "top" | "bottom" | "left" | "right">;
 
 const TOAST_GAP = 12;
 const TOAST_MIN_TOP = 64 + TOAST_GAP;
-// One notice with its progress bar; stacked notices may extend past it.
+// One short notice with its countdown; longer or stacked notices may extend past it.
 const TOAST_BAND_HEIGHT = 72;
 
 /**

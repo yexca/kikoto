@@ -168,10 +168,7 @@ func (s *Server) enqueuePreparedRemoteWorkSave(ctx context.Context, prep remoteW
 		if prep.followUp != nil {
 			return remoteWorkSaveResult{}, errRemoteFetchFollowUpBusy
 		}
-		if err := subscribeRemoteFetchNotification(ctx, tx, prep.requestedByUserID, existing.RunID, existing.WorkID, existing.PrimaryCode); err != nil {
-			return remoteWorkSaveResult{}, err
-		}
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	result, err := s.insertPreparedRemoteFetchTx(ctx, tx, prep)
 	if err != nil {
@@ -232,9 +229,6 @@ func (s *Server) persistPreparedRemoteFetchTx(ctx context.Context, tx *sql.Tx, p
 		return remoteWorkSaveResult{}, err
 	}
 	if _, err := createRemoteFetchManifest(ctx, tx, runID, jobID, prep.requestID, workID, prep.requestedSourceID, localSourceID, prep.plan); err != nil {
-		return remoteWorkSaveResult{}, err
-	}
-	if err := subscribeRemoteFetchNotification(ctx, tx, prep.requestedByUserID, runID, workID, prep.workCode); err != nil {
 		return remoteWorkSaveResult{}, err
 	}
 	result := remoteWorkSaveResult{RunID: runID, JobID: jobID, WorkID: workID, PrimaryCode: prep.workCode, Status: "queued", SaveRoot: prep.plan.SaveRoot, Plan: prep.plan.Summary, RequestID: prep.requestID}
@@ -413,7 +407,7 @@ func (s *Server) enqueueRemoteWorkSave(ctx context.Context, sourceID int64, code
 		if !followUp.empty() {
 			return remoteWorkSaveResult{}, errRemoteFetchFollowUpBusy
 		}
-		if err := subscribeRemoteFetchNotification(ctx, s.db, requestedByUserID, existing.RunID, existing.WorkID, existing.PrimaryCode); err != nil {
+		if err := workflow.FollowRequestedRun(ctx, s.db, existing.RunID); err != nil {
 			return remoteWorkSaveResult{}, err
 		}
 		return existing, nil

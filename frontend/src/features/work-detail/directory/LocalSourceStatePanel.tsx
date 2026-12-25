@@ -1,5 +1,5 @@
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { LibraryOfflineNotice } from "@/components/library-offline/LibraryOfflineNotice";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   type RemoteSourceAvailability,
@@ -35,19 +35,10 @@ export function LocalSourceStatePanel({
     );
   }
   return (
-    <div
-      className={`rounded-md border p-4 text-sm ${status === "unavailable" ? "border-error-border bg-error-surface text-error-foreground" : "border-warning-border bg-warning-surface text-warning-foreground"}`}
-    >
-      <div className="font-medium">{i18n.t("libraryDetail.localFilesUnavailable")}</div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {fetchButtons.length > 0 ? (
-          fetchButtons
-        ) : (
-          <Badge variant={status === "unavailable" ? "error" : "warning"}>
-            {status === "unavailable" ? i18n.t("detailActions.sourceUnavailable") : i18n.t("sources.title")}
-          </Badge>
-        )}
-      </div>
-    </div>
+    <FailureNotice
+      kind={status === "unavailable" ? "missing" : "temporary"}
+      title={i18n.t("libraryDetail.localFilesUnavailable")}
+      action={fetchButtons.length > 0 ? fetchButtons : undefined}
+    />
   );
 }

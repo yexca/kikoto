@@ -27,6 +27,9 @@ type workflowGraphCheckpoint struct {
 	CompletedNodeIDs []string                             `json:"completedNodeIds"`
 	Outputs          map[string]map[string]graphPortValue `json:"outputs"`
 	Partial          bool                                 `json:"partial"`
+
+	// causes is why this execution's nodes were partial.
+	causes workflow.FailureTally
 }
 
 type workflowGraphEnqueueOptions struct {

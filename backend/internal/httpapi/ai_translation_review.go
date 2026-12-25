@@ -14,6 +14,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/llm"
 	"github.com/yexca/kikoto/backend/internal/metadatatags"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Every account that may translate a category reviews its items, whoever
@@ -711,6 +712,9 @@ func requeueTranslationItemTx(ctx context.Context, tx *sql.Tx, item translationI
 // requeueAITranslationJobTx queues a run's job again after its items were
 // queued, whatever the job ended with.
 func requeueAITranslationJobTx(ctx context.Context, tx *sql.Tx, runID int64) error {
+	if err := workflow.FollowRequestedRun(ctx, tx, runID); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE workflow_job SET status = 'queued', available_at = NULL, error_message = '', locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP
 		WHERE workflow_run_id = ? AND worker_type = ? AND status IN ('succeeded', 'failed', 'cancelled')`, runID, aiTranslationWorkerType)
 	if err != nil {

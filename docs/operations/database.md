@@ -142,7 +142,7 @@ backup is always complete.
 | --- | --- | --- |
 | `pre-migration` | At startup, before the first pending numbered migration of an existing database | 3 |
 | `scheduled` | By the workflow coordinator when the newest routine backup is older than 24 hours, checked hourly | 7 |
-| `manual` | **Back up now** in Cleanup -> Database (`POST /api/maintenance/database/backups`) | 5 |
+| `manual` | **Back up now** in Cleanup -> Database (`POST /api/maintenance/database/backups`), or **Retry** on a failed backup run of either kind | 5 |
 
 A fresh install and an up-to-date database start without a pre-migration
 backup. Because numbered migrations cannot be reverted, startup stops without
@@ -151,7 +151,8 @@ configuration volume and start again. A direct backend run can instead point
 `KIKOTO_DB_BACKUP_DIR` at a writable directory; the Compose stacks always use
 `/config/backups`. Routine
 backups run as `database_backup` workflow runs and appear in Workflows; a
-manual backup also writes a `database.backup` audit entry. Only one backup can
+manual backup also writes a `database.backup` audit entry. A backup of either
+kind that succeeds clears the earlier failures from Needs attention. Only one backup can
 be queued or running. Cleanup lists backup names, kinds, sizes, and times
 without revealing the backup directory. An in-memory or URI-configured
 database has no default backup directory and is backed up only when

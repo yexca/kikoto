@@ -9,6 +9,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type VideoAudioTrack, type VideoPlaybackInfo } from "@/lib/api";
 import { localStore } from "@/lib/clientStorage";
 import { startLoad } from "@/lib/effectScope";
+import { isConnectionFailure } from "@/lib/failure";
 import { playbackURL, videoPlaybackCapabilities } from "@/player/mediaPlayback";
 import { usePlayer, type PlaybackMode } from "@/player/PlayerProvider";
 import { VideoPlayerHeader } from "@/player/video/VideoPlayerHeader";
@@ -101,7 +102,7 @@ export function WorkVideoPlayer({
   // The audio track chosen in this page session; null plays the default track.
   const [audioStream, setAudioStream] = useState(() => chosenVideoAudioStream(principalID, locationId));
   const [audioTracks, setAudioTracks] = useState<VideoAudioTrack[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; cause?: unknown } | null>(null);
   const [stored] = useState(() => readVideoResumePosition(localStore, resumeStorageKey, locationId));
   const [phase, setPhase] = useState<Phase>(() =>
     stored === null ? { kind: "playing", startAt: 0 } : { kind: "prompt", position: stored },
@@ -158,7 +159,10 @@ export function WorkVideoPlayer({
             setAudioStream(null);
             return;
           }
-          setError(videoPlaybackFailureKey(reason));
+          setError({
+            message: videoPlaybackFailureKey(reason),
+            cause: isConnectionFailure(reason) ? reason : undefined,
+          });
         },
       },
     );
@@ -173,7 +177,9 @@ export function WorkVideoPlayer({
   const fail = (failure: VideoStageFailure) => {
     const convertible = failure === "transcode" || (failure === "direct" && canTranscode);
     if (convertible && compatibility.fallBack()) return;
-    setError(failure === "direct" || failure === "transcode" ? "videoPlayback.playFailed" : failureMessages[failure]);
+    setError({
+      message: failure === "direct" || failure === "transcode" ? "videoPlayback.playFailed" : failureMessages[failure],
+    });
   };
 
   // A new track reloads the source like a failure recovery, at the same position and play state.
@@ -252,7 +258,8 @@ export function WorkVideoPlayer({
         compatibility={canTranscode && locationId > 0 ? { ...compatibility, onChange: changeCompatibility } : undefined}
       >
         <VideoPlayerStatus
-          error={error ? t(error) : null}
+          error={error ? t(error.message) : null}
+          cause={error?.cause}
           loading={!error && playing && playback === null}
           resumePosition={phase.kind === "prompt" ? phase.position : null}
           onRetry={() => {

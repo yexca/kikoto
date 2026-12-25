@@ -2,6 +2,7 @@ import { ArrowRight, HardDrive, Layers, Loader2, PlugZap, Save } from "lucide-re
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -61,7 +62,7 @@ export function LibraryLayoutEditor({
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(() => draftFromLayout(layout));
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<unknown>(null);
   const [reconnecting, setReconnecting] = useState<string | null>(null);
   const [migrationPreview, setMigrationPreview] = useState<LibraryMigrationPreview | null>(null);
   const saved = useMemo(() => draftFromLayout(layout), [layout]);
@@ -85,16 +86,19 @@ export function LibraryLayoutEditor({
       return { ...current, pools, fetchPool: pools.includes(current.fetchPool) ? current.fetchPool : "" };
     });
 
-  const reportSaveError = (error: unknown) => {
-    const key = error instanceof ApiError ? layoutErrorKeys[error.code] : undefined;
-    const feedback = toastFromError(error, t(key ?? "librarySetup.saveFailed"));
-    setSaveError(feedback.message);
-    if (feedback.onAction) toast.notify(feedback);
-  };
+  const saveReasonKey = saveError instanceof ApiError ? layoutErrorKeys[saveError.code] : undefined;
+  const saveFailure = saveError !== null && (
+    <FailureNotice
+      size="line"
+      title={t("librarySetup.saveFailed")}
+      error={saveError}
+      reason={saveReasonKey && t(saveReasonKey)}
+    />
+  );
 
   const save = async () => {
     setSaving(true);
-    setSaveError("");
+    setSaveError(null);
     try {
       if (childrenDirty && onSaveChildren && !(await onSaveChildren())) return;
       if (!layoutDirty) {
@@ -125,7 +129,7 @@ export function LibraryLayoutEditor({
       toast.success(t("librarySetup.saved"));
       onDone?.();
     } catch (error) {
-      reportSaveError(error);
+      setSaveError(error);
     } finally {
       setSaving(false);
     }
@@ -134,7 +138,7 @@ export function LibraryLayoutEditor({
   const confirmMigration = async () => {
     if (!migrationPreview) return;
     setSaving(true);
-    setSaveError("");
+    setSaveError(null);
     try {
       await api.startLibraryMigration(
         draft.mode === "pools"
@@ -146,7 +150,7 @@ export function LibraryLayoutEditor({
       setMigrationPreview(null);
       onDone?.();
     } catch (error) {
-      reportSaveError(error);
+      setSaveError(error);
     } finally {
       setSaving(false);
     }
@@ -281,11 +285,7 @@ export function LibraryLayoutEditor({
 
         {children}
 
-        {saveError && !migrationPreview && (
-          <p role="alert" className="text-sm text-error-foreground">
-            {saveError}
-          </p>
-        )}
+        {!migrationPreview && saveFailure}
         <div className="flex justify-end gap-2">
           {onCancel && (
             <Button variant="outline" size="sm" disabled={saving} onClick={onCancel}>
@@ -317,11 +317,7 @@ export function LibraryLayoutEditor({
         >
           <DialogHeader title={t("librarySetup.migration.confirmTitle")} />
           <DialogBody className="space-y-3 text-sm">
-            {saveError && (
-              <p role="alert" className="text-error-foreground">
-                {saveError}
-              </p>
-            )}
+            {saveFailure}
             <p>{t("librarySetup.migration.confirmDescription")}</p>
             {layout.mode === "standard" && draft.mode === "pools" && (
               <div className="space-y-2 break-words text-muted-foreground">

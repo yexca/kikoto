@@ -441,7 +441,7 @@ func (s *Server) failUnrunnableWorkflowGraphRuns(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := s.failWorkflowGraphJob(ctx, candidate.job, nodeRunID, unrunnableWorkflowGraphMessage); err != nil {
+		if err := s.failWorkflowGraphJob(ctx, candidate.job, nodeRunID, unrunnableWorkflowGraphMessage, nil); err != nil {
 			return err
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE workflow_job SET recoverable = 0 WHERE id = ? AND status = 'failed'`, candidate.job.ID); err != nil {

@@ -5,7 +5,6 @@ import type { ClientPrincipalID } from "@/lib/clientStorageScope";
 import { useLatestLoad } from "@/hooks/useLatestLoad";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { setCachedWorkMedia } from "@/features/work-detail/media/workMediaCache";
-import { directoryLoadErrorMessage } from "@/features/work-detail/workDetailShared";
 import { workVersionAvailableForScope } from "@/features/work-detail/workVersionModel";
 
 type WorkEdition = WorkDetail["translations"][number];
@@ -32,7 +31,7 @@ export function useWorkEditionSelection({
   const [activeEdition, setActiveEdition] = useState<WorkDetail | null>(null);
   const [activeEditionCode, setActiveEditionCode] = useState("");
   const [editionLoadingCode, setEditionLoadingCode] = useState("");
-  const [editionError, setEditionError] = useState("");
+  const [editionError, setEditionError] = useState<unknown>(null);
   const [editionErrorCode, setEditionErrorCode] = useState("");
   const editionLoad = useLatestLoad();
 
@@ -41,7 +40,7 @@ export function useWorkEditionSelection({
     setActiveEdition(null);
     setActiveEditionCode("");
     setEditionLoadingCode("");
-    setEditionError("");
+    setEditionError(null);
     setEditionErrorCode("");
     return editionLoad.cancel;
   }, [editionLoad, principalID, work?.id]);
@@ -51,7 +50,7 @@ export function useWorkEditionSelection({
     if (!editionWorkId || !work) return;
     onSelectionStart();
     editionLoad.cancel();
-    setEditionError("");
+    setEditionError(null);
     setEditionErrorCode("");
     if (editionWorkId === work.id) {
       setEditionLoadingCode("");
@@ -71,7 +70,7 @@ export function useWorkEditionSelection({
       onError: (error) => {
         // A session change cancels the read without failing the edition.
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setEditionError(directoryLoadErrorMessage(error));
+        setEditionError(error);
         setEditionErrorCode(translation.primaryCode);
       },
       onSettled: () => setEditionLoadingCode(""),

@@ -221,7 +221,7 @@ export function useFetchComposeWorkspace({
     addCount: fetchComposeAddCount(currentPlan),
     removeCount: 0,
     conflictCount: (currentPlan?.summary.conflict ?? 0) + (currentPlan?.followUp?.summary.conflict ?? 0),
-    planFailed: needsPlan && planRequest.failed && !planCurrent,
+    planError: needsPlan && !planCurrent ? planRequest.error : null,
     retryPlan: planRequest.retry,
     applying,
     arrange: folderWorkspaceArrange({

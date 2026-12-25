@@ -2,6 +2,7 @@ import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SuggestionCombobox, type SuggestionOption } from "@/components/ui/suggestion-combobox";
 import { api, type SmartRuleTagOption, type UserTagSuggestion } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
@@ -203,11 +204,12 @@ function SmartRuleChip({ tag, mode, onRemove }: { tag: SmartRuleDraftTag; mode: 
 
 function SmartRulePreviewLine({ listId, draft }: { listId?: number; draft: SmartRuleDraft }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<{ key: string; total: number | null; failed: boolean }>({
+  const [state, setState] = useState<{ key: string; total: number; error: unknown }>({
     key: "",
-    total: null,
-    failed: false,
+    total: 0,
+    error: null,
   });
+  const [attempt, setAttempt] = useState(0);
   const key = smartRuleMatchKey(draft);
   const canPreview = smartRuleCanSave(draft);
   const rule = smartRuleFromDraft(draft);
@@ -217,16 +219,25 @@ function SmartRulePreviewLine({ listId, draft }: { listId?: number; draft: Smart
     return startLoad(
       (signal) => api.previewSmartRule(JSON.parse(ruleJSON), listId, signal),
       {
-        onSuccess: (result) => setState({ key, total: result.total, failed: false }),
-        onError: () => setState({ key, total: null, failed: true }),
+        onSuccess: (result) => setState({ key, total: result.total, error: null }),
+        onError: (error) => setState({ key, total: 0, error }),
       },
       { delayMs: 300 },
     );
-  }, [canPreview, key, listId, ruleJSON]);
+  }, [attempt, canPreview, key, listId, ruleJSON]);
+  if (canPreview && state.key === key && state.error !== null) {
+    return (
+      <FailureNotice
+        size="line"
+        title={t("favorites.smart.previewFailed")}
+        error={state.error}
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    );
+  }
   let message: string;
   if (!canPreview) message = t("favorites.smart.matchRequired");
   else if (state.key !== key) message = t("favorites.smart.previewLoading");
-  else if (state.failed || state.total === null) message = t("favorites.smart.previewFailed");
   else message = t("favorites.smart.previewCount", { count: state.total });
   return (
     <p className="text-xs text-muted-foreground" role="status" aria-live="polite">

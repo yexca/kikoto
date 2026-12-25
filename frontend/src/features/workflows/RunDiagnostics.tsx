@@ -8,6 +8,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import type { WorkflowEvent, WorkflowNodeRun } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 
+import { runStepName } from "./runFailure";
 import { formatClockTime, parseWorkflowTimestamp } from "./runPresentation";
 
 const visibleEventLimit = 200;
@@ -30,10 +31,12 @@ function levelClass(level: string) {
 
 /** Collapsed-by-default event log for a run, meant for diagnosing what happened rather than reading at a glance. */
 export function RunDiagnostics({
+  workflowCode,
   events,
   nodeRuns,
   summaryJson,
 }: {
+  workflowCode: string;
   events: WorkflowEvent[];
   nodeRuns: WorkflowNodeRun[];
   summaryJson: string;
@@ -44,8 +47,8 @@ export function RunDiagnostics({
   const [showAll, setShowAll] = useState(false);
   const [copied, setCopied] = useState(false);
   const nodeNames = useMemo(
-    () => new Map(nodeRuns.map((node) => [node.id, node.displayName || node.nodeId])),
-    [nodeRuns],
+    () => new Map(nodeRuns.map((node) => [node.id, runStepName(workflowCode, node, t)])),
+    [nodeRuns, t, workflowCode],
   );
   const warnings = events.filter((event) => event.level === "warn" || event.level === "warning").length;
   const errors = events.filter((event) => event.level === "error").length;

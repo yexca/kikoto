@@ -118,7 +118,6 @@ export const subscriptionsEnglish = {
       daysPerPage: "Days per page",
       daysPerPageValue_one: "{{count}} day per page",
       daysPerPageValue_other: "{{count}} days per page",
-      watchAdded: "{{code}} is now in Availability Watch.",
       watchFailed: "The work could not be added to Availability Watch.",
       events: {
         released: "New release",
@@ -139,11 +138,9 @@ export const subscriptionsEnglish = {
       pending: "Subscribed; waiting for the first catalog pull",
       covered: "Included in your subscription to {{name}}",
       voiceUnavailable: "Subscribing to a voice actor needs an enabled compatible remote source.",
-      subscribedToast: "Subscribed. New works will appear in Discover.",
       subscribedPulling: "Subscribed. The catalog pull that sets the baseline is queued.",
       subscribeFailed: "The subscription could not be saved.",
       updateFailed: "The subscription could not be updated.",
-      unsubscribedToast: "Unsubscribed.",
       menu: "Subscription options",
       activeDescription: "New works from {{name}} appear in Discover.",
       pendingDescription:
@@ -357,7 +354,6 @@ export const subscriptionsEnglish = {
         deleteDescription:
           "The ranking and every update recorded for it are deleted. This cannot be undone. Showing it again starts a new history.",
         deleteConfirm: "Delete ranking",
-        deleted: "Ranking deleted.",
         added: "Ranking shown. Its first pull is queued.",
         updateFailed: "The ranking could not be updated.",
         pulled: "Pulled {{time}}",

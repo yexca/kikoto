@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import i18n from "@/i18n";
@@ -15,7 +16,7 @@ export function RecommendationExplanationDialog({
   state,
   onClose,
 }: {
-  state: { work: Work; breakdown: RecommendationBreakdown | null; loading: boolean; error: string };
+  state: { work: Work; breakdown: RecommendationBreakdown | null; loading: boolean; error: unknown };
   onClose: () => void;
 }) {
   const { recommendationThreshold } = useAuth();
@@ -34,8 +35,8 @@ export function RecommendationExplanationDialog({
           <div className="flex min-h-36 items-center justify-center text-sm text-muted-foreground">
             <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> {i18n.t("libraryDetail.loadingScore")}
           </div>
-        ) : state.error ? (
-          <div className="text-sm text-destructive">{state.error}</div>
+        ) : state.error !== null ? (
+          <FailureNotice size="line" title={i18n.t("failure.recommendationDetails")} error={state.error} />
         ) : state.breakdown ? (
           <>
             <div className="flex items-center gap-4">

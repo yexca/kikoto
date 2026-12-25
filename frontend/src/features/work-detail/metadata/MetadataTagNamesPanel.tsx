@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -71,12 +72,13 @@ export function MetadataTagNamesPanel({
       return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
     if (detail.status === "failed")
       return (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:col-span-2">
-          {t("metadataEntries.loadFailed")}
-          <Button variant="outline" size="sm" onClick={() => loadDetail(tag.id)}>
-            {t("metadataEntries.retry")}
-          </Button>
-        </div>
+        <FailureNotice
+          className="sm:col-span-2"
+          size="line"
+          title={t("metadataEntries.loadFailed")}
+          error={detail.error}
+          onRetry={() => loadDetail(tag.id)}
+        />
       );
     return shownLanguages.map(([language, label]) => {
       const own = editor.savedName(tag.id, language);

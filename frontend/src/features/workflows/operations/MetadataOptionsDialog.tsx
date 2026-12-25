@@ -2,6 +2,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { OptionField, RunOptionRows, SwitchControl } from "@/features/workflows/RunOptionControls";
@@ -20,7 +21,7 @@ import { maxFallbackSources, type MetadataRunOptions } from "./metadataRunOption
 export function MetadataOptionsDialog({
   value,
   sources,
-  sourcesFailed,
+  sourcesError,
   readOnly,
   onRetrySources,
   onSave,
@@ -29,7 +30,8 @@ export function MetadataOptionsDialog({
   value: MetadataRunOptions;
   /** Enabled sources that provide metadata; null while loading. */
   sources: LibrarySource[] | null;
-  sourcesFailed: boolean;
+  /** Why the sources did not load; null when they did. */
+  sourcesError: unknown;
   readOnly: boolean;
   onRetrySources: () => void;
   onSave: (value: MetadataRunOptions) => void;
@@ -57,13 +59,13 @@ export function MetadataOptionsDialog({
               hint={workflowCopy("remoteMetadataFallback.description")}
               stacked
             >
-              {sourcesFailed ? (
-                <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-error-foreground">
-                  {workflowCopy("metadataSyncScope.sourcesFailed")}
-                  <Button size="sm" variant="outline" onClick={onRetrySources}>
-                    {workflowCopy("retry")}
-                  </Button>
-                </div>
+              {sourcesError !== null ? (
+                <FailureNotice
+                  size="line"
+                  title={workflowCopy("metadataSyncScope.sourcesFailed")}
+                  error={sourcesError}
+                  onRetry={onRetrySources}
+                />
               ) : sources && sources.length === 0 && !fallback.enabled ? (
                 <p className="text-sm text-muted-foreground">{workflowCopy("remoteMetadataFallback.noSources")}</p>
               ) : (

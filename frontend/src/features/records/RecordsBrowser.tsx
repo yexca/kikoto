@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { DemoRecordNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import type { RecordAsset, RecordFolder, RecordProgress, RecordRoot } from "@/lib/api";
@@ -336,9 +337,9 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   if (rootState.status === "loading") return <RecordLoading label={t("records.loading")} />;
   if (rootState.status === "error" || !root) {
     return (
-      <RecordRetryNotice
+      <FailureNotice
         title={t("records.rootErrorTitle")}
-        message={t("records.rootErrorMessage")}
+        error={rootState.status === "error" ? rootState.error : undefined}
         onRetry={() => void reloadRoot()}
       />
     );
@@ -370,7 +371,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const more = (name: (typeof shownSectionNames)[number]) => {
     const section = sections?.[name];
     return section?.next ? (
-      <RecordSectionMore loading={section.loading} failed={section.failed} onMore={() => loadMore(name)} />
+      <RecordSectionMore loading={section.loading} error={section.error} onMore={() => loadMore(name)} />
     ) : null;
   };
 
@@ -417,12 +418,16 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         onFolderInfo={listedFolder ? () => inspectFolder(listedFolder) : undefined}
       />
 
-      {tree.status === "error" ? (
-        <RecordRetryNotice
+      {tree.status === "ready" && tree.refreshError !== undefined && (
+        <FailureNotice
+          size="line"
           title={t("records.folderErrorTitle")}
-          message={t("records.folderErrorMessage")}
+          error={tree.refreshError}
           onRetry={reloadTree}
         />
+      )}
+      {tree.status === "error" ? (
+        <FailureNotice title={t("records.folderErrorTitle")} error={tree.error} onRetry={reloadTree} />
       ) : !sections ? (
         <RecordLoading label={t("records.loadingFolder")} />
       ) : isEmpty ? (

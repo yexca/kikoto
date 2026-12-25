@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/storagepool"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Library layout settings. The initial mode is chosen during onboarding or
@@ -305,6 +305,7 @@ func (scope localScanScope) applyUnreadableResult(result *localScanResult) {
 	for _, folder := range scope.unreadable {
 		result.Status = "partial"
 		result.Failures = append(result.Failures, fmt.Sprintf("Folder %q could not be read; works in it were left unchanged.", folder))
+		result.causes.Add(workflow.FailureStorageAccessDenied)
 	}
 }
 
@@ -422,7 +423,10 @@ func (scope localScanScope) applyOfflineResult(result *localScanResult) {
 		return
 	}
 	result.Status = "partial"
-	result.Failures = append(result.Failures, scope.offlineFailures()...)
+	for _, failure := range scope.offlineFailures() {
+		result.Failures = append(result.Failures, failure)
+		result.causes.Add(workflow.FailureStorageOffline)
+	}
 }
 
 func (scope localScanScope) offlinePoolSummaries() []map[string]string {
@@ -445,7 +449,7 @@ func (scope localScanScope) offlineFailures() []string {
 	return failures
 }
 
-var errLibraryUnavailable = errors.New("the library folder is unavailable; no works were marked missing. Check that the data directory is mounted, then run the scan again")
+var errLibraryUnavailable = workflow.NewCodedFailure(workflow.FailureStorageOffline, "the library folder is unavailable; no works were marked missing. Check that the data directory is mounted, then run the scan again")
 
 // filterLocalScanFolders keeps discovered folders inside the scope. In pool
 // mode this drops a pool directory itself and anything outside a pool.

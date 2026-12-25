@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -220,6 +221,88 @@ func TestContributorManagesOnlyRunsItStarted(t *testing.T) {
 	} {
 		assertPermissionDenied(t, fixture.request("contributor", route.method, route.target, route.body), "contributor "+route.method+" "+route.target)
 		assertAllowedOutcome(t, fixture.request("admin", route.method, route.target, route.body), route.adminStatus, route.adminCode, "admin "+route.method+" "+route.target)
+	}
+}
+
+// The run lists and the header bell offer a retry exactly where the retry
+// endpoint allows it.
+func TestRunListsOfferOnlyTheRetriesAnAccountMayMake(t *testing.T) {
+	t.Parallel()
+	fixture := newRoleBoundaryFixture(t)
+	contributor, err := fixture.server.accountStore.LoadByUsername(context.Background(), "synthetic-contributor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const downloadOfItsOwn, downloadOfAnother, scanOfItsOwn, unrecoverable = 1, 2, 3, 4
+	for _, run := range []struct {
+		id, requester int64
+		workflowCode  string
+		recoverable   bool
+	}{
+		{downloadOfItsOwn, contributor.ID, "remote_media_cache", true},
+		{downloadOfAnother, contributor.ID + 1000, "remote_media_cache", true},
+		{scanOfItsOwn, contributor.ID, "local_library_scan", false},
+		{unrecoverable, contributor.ID, "remote_media_cache", false},
+	} {
+		if _, err := fixture.server.db.Exec(`INSERT INTO workflow_run (id, workflow_code, display_name, status, trigger_type, input_json, finished_at)
+			VALUES (?, ?, 'Example run', 'failed', 'manual', ?, CURRENT_TIMESTAMP)`,
+			run.id, run.workflowCode, mustJSON(map[string]any{workflowRunRequesterKey: run.requester, "example": run.id})); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fixture.server.db.Exec(`INSERT INTO workflow_job (workflow_run_id, worker_type, status, payload_json, recoverable)
+			VALUES (?, ?, 'failed', '{}', ?)`, run.id, run.workflowCode, run.recoverable); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type offeredRun struct {
+		ID       int64 `json:"id"`
+		CanRetry bool  `json:"canRetry"`
+	}
+	read := func(role, path string, into any) {
+		t.Helper()
+		response := fixture.request(role, http.MethodGet, path, ``)
+		if err := json.Unmarshal(response.Body.Bytes(), into); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d: %s (%v)", role, path, response.Code, response.Body, err)
+		}
+	}
+	offered := func(role string) map[int64]bool {
+		t.Helper()
+		var page struct {
+			Runs []offeredRun `json:"runs"`
+		}
+		read(role, "/api/workflow-runs?view=attention&pageSize=20", &page)
+		result := map[int64]bool{}
+		for _, run := range page.Runs {
+			result[run.ID] = run.CanRetry
+		}
+		var summary struct {
+			Bell struct {
+				NeedsAction struct {
+					Items []struct {
+						Run offeredRun `json:"run"`
+					} `json:"items"`
+				} `json:"needsAction"`
+			} `json:"bell"`
+		}
+		read(role, "/api/notifications/summary", &summary)
+		inBell := map[int64]bool{}
+		for _, item := range summary.Bell.NeedsAction.Items {
+			inBell[item.Run.ID] = item.Run.CanRetry
+		}
+		if !maps.Equal(inBell, result) {
+			t.Fatalf("retries the bell offers to %s = %v, the run list %v", role, inBell, result)
+		}
+		return result
+	}
+	if got, want := offered("contributor"), (map[int64]bool{downloadOfItsOwn: true, downloadOfAnother: false, scanOfItsOwn: false, unrecoverable: false}); !maps.Equal(got, want) {
+		t.Fatalf("retries offered to a contributor = %v, want %v", got, want)
+	}
+	if got, want := offered("admin"), (map[int64]bool{downloadOfItsOwn: true, downloadOfAnother: true, scanOfItsOwn: true, unrecoverable: false}); !maps.Equal(got, want) {
+		t.Fatalf("retries offered to an admin = %v, want %v", got, want)
+	}
+	assertPermissionDenied(t, fixture.request("contributor", http.MethodPost, "/api/workflow-runs/3/retry", ``), "contributor retry of its own scan")
+	if response := fixture.request("contributor", http.MethodPost, "/api/workflow-runs/1/retry", ``); response.Code != http.StatusAccepted {
+		t.Fatalf("contributor retry of its own download = %d: %s", response.Code, response.Body)
 	}
 }
 

@@ -35,6 +35,7 @@ import { startLoad } from "@/lib/effectScope";
 type LyricsEditFilesState = {
   status: "loading" | "ready" | "error";
   files: FolderEditFile[];
+  error?: unknown;
 };
 
 const PLAN_DELAY_MS = 500;
@@ -74,6 +75,7 @@ export function useLyricsEditWorkspace({
   );
   const [resources, setResources] = useState<LyricsEditResource[]>(ownResources);
   const [sourcesStatus, setSourcesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [sourcesError, setSourcesError] = useState<unknown>(null);
   const [sourcesAttempt, setSourcesAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Record<string, LyricsEditFilesState>>({});
   const [selection, setSelection] = useState<Record<string, ReadonlySet<string>>>(() => ({
@@ -123,8 +125,8 @@ export function useLyricsEditWorkspace({
           ? localFolderFiles((await api.getWork(resource.workId)).mediaItems, resource.folderId)
           : remoteEditionFiles((await api.getRemoteSourceWork(resource.sourceId, resource.editionCode)).tracks);
       setLoaded((current) => ({ ...current, [resource.id]: { status: "ready", files: lyricsFilesOf(found) } }));
-    } catch {
-      setLoaded((current) => ({ ...current, [resource.id]: { status: "error", files: noFiles } }));
+    } catch (error) {
+      setLoaded((current) => ({ ...current, [resource.id]: { status: "error", files: noFiles, error } }));
     } finally {
       loading.current.delete(resource.id);
     }
@@ -146,7 +148,10 @@ export function useLyricsEditWorkspace({
         setResources(lyricsEditResources(sources, target));
         setSourcesStatus("ready");
       },
-      onError: () => setSourcesStatus("error"),
+      onError: (error) => {
+        setSourcesError(error);
+        setSourcesStatus("error");
+      },
     });
   }, [ownResources, sourcesAttempt, target]);
 
@@ -228,6 +233,7 @@ export function useLyricsEditWorkspace({
     resources,
     localOnly,
     sourcesStatus,
+    sourcesError,
     retrySources: () => setSourcesAttempt((value) => value + 1),
     files,
     selection,
@@ -260,7 +266,7 @@ export function useLyricsEditWorkspace({
     request,
     undeclared,
     plan: currentPlan,
-    planFailed: needsPlan && planRequest.failed && !planCurrent,
+    planError: needsPlan && !planCurrent ? planRequest.error : null,
     retryPlan: planRequest.retry,
     readiness,
     result,

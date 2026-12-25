@@ -16,6 +16,7 @@ import (
 const (
 	sqliteResultBusy   = 5
 	sqliteResultLocked = 6
+	sqliteResultFull   = 13
 )
 
 // IsBusyError reports whether err is SQLite refusing an operation because of a
@@ -23,12 +24,24 @@ const (
 // It reads the result code, so an error that only repeats SQLite's words, such
 // as one rebuilt from a stored message, does not count.
 func IsBusyError(err error) bool {
+	code := sqliteResultCode(err)
+	return code == sqliteResultBusy || code == sqliteResultLocked
+}
+
+// IsFullError reports whether err is SQLite failing a write because the volume
+// of the database has no free space left.
+func IsFullError(err error) bool {
+	return sqliteResultCode(err) == sqliteResultFull
+}
+
+// sqliteResultCode is the primary result code of a SQLite error in err, or
+// zero.
+func sqliteResultCode(err error) int {
 	var sqliteErr interface{ Code() int }
 	if !errors.As(err, &sqliteErr) {
-		return false
+		return 0
 	}
-	code := sqliteErr.Code() & 0xff
-	return code == sqliteResultBusy || code == sqliteResultLocked
+	return sqliteErr.Code() & 0xff
 }
 
 // BeginBoundedTx leases a connection and bounds each SQLite busy wait, because

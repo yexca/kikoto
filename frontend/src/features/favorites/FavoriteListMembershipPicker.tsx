@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { FavoriteListPicker, type FavoriteListPickerOption } from "@/components/favorite-list/FavoriteListPicker";
 import { FavoriteListPickerSurface } from "@/components/favorite-list/FavoriteListPickerSurface";
 import { Button } from "@/components/ui/button";
@@ -53,15 +54,17 @@ export function FavoriteListMembershipPicker({
     byList: new Map(),
   });
   const [created, setCreated] = useState<FavoriteList[]>([]);
-  // A key rather than text, so loading never depends on the current translation.
-  const [errorKey, setErrorKey] = useState<"" | "favorites.listLoadFailed" | "favorites.membershipSaveFailed">("");
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const workKey = workIDs.join(",");
 
   useEffect(() => {
     if (!open) return;
     setInitialStates(null);
     setCreated([]);
-    setErrorKey("");
+    setLoadError(null);
+    setSaveError(null);
     // workKey captures the selection; the array identity changes on every render.
     const selectedWorkIDs = workKey ? workKey.split(",").map(Number) : [];
     return startLoad(() => api.summarizeFavoriteListMembership(selectedWorkIDs), {
@@ -71,9 +74,9 @@ export function FavoriteListMembershipPicker({
         setStates(new Map(loaded));
         setCounts({ total: summary.total, byList: new Map(summary.lists.map((list) => [list.listId, list.count])) });
       },
-      onError: () => setErrorKey("favorites.listLoadFailed"),
+      onError: setLoadError,
     });
-  }, [open, workKey]);
+  }, [attempt, open, workKey]);
 
   const lists = useMemo(() => {
     const known = new Set(favoriteLists.map((list) => list.id));
@@ -123,11 +126,11 @@ export function FavoriteListMembershipPicker({
   };
 
   const save = async () => {
-    setErrorKey("");
+    setSaveError(null);
     try {
       await onSave(changes);
-    } catch {
-      setErrorKey("favorites.membershipSaveFailed");
+    } catch (error) {
+      setSaveError(error);
     }
   };
 
@@ -144,7 +147,8 @@ export function FavoriteListMembershipPicker({
       <FavoriteListPicker
         label={title}
         options={options}
-        loadError={errorKey === "favorites.listLoadFailed" ? t(errorKey) : undefined}
+        loadError={loadError}
+        onReload={() => setAttempt((value) => value + 1)}
         canCreate
         autoFocusSearch={!mobile}
         disabled={disabled}
@@ -152,10 +156,13 @@ export function FavoriteListMembershipPicker({
         onCreate={create}
         footer={
           <div className="border-t p-2">
-            {errorKey === "favorites.membershipSaveFailed" && (
-              <p role="alert" className="px-1 pb-2 text-xs text-destructive">
-                {t(errorKey)}
-              </p>
+            {saveError !== null && (
+              <FailureNotice
+                className="mb-2"
+                size="line"
+                title={t("favorites.membershipSaveFailed")}
+                error={saveError}
+              />
             )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>

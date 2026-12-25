@@ -157,7 +157,7 @@ export function useSourceTrackingActions({
         // The work detail reload is authoritative; availability can be checked again from Source.
       }
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.untrack")));
     } finally {
       setIsBusy(false);
     }

@@ -1,6 +1,9 @@
 package workflow
 
-import "strconv"
+import (
+	"context"
+	"strconv"
+)
 
 // PendingMetadataState is the trusted condition under which a
 // work_metadata_sync_state row aliased as state still needs recovery. A
@@ -41,15 +44,28 @@ func attentionRunCondition(viewerUserID int64) string {
 	// Reviews belong to the viewer, including when an administrator can see all runs.
 	reviewed := `EXISTS (SELECT 1 FROM workflow_run_review AS review WHERE review.workflow_run_id = run.id
    AND review.status = 'reviewed' AND review.user_id = ` + strconv.FormatInt(viewerUserID, 10) + `)`
-	// Automatic resolution is limited to dedicated metadata runs with recorded
-	// issue outcomes. Other failures require their own recovery or acknowledgement.
+	// Dedicated metadata runs resolve by their recorded issue outcomes, and any
+	// failure by a later run of the same task. Other failures require their own
+	// recovery or acknowledgement.
 	resolvedMetadata := `(run.workflow_code IN ('metadata_sync', 'metadata_family_sync') AND ` + encounteredMetadataSQL + ` AND ` + pendingMetadataSQL + ` = 0)`
-	// A viewer's review covers pending not-found products, never retryable failures.
+	// A viewer's review covers pending not-found products, never retryable
+	// failures, and a later run hides neither those nor a pending candidate.
 	return `(NOT (` + runningRunCondition + `) AND (` + pendingCandidateSQL + ` OR ` + pendingFailedMetadataSQL + ` > 0
 	   OR (` + pendingMetadataSQL + ` > 0 AND NOT ` + reviewed + `)
-	   OR (run.status IN ('failed', 'partial') AND NOT ` + reviewed + ` AND NOT ` + resolvedMetadata + `)))`
+	   OR (run.status IN ('failed', 'partial') AND NOT ` + reviewed + ` AND NOT ` + resolvedMetadata + `
+	     AND NOT ` + supersededRunSQL + `)))`
 }
 
 func historyRunCondition(viewerUserID int64) string {
 	return `(NOT (` + runningRunCondition + `) AND NOT ` + attentionRunCondition(viewerUserID) + `)`
+}
+
+// RunView names the view of ListRuns that holds a run for the viewer: running,
+// attention, or history. Every run is in exactly one of them.
+func (s *Store) RunView(ctx context.Context, id int64, viewerUserID int64) (string, error) {
+	var view string
+	err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN `+runningRunCondition+` THEN 'running'
+		WHEN `+attentionRunCondition(viewerUserID)+` THEN 'attention' ELSE 'history' END
+		FROM workflow_run AS run WHERE run.id = ?`, id).Scan(&view)
+	return view, err
 }

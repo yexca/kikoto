@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { startLoad, type Load } from "@/lib/effectScope";
 
-type DebouncedRequestState<T> = { result: T | null; resultKey: string | null; failed: boolean };
+type DebouncedRequestState<T> = { result: T | null; resultKey: string | null; error: unknown };
 
 /**
  * Sends the request that `key` names once the key has held still for
@@ -29,7 +29,7 @@ export function useDebouncedRequest<T>({
   /** Receives each result as it arrives, for state that has to be set alongside it. */
   onResult?: (result: T) => void;
 }) {
-  const [state, setState] = useState<DebouncedRequestState<T>>({ result: null, resultKey: null, failed: false });
+  const [state, setState] = useState<DebouncedRequestState<T>>({ result: null, resultKey: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const sendLatest = useStableCallback(send);
   const receive = useStableCallback((result: T) => onResult?.(result));
@@ -40,10 +40,10 @@ export function useDebouncedRequest<T>({
       sendLatest,
       {
         onSuccess: (result) => {
-          setState({ result, resultKey: key, failed: false });
+          setState({ result, resultKey: key, error: null });
           receive(result);
         },
-        onError: () => setState((current) => ({ ...current, failed: true })),
+        onError: (error) => setState((current) => ({ ...current, error })),
       },
       { delayMs },
     );
@@ -51,7 +51,7 @@ export function useDebouncedRequest<T>({
 
   /** Sends the current request again after the delay, clearing the failure. */
   const retry = useCallback(() => {
-    setState((current) => ({ ...current, failed: false }));
+    setState((current) => ({ ...current, error: null }));
     setAttempt((value) => value + 1);
   }, []);
   /** Keeps the last result for display but no longer counts it as current, and sends again. */
@@ -67,8 +67,8 @@ export function useDebouncedRequest<T>({
     result: state.result,
     /** Whether `result` answers the current key. */
     current: state.resultKey !== null && state.resultKey === key,
-    /** Whether the latest request failed; it stays set until one succeeds or `retry`. */
-    failed: state.failed,
+    /** Why the latest request failed, else null; it stays set until one succeeds or `retry`. */
+    error: state.error,
     retry,
     invalidate,
     clear,

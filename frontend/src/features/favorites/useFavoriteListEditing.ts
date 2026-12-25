@@ -77,20 +77,15 @@ export function useFavoriteListEditing({
       onShowList(list.id);
     }
     finishEdit();
-    toast.success(t("favorites.listSaved"));
   };
 
-  /** Deletes a list; failures are reported and rethrown so the caller can stay put. */
+  /** Deletes a list; a failure is thrown for the surface that asked to show it. */
   const remove = async (list: FavoriteList) => {
     setDeleting(true);
     try {
       await api.deleteFavoriteList(list.id);
       onListDeleted(list.id);
       await reloadLists();
-      toast.success(t("favorites.listDeleted"));
-    } catch (error) {
-      toast.notify(toastFromError(error, t("favorites.listDeleteFailed")));
-      throw error;
     } finally {
       setDeleting(false);
     }
@@ -101,8 +96,9 @@ export function useFavoriteListEditing({
     try {
       await remove(deleteTarget);
       setDeleteTarget(null);
-    } catch {
-      // Reported by remove; the confirmation stays for a retry.
+    } catch (error) {
+      // The confirmation stays for a retry.
+      toast.notify(toastFromError(error, t("favorites.listDeleteFailed")));
     }
   };
 
@@ -116,17 +112,12 @@ export function useFavoriteListEditing({
     }
   };
 
-  /** Turns a smart list into a regular one; failures are reported and rethrown so the editor stays. */
+  /** Turns a smart list into a regular one; a failure is thrown for the editor to show. */
   const convertFromEditor = async (list: FavoriteList) => {
-    try {
-      await api.convertFavoriteList(list.id);
-      onListConverted(list.id);
-      await reloadLists();
-      toast.success(t("favorites.smart.converted"));
-    } catch (error) {
-      toast.notify(toastFromError(error, t("favorites.smart.convertFailed")));
-      throw error;
-    }
+    await api.convertFavoriteList(list.id);
+    onListConverted(list.id);
+    await reloadLists();
+    toast.success(t("favorites.smart.converted"));
     finishEdit();
   };
 

@@ -19,7 +19,9 @@ type JobResult struct {
 	JobStatus string
 	// ErrorMessage is the job's error.
 	ErrorMessage string
-	Nodes        []NodeResult
+	// FailureCode is why the run did not succeed, when that is known.
+	FailureCode FailureCode
+	Nodes       []NodeResult
 	// UnfinishedNodes is what becomes of the run's other nodes that have not
 	// finished, as when a failure skips the rest. A node that already names an
 	// error keeps it. Without a status they stay as they are.
@@ -72,9 +74,9 @@ const runNotCancelledSQL = ` AND NOT EXISTS (
 
 // FailJobTx is FinishJobTx for a job that stopped with message: the job, its
 // run, every node that has not finished, and the run's triggers show it.
-func FailJobTx(ctx context.Context, tx *sql.Tx, lease JobLease, message string) (bool, error) {
+func FailJobTx(ctx context.Context, tx *sql.Tx, lease JobLease, message string, code FailureCode) (bool, error) {
 	return FinishJobTx(ctx, tx, lease, JobResult{
-		Status: "failed", ErrorMessage: message, UnfinishedNodes: NodeOutcome{Status: "failed", ErrorMessage: message},
+		Status: "failed", ErrorMessage: message, FailureCode: code, UnfinishedNodes: NodeOutcome{Status: "failed", ErrorMessage: message},
 		Summary: map[string]any{"error": message},
 	})
 }
@@ -147,12 +149,15 @@ func recordJobResultTx(ctx context.Context, tx *sql.Tx, lease JobLease, result J
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE workflow_run
-		SET status = ?, summary_json = COALESCE(?, summary_json), finished_at = CURRENT_TIMESTAMP
+		SET status = ?, failure_code = ?, summary_json = COALESCE(?, summary_json), finished_at = CURRENT_TIMESTAMP
 		WHERE id = ?
-	`, result.Status, summaryJSON, lease.RunID); err != nil {
+	`, result.Status, string(result.FailureCode), summaryJSON, lease.RunID); err != nil {
 		return false, err
 	}
 	if err := RecordTriggerResultTx(ctx, tx, lease.RunID, result.Status, cmp.Or(result.TriggerError, result.ErrorMessage)); err != nil {
+		return false, err
+	}
+	if err := settleRunNotificationsTx(ctx, tx, lease.RunID, result.Status); err != nil {
 		return false, err
 	}
 	return true, nil

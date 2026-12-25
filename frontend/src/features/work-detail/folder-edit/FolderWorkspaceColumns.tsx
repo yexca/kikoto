@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "re
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -261,12 +262,12 @@ export function SourcesStatus({ workspace }: { workspace: FolderWorkspace }) {
   }
   if (workspace.sourcesStatus === "error") {
     return (
-      <div className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground" role="alert">
-        <span>{t("folderEdit.sourcesFailed")}</span>
-        <Button variant="outline" size="sm" onClick={workspace.retrySources}>
-          {t("folderEdit.retry")}
-        </Button>
-      </div>
+      <FailureNotice
+        size="line"
+        title={t("folderEdit.sourcesFailed")}
+        error={workspace.sourcesError}
+        onRetry={workspace.retrySources}
+      />
     );
   }
   return null;

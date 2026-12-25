@@ -29,7 +29,7 @@ export function useRemoteRecommendations({
       })),
   );
   const key = JSON.stringify([sourceId, sessionId, candidates, attempt]);
-  const [result, setResult] = useState<{ key: string; scores: Map<string, number>; failed: boolean } | null>(null);
+  const [result, setResult] = useState<{ key: string; scores: Map<string, number>; error: unknown } | null>(null);
 
   useEffect(() => {
     if (!enabled || candidates === "[]") return;
@@ -50,9 +50,9 @@ export function useRemoteRecommendations({
           setResult({
             key,
             scores: new Map(scores.map(({ primaryCode, score }) => [primaryCode, score])),
-            failed: false,
+            error: null,
           }),
-        onError: () => setResult({ key, scores: emptyScores, failed: true }),
+        onError: (error) => setResult({ key, scores: emptyScores, error }),
       },
     );
   }, [enabled, sourceId, sessionId, candidates, key]);
@@ -60,7 +60,7 @@ export function useRemoteRecommendations({
   const current = enabled && result?.key === key ? result : null;
   return {
     scores: current?.scores ?? emptyScores,
-    failed: current?.failed ?? false,
+    error: current?.error ?? null,
     retry: () => setAttempt((value) => value + 1),
   };
 }

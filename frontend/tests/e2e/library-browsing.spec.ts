@@ -979,7 +979,9 @@ test("library request failures are not presented as an empty collection", async 
   await page.goto("/");
 
   await expect(page.getByText("Library could not be loaded.")).toBeVisible();
-  await expect(page.getByText("database temporarily unavailable")).toBeVisible();
+  // The reason is Kikoto's own; what the server wrote is a diagnostic.
+  await expect(page.getByText("The server ran into an error.", { exact: false })).toBeVisible();
+  await expect(page.getByText("database temporarily unavailable")).toHaveCount(0);
   await expect(page.getByText("No local works match this view.")).toBeHidden();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });

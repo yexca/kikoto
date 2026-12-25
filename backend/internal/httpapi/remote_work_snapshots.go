@@ -15,6 +15,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type remoteWorkTracksSnapshot struct {
@@ -292,7 +293,7 @@ func (s *Server) loadRemoteWorkTracksCachedWithLanguages(ctx context.Context, so
 	return source, work, tracks, nil
 }
 
-var errRemoteSourceChanged = errors.New("remote source configuration changed; retry the request")
+var errRemoteSourceChanged = workflow.NewCodedFailure(workflow.FailureInputChanged, "remote source configuration changed; retry the request")
 
 // Called after validating the configuration under remoteSourceConfigMu, so an
 // obsolete request cannot change the health of the newly configured source.

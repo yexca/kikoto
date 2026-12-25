@@ -8,10 +8,17 @@ import { Dialog, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { CandidateReviewCard } from "@/features/workflows/RunCandidateReview";
+import { RunConclusion } from "@/features/workflows/RunConclusion";
 import { RunDiagnostics } from "@/features/workflows/RunDiagnostics";
+import {
+  endedWithFailure,
+  runFailureReason,
+  splitFailedSteps,
+  type FailureSettings,
+} from "@/features/workflows/runFailure";
 import { RunFetchFiles } from "@/features/workflows/RunFetchFiles";
 import { RunFacts, RunStatusBadge, RunSteps } from "@/features/workflows/RunOverview";
-import { isDemoShowcaseActiveRun, runTitle } from "@/features/workflows/runPresentation";
+import { isActiveRunStatus, runTitle } from "@/features/workflows/runPresentation";
 import { RunTransferProgress } from "@/features/workflows/RunTransferProgress";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
 import { usePendingAction } from "@/hooks/usePendingAction";
@@ -19,6 +26,11 @@ import i18n from "@/i18n";
 import { api, type WorkflowCandidate, type WorkflowEvent, type WorkflowRun, type WorkflowRunDetail } from "@/lib/api";
 import { openMetadataIssues } from "@/lib/metadataMaintenance";
 
+/**
+ * One run. A run that failed or did not finish everything opens with its
+ * outcome and what can be done about it, and its times and counts follow the
+ * steps; any other run opens with those.
+ */
 export function RunDetail({
   run,
   candidates,
@@ -28,6 +40,8 @@ export function RunDetail({
   onRunAction,
   readOnly,
   canSyncMetadata,
+  settingsPath,
+  onOpenRun,
   closeControl,
 }: {
   run: WorkflowRunDetail | WorkflowRun | null;
@@ -38,6 +52,9 @@ export function RunDetail({
   onRunAction: () => Promise<void>;
   readOnly: boolean;
   canSyncMetadata: boolean;
+  /** The address of a settings page, or null when the viewer cannot open it. */
+  settingsPath: (settings: FailureSettings) => string | null;
+  onOpenRun: (runId: number) => void;
   /** Ends the header, after the run actions, while the run sits beside its list. */
   closeControl?: ReactNode;
 }) {
@@ -60,6 +77,17 @@ export function RunDetail({
   const nodeRuns = "nodeRuns" in run ? run.nodeRuns : [];
   // Another account's run stays visible; only its starter or a workflow administrator changes it.
   const actionsReadOnly = readOnly || ("canManage" in run && run.canManage === false);
+  const failure = !loading && "nodeRuns" in run && endedWithFailure(run) ? run : null;
+  // Without a known reason the outcome states the first failed step's own error.
+  const statedError =
+    failure && !runFailureReason(run, t) ? (splitFailedSteps(nodeRuns).failed[0]?.errorMessage ?? "") : "";
+  const cancellable = !actionsReadOnly && isActiveRunStatus(run.status);
+  const facts = (
+    <>
+      <RunFacts run={run} />
+      <RunStats run={run} />
+    </>
+  );
   return (
     <div className="min-w-0 space-y-4">
       <header className="flex items-start justify-between gap-3">
@@ -70,18 +98,27 @@ export function RunDetail({
             <span className="tabular-nums">#{run.id}</span>
           </div>
         </div>
-        {(!actionsReadOnly || closeControl) && (
+        {(cancellable || closeControl) && (
           <div className="flex shrink-0 items-start gap-2">
-            {!actionsReadOnly && <RunActions run={run} onRunAction={onRunAction} />}
+            {cancellable && <CancelRunButton run={run} onRunAction={onRunAction} />}
             {closeControl}
           </div>
         )}
       </header>
+      {failure && (
+        <RunConclusion
+          run={failure}
+          readOnly={actionsReadOnly}
+          canSyncMetadata={canSyncMetadata}
+          settingsPath={settingsPath}
+          onRunAction={onRunAction}
+          onOpenRun={onOpenRun}
+        />
+      )}
       {!loading && <RunTransferProgress run={run} />}
       {!loading && run.workflowCode === "remote_work_fetch" && <RunFetchFiles key={run.id} run={run} />}
-      <RunFacts run={run} />
-      <RunStats run={run} />
-      {"metadataIssues" in run && run.metadataIssues && run.metadataIssues.encountered > 0 && (
+      {!failure && facts}
+      {!failure && "metadataIssues" in run && run.metadataIssues && run.metadataIssues.encountered > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm">
           <p className="min-w-0">
             {i18n.t(run.metadataIssues.pending > 0 ? "metadataIssues.pendingForRun" : "metadataIssues.resolvedForRun", {
@@ -98,8 +135,16 @@ export function RunDetail({
       {!loading && candidates.length > 0 && (
         <RunItems candidates={candidates} onCandidateUpdate={onCandidateUpdate} readOnly={actionsReadOnly} />
       )}
-      {!loading && <RunSteps nodeRuns={nodeRuns} demoShowcase={isDemoShowcaseActiveRun(run)} />}
-      {!loading && <RunDiagnostics events={events} nodeRuns={nodeRuns} summaryJson={run.summaryJson} />}
+      {!loading && <RunSteps run={run} nodeRuns={nodeRuns} failuresOnly={failure !== null} statedError={statedError} />}
+      {failure && facts}
+      {!loading && (
+        <RunDiagnostics
+          workflowCode={run.workflowCode}
+          events={events}
+          nodeRuns={nodeRuns}
+          summaryJson={run.summaryJson}
+        />
+      )}
     </div>
   );
 }
@@ -189,11 +234,10 @@ function RunItems({
   );
 }
 
-function RunActions({ run, onRunAction }: { run: WorkflowRun; onRunAction: () => Promise<void> }) {
+function CancelRunButton({ run, onRunAction }: { run: WorkflowRun; onRunAction: () => Promise<void> }) {
   const toast = useToast();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const { pending, run: runAction } = usePendingAction<"cancel" | "retry">();
-  const cancellable = ["queued", "running"].includes(run.status);
+  const { pending, run: runAction } = usePendingAction<"cancel">();
   const destructiveCleanup = [
     "media_location_cleanup",
     "media_cleanup_forget_work",
@@ -203,26 +247,6 @@ function RunActions({ run, onRunAction }: { run: WorkflowRun; onRunAction: () =>
     "local_media_delete",
     "local_location_cleanup",
   ].includes(run.workflowCode);
-  const retryable =
-    (run.status === "failed" ||
-      (run.status === "partial" && run.workflowCode === "remote_work_fetch" && run.pendingCandidates > 0)) &&
-    [
-      "local_library_scan",
-      "local_media_index",
-      "metadata_sync",
-      "remote_work_fetch",
-      "media_cache",
-      "media_cache_cleanup",
-      "media_location_cleanup",
-      "media_cleanup_forget_work",
-      "work_folder_edit",
-      "local_media_delete",
-      "local_location_cleanup",
-      "source_presence_check",
-    ].includes(run.workflowCode);
-  if (!cancellable && !retryable) {
-    return null;
-  }
   const cancel = () =>
     runAction(
       "cancel",
@@ -233,49 +257,24 @@ function RunActions({ run, onRunAction }: { run: WorkflowRun; onRunAction: () =>
       },
       (error) => toast.notify(toastFromError(error, workflowCopy("runCancelFailed"))),
     );
-  const retry = () =>
-    runAction(
-      "retry",
-      async () => {
-        await api.retryWorkflowRun(run.id);
-        await onRunAction();
-      },
-      (error) => toast.notify(toastFromError(error, workflowCopy("runRetryFailed"))),
-    );
   const closeConfirmation = () => {
     if (!pending) setConfirmingCancel(false);
   };
   return (
     <>
-      <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-        {cancellable && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pending !== null}
-            aria-busy={pending === "cancel"}
-            onClick={() => {
-              if (destructiveCleanup) setConfirmingCancel(true);
-              else void cancel();
-            }}
-          >
-            {pending === "cancel" && !confirmingCancel && <Loader2 className="h-4 w-4 animate-spin" />}
-            {workflowCopy("cancel")}
-          </Button>
-        )}
-        {retryable && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pending !== null}
-            aria-busy={pending === "retry"}
-            onClick={() => void retry()}
-          >
-            {pending === "retry" && <Loader2 className="h-4 w-4 animate-spin" />}
-            {workflowCopy("retry")}
-          </Button>
-        )}
-      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pending !== null}
+        aria-busy={pending === "cancel"}
+        onClick={() => {
+          if (destructiveCleanup) setConfirmingCancel(true);
+          else void cancel();
+        }}
+      >
+        {pending === "cancel" && !confirmingCancel && <Loader2 className="h-4 w-4 animate-spin" />}
+        {workflowCopy("cancel")}
+      </Button>
       {confirmingCancel &&
         // Portaled: the Activity popover's backdrop-filter would otherwise contain this fixed overlay.
         createPortal(

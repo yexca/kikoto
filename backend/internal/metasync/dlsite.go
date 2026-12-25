@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -75,6 +76,8 @@ type DLsiteSyncResult struct {
 	UnavailableWorks int                     `json:"unavailableWorks"`
 	ReviewCandidates []DLsiteReviewCandidate `json:"reviewCandidates"`
 	Failures         []string                `json:"failures"`
+	// Causes is why the failures happened.
+	Causes workflow.FailureTally `json:"-"`
 }
 
 type DLsiteReviewCandidate struct {
@@ -89,6 +92,14 @@ type syncTargetResult struct {
 	synced      bool
 	unavailable bool
 	failures    []string
+	causes      workflow.FailureTally
+}
+
+// failedTarget is a work whose synchronization failed with cause.
+func failedTarget(message string, cause error) syncTargetResult {
+	result := syncTargetResult{failures: []string{message}}
+	result.causes.Add(runfailure.Classify(cause))
+	return result
 }
 
 func NewDLsiteSyncer(db *sqlutil.DB, client DLsiteClient) *DLsiteSyncer {
@@ -272,6 +283,7 @@ func (s *DLsiteSyncer) SyncScopeWithoutWorkflow(ctx context.Context, scope DLsit
 			result.UnavailableWorks++
 		}
 		result.Failures = append(result.Failures, targetResult.failures...)
+		result.Causes.Merge(targetResult.causes)
 		if targetResult.err != nil {
 			result.Status = "failed"
 			result.FailedWorks = len(result.Failures)
@@ -289,7 +301,9 @@ func (s *DLsiteSyncer) syncTarget(ctx context.Context, target workTarget) syncTa
 	family, err := s.SyncFamily(ctx, target.PrimaryCode)
 	if err != nil {
 		if stopsMetadataRun(ctx, err) {
-			return syncTargetResult{err: err, failures: []string{fmt.Sprintf("%s: %s", target.PrimaryCode, err.Error())}}
+			stopped := failedTarget(fmt.Sprintf("%s: %s", target.PrimaryCode, err.Error()), err)
+			stopped.err = err
+			return stopped
 		}
 		if family.RequestedUnavailable {
 			if s.unavailableHandler != nil {
@@ -298,15 +312,17 @@ func (s *DLsiteSyncer) syncTarget(ctx context.Context, target workTarget) syncTa
 					return syncTargetResult{err: ctx.Err()}
 				}
 				if fallbackErr != nil {
-					return syncTargetResult{unavailable: true, failures: []string{target.PrimaryCode + ": remote metadata fallback failed"}}
+					failed := failedTarget(target.PrimaryCode+": remote metadata fallback failed", fallbackErr)
+					failed.unavailable = true
+					return failed
 				}
 				return syncTargetResult{synced: filled, unavailable: true}
 			}
 			return syncTargetResult{unavailable: true}
 		}
-		return syncTargetResult{failures: []string{fmt.Sprintf("%s: %s", target.PrimaryCode, err.Error())}}
+		return failedTarget(fmt.Sprintf("%s: %s", target.PrimaryCode, err.Error()), err)
 	}
-	return syncTargetResult{synced: len(family.SyncedCodes) > 0, failures: family.Failures}
+	return syncTargetResult{synced: len(family.SyncedCodes) > 0, failures: family.Failures, causes: family.Causes}
 }
 
 // stopsMetadataRun reports an error that ends a metadata run rather than one

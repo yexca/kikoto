@@ -12,6 +12,8 @@ import (
 	"github.com/yexca/kikoto/backend/internal/circleseries"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Circle metadata synchronization owns DLsite profile and product refreshes,
@@ -281,6 +283,8 @@ type circleProductSyncResult struct {
 	Synced   int
 	Skipped  int
 	Failures []string
+	// Causes is why the failures happened.
+	Causes workflow.FailureTally
 }
 
 func (s *Server) syncCircleProductJSON(ctx context.Context, partyID int64, workCodes []string, productMode string, client *dlsite.Client, progress func(done int, total int)) (circleProductSyncResult, error) {
@@ -302,12 +306,13 @@ func (s *Server) syncCircleProductJSON(ctx context.Context, partyID int64, workC
 		if progress != nil {
 			progress(index, len(candidates))
 		}
-		failure, err := s.syncCircleProduct(ctx, partyID, code, client, syncer)
+		fetchErr, err := s.syncCircleProduct(ctx, partyID, code, client, syncer)
 		if err != nil {
 			return result, err
 		}
-		if failure != "" {
-			result.Failures = append(result.Failures, failure)
+		if fetchErr != nil {
+			result.Failures = append(result.Failures, fmt.Sprintf("%s: %s", strings.ToUpper(strings.TrimSpace(code)), fetchErr.Error()))
+			result.Causes.Add(runfailure.Classify(fetchErr))
 			continue
 		}
 		result.Synced++
@@ -335,22 +340,25 @@ func (s *Server) circleProductSyncCandidates(ctx context.Context, partyID int64,
 	return candidates, nil
 }
 
-func (s *Server) syncCircleProduct(ctx context.Context, partyID int64, code string, client *dlsite.Client, syncer *metasync.DLsiteSyncer) (string, error) {
+// syncCircleProduct stores one catalog product and its family. A product that
+// could not be fetched is its first result and fails only that product; an
+// error stops the refresh.
+func (s *Server) syncCircleProduct(ctx context.Context, partyID int64, code string, client *dlsite.Client, syncer *metasync.DLsiteSyncer) (fetchErr error, err error) {
 	if err := s.waitRemoteDownloadDelay(ctx); err != nil {
-		return "", err
+		return nil, err
 	}
 	product, err := client.FetchProduct(ctx, code)
 	if err != nil {
-		return fmt.Sprintf("%s: %s", strings.ToUpper(strings.TrimSpace(code)), err.Error()), nil
+		return err, nil
 	}
 	raw := string(product.Raw)
 	title := firstNonBlankTrimmed(product.WorkName, product.ProductName, product.WorkNo)
 	release := nullableStringFromText(product.RegistDate)
 	if err := s.upsertPartyCatalogItem(ctx, partyID, product.WorkNo, title, release, s.dlsiteURL(product.WorkNo), "catalog", raw); err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, err := syncer.SyncFamily(ctx, product.WorkNo); err != nil {
-		return "", err
+		return nil, err
 	}
 	var workID int64
 	if err := s.db.QueryRowContext(ctx, `
@@ -358,22 +366,22 @@ func (s *Server) syncCircleProduct(ctx context.Context, partyID int64, code stri
 		FROM work
 		WHERE UPPER(primary_code) = UPPER(?)
 	`, product.WorkNo).Scan(&workID); err != nil {
-		return "", err
+		return nil, err
 	}
 	party := parsedParty{ExternalID: normalizeMakerID(product.MakerID), DisplayName: strings.TrimSpace(product.MakerName)}
 	if !dlsiteMakerIDPattern.MatchString(party.ExternalID) || party.DisplayName == "" {
-		return "", nil
+		return nil, nil
 	}
 	syncedPartyID, err := s.upsertDLsiteParty(ctx, party.ExternalID, party.DisplayName, raw)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if syncedPartyID > 0 {
 		if err := s.upsertAuthoritativeWorkParty(ctx, workID, syncedPartyID, "dlsite_product"); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
-	return "", nil
+	return nil, nil
 }
 
 // syncCircleRemoteSourceCatalogs matches a circle's works on the selected

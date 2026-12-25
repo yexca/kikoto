@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { AutosaveStatus, useAutosaveStatus } from "@/components/settings/AutosaveStatus";
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
@@ -26,20 +26,20 @@ export function AccountTimeZoneSection({ readOnly }: { readOnly: boolean }) {
   // The saved zone; an empty string is automatic, and null is not loaded yet.
   const [saved, setSaved] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const autosave = useAutosaveStatus();
 
   useEffect(() => {
-    setFailed(false);
+    setLoadError(null);
     return startLoad((signal) => api.getUserPreferences(signal), {
       onSuccess: (preferences) => {
         const next = preferences.timeZone ?? "";
         setSaved(next);
         setDraft(next);
       },
-      onError: () => setFailed(true),
+      onError: setLoadError,
     });
   }, [attempt]);
 
@@ -76,26 +76,27 @@ export function AccountTimeZoneSection({ readOnly }: { readOnly: boolean }) {
       action={
         <>
           <AutosaveStatus state={autosave.state} />
-          {failed ? (
-            <span role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
-              {t("timeZone.loadFailed")}
-              <Button type="button" variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>
-                {t("common.retry")}
-              </Button>
-            </span>
-          ) : (
-            <TimeZoneSelect
-              id="account-time-zone"
-              value={draft}
-              followLabel={t("timeZone.auto", { zone: device })}
-              inUse={[saved, device]}
-              disabled={readOnly || saving || saved === null}
-              ariaLabel={t("timeZone.title")}
-              onChange={choose}
-            />
-          )}
+          <TimeZoneSelect
+            id="account-time-zone"
+            value={draft}
+            followLabel={t("timeZone.auto", { zone: device })}
+            inUse={[saved, device]}
+            disabled={readOnly || saving || saved === null}
+            ariaLabel={t("timeZone.title")}
+            onChange={choose}
+          />
         </>
       }
-    />
+    >
+      {loadError !== null && (
+        <FailureNotice
+          className="my-3"
+          size="line"
+          title={t("timeZone.loadFailed")}
+          error={loadError}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      )}
+    </SettingsSection>
   );
 }

@@ -127,6 +127,14 @@ stacks, upstream bodies, private endpoints, and local paths are diagnostic data,
 not anonymous UI. A page that already has useful local data should keep it
 visible while the failed remote or media stage renders an inline Retry state.
 
+`lib/serverReachability` decides whether the browser can reach its server at all.
+A request without an answer only starts a check: the server counts as
+unreachable once the public `/api/runtime-settings` does not answer either, and
+is then asked again until it does. `app/ConnectionBanner` shows that state.
+`FailureNotice`, toasts, and `startLoad` read it to stay quiet during the outage
+and to load again after it. The native shells leave it idle and keep their own
+connection state in `app/MobileRuntime`.
+
 Shared API reads, including plain-text previews, belong to a server and session
 generation. Account, session, credential, and server changes reject their old
 results and errors, including response bodies still being decoded. Each caller

@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +82,7 @@ export function RankingHistoryPopover({
 }
 
 /** The updates loaded for one day, and the cursor of the rest. */
-type DayTimeline = { key: string; updates: RankingSnapshotRef[]; more: number | null; failed: boolean };
+type DayTimeline = { key: string; updates: RankingSnapshotRef[]; more: number | null; error: unknown };
 
 /**
  * Chooses a time in a ranking's history: a day in the account's time zone,
@@ -116,6 +117,7 @@ function RankingTimeTravel({
   const dayKey = `${timeZone}:${day}`;
   const [timeline, setTimeline] = useState<DayTimeline | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const dayLoad = useRef<EffectScope | null>(null);
   const shown = timeline?.key === dayKey ? timeline : null;
 
@@ -136,13 +138,12 @@ function RankingTimeTravel({
           signal,
         ),
       {
-        onSuccess: (page) =>
-          setTimeline({ key: dayKey, updates: page.snapshots, more: page.nextAfterId, failed: false }),
-        onError: () => setTimeline({ key: dayKey, updates: [], more: null, failed: true }),
+        onSuccess: (page) => setTimeline({ key: dayKey, updates: page.snapshots, more: page.nextAfterId, error: null }),
+        onError: (error) => setTimeline({ key: dayKey, updates: [], more: null, error }),
       },
     );
     return scope.cancel;
-  }, [day, dayKey, list.id, timeZone, variant.releaseWindow, variant.sort]);
+  }, [attempt, day, dayKey, list.id, timeZone, variant.releaseWindow, variant.sort]);
 
   // More continues the shown day under its load, so choosing another day
   // stops it.
@@ -170,16 +171,16 @@ function RankingTimeTravel({
           onSuccess: (page) =>
             setTimeline((current) =>
               current?.key === key
-                ? { key, updates: [...current.updates, ...page.snapshots], more: page.nextAfterId, failed: false }
+                ? { key, updates: [...current.updates, ...page.snapshots], more: page.nextAfterId, error: null }
                 : current,
             ),
-          onError: () => setTimeline((current) => (current?.key === key ? { ...current, failed: true } : current)),
+          onError: (error) => setTimeline((current) => (current?.key === key ? { ...current, error } : current)),
         },
       )
       .then(() => setLoadingMore(false));
   };
   const updates = shown?.updates ?? [];
-  const noUpdates = shown?.failed === false && updates.length === 0;
+  const noUpdates = shown?.error === null && updates.length === 0;
   const go = (snapshot: RankingSnapshotRef | null) => snapshot && onAtChange(rankingInstant(snapshot.pulledAt));
   const coverage = page.coverage;
   const notes: string[] = [];
@@ -197,7 +198,6 @@ function RankingTimeTravel({
   if (coverage?.state === "before") {
     notes.push(t("subscriptions.rankings.history.before", { time: time(page.history.firstPulledAt) }));
   }
-  if (shown?.failed) notes.push(t("subscriptions.rankings.history.updatesFailed"));
   if (rankingDayIsDailyOnly(day, timeZone, page.history.fullFrom))
     notes.push(t("subscriptions.rankings.history.dailyOnly"));
   notes.push(t("subscriptions.rankings.history.timeZone", { zone: timeZone }));
@@ -269,6 +269,14 @@ function RankingTimeTravel({
           </Button>
         )}
       </div>
+      {shown && shown.error !== null && (
+        <FailureNotice
+          size="line"
+          title={t("subscriptions.rankings.history.updatesFailed")}
+          error={shown.error}
+          onRetry={shown.more === null ? () => setAttempt((value) => value + 1) : loadMore}
+        />
+      )}
       <div className="space-y-0.5 text-xs text-muted-foreground" role="status">
         {notes.map((note) => (
           <p key={note}>{note}</p>

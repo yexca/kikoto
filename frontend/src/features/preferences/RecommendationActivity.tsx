@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Shuffle } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber, numberFormat } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -21,16 +22,17 @@ export function RecommendationActivity({ userId }: { userId: number }) {
   const { resolvedLocale } = useLocale();
   const headingId = useId();
   const [telemetry, setTelemetry] = useState<RecommendationTelemetrySummary | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setTelemetry(null);
-    setFailed(false);
+    setLoadError(null);
     return startLoad(() => api.getRecommendationTelemetry(), {
       onSuccess: setTelemetry,
-      onError: () => setFailed(true),
+      onError: setLoadError,
     });
-  }, [userId]);
+  }, [attempt, userId]);
 
   const windowDays = telemetry?.windowDays ?? DEFAULT_WINDOW_DAYS;
   const countOf = (key: string) => telemetry?.eventCounts[key] ?? 0;
@@ -51,8 +53,13 @@ export function RecommendationActivity({ userId }: { userId: number }) {
         </p>
       </div>
       <div className="min-w-0">
-        {failed ? (
-          <p className="py-4 text-sm text-muted-foreground">{t("maintenance.status.unavailable")}</p>
+        {loadError !== null ? (
+          <FailureNotice
+            className="mt-3"
+            title={t("failure.recommendationActivity")}
+            error={loadError}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
         ) : !telemetry ? (
           <div role="status" aria-label={t("common.loading")}>
             <Skeleton reveal className="mt-3 h-48 rounded-md bg-muted/40" />

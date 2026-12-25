@@ -55,13 +55,26 @@ func (s *Server) getWorkflowRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if detail.Retryable {
+		if detail.CanRetry, err = s.canRetryWorkflowRun(r.Context(), actor, detail.RunRecord); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	view, err := s.workflowStore.RunView(r.Context(), id, actor.ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		workflowRunDetailRecord
+		// View is the run list that holds the run for this viewer.
+		View           string                   `json:"view"`
 		MetadataIssues metasync.RunIssueSummary `json:"metadataIssues"`
 		// CanManage reports whether this viewer may cancel, retry, or
 		// review the run's items: it started the run or administers runs.
 		CanManage bool `json:"canManage"`
-	}{detail, metadataIssues, canManage})
+	}{detail, view, metadataIssues, canManage})
 }
 
 func (s *Server) listWorkflowRunEvents(w http.ResponseWriter, r *http.Request) {

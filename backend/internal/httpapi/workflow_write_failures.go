@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -31,10 +34,36 @@ func logWorkflowProgressWriteError(ctx context.Context, write string, job workfl
 	workflow.LogWriteError(ctx, slog.LevelWarn, write, err, workflowJobLogAttrs(job)...)
 }
 
-// failJobOrLog fails the claimed job and its run with message, for an
-// executor that returns the failure itself.
-func (s *Server) failJobOrLog(ctx context.Context, job workflowJobRecord, message string) {
-	logWorkflowWriteError(ctx, "fail workflow job", job, s.failClaimedWorkflowJob(ctx, job, message))
+// failJobOrLog fails the claimed job and its run with cause, for an executor
+// that returns the failure itself. The run's failure code comes from the
+// cause's type.
+func (s *Server) failJobOrLog(ctx context.Context, job workflowJobRecord, cause error) {
+	s.failJobAsOrLog(ctx, job, cause, cause.Error())
+}
+
+// failJobAsOrLog is failJobOrLog for a cause whose own message does not belong
+// on the run, such as one that names a folder.
+func (s *Server) failJobAsOrLog(ctx context.Context, job workflowJobRecord, cause error, message string) {
+	logWorkflowWriteError(ctx, "fail workflow job", job, s.failClaimedWorkflowJob(ctx, job, message, runfailure.Classify(cause)))
+}
+
+// failUnavailableRequesterOrLog fails a job whose requester's account could
+// not be loaded. An account that was deleted or switched off revokes what the
+// run was allowed to do.
+func (s *Server) failUnavailableRequesterOrLog(ctx context.Context, job workflowJobRecord, err error, message string) {
+	if errors.Is(err, sql.ErrNoRows) {
+		err = workflow.NewCodedFailure(workflow.FailurePermissionRevoked, message)
+	}
+	s.failJobAsOrLog(ctx, job, err, message)
+}
+
+// failureOf is the message and the failure code of a job result that cause
+// stopped; both are empty without one.
+func failureOf(cause error) (string, workflow.FailureCode) {
+	if cause == nil {
+		return "", ""
+	}
+	return cause.Error(), runfailure.Classify(cause)
 }
 
 // checkpointJobOrLog records the job's progress checkpoint.

@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FloatingSelect, type FloatingSelectOption } from "@/components/ui/floating-select";
@@ -319,12 +320,12 @@ function LyricsSourcesColumn({
               </div>
             )}
             {group.key === statusGroup && workspace.sourcesStatus === "error" && (
-              <div className="space-y-1.5 px-1 text-xs text-muted-foreground" role="alert">
-                <div>{t("folderEdit.sourcesFailed")}</div>
-                <Button variant="outline" size="sm" onClick={workspace.retrySources}>
-                  {t("folderEdit.retry")}
-                </Button>
-              </div>
+              <FailureNotice
+                size="line"
+                title={t("folderEdit.sourcesFailed")}
+                error={workspace.sourcesError}
+                onRetry={workspace.retrySources}
+              />
             )}
             {group.items.length === 0 && group.empty && workspace.sourcesStatus === "ready" && (
               <div className="px-1 text-xs text-muted-foreground">{group.empty}</div>
@@ -622,14 +623,14 @@ function LyricsFilesFooter({
         aria-live="polite"
         className="flex min-h-8 min-w-0 basis-full items-center gap-2 text-sm sm:basis-0 sm:flex-1"
       >
-        {workspace.planFailed ? (
-          <>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-error" />
-            <span className="truncate text-error-foreground">{t("folderEdit.planFailed")}</span>
-            <Button variant="ghost" size="sm" className="shrink-0 px-2" onClick={workspace.retryPlan}>
-              {t("folderEdit.retry")}
-            </Button>
-          </>
+        {workspace.planError !== null ? (
+          <FailureNotice
+            className="flex-1 py-1"
+            size="line"
+            title={t("folderEdit.planFailed")}
+            error={workspace.planError}
+            onRetry={workspace.retryPlan}
+          />
         ) : workspace.applying ? (
           <>
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -703,7 +704,10 @@ function LyricsFilesFooter({
         <Button variant="ghost" onClick={onClose} disabled={workspace.applying}>
           {t("content.close")}
         </Button>
-        <Button onClick={onApply} disabled={readiness !== "ready" || workspace.applying || workspace.planFailed}>
+        <Button
+          onClick={onApply}
+          disabled={readiness !== "ready" || workspace.applying || workspace.planError !== null}
+        >
           <CheckCircle2 className="h-4 w-4" />
           {t("folderEdit.apply")}
         </Button>

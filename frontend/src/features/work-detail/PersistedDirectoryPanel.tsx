@@ -48,7 +48,7 @@ export type PersistedDirectoryPanelProps = {
   selectedTrackedPresence: SourcePresenceItem | null;
   remoteSources: RemoteSourceAvailability[];
   showDirectorySkeleton: boolean;
-  directoryMediaError: string;
+  directoryMediaError: unknown;
   cleanupRunId: number | null;
   cleanupRunStatus: string;
   /** Set when the work's files lie in several local folders or editions the viewer can tidy up. */
@@ -134,15 +134,16 @@ function persistedDirectorySourceState(props: PersistedDirectoryPanelProps) {
 
 function persistedDirectoryEmptyState(props: PersistedDirectoryPanelProps) {
   if (props.showDirectorySkeleton) return <DirectorySkeleton />;
-  if (props.directoryMediaError) {
-    return <DirectoryLoadErrorPanel message={props.directoryMediaError} onRetry={props.onRetry} />;
-  }
+  // A source whose details did not load has no directory either.
+  const detailError = props.selectedRemoteDetail ? null : props.selectedRemoteSource?.error;
+  const loadError = props.directoryMediaError || detailError;
+  if (loadError) return <DirectoryLoadErrorPanel error={loadError} onRetry={props.onRetry} />;
   return persistedDirectorySourceState(props);
 }
 
 function persistedDirectoryLoadingMessage(props: PersistedDirectoryPanelProps) {
   if (!props.selectedRemoteSource || props.selectedRemoteDetail || props.selectedRemoteSource.loading) return "";
-  return props.selectedRemoteSource.error || i18n.t("libraryDetail.remoteDirectoryNotLoaded");
+  return props.selectedRemoteSource.error ? "" : i18n.t("libraryDetail.remoteDirectoryNotLoaded");
 }
 
 export function PersistedDirectoryPanel(props: PersistedDirectoryPanelProps) {

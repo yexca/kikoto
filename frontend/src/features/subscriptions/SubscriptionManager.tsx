@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import {
   ScheduleCard,
   scheduleHourOptions,
@@ -60,21 +61,17 @@ export function SubscriptionManager({
   const { t } = useTranslation();
   const toast = useToast();
   const [view, setView] = useState<CreatorSubscriptionView | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        setView(await api.listCreatorSubscriptions(signal));
-        setError("");
-      } catch (loadError) {
-        if (!signal?.aborted)
-          setError(loadError instanceof Error ? loadError.message : t("subscriptions.list.loadFailed"));
-      }
-    },
-    [t],
-  );
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      setView(await api.listCreatorSubscriptions(signal));
+      setError(null);
+    } catch (loadError) {
+      if (!signal?.aborted) setError(loadError);
+    }
+  }, []);
 
   useEffect(() => startLoad((signal) => load(signal)), [load]);
 
@@ -94,12 +91,7 @@ export function SubscriptionManager({
 
   if (!view) {
     return error ? (
-      <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-4 text-sm" role="alert">
-        <p className="text-error-foreground">{error}</p>
-        <Button size="sm" variant="outline" onClick={() => void load()}>
-          {t("common.retry")}
-        </Button>
-      </div>
+      <FailureNotice title={t("subscriptions.list.loadFailed")} error={error} onRetry={() => void load()} />
     ) : (
       <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground" role="status">
         <Loader2 className="h-4 w-4 animate-spin" />

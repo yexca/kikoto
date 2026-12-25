@@ -19,7 +19,8 @@ import {
 type DraftTag = { id: number; name: string; names: Record<string, string> };
 
 /** A shared tag's full record, loaded when its names are first opened. */
-export type TagDetail = { status: "loading" } | { status: "failed" } | { status: "ready"; tag: MetadataTag };
+export type TagDetail =
+  { status: "loading" } | { status: "failed"; error: unknown } | { status: "ready"; tag: MetadataTag };
 
 /**
  * Owns one work's tag draft: additions and removals, new custom tags, and edits
@@ -30,7 +31,7 @@ export function useWorkMetadataTagsEditor(workId: number) {
   const [initial, setInitial] = useState<WorkMetadataTags | null>(null);
   const [tags, setTags] = useState<EffectiveMetadataTag[]>([]);
   const [overrides, setOverrides] = useState<MetadataTagOverride[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [drafts, setDrafts] = useState<DraftTag[]>([]);
   const [details, setDetails] = useState<Record<number, TagDetail>>({});
   const [nameDrafts, setNameDrafts] = useState<Record<number, Record<string, string>>>({});
@@ -43,9 +44,9 @@ export function useWorkMetadataTagsEditor(workId: number) {
           setInitial(result);
           setTags(result.tags);
           setOverrides(result.overrides);
-          setFailed(false);
+          setError(null);
         },
-        onError: () => setFailed(true),
+        onError: setError,
       }),
     [workId, reload],
   );
@@ -69,12 +70,13 @@ export function useWorkMetadataTagsEditor(workId: number) {
     api
       .getMetadataTag(id)
       .then((tag) => setDetails((current) => ({ ...current, [id]: { status: "ready", tag } })))
-      .catch(() => setDetails((current) => ({ ...current, [id]: { status: "failed" } })));
+      .catch((error: unknown) => setDetails((current) => ({ ...current, [id]: { status: "failed", error } })));
   };
 
   return {
     tags,
-    failed,
+    /** Why the work's tags did not load; null while they have not failed. */
+    error,
     ready: initial !== null,
     changed,
     hasOverrides: Boolean(initial?.overrides.length),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { useMetadataEntrySuggestions } from "@/hooks/useMetadataEntrySuggestions";
 import { api, type MetadataTag } from "@/lib/api";
@@ -78,14 +79,9 @@ export function WorkMetadataTagsSection({
     setHiddenNames(hidden);
   };
   const status: MetadataFieldStatus = editor.changed ? "edited" : editor.hasOverrides ? "manual" : "source";
-  if (editor.failed)
+  if (editor.error !== null)
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {t("metadataEntries.loadFailed")}
-        <Button variant="outline" size="sm" onClick={editor.retry}>
-          {t("metadataEntries.retry")}
-        </Button>
-      </div>
+      <FailureNotice size="line" title={t("metadataEntries.loadFailed")} error={editor.error} onRetry={editor.retry} />
     );
   if (!editor.ready) return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   const options = suggestions.entries
@@ -122,17 +118,15 @@ export function WorkMetadataTagsSection({
           onSubmitTokens={(names) => void addNames(names)}
           options={options}
           footer={
-            (existing?.resolvedHidden || suggestions.failed) && (
+            (existing?.resolvedHidden || suggestions.error !== null) && (
               <>
                 {existing?.resolvedHidden && (
                   <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
                     {t("metadataEntries.hiddenNameConflict")}
                   </p>
                 )}
-                {suggestions.failed && (
-                  <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
-                    {t("metadataEntries.loadFailed")}
-                  </p>
+                {suggestions.error !== null && (
+                  <FailureNotice size="line" title={t("metadataEntries.loadFailed")} error={suggestions.error} />
                 )}
               </>
             )

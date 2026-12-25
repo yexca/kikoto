@@ -14,6 +14,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,8 @@ const localDotClassNames = {
 export function LibrarySourceList({
   localName,
   layout,
-  layoutFailed,
+  layoutError,
+  onReloadLayout,
   reconnectingPool,
   onConfigureStorage,
   onReconnectPool,
@@ -71,7 +73,8 @@ export function LibrarySourceList({
 }: {
   localName: string;
   layout: LibraryLayout | null;
-  layoutFailed: boolean;
+  layoutError: unknown;
+  onReloadLayout: () => void;
   reconnectingPool: string | null;
   onConfigureStorage: () => void;
   onReconnectPool: (path: string) => Promise<void>;
@@ -104,7 +107,8 @@ export function LibrarySourceList({
         <LocalStorageCards
           localName={localName}
           layout={layout}
-          layoutFailed={layoutFailed}
+          layoutError={layoutError}
+          onReloadLayout={onReloadLayout}
           readOnly={readOnly}
           reconnectingPool={reconnectingPool}
           onConfigureStorage={onConfigureStorage}
@@ -282,7 +286,8 @@ export function LibrarySourceList({
 function LocalStorageCards({
   localName,
   layout,
-  layoutFailed,
+  layoutError,
+  onReloadLayout,
   readOnly,
   reconnectingPool,
   onConfigureStorage,
@@ -290,7 +295,8 @@ function LocalStorageCards({
 }: {
   localName: string;
   layout: LibraryLayout | null;
-  layoutFailed: boolean;
+  layoutError: unknown;
+  onReloadLayout: () => void;
   readOnly: boolean;
   reconnectingPool: string | null;
   onConfigureStorage: () => void;
@@ -298,6 +304,11 @@ function LocalStorageCards({
 }) {
   const { t } = useTranslation();
 
+  if (!layout && layoutError !== null) {
+    return (
+      <FailureNotice size="line" title={t("librarySetup.loadFailed")} error={layoutError} onRetry={onReloadLayout} />
+    );
+  }
   if (!layout) {
     return (
       <LocalCardGrid>
@@ -305,7 +316,7 @@ function LocalStorageCards({
           status="unknown"
           icon={<HardDrive className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           title={localName}
-          subtitle={layoutFailed ? t("librarySetup.loadFailed") : t("common.loading")}
+          subtitle={t("common.loading")}
           onConfigureStorage={onConfigureStorage}
         />
       </LocalCardGrid>

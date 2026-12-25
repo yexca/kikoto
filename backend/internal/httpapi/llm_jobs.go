@@ -22,7 +22,7 @@ func (s *Server) stopLLMTranslationJob(ctx context.Context, job workflowJobRecor
 		WHERE workflow_run_id = ? AND state <> 'cancelled'`, llmTranslationReplaced, job.RunID); err != nil {
 		return err
 	}
-	if err := s.failClaimedWorkflowJob(ctx, job, llmTranslationReplacedMessage); err != nil {
+	if err := s.failClaimedWorkflowJob(ctx, job, llmTranslationReplacedMessage, ""); err != nil {
 		return err
 	}
 	return errors.New(llmTranslationReplacedMessage)

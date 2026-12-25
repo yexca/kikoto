@@ -27,18 +27,22 @@ export function useLibrarySources({
     if (!active || authLoading || sourceRoutesReady) return;
     if (!localBrowseRoute(window.location.pathname)) setBrowseHydrated(false);
     setSourceRoutesReady(false);
-    return startLoad((signal) => api.listLibrarySources(signal), {
-      onSuccess: (items) => {
-        setSources(items);
-        setSourceRoutesReady(true);
-        onLoaded(items);
+    return startLoad(
+      (signal) => api.listLibrarySources(signal),
+      {
+        onSuccess: (items) => {
+          setSources(items);
+          setSourceRoutesReady(true);
+          onLoaded(items);
+        },
+        onError: () => {
+          setSources([]);
+          setSourceRoutesReady(false);
+        },
+        onSettled: () => setBrowseHydrated(true),
       },
-      onError: () => {
-        setSources([]);
-        setSourceRoutesReady(false);
-      },
-      onSettled: () => setBrowseHydrated(true),
-    });
+      { reloadAfterOutage: true },
+    );
   }, [active, authLoading, onLoaded, sourceRoutesReady]);
 
   return { sources, sourceRoutesReady, browseHydrated };

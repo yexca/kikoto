@@ -33,7 +33,6 @@ export const personalKorean = {
       nameInvalid: "1~40자로 입력하세요.",
       nameDuplicate: "같은 이름의 태그가 이미 있습니다. 대신 태그를 병합하세요.",
       renameConfirm: "이름 변경",
-      renamed: "태그 이름을 변경했습니다.",
       renameFailed: "태그 이름을 변경하지 못했습니다.",
       mergeTitle: "“{{name}}” 병합",
       mergeDescription:
@@ -43,13 +42,11 @@ export const personalKorean = {
       mergeNoTargets: "일치하는 다른 태그가 없습니다.",
       mergeTargetsFailed: "대상 태그를 불러오지 못했습니다.",
       mergeConfirm: "태그 병합",
-      merged: "“{{source}}”을(를) “{{target}}”에 병합했습니다.",
       mergeFailed: "태그를 병합하지 못했습니다.",
       deleteTitle: "“{{name}}”을(를) 삭제할까요?",
       deleteDescription: "이 태그가 {{count}}개 항목에서 제거됩니다. 항목 자체는 변경되지 않습니다.",
       deleteUnused: "이 태그를 사용하는 항목이 없습니다.",
       deleteConfirm: "태그 삭제",
-      deleted: "태그를 삭제했습니다.",
       deleteFailed: "태그를 삭제하지 못했습니다.",
     },
     history: {
@@ -202,7 +199,6 @@ export const personalKorean = {
       clearDescription:
         "청취 세션과 통계를 영구적으로 삭제합니다. 재생 진행 상황, 이어듣기 위치, 청취 표시는 유지됩니다.",
       clearConfirm: "기록 지우기",
-      cleared: "청취 기록을 지웠습니다.",
       clearFailed: "청취 기록을 지우지 못했습니다.",
       calendar: {
         title: "청취 달력",
@@ -411,8 +407,6 @@ export const personalKorean = {
         read_only: "이 인스턴스는 읽기 전용입니다.",
         unavailable: "서버를 사용할 수 없습니다. 다시 시도하세요.",
       },
-      previewFailed: "미리 보기 실패",
-      importFailed: "가져오기 실패",
     },
   },
   timeZone: {

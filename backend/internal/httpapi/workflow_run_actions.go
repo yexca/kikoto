@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/yexca/kikoto/backend/internal/storage"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -189,6 +190,10 @@ func (s *Server) retryWorkflowRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := workflow.FollowRetriedRun(r.Context(), s.db, id, dispatch.NewRunID); err != nil {
+		writeError(w, err)
+		return
+	}
 	detail := map[string]any{"new_run_id": dispatch.NewRunID}
 	if dispatch.ResumedExistingRun {
 		detail = map[string]any{"resumed_run_id": id}
@@ -215,6 +220,9 @@ type workflowRetryDispatchResult struct {
 }
 
 func (s *Server) dispatchWorkflowRetry(ctx context.Context, actor currentUser, run workflowRunRecord, runID int64) (workflowRetryDispatchResult, error) {
+	if permission, repeats := repeatRunPermission(run.WorkflowCode); repeats && !userHasPermission(actor, permission) {
+		return workflowRetryDispatchResult{}, errWorkflowRetryPermission
+	}
 	switch run.WorkflowCode {
 	case "llm_translation":
 		return s.retryLLMTranslationRun(ctx, actor, runID)
@@ -223,35 +231,22 @@ func (s *Server) dispatchWorkflowRetry(ctx context.Context, actor currentUser, r
 	case aiTranslationWorkflowCode:
 		return s.retryAITranslationRun(ctx, actor, runID)
 	case "local_library_scan":
-		if !userHasPermission(actor, "metadata:sync") {
-			return workflowRetryDispatchResult{}, errWorkflowRetryPermission
-		}
 		newRunID, err := s.retryLocalLibraryScan(ctx)
 		return workflowRetryDispatchResult{NewRunID: newRunID}, err
 	case localMediaIndexWorkflowCode:
-		if !userHasPermission(actor, "metadata:sync") {
-			return workflowRetryDispatchResult{}, errWorkflowRetryPermission
-		}
 		newRunID, err := s.retryLocalMediaIndex(ctx, runID)
 		return workflowRetryDispatchResult{NewRunID: newRunID}, err
 	case recordProbeWorkflowCode:
-		// Reading record media details changes what the library shows, as a
-		// record scan does.
-		if !userHasPermission(actor, "library:write") {
-			return workflowRetryDispatchResult{}, errWorkflowRetryPermission
-		}
 		newRunID, err := s.retryRecordProbe(ctx)
 		return workflowRetryDispatchResult{NewRunID: newRunID}, err
 	case sourcePresenceCheckWorkflowCode:
-		if !userHasPermission(actor, "sources:write") {
-			return workflowRetryDispatchResult{}, errWorkflowRetryPermission
-		}
 		newRunID, err := s.retrySourcePresenceCheck(ctx, runID)
 		return workflowRetryDispatchResult{NewRunID: newRunID}, err
+	case databaseBackupWorkflowCode:
+		// The retry of a scheduled backup is a manual one, since an account asked for it.
+		result, err := s.enqueueDatabaseBackup(ctx, storage.BackupKindManual, actor.ID)
+		return workflowRetryDispatchResult{NewRunID: result.RunID}, err
 	case "metadata_sync":
-		if !userHasPermission(actor, "metadata:sync") {
-			return workflowRetryDispatchResult{}, errWorkflowRetryPermission
-		}
 		// A retry repeats the failed run's scope.
 		var input metadataSyncRunInput
 		var inputJSON string
@@ -497,22 +492,7 @@ func (s *Server) retryFailedWorkflowJob(ctx context.Context, runID int64) error 
 // retryFailedWorkflowJobFor requeues the newest recoverable failed job. With
 // an actor, the job's work must be something that actor could start.
 func (s *Server) retryFailedWorkflowJobFor(ctx context.Context, actor *currentUser, runID int64) error {
-	var job workflowJobRecord
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id, workflow_run_id, COALESCE(workflow_node_run_id, 0), worker_type,
-			payload_json, checkpoint_json, '', resume_count, retry_count, max_retries
-		FROM workflow_job
-		WHERE workflow_run_id = ? AND status = 'failed' AND recoverable = 1
-			AND worker_type IN (
-				'remote_work_fetch', 'remote_media_cache',
-				'media_cache_limit_cleanup', 'media_cache_cleanup', 'local_media_delete', 'local_location_cleanup',
-				'media_location_cleanup', 'work_folder_edit', 'metadata_family_sync', 'custom_workflow', 'metadata_genre_names', 'llm_translation', 'asr_transcription'
-			)
-		ORDER BY id DESC LIMIT 1
-	`, runID).Scan(
-		&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType,
-		&job.PayloadJSON, &job.CheckpointJSON, &job.LockedBy, &job.ResumeCount, &job.RetryCount, &job.MaxRetries,
-	)
+	job, err := s.resumableWorkflowJob(ctx, runID)
 	if err != nil {
 		return err
 	}
@@ -520,6 +500,24 @@ func (s *Server) retryFailedWorkflowJobFor(ctx context.Context, actor *currentUs
 		return errWorkflowRetryPermission
 	}
 	return s.requeueFailedWorkflowJob(ctx, job, 0, "Manual retry requested")
+}
+
+// resumableWorkflowJob loads the run's newest recoverable failed job of a
+// kind a retry queues again, or sql.ErrNoRows.
+func (s *Server) resumableWorkflowJob(ctx context.Context, runID int64) (workflowJobRecord, error) {
+	var job workflowJobRecord
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, workflow_run_id, COALESCE(workflow_node_run_id, 0), worker_type,
+			payload_json, checkpoint_json, '', resume_count, retry_count, max_retries
+		FROM workflow_job
+		WHERE workflow_run_id = ? AND status = 'failed' AND recoverable = 1
+			AND worker_type IN `+workflow.ResumableWorkerTypesSQL+`
+		ORDER BY id DESC LIMIT 1
+	`, runID).Scan(
+		&job.ID, &job.RunID, &job.NodeRunID, &job.WorkerType,
+		&job.PayloadJSON, &job.CheckpointJSON, &job.LockedBy, &job.ResumeCount, &job.RetryCount, &job.MaxRetries,
+	)
+	return job, err
 }
 
 // workflowJobRetryPermissions is what starting the failed job's work again
@@ -592,22 +590,7 @@ func (s *Server) reviewWorkflowRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO workflow_run_review (workflow_run_id, user_id, status, reviewed_at)
-		VALUES (?, ?, 'reviewed', CURRENT_TIMESTAMP)
-		ON CONFLICT(workflow_run_id, user_id) DO UPDATE SET
-			status = 'reviewed',
-			reviewed_at = CURRENT_TIMESTAMP
-	`, id, user.ID); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := workflow.InsertEvent(r.Context(), tx, id, workflow.EventSpec{
-		Level:   "info",
-		Type:    "run.reviewed",
-		Message: "Run marked reviewed",
-		Detail:  map[string]any{"user_id": user.ID},
-	}); err != nil {
+	if err := workflow.ReviewRunTx(r.Context(), tx, user.ID, id); err != nil {
 		writeError(w, err)
 		return
 	}

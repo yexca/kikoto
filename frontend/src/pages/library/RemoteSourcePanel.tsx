@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
-import { CloudOff, ExternalLink, GitFork, HardDriveDownload, RefreshCw, SearchX } from "lucide-react";
+import { ExternalLink, GitFork, HardDriveDownload, SearchX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import type { SourceVisibilityMode } from "@/components/source-visibility/sourceVisibility";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -102,6 +103,7 @@ function RemoteSourceResults({
   visibleWorks,
   recommendations,
   remoteError,
+  loadError,
   index,
   onOpenIndex,
   isInitialLoading,
@@ -129,6 +131,7 @@ function RemoteSourceResults({
   visibleWorks: RemoteWork[];
   recommendations: ReturnType<typeof useRemoteRecommendations>;
   remoteError: NonNullable<RemoteWorksResponse["error"]> | null;
+  loadError: unknown;
   /** The directory index of a source without a catalog. */
   index: RemoteWorksResponse["index"];
   /** Opens the index panel; given only to a viewer who manages sources. */
@@ -167,7 +170,7 @@ function RemoteSourceResults({
       />
     );
   }
-  if (remoteError) return <RemoteSourceErrorCard error={remoteError} onRetry={onRetry} />;
+  if (remoteError) return <RemoteSourceFailure error={remoteError} loadError={loadError} onRetry={onRetry} />;
   // A source whose root was never listed is empty, not failed.
   if (visibleWorks.length === 0 && index?.status === "none" && searchClauses.length === 0) {
     return <OpenListIndexEmptyState summary={index} onOpenIndex={onOpenIndex} />;
@@ -261,7 +264,7 @@ export function RemoteSourcePanel({
   recommendationsEnabled: boolean;
   recommendationSessionId: string;
   /** The page shown, whether it is loading, and how its cards fill in. */
-  remoteWorks: Pick<RemoteSourceWorks, "result" | "isLoading" | "cardFill">;
+  remoteWorks: Pick<RemoteSourceWorks, "result" | "loadError" | "isLoading" | "cardFill">;
   viewState: RemoteSourceViewState;
   selectionMode: boolean;
   onSelectionModeChange: (active: boolean) => void;
@@ -378,13 +381,13 @@ export function RemoteSourcePanel({
           onFetch={() => void bulkSaveSelected()}
         />
       )}
-      {recommendations.failed && (
-        <div role="status" className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-          <span>{t("errors.unavailable")}</span>
-          <Button variant="outline" size="sm" onClick={recommendations.retry}>
-            {t("common.retry")}
-          </Button>
-        </div>
+      {recommendations.error !== null && (
+        <FailureNotice
+          size="line"
+          title={t("failure.recommendBadges")}
+          error={recommendations.error}
+          onRetry={recommendations.retry}
+        />
       )}
       {index &&
         !isInitialLoading &&
@@ -405,6 +408,7 @@ export function RemoteSourcePanel({
               : recommendations.scores,
         }}
         remoteError={model.remoteError}
+        loadError={remoteWorks.loadError}
         index={index}
         onOpenIndex={onOpenIndex}
         isInitialLoading={isInitialLoading}
@@ -454,11 +458,14 @@ export function RemoteSourcePanel({
   );
 }
 
-function RemoteSourceErrorCard({
+function RemoteSourceFailure({
   error,
+  loadError,
   onRetry,
 }: {
-  error: { code: string; message: string; url?: string; retryable: boolean };
+  error: { code: string; url?: string; retryable: boolean };
+  /** Set when the request to Kikoto failed, before any source was asked. */
+  loadError: unknown;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -476,43 +483,31 @@ function RemoteSourceErrorCard({
       </Card>
     );
   }
+  if (loadError !== null) {
+    return <FailureNotice title={t("failure.sourceWorks")} error={loadError} onRetry={onRetry} />;
+  }
   const disabled = error.code === "disabled";
   const url = safeExternalHTTPURL(error.url);
   return (
-    <Card className="border-error-border bg-error-surface">
-      <CardContent className="flex flex-col gap-4 p-5 text-sm text-error-foreground sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <CloudOff className="mt-0.5 h-5 w-5 shrink-0" />
-          <div className="min-w-0 space-y-1">
-            <div className="font-semibold">
-              {disabled ? t("library.remoteSourceDisabledTitle") : t("library.remoteSourceUnavailableTitle")}
-            </div>
-            <p className="text-sm/6">
-              {disabled
-                ? t("library.remoteSourceDisabledDescription")
-                : t("library.remoteSourceUnavailableDescription")}
-            </p>
-            {error.message && <p className="text-xs/5 opacity-80">{error.message}</p>}
-            {url && (
-              <a
-                className="inline-flex max-w-full items-start gap-1 break-all text-xs underline underline-offset-2 hover:no-underline"
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{url}</span>
-              </a>
-            )}
-          </div>
-        </div>
-        {error.retryable && (
-          <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
-            <RefreshCw className="h-4 w-4" />
-            {t("library.retryRemoteSource")}
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+    <FailureNotice
+      kind={disabled ? "missing" : "temporary"}
+      title={disabled ? t("library.remoteSourceDisabledTitle") : t("library.remoteSourceUnavailableTitle")}
+      reason={disabled ? t("library.remoteSourceDisabledDescription") : t("library.remoteSourceUnavailableDescription")}
+      retryLabel={t("library.retryRemoteSource")}
+      onRetry={error.retryable ? onRetry : undefined}
+      action={
+        url && (
+          <a
+            className="inline-flex max-w-full items-start gap-1 break-all text-xs text-muted-foreground underline underline-offset-2 hover:no-underline"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{url}</span>
+          </a>
+        )
+      }
+    />
   );
 }

@@ -30,15 +30,16 @@ func (s *Store) FinishUnclaimedJob(ctx context.Context, runID, jobID int64, resu
 	}, record)
 }
 
-// FailJob fails a claimed job, its unfinished nodes, and its run with message.
-// A job that no longer holds its lease stays as it is.
-func (s *Store) FailJob(ctx context.Context, lease JobLease, message string) error {
+// FailJob fails a claimed job, its unfinished nodes, and its run with message
+// and the code of its cause. A job that no longer holds its lease stays as it
+// is.
+func (s *Store) FailJob(ctx context.Context, lease JobLease, message string, code FailureCode) error {
 	message = strings.TrimSpace(message)
 	if message == "" {
 		message = "workflow job failed"
 	}
 	_, err := s.commitResult(ctx, func(tx *sql.Tx) (bool, error) {
-		return FailJobTx(ctx, tx, lease, message)
+		return FailJobTx(ctx, tx, lease, message, code)
 	}, nil)
 	return err
 }

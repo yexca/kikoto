@@ -1,7 +1,7 @@
 import { ArrowRight, Eraser, HardDriveDownload, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { AutosaveStatus, useAutosaveStatus } from "@/components/settings/AutosaveStatus";
 import {
   SettingsDisclosure,
@@ -26,13 +26,11 @@ import { KikoeruImportAccessRow } from "@/features/user-data/KikoeruImportAccess
 import { useSourcePresenceCheckSlots } from "@/features/workflows/source-presence/useSourcePresenceCheckSlots";
 import {
   DATA_PREFIX,
-  DEFAULT_CACHE_SUFFIX,
   DEFAULT_SAVE_SUFFIX,
   emptyRemoteSource,
   REMOTE_SOURCE_TYPES,
   sourceServesFiles,
   sourcePayload,
-  storagePathPreview,
   withSourceStatus,
 } from "@/features/sources/remoteSourceModel";
 import {
@@ -50,6 +48,7 @@ import { ASRSettingsSection } from "@/features/asr-settings/ASRSettingsSection";
 import { LLMSettingsSection } from "@/features/llm-settings/LLMSettingsSection";
 import { LyricsAttributionSection } from "@/features/llm-settings/LyricsAttributionSection";
 import { RecordSettingsSection } from "@/features/records";
+import { StoragePaths } from "@/pages/maintenance/StoragePaths";
 
 type MaintenanceTab = "library" | "cache" | "proxy" | "llm" | "users";
 
@@ -155,6 +154,7 @@ export function MaintenancePage({
   const [togglingSourceId, setTogglingSourceId] = useState<number | null>(null);
   const [sourcePendingDelete, setSourcePendingDelete] = useState<FileSource | null>(null);
   const [deletingSourceId, setDeletingSourceId] = useState<number | null>(null);
+  const [settingsError, setSettingsError] = useState<unknown>(null);
   const openedLinkedSource = useRef(false);
   const libraryLayout = useLibraryLayout(activeTab === "library" && canManageSources);
 
@@ -184,6 +184,7 @@ export function MaintenancePage({
 
   const applySettings = (next: AppSettings) => {
     setSettings(next);
+    setSettingsError(null);
     setDraft(runtimeDraftFromSettings(next));
     setAnonymousAccessEnabled(next.anonymousAccessEnabled);
     setAnonymousRemoteBrowsingEnabled(next.anonymousRemoteBrowsingEnabled ?? false);
@@ -194,7 +195,7 @@ export function MaintenancePage({
     api
       .getSettings()
       .then(applySettings)
-      .catch((error) => toast.notify(toastFromError(error, t("maintenance.settingsApiUnavailable"))))
+      .catch(setSettingsError)
       .finally(() => setIsSettingsLoading(false)),
   );
 
@@ -267,7 +268,7 @@ export function MaintenancePage({
         if (saved) {
           setDraft((current) => (current ? draftAfterSave(current, runtimeDraftFromSettings(saved), keys) : current));
         }
-        toast.notify(toastFromError(error, t("maintenance.settingsApiUnavailable")));
+        toast.notify(toastFromError(error, t("failure.settingsSave")));
         return false;
       }
     });
@@ -361,7 +362,8 @@ export function MaintenancePage({
       await reload();
       // A source that became usable queues a check of the library.
       sourceChecks.refresh();
-      toast.success(t("maintenance.sourceSaved"));
+      // A new source shows in the list; what an edit changed mostly does not.
+      if (editingSourceId) toast.success(t("maintenance.sourceSaved"));
     } catch (error) {
       toast.notify(toastFromError(error, t("sourceSetup.saveFailed")));
     } finally {
@@ -379,9 +381,6 @@ export function MaintenancePage({
     try {
       replaceSource(await api.updateFileSource(source.id, { ...sourcePayload(source), enabled }));
       sourceChecks.refresh();
-      toast.success(
-        t(enabled ? "sourceSetup.enabledToast" : "sourceSetup.disabledToast", { name: source.displayName }),
-      );
     } catch (error) {
       replaceSource(source);
       toast.notify(toastFromError(error, t("sourceSetup.saveFailed")));
@@ -398,7 +397,6 @@ export function MaintenancePage({
       await api.deleteFileSource(source.id);
       updateSources((sources) => sources.filter((candidate) => candidate.id !== source.id));
       setSourcePendingDelete(null);
-      toast.success(t("maintenance.sourceDeleted"));
     } catch (error) {
       toast.notify(toastFromError(error, t("maintenance.sourceDeleteFailed")));
     } finally {
@@ -448,6 +446,15 @@ export function MaintenancePage({
     <div className="min-w-0 space-y-5">
       {/* Each tab gates its own writes, so Demo can still browse, open details, and follow links. */}
       <fieldset data-testid="maintenance-content" className="w-full min-w-0 border-0 p-0">
+        {settingsError !== null && activeTab !== "llm" && (
+          <FailureNotice
+            className="mb-5"
+            size={settings ? "line" : "area"}
+            title={t("failure.settingsLoad")}
+            error={settingsError}
+            onRetry={() => void reload()}
+          />
+        )}
         {isSettingsLoading && activeTab !== "users" ? (
           <SettingsSkeleton libraries={activeTab === "library"} />
         ) : activeTab === "library" && draft ? (
@@ -455,7 +462,8 @@ export function MaintenancePage({
             <LibrarySourceList
               localName={localSource?.displayName ?? t("maintenance.mainLocalLibrary")}
               layout={libraryLayout.layout}
-              layoutFailed={libraryLayout.failed}
+              layoutError={libraryLayout.error}
+              onReloadLayout={libraryLayout.reload}
               reconnectingPool={reconnectingPool}
               onConfigureStorage={() => setIsStorageModalOpen(true)}
               onReconnectPool={reconnectPool}
@@ -577,6 +585,7 @@ export function MaintenancePage({
               <UsersPage currentUserId={currentUserId} isSuperAdmin={isSuperAdmin} readOnly={readOnly} embedded />
             )}
             {canManageAccessPolicy &&
+              (settings || isSettingsLoading) &&
               (isSettingsLoading ? (
                 <SettingsSkeleton />
               ) : (
@@ -640,7 +649,8 @@ export function MaintenancePage({
         <LocalLibraryDialog
           name={localSource?.displayName ?? t("maintenance.mainLocalLibrary")}
           layout={libraryLayout.layout}
-          failed={libraryLayout.failed}
+          loadError={libraryLayout.error}
+          onReload={libraryLayout.reload}
           readOnly={readOnly}
           settings={{
             localScanDepth: settings.localScanDepth,
@@ -898,43 +908,6 @@ function CacheFetchSettings({
           </DialogFooter>
         </Dialog>
       )}
-    </div>
-  );
-}
-
-function StoragePaths({ settings, remoteSources }: { settings: AppSettings | null; remoteSources: FileSource[] }) {
-  const { t } = useTranslation();
-  const defaultSave = settings?.remoteSaveTemplate ?? `${DATA_PREFIX}${DEFAULT_SAVE_SUFFIX}`;
-  const rows: Array<[string, string]> = [
-    [t("maintenance.paths.localDataRoot"), settings?.dataRoot ?? ""],
-    [t("maintenance.paths.cacheRoot"), settings?.cacheRoot ?? ""],
-    [
-      t("maintenance.paths.remoteCachePreview"),
-      storagePathPreview(`${settings?.cacheRoot ?? ""}${DEFAULT_CACHE_SUFFIX}`, "source"),
-    ],
-    [t("maintenance.paths.remoteSavePreview"), storagePathPreview(defaultSave, "source")],
-    ...remoteSources.map((source): [string, string] => [
-      source.displayName,
-      storagePathPreview(source.config.saveRootTemplate || defaultSave, source.code || "source"),
-    ]),
-  ];
-  return (
-    <div className="border-y">
-      <SettingsDisclosure title={t("maintenance.paths.title")}>
-        {rows.map(([label, value], index) => (
-          <label
-            key={`${label}:${index}`}
-            className="grid gap-1 py-2.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center"
-          >
-            <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-            <input
-              className="min-w-0 truncate bg-transparent font-mono text-xs text-foreground outline-none"
-              value={value}
-              readOnly
-            />
-          </label>
-        ))}
-      </SettingsDisclosure>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { Loader2, Rss } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { LayoutWorkCard, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { sourcePresenceBadges } from "@/components/work-card/sourceBadges";
@@ -146,7 +146,7 @@ export function ReleaseFeed({
   const { resolvedLocale } = useLocale();
   const [feed, setFeed] = useState<ReleaseFeedPage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [watched, setWatched] = useState<Set<string>>(() => new Set());
   const [watching, setWatching] = useState<Set<string>>(() => new Set());
   const markedSeen = useRef(false);
@@ -156,24 +156,28 @@ export function ReleaseFeed({
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
-      setError("");
+      setError(null);
       try {
         const next = await api.getReleaseFeed(page, days, signal, listedOnly);
         setFeed(next);
         latestOnLoaded.current?.(next);
         if (canMarkSeen && !next.demo && !markedSeen.current && next.unreadCount > 0) {
           markedSeen.current = true;
-          await api.markReleaseFeedSeen();
-          window.dispatchEvent(new Event(RELEASE_FEED_SEEN_EVENT));
+          // The dot stays until a later visit records it.
+          await api.markReleaseFeedSeen().then(
+            () => window.dispatchEvent(new Event(RELEASE_FEED_SEEN_EVENT)),
+            () => {
+              markedSeen.current = false;
+            },
+          );
         }
       } catch (loadError) {
-        if (!signal?.aborted)
-          setError(loadError instanceof Error ? loadError.message : t("subscriptions.feed.loadFailed"));
+        if (!signal?.aborted) setError(loadError);
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [canMarkSeen, days, listedOnly, page, t],
+    [canMarkSeen, days, listedOnly, page],
   );
 
   useEffect(() => {
@@ -203,7 +207,6 @@ export function ReleaseFeed({
     try {
       await api.addAvailabilityWatchTargets([code]);
       setWatched((current) => new Set(current).add(code));
-      toast.success(t("subscriptions.feed.watchAdded", { code }));
     } catch (watchError) {
       toast.notify(toastFromError(watchError, t("subscriptions.feed.watchFailed")));
     } finally {
@@ -223,28 +226,33 @@ export function ReleaseFeed({
       </div>
     );
   }
-  if (error && !feed) {
-    return (
-      <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-4 text-sm" role="alert">
-        <p className="text-error-foreground">{error}</p>
-        <Button size="sm" variant="outline" onClick={() => void load()}>
-          {t("common.retry")}
-        </Button>
-      </div>
-    );
-  }
+  const failure = error !== null && (
+    <FailureNotice
+      size={feed ? "line" : "area"}
+      title={t("subscriptions.feed.loadFailed")}
+      error={error}
+      onRetry={() => void load()}
+    />
+  );
+  if (failure && !feed) return failure;
   if (listedOnly && feed && feed.families.length === 0) {
     return (
-      <p className="py-16 text-center text-sm text-muted-foreground">{t("subscriptions.listed.listedOnlyEmpty")}</p>
+      <>
+        {failure}
+        <p className="py-16 text-center text-sm text-muted-foreground">{t("subscriptions.listed.listedOnlyEmpty")}</p>
+      </>
     );
   }
   if (!feed || feed.families.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 py-16 text-center">
-        <Rss className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-        <p className="font-medium">{t("subscriptions.feed.empty")}</p>
-        <p className="max-w-md text-sm text-muted-foreground">{t("subscriptions.feed.emptyDescription")}</p>
-      </div>
+      <>
+        {failure}
+        <div className="flex flex-col items-center gap-2 py-16 text-center">
+          <Rss className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+          <p className="font-medium">{t("subscriptions.feed.empty")}</p>
+          <p className="max-w-md text-sm text-muted-foreground">{t("subscriptions.feed.emptyDescription")}</p>
+        </div>
+      </>
     );
   }
 
@@ -296,6 +304,7 @@ export function ReleaseFeed({
 
   return (
     <div className="space-y-6" aria-busy={loading}>
+      {failure}
       {groupReleaseFeedByDay(feed.families, feed.today).map((group) => {
         const label = dayLabel(group);
         return (

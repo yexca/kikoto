@@ -159,7 +159,7 @@ func (s *Server) enqueueWorkMetadataSyncForSource(ctx context.Context, workID in
 	if existing, ok, err := s.activeWorkMetadataSync(ctx, payload); err != nil {
 		return workMetadataSyncRunResult{}, err
 	} else if ok {
-		return existing, nil
+		return existing, workflow.FollowRequestedRun(ctx, s.db, existing.RunID)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -244,7 +244,7 @@ func (s *Server) activeWorkMetadataSync(ctx context.Context, payload workMetadat
 func (s *Server) executeWorkMetadataSyncJob(ctx context.Context, job workflowJobRecord) error {
 	var payload workMetadataSyncPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if payload.SourceID != 0 {
@@ -268,19 +268,19 @@ func (s *Server) executeWorkMetadataSyncJob(ctx context.Context, job workflowJob
 			fallback, fallbackErr := s.runRemoteMetadataFallbackWithSettings(ctx, payload.WorkID, payload.PrimaryCode, settings)
 			if fallbackErr != nil {
 				if ctx.Err() != nil {
-					s.failJobOrLog(ctx, job, fallbackErr.Error())
+					s.failJobOrLog(ctx, job, fallbackErr)
 					return fallbackErr
 				}
 				slog.Warn("remote metadata fallback failed", "work_id", payload.WorkID, "error", fallbackErr)
 				fallback.Status = remoteFallbackFailed
 			}
 			if finishErr := s.finishUnavailableWorkMetadataSyncJob(ctx, job, payload, family, err.Error(), fallback); finishErr != nil {
-				s.failJobOrLog(ctx, job, finishErr.Error())
+				s.failJobOrLog(ctx, job, finishErr)
 				return finishErr
 			}
 			return nil
 		}
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	status := "succeeded"
@@ -296,8 +296,8 @@ func (s *Server) executeWorkMetadataSyncJob(ctx context.Context, job workflowJob
 	if family.PurchaseBonusParent != "" {
 		summary["purchase_bonus_parent"] = family.PurchaseBonusParent
 	}
-	if err := s.finishWorkMetadataSyncJob(ctx, job, status, level, summary, len(family.SyncedCodes)); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+	if err := s.finishWorkMetadataSyncJob(ctx, job, status, level, family.Causes.Code(len(family.Failures)), summary, len(family.SyncedCodes)); err != nil {
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	return nil
@@ -354,12 +354,14 @@ func workMetadataSyncJobResult(job workflowJobRecord, status, phase string, summ
 	}
 }
 
-func (s *Server) finishWorkMetadataSyncJob(ctx context.Context, job workflowJobRecord, status string, level string, summary map[string]any, syncedCodes int) error {
+func (s *Server) finishWorkMetadataSyncJob(ctx context.Context, job workflowJobRecord, status string, level string, code workflow.FailureCode, summary map[string]any, syncedCodes int) error {
 	eventType, message := "metadata.family_synced", fmt.Sprintf("Refreshed metadata for %d family editions", syncedCodes)
 	if sourceCode, ok := summary["source_code"].(string); ok {
 		eventType, message = "metadata.source_refreshed", "Requested fresh work metadata from "+sourceCode
 	}
-	_, err := s.finishClaimedJob(ctx, job, workMetadataSyncJobResult(job, status, "completed", summary), func(tx *sql.Tx) error {
+	result := workMetadataSyncJobResult(job, status, "completed", summary)
+	result.FailureCode = code
+	_, err := s.finishClaimedJob(ctx, job, result, func(tx *sql.Tx) error {
 		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
 			NodeRunID: job.NodeRunID, JobID: job.ID, Level: level, Type: eventType,
 			Message: message, Detail: summary,

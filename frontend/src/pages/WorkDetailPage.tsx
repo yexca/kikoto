@@ -24,7 +24,7 @@ import {
   remoteTargetFromLocation,
 } from "@/pages/library/libraryRoutes";
 import { useLibraryWorkDetail } from "@/pages/library/useLibraryWorkDetail";
-import { workRefusedByServer } from "@/pages/library/workLoadFailure";
+import { workLoadStatus, workRefusedByServer } from "@/pages/library/workLoadFailure";
 import { OfflineWorkDetail } from "@/features/work-detail/offline/OfflineWorkDetail";
 import { markDownloadUnavailable } from "@/features/work-detail/offline/useOfflineRemap";
 import { useOfflineWork } from "@/hooks/useOfflineDownloads";
@@ -77,15 +77,19 @@ export function WorkDetailPage({
 
   useEffect(() => {
     if (!active || offline || sourcesLoaded.current) return;
-    return startLoad((signal) => api.listLibrarySources(signal), {
-      onSuccess: (items) => {
-        sourcesLoaded.current = true;
-        setSources(items);
-        setSourcesSettled(true);
+    return startLoad(
+      (signal) => api.listLibrarySources(signal),
+      {
+        onSuccess: (items) => {
+          sourcesLoaded.current = true;
+          setSources(items);
+          setSourcesSettled(true);
+        },
+        // A work still opens without its remote sources; the next visit asks again.
+        onError: () => setSourcesSettled(true),
       },
-      // A work still opens without its remote sources; the next visit asks again.
-      onError: () => setSourcesSettled(true),
-    });
+      { reloadAfterOutage: true },
+    );
   }, [active, offline]);
 
   const code = active ? route.code : null;
@@ -106,7 +110,7 @@ export function WorkDetailPage({
   // A downloaded work the server no longer has, or no longer shows this
   // account, keeps playing from this device with a mark on it.
   const downloaded = useOfflineWork(code);
-  const serverRefused = workRefusedByServer(detail.loadFailureStatus);
+  const serverRefused = workRefusedByServer(workLoadStatus(detail.loadError));
   const unavailableDownload = !offline && !remoteOnly && serverRefused && downloaded !== null;
   const downloadedCode = downloaded?.primaryCode ?? null;
   useEffect(() => {
@@ -122,34 +126,24 @@ export function WorkDetailPage({
     window.dispatchEvent(new Event(NAVIGATION_EVENT));
   };
   const worksChanged = async () => announceWorkDetailWorksChanged();
-  const updateWorkStatus = async (workID: number, status: ListeningStatus) => {
+  const updateUserState = async (
+    workID: number,
+    change: Parameters<typeof api.updateWorkUserState>[1],
+    failed: string,
+  ) => {
     try {
-      const result = await api.updateWorkUserState(workID, { listeningStatus: status });
-      const patch = {
-        listeningStatus: result.listeningStatus,
-        favorite: result.favorite,
-        userRating: result.userRating,
-      };
+      const { listeningStatus, favorite, userRating } = await api.updateWorkUserState(workID, change);
+      const patch = { listeningStatus, favorite, userRating };
       detail.patchWork(workID, patch);
       announceWorkDetailUserState({ ownerPage, workID, ...patch });
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, failed));
     }
   };
-  const updateWorkRating = async (workID: number, rating: number | null) => {
-    try {
-      const result = await api.updateWorkUserState(workID, { userRating: rating });
-      const patch = {
-        listeningStatus: result.listeningStatus,
-        favorite: result.favorite,
-        userRating: result.userRating,
-      };
-      detail.patchWork(workID, patch);
-      announceWorkDetailUserState({ ownerPage, workID, ...patch });
-    } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
-    }
-  };
+  const updateWorkStatus = (workID: number, status: ListeningStatus) =>
+    updateUserState(workID, { listeningStatus: status }, t("failure.markSave"));
+  const updateWorkRating = (workID: number, rating: number | null) =>
+    updateUserState(workID, { userRating: rating }, t("failure.ratingSave"));
 
   if (remoteOnly) {
     if (remoteTarget === null) {
@@ -179,7 +173,7 @@ export function WorkDetailPage({
     );
   }
   if (detail.loadFailure === "failed" && !detail.work) {
-    return <WorkLoadFailed code={code} onBack={back} onRetry={detail.retry} />;
+    return <WorkLoadFailed code={code} error={detail.loadError} onBack={back} onRetry={detail.retry} />;
   }
   return (
     <Suspense fallback={<WorkDetailLoading />}>

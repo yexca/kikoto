@@ -6,18 +6,19 @@ import { startLoad } from "@/lib/effectScope";
 /** The saved library layout, loaded once enabled; the editor replaces it after each save. */
 export function useLibraryLayout(enabled: boolean) {
   const [layout, setLayout] = useState<LibraryLayout | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
     return startLoad((signal) => api.getLibraryLayout(signal), {
       onSuccess: (next) => {
         setLayout(next);
-        setFailed(false);
+        setError(null);
       },
-      onError: () => setFailed(true),
+      onError: setError,
     });
-  }, [enabled]);
+  }, [attempt, enabled]);
 
-  return { layout, failed, setLayout };
+  return { layout, error, setLayout, reload: () => setAttempt((value) => value + 1) };
 }

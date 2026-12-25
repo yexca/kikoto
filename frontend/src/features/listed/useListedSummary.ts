@@ -17,16 +17,20 @@ export function useListedSummary(enabled: boolean) {
       setLoaded(true);
       return;
     }
-    return startLoad((signal) => api.getDLTreeSummary(signal), {
-      onSuccess: (next) => {
-        setSummary(next);
-        setLoaded(true);
+    return startLoad(
+      (signal) => api.getDLTreeSummary(signal),
+      {
+        onSuccess: (next) => {
+          setSummary(next);
+          setLoaded(true);
+        },
+        onError: () => {
+          setSummary(null);
+          setLoaded(true);
+        },
       },
-      onError: () => {
-        setSummary(null);
-        setLoaded(true);
-      },
-    });
+      { reloadAfterOutage: true },
+    );
   }, [enabled]);
   const markSeen = useCallback(async () => {
     try {

@@ -33,7 +33,6 @@ export const personalJapanese = {
       nameInvalid: "1〜40 文字で入力してください。",
       nameDuplicate: "同じ名前のタグがすでにあります。代わりにタグを統合してください。",
       renameConfirm: "名前を変更",
-      renamed: "タグの名前を変更しました。",
       renameFailed: "タグの名前を変更できませんでした。",
       mergeTitle: "「{{name}}」を統合",
       mergeDescription:
@@ -43,13 +42,11 @@ export const personalJapanese = {
       mergeNoTargets: "一致するほかのタグはありません。",
       mergeTargetsFailed: "統合先のタグを読み込めませんでした。",
       mergeConfirm: "タグを統合",
-      merged: "「{{source}}」を「{{target}}」に統合しました。",
       mergeFailed: "タグを統合できませんでした。",
       deleteTitle: "「{{name}}」を削除しますか？",
       deleteDescription: "このタグは {{count}} 件の項目から外されます。項目自体は変更されません。",
       deleteUnused: "このタグを使っている項目はありません。",
       deleteConfirm: "タグを削除",
-      deleted: "タグを削除しました。",
       deleteFailed: "タグを削除できませんでした。",
     },
     history: {
@@ -200,7 +197,6 @@ export const personalJapanese = {
       clearTitle: "聴取履歴を消去しますか？",
       clearDescription: "聴取セッションと統計を完全に削除します。再生の進捗、再開位置、聴取マークは保持されます。",
       clearConfirm: "履歴を消去",
-      cleared: "聴取履歴を消去しました。",
       clearFailed: "聴取履歴を消去できませんでした。",
       calendar: {
         title: "聴取カレンダー",
@@ -414,8 +410,6 @@ export const personalJapanese = {
         read_only: "このインスタンスは読み取り専用です。",
         unavailable: "サーバーを利用できません。もう一度お試しください。",
       },
-      previewFailed: "プレビューに失敗しました",
-      importFailed: "インポートに失敗しました",
     },
   },
   timeZone: {

@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useState, type KeyboardEvent, type MouseEventHandler, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptanceNotice } from "@/components/AcceptanceNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -85,7 +86,7 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
   const [step, setStep] = useState<"choose" | "confirm">("choose");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const [created, setCreated] = useState<CustomWorkCreated | null>(null);
 
   const chooser = (from: PickMethod) => (folder: CustomWorkFolder | null) => {
@@ -105,13 +106,7 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
       setCreated(await api.createCustomWork({ path: selected.path, title: title.trim() }));
       onCreated();
     } catch (error) {
-      setFailure(
-        !(error instanceof ApiError) || error.status !== 409
-          ? "customWorks.createFailed"
-          : error.code === "custom_work_notice_required"
-            ? "customWorks.noticeRequired"
-            : "customWorks.unavailable",
-      );
+      setFailure(error);
     } finally {
       setBusy(false);
     }
@@ -125,6 +120,12 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
   };
 
   const choosing = !created && step === "choose";
+  const conflictReason =
+    failure instanceof ApiError && failure.status === 409
+      ? failure.code === "custom_work_notice_required"
+        ? "customWorks.noticeRequired"
+        : "customWorks.unavailable"
+      : undefined;
   return (
     <Dialog onClose={onClose} dismissible={!busy} size={choosing ? "xl" : "md"} marker="custom-work-add">
       <DialogHeader
@@ -175,10 +176,13 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
               <p className="rounded-md border border-warning-border bg-warning-surface p-2 text-warning-foreground">
                 {t("customWorks.renameWarning")}
               </p>
-              {failure && (
-                <p role="alert" className="text-destructive">
-                  {t(failure)}
-                </p>
+              {failure !== null && (
+                <FailureNotice
+                  size="line"
+                  title={t("customWorks.createFailed")}
+                  error={failure}
+                  reason={conflictReason && t(conflictReason)}
+                />
               )}
             </div>
           </DialogBody>
@@ -280,7 +284,7 @@ function FoundFolders({
   const [truncated, setTruncated] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   // Zero until the first scan is requested; each request walks the library again.
   const [refresh, setRefresh] = useState(0);
   const scan = () => setRefresh((value) => value + 1);
@@ -293,9 +297,9 @@ function FoundFolders({
         setFolders(next.folders);
         setTruncated(next.truncated);
         setLoaded(true);
-        setFailed(false);
+        setLoadError(null);
       },
-      onError: () => setFailed(true),
+      onError: setLoadError,
       onSettled: () => setLoading(false),
     });
   }, [search.query, refresh]);
@@ -343,13 +347,14 @@ function FoundFolders({
               {t("customWorks.rescan")}
             </Button>
           </div>
-          {failed && (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-              <span>{t("customWorks.loadFailed")}</span>
-              <Button variant="outline" size="sm" onClick={scan}>
-                {t("metadataEntries.retry")}
-              </Button>
-            </div>
+          {loadError !== null && (
+            <FailureNotice
+              size="line"
+              title={t("customWorks.loadFailed")}
+              error={loadError}
+              retrying={loading}
+              onRetry={scan}
+            />
           )}
           <section
             className="max-h-[min(24rem,50vh)] overflow-y-auto rounded-lg border bg-card app-scrollbar"
@@ -386,7 +391,7 @@ function FoundFolders({
                 })}
               </ul>
             ) : (
-              !failed && (
+              loadError === null && (
                 <div className="grid min-h-40 place-items-center px-6 py-8 text-center">
                   <div>
                     <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-muted text-muted-foreground">
@@ -414,7 +419,7 @@ function FoundFolders({
   );
 }
 
-type TreeLevel = { state: "loading" } | { state: "failed" } | ({ state: "loaded" } & CustomWorkTree);
+type TreeLevel = { state: "loading" } | { state: "failed"; error: unknown } | ({ state: "loaded" } & CustomWorkTree);
 
 /**
  * The library's folders as a tree that leaves out work folders. A folder that
@@ -438,7 +443,7 @@ function FolderTree({
     setLevels((current) => ({ ...current, [path]: { state: "loading" } }));
     api.listCustomWorkTree(path).then(
       (tree) => setLevels((current) => ({ ...current, [path]: { state: "loaded", ...tree } })),
-      () => setLevels((current) => ({ ...current, [path]: { state: "failed" } })),
+      (error: unknown) => setLevels((current) => ({ ...current, [path]: { state: "failed", error } })),
     );
   };
   // The tree reads the library only once it is first shown.
@@ -471,11 +476,13 @@ function FolderTree({
     }
     if (level.state === "failed") {
       return (
-        <div role="alert" className="flex items-center gap-3 py-2 text-sm" style={indent}>
-          <span>{t("customWorks.treeLoadFailed")}</span>
-          <Button variant="outline" size="sm" onClick={() => load(path)}>
-            {t("metadataEntries.retry")}
-          </Button>
+        <div className="py-2 pr-2" style={indent}>
+          <FailureNotice
+            size="line"
+            title={t("customWorks.treeLoadFailed")}
+            error={level.error}
+            onRetry={() => load(path)}
+          />
         </div>
       );
     }
@@ -611,7 +618,7 @@ function TypedPath({
   const { t } = useTranslation();
   const [value, setValue] = useState("");
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ folder: CustomWorkFolder } | { error: string } | null>(null);
+  const [result, setResult] = useState<{ folder: CustomWorkFolder } | { error: unknown } | null>(null);
   const inputId = useId();
   // Editing the path during a check makes that check's answer stale.
   const pathCheck = useLatestLoad();
@@ -626,13 +633,7 @@ function TypedPath({
         setResult({ folder });
         onSelect(folder.inUse ? null : folder);
       },
-      onError: (error) =>
-        setResult({
-          error:
-            error instanceof ApiError && (error.status === 409 || error.status === 400)
-              ? "customWorks.pathUnavailable"
-              : "customWorks.pathCheckFailed",
-        }),
+      onError: (error) => setResult({ error }),
       onSettled: () => setChecking(false),
     });
   };
@@ -693,9 +694,16 @@ function TypedPath({
         </div>
       )}
       {result && "error" in result && (
-        <p role="alert" className="text-sm text-destructive">
-          {t(result.error)}
-        </p>
+        <FailureNotice
+          size="line"
+          title={t("customWorks.pathCheckFailed")}
+          error={result.error}
+          reason={
+            result.error instanceof ApiError && (result.error.status === 409 || result.error.status === 400)
+              ? t("customWorks.pathUnavailable")
+              : undefined
+          }
+        />
       )}
     </div>
   );

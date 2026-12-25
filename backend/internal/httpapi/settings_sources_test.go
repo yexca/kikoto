@@ -1060,7 +1060,7 @@ func TestRemoteWorkTrackQueuesDeduplicatesForksAndNotifiesSubscribers(t *testing
 	}
 
 	server := NewServer(db, config.Config{CacheRoot: t.TempDir()})
-	queued, err := server.enqueueRemoteWorkTrack(context.Background(), ownerID, 1, "RJ00000006", "manual_track")
+	queued, err := server.enqueueRemoteWorkTrack(workflow.WithRequester(context.Background(), ownerID), ownerID, 1, "RJ00000006", "manual_track")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1070,7 +1070,7 @@ func TestRemoteWorkTrackQueuesDeduplicatesForksAndNotifiesSubscribers(t *testing
 	if requests != 0 {
 		t.Fatalf("enqueue performed %d upstream requests, want 0", requests)
 	}
-	reused, err := server.enqueueRemoteWorkTrack(context.Background(), subscriberID, 1, "rj00000006", "manual_track")
+	reused, err := server.enqueueRemoteWorkTrack(workflow.WithRequester(context.Background(), subscriberID), subscriberID, 1, "rj00000006", "manual_track")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,3 +1,4 @@
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { metadataSyncResultURL } from "@/lib/metadataMaintenance";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +22,7 @@ function MetadataNotice({ canViewActivity }: { canViewActivity: boolean }) {
   const { t } = useTranslation();
   const [view, setView] = useState<MetadataOnboarding | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const mutation = useRef(false);
   const generation = useRef(0);
 
@@ -56,11 +57,11 @@ function MetadataNotice({ canViewActivity }: { canViewActivity: boolean }) {
     mutation.current = true;
     generation.current++;
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       setView(await (action === "start" ? api.startMetadataOnboarding() : api.dismissMetadataOnboarding()));
-    } catch {
-      setError(true);
+    } catch (failure) {
+      setError(failure);
     } finally {
       mutation.current = false;
       setBusy(false);
@@ -114,10 +115,8 @@ function MetadataNotice({ canViewActivity }: { canViewActivity: boolean }) {
           </Button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-error">
-          {t("metadataOnboarding.error")}
-        </p>
+      {error !== null && (
+        <FailureNotice className="mt-3" size="line" title={t("metadataOnboarding.error")} error={error} />
       )}
     </section>
   );

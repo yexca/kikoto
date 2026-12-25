@@ -17,14 +17,10 @@ const RUNNING_POLL_MS = 5_000;
  */
 export function useBellUpdates({
   refresh,
-  page,
-  pageSize,
   pollFast,
   sessionKey,
 }: {
   refresh: () => void;
-  page: number;
-  pageSize: number;
   /** The panel is open over a running job. */
   pollFast: boolean;
   /** Changes when the account or what it may see changes, which starts over. */
@@ -37,7 +33,7 @@ export function useBellUpdates({
   useEffect(() => {
     if (!streaming) return;
     const stream = followBellStream({
-      open: (signal, onVersion) => api.streamServerEvents(page, pageSize, signal, onVersion),
+      open: (signal, onVersion) => api.streamServerEvents(signal, onVersion),
       refresh,
       onUnsupported: () => setPollingSession(sessionKey),
     });
@@ -51,7 +47,7 @@ export function useBellUpdates({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       stream.stop();
     };
-  }, [streaming, page, pageSize, refresh, sessionKey]);
+  }, [streaming, refresh, sessionKey]);
 
   const pollMs = pollFast ? RUNNING_POLL_MS : streaming ? null : IDLE_POLL_MS;
   useEffect(() => {
@@ -70,5 +66,5 @@ export function useBellUpdates({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [pollMs, streaming, page, refresh, sessionKey]);
+  }, [pollMs, streaming, refresh, sessionKey]);
 }

@@ -346,7 +346,7 @@ test("import previews the chosen file, recovers from a failed preview, and impor
     buffer: Buffer.from(JSON.stringify(exportFile)),
   });
 
-  const failure = dialog.getByRole("alert").filter({ hasText: "Preview failed" });
+  const failure = dialog.getByRole("alert").filter({ hasText: "The data could not be previewed." });
   await expect(failure).toBeVisible();
   await expect(failure).not.toContainText("/data/private");
   await expect(importButton).toBeDisabled();

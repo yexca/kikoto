@@ -2,6 +2,7 @@ import { ArrowLeft, CircleAlert, History, LayoutGrid, X, type LucideIcon } from 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
 import { SubNavTabs } from "@/components/ui/sub-nav";
@@ -34,10 +35,9 @@ function isTextEntry(target: EventTarget) {
 /**
  * The Workflows page below its alerts: what is running, over three tabs,
  * Operations (the cards and what runs next), Needs attention, and History
- * (the runs that ended, narrowed by status, workflow, and search). A run
- * chosen from Needs attention or History opens beside its list on wide
- * screens; any other open run, and every run below 1280px, takes the place of
- * the tabs.
+ * (the runs that ended, narrowed by status, workflow, and search). An open
+ * run sits beside the tab shown on wide screens and takes the place of the
+ * tabs below 1280px.
  */
 export function WorkflowRuns({
   tab,
@@ -56,7 +56,7 @@ export function WorkflowRuns({
   onQueryChange,
   note,
   selectedRunId,
-  runInList,
+  runUnplaced,
   onSelectRun,
   onCloseRun,
   detail,
@@ -86,8 +86,8 @@ export function WorkflowRuns({
   /** Shown above History, such as where the selected workflow is configured. */
   note?: ReactNode;
   selectedRunId: number | null;
-  /** The open run was chosen from Needs attention or History rather than opened on its own. */
-  runInList: boolean;
+  /** A link opened the run and the tab that holds it is not known yet, so the run shows alone. */
+  runUnplaced: boolean;
   onSelectRun: (run: WorkflowRun) => void;
   onCloseRun: () => void;
   /** The open run's details, given the control that closes them when they sit beside the list. */
@@ -100,24 +100,24 @@ export function WorkflowRuns({
 }) {
   const { t } = useTranslation();
   const detailRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const wide = useMediaQuery("(min-width: 1280px)");
   const runOpen = selectedRunId !== null;
-  // A run of Needs attention or History sits beside its list from 1280px; any other open run takes the page.
-  const beside = runOpen && runInList && wide && !mobile;
+  const beside = runOpen && !runUnplaced && wide && !mobile;
   const listShown = !runOpen || beside;
 
-  // A run chosen low in a long list opens with its detail in view, from its top.
+  // A run chosen low in a long list, or above one with much running, opens with its detail in view, from its top.
   useEffect(() => {
     const element = detailRef.current;
     if (!selectedRunId || !element) return;
     element.scrollTop = 0;
-    if (element.getBoundingClientRect().top < 0) element.scrollIntoView({ block: "start" });
+    const { top } = element.getBoundingClientRect();
+    if (top < 0 || top > window.innerHeight * 0.75) element.scrollIntoView({ block: "start" });
   }, [selectedRunId]);
 
   /** Closing the run beside the list returns focus to its row. */
   const closeBeside = () => {
-    const row = listRef.current?.querySelector<HTMLElement>("[aria-current='true']");
+    const row = sectionRef.current?.querySelector<HTMLElement>("[aria-current='true']");
     onCloseRun();
     row?.focus({ preventScroll: true });
   };
@@ -128,7 +128,12 @@ export function WorkflowRuns({
   };
 
   return (
-    <section aria-label={t("workflowPage.runs.label")} className="min-w-0 space-y-4">
+    <section
+      ref={sectionRef}
+      aria-label={t("workflowPage.runs.label")}
+      className="min-w-0 space-y-4"
+      onKeyDown={beside ? closeOnEscape : undefined}
+    >
       {listShown && running}
       {listShown && (
         <SubNavTabs
@@ -188,10 +193,9 @@ export function WorkflowRuns({
           beside &&
             "grid-cols-[minmax(0,22rem)_minmax(0,1fr)] items-start 2xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]",
         )}
-        onKeyDown={beside ? closeOnEscape : undefined}
       >
         {listShown && (
-          <div ref={listRef} id={panelId} role="tabpanel" aria-labelledby={`workflow-runs-${tab}`} className="min-w-0">
+          <div id={panelId} role="tabpanel" aria-labelledby={`workflow-runs-${tab}`} className="min-w-0">
             {tab === "operations" ? (
               operations
             ) : tab === "attention" ? (
@@ -294,22 +298,21 @@ function HistoryList({
   return (
     <div className="min-w-0 space-y-4">
       {note}
-      {list.error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground"
-        >
-          {t("errors.unavailable")}
-          <Button size="sm" variant="outline" onClick={list.reload}>
-            {t("common.retry")}
-          </Button>
-        </div>
+      {list.error !== null && (
+        <FailureNotice
+          size={result ? "line" : "area"}
+          title={t("runFailure.listLoadFailed")}
+          error={list.error}
+          onRetry={list.reload}
+        />
       )}
-      {!result && !list.error ? (
-        <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
-          {t("workManagement.loading")}
-        </p>
-      ) : result?.runs.length === 0 ? (
+      {!result ? (
+        list.error === null && (
+          <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
+            {t("workManagement.loading")}
+          </p>
+        )
+      ) : result.runs.length === 0 ? (
         <p className="px-3 py-10 text-center text-sm text-muted-foreground">
           {query || workflowCode
             ? t("workflowActivity.empty.filtered")
@@ -319,7 +322,7 @@ function HistoryList({
         </p>
       ) : (
         <ol className="divide-y border-b">
-          {result?.runs.map((run) => (
+          {result.runs.map((run) => (
             <RunListItem
               key={run.id}
               run={run}

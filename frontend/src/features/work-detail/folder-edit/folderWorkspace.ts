@@ -29,6 +29,8 @@ import { api, type RemoteFetchFileDecision } from "@/lib/api";
 export type FolderEditFilesState = {
   status: "loading" | "ready" | "error";
   files: FolderEditFile[];
+  /** Why the files did not load. */
+  error?: unknown;
 };
 
 /**
@@ -40,6 +42,8 @@ export type FolderWorkspace = {
   demo?: boolean;
   resources: FolderEditResource[];
   sourcesStatus: "loading" | "ready" | "error";
+  /** Why the other places did not load. */
+  sourcesError?: unknown;
   retrySources: () => void;
   /** Present where the remote sources can be asked again about every edition. */
   remoteCheck?: { checking: boolean; check: () => void };
@@ -64,7 +68,8 @@ export type FolderWorkspace = {
   addCount: number;
   removeCount: number;
   conflictCount: number;
-  planFailed: boolean;
+  /** Why the preview of the current edit failed, else null. */
+  planError: unknown;
   retryPlan: () => void;
   applying: boolean;
   /** Present where the final folder's files and folders can be arranged. */
@@ -280,8 +285,8 @@ export function useFolderWorkspaceFiles() {
               );
         setFiles((current) => ({ ...current, [resource.id]: { status: "ready", files: loaded } }));
         return loaded;
-      } catch {
-        setFiles((current) => ({ ...current, [resource.id]: { status: "error", files: noFiles } }));
+      } catch (error) {
+        setFiles((current) => ({ ...current, [resource.id]: { status: "error", files: noFiles, error } }));
         return null;
       }
     });

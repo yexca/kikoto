@@ -90,6 +90,8 @@ export function useRemoteSourceWorks({
   onResultsShown: () => void;
 }) {
   const [result, setResult] = useState<RemoteWorksResponse | null>(null);
+  // Why Kikoto itself gave no answer; a source that failed reports it in its result.
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [isLoading, setIsLoading] = useState(false);
   const requestSeq = useRef(0);
   const loadedRequestKey = useRef("");
@@ -145,12 +147,14 @@ export function useRemoteSourceWorks({
           if (seq !== requestSeq.current) return;
           loadedRequestKey.current = requestKey;
           setResult(loaded);
+          setLoadError(null);
           onResultsShown();
         },
         onError: (error) => {
           if (error instanceof DOMException && error.name === "AbortError") return;
           if (seq !== requestSeq.current) return;
           setResult(unavailableRemoteWorks(tab.source.id, sourceState.page, sourceState.pageSize, sort, direction));
+          setLoadError(error);
         },
         onSettled: () => {
           if (seq === requestSeq.current) setIsLoading(false);
@@ -197,11 +201,13 @@ export function useRemoteSourceWorks({
       .then((loaded) => {
         if (seq !== requestSeq.current) return;
         setResult(loaded);
+        setLoadError(null);
         onResultsShown();
       })
-      .catch(() => {
+      .catch((error) => {
         if (seq !== requestSeq.current) return;
         setResult(unavailableRemoteWorks(source.id, page, sourceState.pageSize, sort, direction));
+        setLoadError(error);
       })
       .finally(() => {
         if (seq === requestSeq.current) setIsLoading(false);
@@ -306,6 +312,7 @@ export function useRemoteSourceWorks({
 
   return {
     result,
+    loadError,
     isLoading,
     cardFill,
     loadNow,

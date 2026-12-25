@@ -3,6 +3,7 @@ import { AlignLeft, Languages, ListTree, Loader2, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { CoverageBar } from "@/components/ui/coverage-bar";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -66,7 +67,7 @@ export function FileDisplayNamesDialog({
   const { resolvedLocale } = useLocale();
   const toast = useToast();
   const [entries, setEntries] = useState<FileDisplayNames | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [language, setLanguage] = useState(() => interfaceLyricsLanguage(i18n.resolvedLanguage));
   const languageChosen = useRef(false);
@@ -82,10 +83,10 @@ export function FileDisplayNamesDialog({
   const wide = useMediaQuery(panelQuery);
 
   useEffect(() => {
-    setLoadFailed(false);
+    setLoadError(null);
     return startLoad((signal) => api.getWorkFileDisplayNames(workId, signal), {
       onSuccess: setEntries,
-      onError: () => setLoadFailed(true),
+      onError: setLoadError,
     });
   }, [workId, loadAttempt]);
 
@@ -398,21 +399,20 @@ export function FileDisplayNamesDialog({
       )}
       {rows.length === 0 ? (
         <DialogBody>
-          {!entries && !loadFailed && (
+          {!entries && loadError === null && (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
               {t("fileDisplayNames.loading")}
             </div>
           )}
-          {loadFailed && (
-            <div className="flex flex-wrap items-center gap-3 py-6 text-sm text-muted-foreground">
-              {t("fileDisplayNames.loadFailed")}
-              <Button variant="outline" size="sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
-                {t("fileDisplayNames.retry")}
-              </Button>
-            </div>
+          {loadError !== null && (
+            <FailureNotice
+              title={t("fileDisplayNames.loadFailed")}
+              error={loadError}
+              onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+            />
           )}
-          {entries && !loadFailed && (
+          {entries && loadError === null && (
             <p className="py-6 text-sm text-muted-foreground">{t("fileDisplayNames.noLocalFiles")}</p>
           )}
         </DialogBody>

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
@@ -24,7 +25,7 @@ import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
 import { isWholeImagePreview } from "@/features/work-detail/media/workImageURLs";
 import { useThumbnailRetry } from "@/features/work-detail/media/useThumbnailRetry";
 import i18n from "@/i18n";
-import { ApiError, TextTooLargeError, api, assetURL, type TimedLyricsResult } from "@/lib/api";
+import { TextTooLargeError, api, assetURL, type TimedLyricsResult } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
@@ -405,9 +406,11 @@ function ImageStage({
   return (
     <div className="dark relative flex min-h-0 flex-1 bg-black text-foreground">
       {status === "error" ? (
-        <div className="grid flex-1 place-items-center px-6 text-center text-sm text-muted-foreground" role="alert">
-          {i18n.t("libraryDetail.imageLoadFailed")}
-        </div>
+        <FailureNotice
+          className="flex-1 border-0 bg-transparent"
+          title={i18n.t("libraryDetail.imageLoadFailed")}
+          onRetry={() => setStatus("loading")}
+        />
       ) : (
         <ZoomableImage
           key={showsPreview ? "preview" : "full"}
@@ -527,15 +530,6 @@ function FilmstripThumbnail({ url }: { url: string }) {
   );
 }
 
-/** A text URL's failure as the viewer names it: the HTTP status or the size bound. */
-function textPreviewURLError(error: unknown) {
-  if (error instanceof ApiError) {
-    return new Error(i18n.t("libraryDetail.textPreviewHttpError", { status: error.status }));
-  }
-  if (error instanceof TextTooLargeError) return new Error(i18n.t("libraryDetail.textFileTooLarge"));
-  return error;
-}
-
 function TextReader({
   preview,
   onDetails,
@@ -546,36 +540,35 @@ function TextReader({
   onContent: (content: string | null) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<"lyrics" | "raw">("lyrics");
   const [timedLyrics, setTimedLyrics] = useState<TimedLyricsResult | null>(null);
   const lyrics = useMemo(() => lyricsView(timedLyrics), [timedLyrics]);
 
-  useEffect(
-    () =>
-      startLoad(
-        async (signal) => {
-          const content = preview.url
-            ? await api.getTextPreview(preview.url, signal).catch((error: unknown) => {
-                throw textPreviewURLError(error);
-              })
-            : (await api.getMediaText(preview.locationId, signal)).content;
-          // The server reads the text as timed lyrics; a failed read leaves it plain text.
-          const timed = await api.parseLyrics(content, signal).catch(() => null);
-          return { content, timed };
+  useEffect(() => {
+    setError(null);
+    return startLoad(
+      async (signal) => {
+        const content = preview.url
+          ? await api.getTextPreview(preview.url, signal)
+          : (await api.getMediaText(preview.locationId, signal)).content;
+        // The server reads the text as timed lyrics; a failed read leaves it plain text.
+        const timed = await api.parseLyrics(content, signal).catch(() => null);
+        return { content, timed };
+      },
+      {
+        onSuccess: (result) => {
+          setTimedLyrics(result.timed);
+          setText(result.content);
+          onContent(result.content);
+          onDetails(i18n.t("libraryDetail.lineCount", { count: countTextLines(result.content) }));
         },
-        {
-          onSuccess: (result) => {
-            setTimedLyrics(result.timed);
-            setText(result.content);
-            onContent(result.content);
-            onDetails(i18n.t("libraryDetail.lineCount", { count: countTextLines(result.content) }));
-          },
-          onError: (err) => setError(err instanceof Error ? err.message : i18n.t("libraryDetail.textPreviewFailed")),
-        },
-      ),
-    [onContent, onDetails, preview],
-  );
+        onError: setError,
+      },
+    );
+  }, [attempt, onContent, onDetails, preview]);
+  const tooLarge = error instanceof TextTooLargeError;
 
   const showLyrics = lyrics !== null && view === "lyrics";
   return (
@@ -603,10 +596,13 @@ function TextReader({
         </div>
       )}
       <div className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-8">
-        {error ? (
-          <div className="text-sm text-muted-foreground" role="alert">
-            {error}
-          </div>
+        {error !== null ? (
+          <FailureNotice
+            title={i18n.t("libraryDetail.textPreviewFailed")}
+            error={error}
+            reason={tooLarge ? i18n.t("libraryDetail.textFileTooLarge") : undefined}
+            onRetry={tooLarge ? undefined : () => setAttempt((value) => value + 1)}
+          />
         ) : text === null ? (
           <TextPreviewSkeleton />
         ) : showLyrics ? (

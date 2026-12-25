@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { TranslationReviewList, type TranslationReviewMode } from "@/components/translation/TranslationReviewList";
 import { useTranslationReviewActions } from "@/components/translation/useTranslationReviewActions";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ export function TranslationPage({
   const [counts, setCounts] = useState<TranslationCenterCounts | null>(null);
   // Auto-accept is on until the server says otherwise.
   const [autoAccept, setAutoAccept] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [cancelling, setCancelling] = useState<ReadonlySet<number>>(new Set());
   const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   const views = visibleTranslationCenterViews(autoAccept, counts?.review ?? 0);
@@ -116,9 +117,9 @@ export function TranslationPage({
           setAutoAccept(active.autoAccept);
           if (queued) setRuns({ active: active.runs, queued: queued.runs });
           if (list) setItems(list.items);
-          setLoadError(false);
+          setLoadError(null);
         },
-        onError: () => setLoadError(true),
+        onError: setLoadError,
       },
     );
   }, [latestLoad, view]);
@@ -146,7 +147,6 @@ export function TranslationPage({
     setCancelling((current) => new Set([...current, runId]));
     try {
       await api.cancelTranslationRun(runId);
-      toast.success(t("translationCenter.cancelled"));
     } catch (error) {
       toast.notify(toastFromError(error, t("translationCenter.cancelFailed")));
     } finally {
@@ -251,16 +251,13 @@ export function TranslationPage({
         id="translation-panel"
         aria-labelledby={`translation-tab-${view}`}
       >
-        {loadError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground"
-          >
-            {t("translationCenter.loadFailed")}
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              {t("common.retry")}
-            </Button>
-          </div>
+        {loadError !== null && (
+          <FailureNotice
+            size="line"
+            title={t("translationCenter.loadFailed")}
+            error={loadError}
+            onRetry={() => void load()}
+          />
         )}
         {view === "coverage" ? (
           <TranslationCoverage

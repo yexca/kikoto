@@ -8,6 +8,16 @@ type TrackedPromise<T> = Promise<T> & {
   rendered?: boolean;
 };
 
+let retryGeneration = 0;
+
+/**
+ * Lets the next render load again a chunk whose failure an error boundary
+ * showed. A boundary calls it when it tries its page again.
+ */
+export function retryFailedChunks() {
+  retryGeneration += 1;
+}
+
 /**
  * Like `lazy`, but a component whose chunk has already loaded renders without
  * suspending. React holds a Suspense boundary's fallback for at least 300ms
@@ -18,11 +28,13 @@ type TrackedPromise<T> = Promise<T> & {
  * finds a failed preload. A load a render has waited on throws its failure to
  * the nearest error boundary instead: React retries a suspended component with
  * a fresh render, so loading again there would suspend on every retry and
- * never show the failure.
+ * never show the failure. `retryFailedChunks` ends that hold.
  */
 export function preloadableComponent<Props extends object>(load: () => Promise<ComponentType<Props>>) {
   let current: TrackedPromise<ComponentType<Props>> | null = null;
+  let generation = retryGeneration;
   const start = () => {
+    generation = retryGeneration;
     const promise: TrackedPromise<ComponentType<Props>> = load();
     promise.status = "pending";
     promise.then(
@@ -40,7 +52,8 @@ export function preloadableComponent<Props extends object>(load: () => Promise<C
   };
   const preload = (): Promise<ComponentType<Props>> => (current && current.status !== "rejected" ? current : start());
   const read = (): Promise<ComponentType<Props>> => {
-    const promise = current && (current.status !== "rejected" || current.rendered) ? current : start();
+    const failureShown = current?.rendered && generation === retryGeneration;
+    const promise = current && (current.status !== "rejected" || failureShown) ? current : start();
     promise.rendered = true;
     return promise;
   };

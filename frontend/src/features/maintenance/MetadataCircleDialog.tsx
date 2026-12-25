@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useMetadataEntrySuggestions } from "@/hooks/useMetadataEntrySuggestions";
-import { api, type CircleMergeReview, type MetadataCircle } from "@/lib/api";
+import { ApiError, api, type CircleMergeReview, type MetadataCircle } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 
 export function MetadataCircleDialog({
@@ -25,25 +26,25 @@ export function MetadataCircleDialog({
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<MetadataCircle | null>(null);
   const [history, setHistory] = useState<CircleMergeReview[]>([]);
-  const [historyFailed, setHistoryFailed] = useState(false);
+  const [historyError, setHistoryError] = useState<unknown>(null);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ error: unknown; undo: boolean } | null>(null);
   const suggestions = useMetadataEntrySuggestions("circles", query);
   useEffect(
     () =>
       startLoad(() => api.listCircleMerges(entry.id), {
         onSuccess: (reviews) => {
           setHistory(reviews);
-          setHistoryFailed(false);
+          setHistoryError(null);
         },
-        onError: () => setHistoryFailed(true),
+        onError: setHistoryError,
       }),
     [entry.id, refresh],
   );
   const mutate = async (request: () => Promise<unknown>, undo = false) => {
     setBusy(true);
-    setError("");
+    setFailure(null);
     try {
       await request();
       const next = await api.getMetadataCircle(circle.id);
@@ -54,8 +55,8 @@ export function MetadataCircleDialog({
       setQuery("");
       setRefresh((value) => value + 1);
       onChanged();
-    } catch {
-      setError(t(undo ? "metadataEntries.undoConflict" : "metadataEntries.saveFailed"));
+    } catch (error) {
+      setFailure({ error, undo });
     } finally {
       setBusy(false);
     }
@@ -155,10 +156,8 @@ export function MetadataCircleDialog({
                     </Button>
                   ))}
               </div>
-              {suggestions.failed && (
-                <p role="alert" className="text-sm text-muted-foreground">
-                  {t("metadataEntries.loadFailed")}
-                </p>
+              {suggestions.error !== null && (
+                <FailureNotice size="line" title={t("metadataEntries.loadFailed")} error={suggestions.error} />
               )}
               {source && (
                 <div className="space-y-2 rounded-md border p-3">
@@ -177,13 +176,13 @@ export function MetadataCircleDialog({
           </fieldset>
           <section className="space-y-2 border-t pt-3">
             <h3 className="text-sm font-semibold">{t("metadataEntries.mergeHistory")}</h3>
-            {historyFailed && (
-              <p role="alert" className="text-sm">
-                {t("metadataEntries.loadFailed")}{" "}
-                <Button variant="outline" size="sm" onClick={() => setRefresh((value) => value + 1)}>
-                  {t("metadataEntries.retry")}
-                </Button>
-              </p>
+            {historyError !== null && (
+              <FailureNotice
+                size="line"
+                title={t("failure.mergeHistory")}
+                error={historyError}
+                onRetry={() => setRefresh((value) => value + 1)}
+              />
             )}
             {history.map((review) => (
               <div key={review.id} className="flex items-center justify-between gap-2 text-sm">
@@ -204,10 +203,17 @@ export function MetadataCircleDialog({
               </div>
             ))}
           </section>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
+          {failure && (
+            <FailureNotice
+              size="line"
+              title={t(failure.undo ? "failure.undoMerge" : "metadataEntries.saveFailed")}
+              error={failure.error}
+              reason={
+                failure.undo && failure.error instanceof ApiError && failure.error.status === 409
+                  ? t("metadataEntries.undoConflict")
+                  : undefined
+              }
+            />
           )}
         </div>
       </DialogBody>

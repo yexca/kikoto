@@ -149,7 +149,9 @@ test("a Record audio file plays in the global player from where it was left, wit
   // The global player plays it; Record opens no player of its own.
   await expect(page.locator("audio")).toHaveJSProperty("paused", false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => audioTime(page)).toBeGreaterThan(31);
+  // A pause within a second of the last save writes nothing, and the save as
+  // playback starts can be a little past 30.
+  await expect.poll(() => audioTime(page)).toBeGreaterThan(32);
   const pause = page.getByRole("button", { name: "Pause", exact: true });
   await expect(pause).toBeVisible();
   await expect(page.locator('img[src*="/api/records/assets/2/thumbnail"]').first()).toBeVisible();

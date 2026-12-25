@@ -7,9 +7,10 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
-var errMetadataSourceUnavailable = errors.New("metadata source is unavailable")
+var errMetadataSourceUnavailable = workflow.NewCodedFailure(workflow.FailureSourceMisconfigured, "metadata source is unavailable")
 
 // Validate declared capability at submission and execution, without relying on
 // a source's display name or exposing its endpoint in the public response.
@@ -36,7 +37,7 @@ func (s *Server) loadMetadataRefreshSource(ctx context.Context, sourceID int64) 
 func (s *Server) executeRemoteWorkMetadataSyncJob(ctx context.Context, job workflowJobRecord, payload workMetadataSyncPayload) error {
 	source, err := s.loadMetadataRefreshSource(ctx, payload.SourceID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "syncing", map[string]any{"sourceId": source.ID}, 0, 1)
@@ -51,21 +52,21 @@ func (s *Server) executeRemoteWorkMetadataSyncJob(ctx context.Context, job workf
 		providerOutcome = metasync.ProviderOutcomeFailed
 	}
 	if err := metasync.RecordProviderOutcome(ctx, s.db, payload.WorkID, remotemetadata.ProviderCode(source.Code), source.DisplayName, providerOutcome); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if refreshErr != nil || providerOutcome == metasync.ProviderOutcomeFailed {
 		if refreshErr == nil {
 			refreshErr = errors.New("remote metadata refresh failed")
 		}
-		s.failJobOrLog(ctx, job, refreshErr.Error())
+		s.failJobOrLog(ctx, job, refreshErr)
 		return refreshErr
 	}
-	status, level := "succeeded", "info"
+	status, level, code := "succeeded", "info", workflow.FailureCode("")
 	if outcome == remoteFallbackNotFound {
-		status, level = "partial", "warn"
+		status, level, code = "partial", "warn", workflow.FailureSourceNotFound
 	}
-	return s.finishWorkMetadataSyncJob(ctx, job, status, level, map[string]any{
+	return s.finishWorkMetadataSyncJob(ctx, job, status, level, code, map[string]any{
 		"work_id": payload.WorkID, "primary_code": payload.PrimaryCode,
 		"source_id": source.ID, "source_code": source.Code, "outcome": outcome,
 	}, 1)

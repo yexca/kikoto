@@ -22,8 +22,7 @@ export function remoteOnlySourceInfo(
   activeKey: string,
   stats: TreeStats,
   primaryRemoteSelected: boolean,
-  message: string,
-  treeError: string,
+  loadError: unknown,
   isDetailLoading: boolean,
   treeLoading: boolean,
   detail: RemoteWorkDetail | null,
@@ -39,8 +38,7 @@ export function remoteOnlySourceInfo(
     stats,
     loading: remoteOnlyDirectoryLoading({
       primaryRemoteSelected,
-      message,
-      treeError,
+      loadError,
       isDetailLoading,
       treeLoading,
     }),
@@ -279,32 +277,21 @@ export function remoteOnlyMaterializedState({
 }
 
 type RemoteOnlyDetailLoadOutcome =
-  { kind: "loaded" } | { kind: "not_found" } | { kind: "failed"; message: string } | { kind: "cancelled" };
+  { kind: "loaded" } | { kind: "not_found" } | { kind: "failed"; error: unknown } | { kind: "cancelled" };
 
 function remoteOnlyLoadCancelled(error: unknown, timedOut: boolean) {
   return error instanceof DOMException && error.name === "AbortError" && !timedOut;
 }
 
-function remoteOnlyTreeErrorMessage(error: unknown, timedOut: boolean) {
-  if (timedOut) return i18n.t("libraryDetail.remoteDirectoryTimedOut");
-  return error instanceof Error ? error.message : i18n.t("libraryDetail.remoteDirectoryFailed");
+/** What a load failed with; the abort a timeout caused becomes the timeout itself. */
+function remoteOnlyLoadCause(error: unknown, timedOut: boolean) {
+  return timedOut ? new DOMException("The remote source did not answer in time.", "TimeoutError") : error;
 }
 
 function remoteOnlyDetailErrorOutcome(error: unknown, timedOut: boolean): RemoteOnlyDetailLoadOutcome {
   if (remoteOnlyLoadCancelled(error, timedOut)) return { kind: "cancelled" };
   if (error instanceof ApiError && error.status === 404) return { kind: "not_found" };
-  // An incomplete OpenList index can say neither found nor absent.
-  if (error instanceof ApiError && error.code === "source_index_incomplete") {
-    return { kind: "failed", message: i18n.t("errorFeedback.sourceIndexIncomplete") };
-  }
-  return {
-    kind: "failed",
-    message: timedOut
-      ? i18n.t("libraryDetail.remotePreviewTimedOut")
-      : error instanceof Error
-        ? error.message
-        : i18n.t("libraryDetail.remotePreviewFailed"),
-  };
+  return { kind: "failed", error: remoteOnlyLoadCause(error, timedOut) };
 }
 
 export async function loadRemoteOnlyDetail({
@@ -322,7 +309,7 @@ export async function loadRemoteOnlyDetail({
   didTimeOut: () => boolean;
   onMetadata: (detail: RemoteWorkDetail) => void;
   onTracks: (tracks: RemoteTrack[]) => void;
-  onTreeError: (message: string) => void;
+  onTreeError: (error: unknown) => void;
 }): Promise<RemoteOnlyDetailLoadOutcome> {
   try {
     const metadata = await api.getRemoteSourceWorkMetadata(sourceID, code, signal);
@@ -334,7 +321,7 @@ export async function loadRemoteOnlyDetail({
     } catch (error) {
       const timedOut = didTimeOut();
       if (remoteOnlyLoadCancelled(error, timedOut)) return { kind: "cancelled" };
-      onTreeError(remoteOnlyTreeErrorMessage(error, timedOut));
+      onTreeError(remoteOnlyLoadCause(error, timedOut));
     }
     return { kind: "loaded" };
   } catch (error) {
@@ -345,12 +332,9 @@ export async function loadRemoteOnlyDetail({
 /** Whether the primary remote directory is still loading with nothing to show yet. */
 export function remoteOnlyDirectoryLoading(state: {
   primaryRemoteSelected: boolean;
-  message: string;
-  treeError: string;
+  loadError: unknown;
   isDetailLoading: boolean;
   treeLoading: boolean;
 }) {
-  return (
-    state.primaryRemoteSelected && !state.message && !state.treeError && (state.isDetailLoading || state.treeLoading)
-  );
+  return state.primaryRemoteSelected && !state.loadError && (state.isDetailLoading || state.treeLoading);
 }

@@ -11,7 +11,9 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/metasync"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workcode"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Metadata sync maintains works. A scope narrows the run to every work, the
@@ -252,6 +254,12 @@ type requestedMetadataWorks struct {
 	Unavailable int
 	Skipped     int
 	Failures    []string
+	Causes      workflow.FailureTally
+}
+
+func (added *requestedMetadataWorks) fail(code string, err error) {
+	added.Failures = append(added.Failures, fmt.Sprintf("%s: %s", code, err.Error()))
+	added.Causes.Add(runfailure.Classify(err))
 }
 
 // addRequestedMetadataWorks synchronizes the DLsite family of each selected code
@@ -284,18 +292,19 @@ func (s *Server) addRequestedMetadataWorks(ctx context.Context, syncer dlsiteFam
 		}
 		switch {
 		case err != nil && dlsite.IsRateLimited(err):
-			added.Failures = append(added.Failures, fmt.Sprintf("%s: %s", code, err.Error()))
+			added.fail(code, err)
 			return added, err
 		case family.RequestedUnavailable:
 			added.Unavailable++
 			continue
 		case err != nil:
 			slog.Warn("requested work metadata sync failed", "work_code", code, "error", err)
-			added.Failures = append(added.Failures, fmt.Sprintf("%s: %s", code, err.Error()))
+			added.fail(code, err)
 			continue
 		}
 		added.Synced++
 		added.Failures = append(added.Failures, family.Failures...)
+		added.Causes.Merge(family.Causes)
 		var id int64
 		if err := s.db.QueryRowContext(ctx, "SELECT id FROM work WHERE UPPER(primary_code) = ?", code).Scan(&id); err == nil {
 			added.WorkIDs = append(added.WorkIDs, id)
@@ -313,6 +322,7 @@ func (added requestedMetadataWorks) mergeInto(result *metasync.DLsiteSyncResult)
 	result.UnavailableWorks += added.Unavailable
 	result.SkippedWorks += added.Skipped
 	result.Failures = append(result.Failures, added.Failures...)
+	result.Causes.Merge(added.Causes)
 	result.FailedWorks = len(result.Failures)
 	switch {
 	case result.FailedWorks == 0:

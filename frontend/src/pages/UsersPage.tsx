@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Lock, Plus, Save, Search, Trash2, UserCog } from "lucide-react";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -73,7 +74,7 @@ export function UsersPage({
   const [userPage, setUserPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [togglingUserId, setTogglingUserId] = useState<number | null>(null);
   const usersLoad = useLatestLoad();
@@ -94,7 +95,7 @@ export function UsersPage({
 
   const refresh = useStableCallback(() => {
     setIsLoading(true);
-    setLoadError("");
+    setLoadError(null);
     return usersLoad.run(() => api.listUsers(), {
       onSuccess: (nextUsers) => {
         setUsers(nextUsers);
@@ -103,10 +104,7 @@ export function UsersPage({
           current !== null && !nextUsers.some((user) => user.id === current) ? null : current,
         );
       },
-      onError: (err) => {
-        setLoadError(t("admin.loadFailed"));
-        toast.notify(toastFromError(err, t("admin.loadError")));
-      },
+      onError: setLoadError,
       onSettled: () => setIsLoading(false),
     });
   });
@@ -125,7 +123,6 @@ export function UsersPage({
       const created = await api.createUser(payload);
       setUsers((items) => [...items, created]);
       setIsCreateModalOpen(false);
-      toast.success(t("admin.created"));
     } catch (err) {
       toast.notify(toastFromError(err, t("admin.createFailed")));
     } finally {
@@ -155,9 +152,6 @@ export function UsersPage({
     setTogglingUserId(user.id);
     try {
       replaceUser(await api.updateUser(user.id, { enabled }));
-      toast.success(
-        t(enabled ? "admin.enabledToast" : "admin.disabledToast", { name: user.displayName || user.username }),
-      );
     } catch (err) {
       toast.notify(toastFromError(err, t("admin.saveFailed")));
     } finally {
@@ -171,7 +165,6 @@ export function UsersPage({
       await api.deleteUser(user.id);
       setUsers((items) => items.filter((item) => item.id !== user.id));
       setDetailUserId(null);
-      toast.success(t("admin.deleted"));
     } catch (err) {
       toast.notify(toastFromError(err, t("admin.deleteFailed")));
     } finally {
@@ -189,19 +182,8 @@ export function UsersPage({
         </header>
       )}
 
-      {loadError && (
-        <div
-          className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-lg border border-error-border bg-error-surface px-3 py-2"
-          role="alert"
-        >
-          <span className="text-sm text-error-foreground">
-            {loadError}
-            {hasLoaded ? ` ${t("admin.existingDataShown")}` : ""}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => void refresh()}>
-            {t("admin.retry")}
-          </Button>
-        </div>
+      {loadError !== null && (
+        <FailureNotice size="line" title={t("admin.loadFailed")} error={loadError} onRetry={() => void refresh()} />
       )}
 
       <div className="flex items-center gap-2">
@@ -228,7 +210,7 @@ export function UsersPage({
       <div className="overflow-hidden rounded-lg border bg-card" aria-busy={isLoading}>
         {initialLoading ? (
           <UserRowSkeletons />
-        ) : visibleUsers.length === 0 ? (
+        ) : !hasLoaded ? null : visibleUsers.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
             {query.trim() ? t("admin.noMatches", { query: query.trim() }) : t("admin.noUsersFound")}
           </p>

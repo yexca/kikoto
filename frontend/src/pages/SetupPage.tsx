@@ -2,6 +2,7 @@ import { KeyRound, UserPlus } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -40,14 +41,14 @@ export function SetupPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ title: string; error?: unknown } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setError("");
+    setFailure(null);
     if (password !== confirmPassword) {
-      setError(t("setup.passwordMismatch"));
+      setFailure({ title: t("setup.passwordMismatch") });
       return;
     }
     setIsSubmitting(true);
@@ -59,7 +60,7 @@ export function SetupPage() {
         await auth.refresh().catch(() => undefined);
       }
       const key = err instanceof ApiError ? setupErrorKey(err.code) : undefined;
-      setError(key ? t(key) : err instanceof TypeError ? t("errors.network") : t("setup.failed"));
+      setFailure(key ? { title: t(key) } : { title: t("setup.failed"), error: err });
     } finally {
       setIsSubmitting(false);
     }
@@ -133,14 +134,7 @@ export function SetupPage() {
                 required
               />
             </Field>
-            {error && (
-              <div
-                className="rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground"
-                role="alert"
-              >
-                {error}
-              </div>
-            )}
+            {failure && <FailureNotice size="line" title={failure.title} error={failure.error} />}
             <Button className="w-full" disabled={isSubmitting}>
               <UserPlus className="h-4 w-4" />
               {isSubmitting ? t("setup.submitting") : t("setup.submit")}

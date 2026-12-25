@@ -21,6 +21,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { openPlayingRecordFolder, openPlayingWorkDetail } from "@/lib/playingWorkNavigation";
 import { useAuth } from "@/auth/AuthProvider";
 import { useArmedConfirm } from "@/hooks/useArmedConfirm";
@@ -223,8 +224,13 @@ export function FullPlayer({
   );
 
   const lyricsContent = activeLyricsLocationId ? (
-    lyrics.lyricsError ? (
-      <div className="p-5 text-sm text-muted-foreground">{lyrics.lyricsError}</div>
+    lyrics.lyricsError !== null ? (
+      <FailureNotice
+        className="m-5 border-0 bg-transparent"
+        title={t("failure.lyrics")}
+        error={lyrics.lyricsError}
+        onRetry={lyrics.reloadLyrics}
+      />
     ) : lyrics.lyricsText === null ? (
       <LyricsLoadingSkeleton />
     ) : (

@@ -3,8 +3,8 @@ import { Database, FolderX, HardDrive, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { DemoReadOnlyNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SubNavTabs, type SubNavItem } from "@/components/ui/sub-nav";
-import { toastFromError, useToast } from "@/components/ui/toast";
 import { DatabaseBackupSection } from "@/features/cleanup/DatabaseBackupSection";
 import { DatabaseCleanupSection, DatabaseOptimizeSection } from "@/features/cleanup/DatabaseCleanupSection";
 import { LocalWorkCleanupSection } from "@/features/cleanup/LocalWorkCleanupSection";
@@ -36,7 +36,6 @@ export function CleanupPage({
   readOnly?: boolean;
 }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const available = useMemo(
     () => cleanupTabs.filter((tab) => (tab === "database" ? canManageDatabase : canManageCache)),
     [canManageCache, canManageDatabase],
@@ -50,8 +49,10 @@ export function CleanupPage({
 
   const [cacheOverview, setCacheOverview] = useState<CacheOverview | null>(null);
   const [cacheScanning, setCacheScanning] = useState(false);
+  const [cacheError, setCacheError] = useState<unknown>(null);
   const [databaseOverview, setDatabaseOverview] = useState<DatabaseMaintenanceOverview | null>(null);
   const [databaseScanning, setDatabaseScanning] = useState(false);
+  const [databaseError, setDatabaseError] = useState<unknown>(null);
   const [unlinkedWorks, setUnlinkedWorks] = useState<number | null>(null);
 
   const scanCache = useCallback(async () => {
@@ -59,12 +60,13 @@ export function CleanupPage({
     setCacheScanning(true);
     try {
       setCacheOverview(await api.getCacheOverview());
+      setCacheError(null);
     } catch (error) {
-      toast.notify(toastFromError(error, t("maintenance.cache.scanFailed")));
+      setCacheError(error);
     } finally {
       setCacheScanning(false);
     }
-  }, [canManageCache, t, toast]);
+  }, [canManageCache]);
 
   const scanDatabase = useCallback(async () => {
     if (!canManageDatabase) return;
@@ -76,12 +78,13 @@ export function CleanupPage({
       ]);
       setDatabaseOverview(overview);
       setUnlinkedWorks(unlinked?.total ?? null);
+      setDatabaseError(null);
     } catch (error) {
-      toast.notify(toastFromError(error, t("cleanup.database.scanFailed")));
+      setDatabaseError(error);
     } finally {
       setDatabaseScanning(false);
     }
-  }, [canManageDatabase, t, toast]);
+  }, [canManageDatabase]);
 
   // A tab scans the first time it opens; each section offers its own refresh.
   const scannedTabs = useRef(new Set<CleanupTab>());
@@ -121,31 +124,57 @@ export function CleanupPage({
         {activeTab === "works" && <LocalWorkCleanupSection readOnly={readOnly} canForget={canManageDatabase} />}
         {activeTab === "cache" && (
           <>
-            <TranscodeCacheSection
-              overview={cacheOverview}
-              scanning={cacheScanning}
-              readOnly={readOnly}
-              onChanged={scanCache}
-            />
-            <ManagedMediaCacheSection
-              overview={cacheOverview}
-              scanning={cacheScanning}
-              readOnly={readOnly}
-              onRefresh={scanCache}
-            />
+            {cacheError !== null && (
+              <FailureNotice
+                size={cacheOverview ? "line" : "area"}
+                title={t("maintenance.cache.scanFailed")}
+                error={cacheError}
+                retrying={cacheScanning}
+                onRetry={() => void scanCache()}
+              />
+            )}
+            {(cacheOverview !== null || cacheError === null) && (
+              <>
+                <TranscodeCacheSection
+                  overview={cacheOverview}
+                  scanning={cacheScanning}
+                  readOnly={readOnly}
+                  onChanged={scanCache}
+                />
+                <ManagedMediaCacheSection
+                  overview={cacheOverview}
+                  scanning={cacheScanning}
+                  readOnly={readOnly}
+                  onRefresh={scanCache}
+                />
+              </>
+            )}
           </>
         )}
         {activeTab === "database" && (
           <>
-            <DatabaseCleanupSection
-              overview={databaseOverview}
-              scanning={databaseScanning}
-              readOnly={readOnly}
-              unlinkedWorks={unlinkedWorks}
-              onRescan={scanDatabase}
-              onOpenUnlinkedWorks={openUnlinkedWorks}
-            />
-            <DatabaseOptimizeSection overview={databaseOverview} readOnly={readOnly} onOptimized={scanDatabase} />
+            {databaseError !== null && (
+              <FailureNotice
+                size={databaseOverview ? "line" : "area"}
+                title={t("cleanup.database.scanFailed")}
+                error={databaseError}
+                retrying={databaseScanning}
+                onRetry={() => void scanDatabase()}
+              />
+            )}
+            {(databaseOverview !== null || databaseError === null) && (
+              <>
+                <DatabaseCleanupSection
+                  overview={databaseOverview}
+                  scanning={databaseScanning}
+                  readOnly={readOnly}
+                  unlinkedWorks={unlinkedWorks}
+                  onRescan={scanDatabase}
+                  onOpenUnlinkedWorks={openUnlinkedWorks}
+                />
+                <DatabaseOptimizeSection overview={databaseOverview} readOnly={readOnly} onOptimized={scanDatabase} />
+              </>
+            )}
             <DatabaseBackupSection readOnly={readOnly} />
           </>
         )}

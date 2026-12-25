@@ -14,7 +14,6 @@ export function useFavoriteWorks({
   browse,
   newOnly,
   hasPendingRestoration,
-  notifyUnavailable,
 }: {
   active: boolean;
   user: CurrentUser | null;
@@ -23,7 +22,6 @@ export function useFavoriteWorks({
   newOnly: boolean;
   /** True while a history entry is being restored; requests wait for it. */
   hasPendingRestoration: () => boolean;
-  notifyUnavailable: (error: unknown, setLoadError: (message: string) => void) => void;
 }) {
   const principalID = user?.id ?? null;
   const {
@@ -46,7 +44,7 @@ export function useFavoriteWorks({
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [snapshotUserID, setSnapshotUserID] = useState<number | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const loadedRequestKey = useRef("");
   const requestKey = JSON.stringify([
@@ -86,7 +84,7 @@ export function useFavoriteWorks({
       setNewWorkIDs(new Set());
       setStatusCounts({});
       setSnapshotUserID(null);
-      setLoadError("");
+      setLoadError(null);
       setIsLoading(false);
       return;
     }
@@ -97,7 +95,7 @@ export function useFavoriteWorks({
       return;
     }
     setIsLoading(true);
-    setLoadError("");
+    setLoadError(null);
     return startLoad(
       (signal) =>
         api.listFavoriteWorksPage(
@@ -125,7 +123,7 @@ export function useFavoriteWorks({
           setStatusCounts(result.statusCounts);
           setSnapshotUserID(principalID);
         },
-        onError: (error) => notifyUnavailable(error, setLoadError),
+        onError: setLoadError,
         onSettled: () => setIsLoading(false),
       },
     );
@@ -136,7 +134,6 @@ export function useFavoriteWorks({
     user,
     hasPendingRestoration,
     newOnly,
-    notifyUnavailable,
     page,
     pageSize,
     principalID,

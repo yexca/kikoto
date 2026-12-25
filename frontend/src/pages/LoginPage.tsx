@@ -2,6 +2,7 @@ import { Lock, LogIn } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -16,28 +17,24 @@ export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean;
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ title: string; error?: unknown } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const mobileServerURL = isNativeApp() ? getStoredServerURL() : "";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setError("");
+    setFailure(null);
     setIsSubmitting(true);
     try {
       await auth.login(username, password);
       onSuccess?.();
     } catch (err) {
-      setError(
+      setFailure(
         err instanceof ApiError && err.status === 401
-          ? t("login.invalidCredentials")
+          ? { title: t("login.invalidCredentials") }
           : err instanceof ApiError && err.status === 429
-            ? t("login.tooManyAttempts")
-            : err instanceof TypeError
-              ? t("errors.network")
-              : err instanceof Error
-                ? err.message
-                : t("login.failed"),
+            ? { title: t("login.tooManyAttempts") }
+            : { title: t("login.failed"), error: err },
       );
     } finally {
       setIsSubmitting(false);
@@ -74,11 +71,7 @@ export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean;
               autoComplete="current-password"
             />
           </Field>
-          {error && (
-            <div className="rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground">
-              {error}
-            </div>
-          )}
+          {failure && <FailureNotice size="line" title={failure.title} error={failure.error} />}
           <Button className="w-full" disabled={isSubmitting}>
             <LogIn className="h-4 w-4" />
             {isSubmitting ? t("login.signingIn") : t("account.signIn")}
@@ -89,12 +82,12 @@ export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean;
               className="w-full"
               variant="ghost"
               onClick={() => {
-                setError("");
+                setFailure(null);
                 setIsSubmitting(true);
                 void leaveStoredServer()
                   .then(() => window.location.reload())
                   .catch(() => {
-                    setError(t("serverGate.settingsUnavailable"));
+                    setFailure({ title: t("serverGate.settingsUnavailable") });
                     setIsSubmitting(false);
                   });
               }}

@@ -94,7 +94,7 @@ func (s *Server) enqueueDatabaseBackup(ctx context.Context, kind string, actorUs
 		LIMIT 1
 	`, databaseBackupWorkflowCode).Scan(&existing.RunID, &existing.Status, &existing.JobID)
 	if err == nil {
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return databaseOptimizeQueuedResult{}, err
@@ -139,14 +139,14 @@ func (s *Server) enqueueDatabaseBackup(ctx context.Context, kind string, actorUs
 func (s *Server) executeDatabaseBackupJob(ctx context.Context, job workflowJobRecord) error {
 	var payload databaseBackupPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if payload.Kind != storage.BackupKindScheduled {
 		payload.Kind = storage.BackupKindManual
 	}
 	if s.cfg.DatabaseBackupDir == "" {
-		s.failJobOrLog(ctx, job, errDatabaseBackupUnavailable.Error())
+		s.failJobOrLog(ctx, job, errDatabaseBackupUnavailable)
 		return errDatabaseBackupUnavailable
 	}
 	name := storage.BackupFileName(payload.Kind, time.Now(), "")
@@ -158,7 +158,7 @@ func (s *Server) executeDatabaseBackupJob(ctx context.Context, job workflowJobRe
 		// The detailed error can name the backup directory; keep it in the
 		// server log and record a generic failure in Activity.
 		slog.Error("database backup failed", "run_id", job.RunID, "error", err)
-		s.failJobOrLog(context.WithoutCancel(ctx), job, "database backup failed; see the server log for details")
+		s.failJobAsOrLog(context.WithoutCancel(ctx), job, err, "database backup failed; see the server log for details")
 		return err
 	}
 	keep := databaseManualBackupsKept

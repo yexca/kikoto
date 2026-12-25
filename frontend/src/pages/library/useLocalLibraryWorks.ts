@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type LibrarySort, type ListeningStatus, type SortDirection, type Work, type WorksPage } from "@/lib/api";
@@ -50,7 +49,6 @@ export function useLocalLibraryWorks({
   onLoadFailed: () => void;
   onPageBeyondTotal: (lastPage: number) => void;
 }) {
-  const { t } = useTranslation();
   const { page, pageSize, query, scope, status, sort, direction, randomSeed } = request;
   const { badgesEnabled, session, setListContext, recordEvents } = recommendations;
   const sessionId = session.id;
@@ -65,7 +63,7 @@ export function useLocalLibraryWorks({
   // clamped against an empty result before the library has loaded.
   const [total, setTotal] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [recommendationUnavailable, setRecommendationUnavailable] = useState(false);
   // Clauses of an immediate search, matched against the loaded page until its
   // own results arrive.
@@ -85,9 +83,6 @@ export function useLocalLibraryWorks({
     badgesEnabled,
     sessionId,
   ]);
-  const loadErrorMessage = useStableCallback((error: unknown) =>
-    error instanceof Error ? error.message : t("library.couldNotLoad"),
-  );
 
   /** Shows a loaded page; `shown` is the request it answers. Returns its recommendation context. */
   const showPage = useCallback(
@@ -102,7 +97,7 @@ export function useLocalLibraryWorks({
       setTotal(result.total);
       setRecommendationUnavailable(Boolean(result.recommendationUnavailable));
       setListContext(context);
-      setLoadError("");
+      setLoadError(null);
       return context;
     },
     [setListContext],
@@ -119,7 +114,7 @@ export function useLocalLibraryWorks({
       return;
     }
     const seq = ++requestSeq.current;
-    setLoadError("");
+    setLoadError(null);
     setIsLoading(true);
     return startLoad(
       // Let synchronous effect replacement cancel before issuing its GET.
@@ -164,7 +159,7 @@ export function useLocalLibraryWorks({
         onError: (error) => {
           if (error instanceof DOMException && error.name === "AbortError") return;
           if (seq !== requestSeq.current) return;
-          setLoadError(loadErrorMessage(error));
+          setLoadError(error);
           setOptimisticSearchClauses(null);
           onLoadFailed();
         },
@@ -190,7 +185,6 @@ export function useLocalLibraryWorks({
     sessionId,
     showPage,
     recordEvents,
-    loadErrorMessage,
     onResultsShown,
     onLoadFailed,
   ]);
@@ -206,7 +200,7 @@ export function useLocalLibraryWorks({
   const loadNow = (nextQuery: string, nextPage = 1) => {
     const seq = ++requestSeq.current;
     loadedRequestKey.current = "";
-    setLoadError("");
+    setLoadError(null);
     setIsLoading(true);
     api
       .listWorksPage(
@@ -230,7 +224,7 @@ export function useLocalLibraryWorks({
       })
       .catch((error) => {
         if (seq !== requestSeq.current) return;
-        setLoadError(loadErrorMessage(error));
+        setLoadError(error);
         setOptimisticSearchClauses(null);
         onLoadFailed();
       })

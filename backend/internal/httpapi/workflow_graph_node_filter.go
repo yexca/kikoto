@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/personal"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func (s *Server) executeGraphFilterWorks(ctx context.Context, userID int64, node workflowGraphNode, inputs map[string]graphPortValue) (graphNodeExecution, error) {
@@ -69,6 +71,7 @@ func (s *Server) executeGraphMetadataSync(ctx context.Context, runID int64, node
 	completed := []graphWorkRef{}
 	failed := []graphWorkCandidate{}
 	partial := false
+	var causes workflow.FailureTally
 	for _, candidate := range candidates {
 		if err := s.ensureWorkflowRunActive(ctx, runID); err != nil {
 			return graphNodeExecution{}, err
@@ -76,6 +79,7 @@ func (s *Server) executeGraphMetadataSync(ctx context.Context, runID int64, node
 		family, err := s.syncWorkMetadataFamily(ctx, candidate.Code)
 		if err != nil {
 			candidate.Reason = "metadata_sync_failed"
+			causes.Add(runfailure.Classify(err))
 			failed = append(failed, candidate)
 			continue
 		}
@@ -83,13 +87,17 @@ func (s *Server) executeGraphMetadataSync(ctx context.Context, runID int64, node
 		var code string
 		if err := s.db.QueryRowContext(ctx, "SELECT id, primary_code FROM work WHERE UPPER(primary_code) = UPPER(?)", candidate.Code).Scan(&workID, &code); err != nil {
 			candidate.Reason = "metadata_work_missing"
+			causes.Add(runfailure.Classify(err))
 			failed = append(failed, candidate)
 			continue
 		}
 		completed = append(completed, graphWorkRef{Code: code, WorkID: workID, SourceID: candidate.SourceID})
-		partial = partial || len(family.Failures) > 0
+		if len(family.Failures) > 0 {
+			partial = true
+			causes.Add(family.Causes.Code(len(family.Failures)))
+		}
 	}
-	return graphNodeExecution{Partial: partial || len(failed) > 0, Outputs: map[string]graphPortValue{
+	return graphNodeExecution{Partial: partial || len(failed) > 0, Causes: causes, Outputs: map[string]graphPortValue{
 		"completed": {Type: "work_refs", WorkRefs: uniqueGraphWorkRefs(completed)},
 		"failed":    {Type: "work_candidates", Candidates: uniqueGraphCandidates(failed)},
 	}}, nil

@@ -40,10 +40,18 @@ tie-breakers. `workflow_trigger.trigger_type` is `startup`, `schedule`,
 the workflow it follows (see
 [Automatic Triggers](../workflows/built-in-workflows.md#automatic-triggers)).
 `workflow_event` is a run's event log (level, type, message and
-detail), optionally tied to a node run or job. `workflow_notification` holds at
-most one notification per user, run and type, such as ready Availability Watch
-works, new subscription releases, or the first metadata prompt; database
-cleanup can remove dismissed ones.
+detail), optionally tied to a node run or job. `workflow_run.failure_code` is
+the stable reason a run failed or finished partial, empty when it is not known
+(see [Failure Reasons](../workflows/run-lists.md#failure-reasons)).
+`workflow_run.task_key` is generated from the workflow code and the run's input
+without the requester, the trigger reason, and options that do not change the
+target; it is equal for runs of one task, such as every database backup, and
+NULL when the input does not say what the run was for. The key of an
+incremental run, with its mode set to full and without its changed paths, is
+the key of the complete run that covers it. `idx_workflow_run_task` indexes
+finished runs by its first 160 characters, and a query compares the rest only
+of a longer key. `workflow_run_review` holds the runs each account dismissed
+from [Needs attention](../workflows/run-lists.md#needs-attention).
 
 `workflow_job.progress_bytes_current`, `progress_bytes_total`, and
 `progress_bytes_unknown_items` preserve Fetch transfer progress without
@@ -116,3 +124,47 @@ not a per-file index or a directory snapshot. A bounded changed-path batch is
 stored in the resulting incremental workflow run and job input. A pending batch
 before dispatch is process-local; the default full Startup scan repairs changes
 that occurred while Kikoto was stopped.
+
+## Notifications
+
+`workflow_notification` holds at most one notification per user, run and type.
+There are two kinds:
+
+- A **follower** row (`remote_fetch`, `remote_track`, `metadata_onboarding`, or
+  `workflow_run` for any other workflow) reports how the run ends. It is
+  `pending` until then.
+- A **news** row (`subscription_release`, `availability_watch_ready`) reports
+  what a run brought, with the first work in `work_code` and the number of
+  works in `item_count`.
+
+The authentication middleware marks each request that changes something with
+its account (`workflow.WithRequester`), and `workflow.InsertRun` lets that
+account follow every unfinished `manual` run queued under it. A request that
+joins or retries an existing run follows it too. A run started by a schedule,
+at startup, by a folder change, by playback, or by another job has no requester
+and notifies nobody; its failure reaches only accounts with `workflows:run`,
+among the runs that need attention. A run a bulk action starts takes over the
+bulk run's followers.
+
+`settleRunNotificationsTx` settles a run's follower rows in the transaction
+that finishes the run or records that it was interrupted. The outcome is unread
+and undismissed for everyone, and it removes the reviews of the run's earlier
+failure. A retry that queues a new run hands over the followers and leaves the
+failed run as it is, for a later run of the task to settle.
+
+`sequence` numbers an account's messages in the order they arrive, `read_at`
+is when the account saw one, and `dismissed_at` when it closed one. `batch_key`
+is shared by the runs of one request. The bell (`workflow.LoadBell`) folds the
+runs of one workflow in one batch into one entry, and holds back the batch's
+message until each of its runs has ended.
+
+A failure is never a message: `LoadBell` reads it from the run's own state,
+with the same rule as the runs that need attention on the Workflows page, so it
+appears once whether the account follows the run or operates workflows. While a
+run that would settle it is queued or running and shown to the account, the
+bell lists that run alone, except when the failed run also holds candidates or
+metadata issues to settle; the Workflows page keeps the failure listed. An
+account that ignores it reviews the run (`workflow_run_review`), which takes it
+off both places for that account. The notification `message` column is only
+read for rows an earlier release wrote. Database cleanup can remove dismissed
+notifications.

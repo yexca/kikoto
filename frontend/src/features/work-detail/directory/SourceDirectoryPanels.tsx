@@ -1,3 +1,4 @@
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import i18n from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, Languages, RefreshCw } from "lucide-react";
@@ -43,19 +44,10 @@ import {
 } from "@/features/work-detail/source/sourceTabVisibility";
 import { useSourceTabVisibility } from "@/features/work-detail/source/useSourceTabVisibility";
 
-export function DirectoryLoadErrorPanel({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function DirectoryLoadErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div
-      className="min-h-[22rem] rounded-md border border-warning-border bg-warning-surface p-4 text-sm text-warning-foreground"
-      data-testid="directory-load-error"
-    >
-      <div className="font-medium">{i18n.t("libraryDetail.directoryUnavailable")}</div>
-      <p className="mt-1 text-warning-foreground/80">{message}</p>
-      {onRetry && (
-        <Button className="mt-3" variant="outline" size="sm" onClick={onRetry}>
-          <RefreshCw className="h-4 w-4" /> {i18n.t("common.retry")}
-        </Button>
-      )}
+    <div data-testid="directory-load-error">
+      <FailureNotice className="min-h-[22rem]" title={i18n.t("failure.directory")} error={error} onRetry={onRetry} />
     </div>
   );
 }
@@ -86,17 +78,33 @@ export function TrackedUnforkedPanel({
 }
 
 export function RemoteSourceStatePanel({ remote }: { remote: RemoteSourceAvailability }) {
-  const status = remoteSourceTabStatus(i18n.t, remote.summary);
-  return (
-    <div
-      className={`rounded-md border p-4 text-sm ${status.status === "unavailable" ? "border-error-border bg-error-surface text-error-foreground" : "border-warning-border bg-warning-surface text-warning-foreground"}`}
-    >
-      <div className="font-medium">
-        {remote.source.displayName} · {status.statusLabel}
-      </div>
-      {remote.summary.error && <div className="mt-1 text-xs opacity-80">{remote.summary.error}</div>}
-    </div>
-  );
+  const source = remote.source.displayName;
+  switch (remote.summary.status) {
+    case "error":
+      return (
+        <FailureNotice
+          kind="temporary"
+          title={i18n.t("failure.sourceCheck", { source })}
+          reason={i18n.t("failure.upstream")}
+        />
+      );
+    case "not_found":
+      return <FailureNotice kind="missing" title={i18n.t("failure.sourceLacksWork", { source })} />;
+    case "disabled":
+      return (
+        <FailureNotice
+          kind="missing"
+          title={i18n.t("failure.sourceDisabled", { source })}
+          reason={i18n.t("library.remoteSourceDisabledDescription")}
+        />
+      );
+    default:
+      return (
+        <div className="rounded-md border border-warning-border bg-warning-surface p-4 text-sm font-medium text-warning-foreground">
+          {source} · {remoteSourceTabStatus(i18n.t, remote.summary).statusLabel}
+        </div>
+      );
+  }
 }
 
 function SourceDirectoryContent({
@@ -692,10 +700,6 @@ function SourcePickerOption({
       {checked && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
     </button>
   );
-}
-
-export function DirectoryMessage({ message }: { message: string }) {
-  return <div className="mb-4 rounded-md border bg-background px-3 py-2 text-sm text-muted-foreground">{message}</div>;
 }
 
 /**

@@ -130,6 +130,11 @@ func InsertRun(ctx context.Context, tx *sql.Tx, definitionID int64, code string,
 	}); err != nil {
 		return 0, err
 	}
+	if triggerType == "manual" && !workflowStatusFinished(status) {
+		if err := FollowRequestedRun(ctx, tx, runID); err != nil {
+			return 0, err
+		}
+	}
 	return runID, nil
 }
 

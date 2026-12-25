@@ -58,7 +58,7 @@ func (s *Server) enqueueRecordScan(ctx context.Context, actorUserID int64, trigg
 		ORDER BY run.id DESC LIMIT 1
 	`, recordScanWorkflowCode).Scan(&result.RunID, &result.Status, &result.JobID)
 	if err == nil {
-		return result, tx.Commit()
+		return result, commitJoinedRun(ctx, tx, result.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return recordScanQueuedResult{}, err
@@ -110,7 +110,7 @@ const recordScanProgressEvery = time.Second
 func (s *Server) executeRecordScanJob(ctx context.Context, job workflowJobRecord) error {
 	var payload recordScanPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	var lastProgress time.Time
@@ -127,7 +127,7 @@ func (s *Server) executeRecordScanJob(ctx context.Context, job workflowJobRecord
 		if shutdownInterrupted(ctx) {
 			return err
 		}
-		s.failJobOrLog(context.WithoutCancel(ctx), job, "record library scan failed")
+		s.failJobAsOrLog(context.WithoutCancel(ctx), job, err, "record library scan failed")
 		return err
 	}
 	return s.finishRecordScanJob(context.WithoutCancel(ctx), job, payload, result)

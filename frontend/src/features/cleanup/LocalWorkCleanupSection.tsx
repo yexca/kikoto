@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { SortControl } from "@/components/collection/SortControl";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
   const [pages, setPages] = useState<ReadonlyMap<number, LocalWorkCleanupPage>>(restored?.pages ?? new Map());
   const [shown, setShown] = useState<LocalWorkCleanupPage | null>(() => restored?.pages.get(restored.page) ?? null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [selected, setSelected] = useState<ReadonlyMap<number, LocalWorkCleanupWork>>(restored?.selected ?? new Map());
   const [step, setStep] = useState<ConfirmStep | null>(null);
   const [options, setOptions] = useState<LocalWorkCleanupOptions>(defaultLocalWorkCleanupOptions);
@@ -116,6 +118,7 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
       return;
     }
     setLoading(true);
+    setLoadError(null);
     return startLoad((signal) => api.listLocalWorkCleanup(searched, page, pageSize, signal), {
       onSuccess: (next) => {
         // A run that removed every work of the last page moves back to the
@@ -133,10 +136,10 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
       },
       onError: (error) => {
         setLoading(false);
-        toast.notify(toastFromError(error, t("cleanup.ratedWorks.loadFailed")));
+        setLoadError(error);
       },
     });
-  }, [page, pages, searched, t, toast]);
+  }, [page, pages, searched]);
 
   /** Loads the shown page of the same search again, as after a deletion. */
   const refresh = useCallback(() => setPages(new Map()), []);
@@ -354,7 +357,15 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
         </Button>
       </div>
 
-      {searched === null || (shown === null && !loading) ? (
+      {loadError !== null && (
+        <FailureNotice
+          size={shown === null ? "area" : "line"}
+          title={t("cleanup.ratedWorks.loadFailed")}
+          error={loadError}
+          onRetry={refresh}
+        />
+      )}
+      {loadError !== null && shown === null ? null : searched === null || (shown === null && !loading) ? (
         <p className="py-6 text-center text-sm text-muted-foreground">{t("cleanup.ratedWorks.notSearched")}</p>
       ) : shown === null ? (
         <Skeleton reveal className="my-3 h-12 rounded-md bg-muted/60" />

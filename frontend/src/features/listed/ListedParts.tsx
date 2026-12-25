@@ -2,14 +2,13 @@ import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import type { CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import {
   workCollectionClassName,
   workCollectionStyle,
   type WorkCollectionColumnSetting,
 } from "@/components/work-collection/WorkCollectionLayout";
-import { ApiError } from "@/lib/api";
 
 /** Discover's display choice, which the Listed view's grids follow. */
 export type ListedLayout = {
@@ -32,8 +31,8 @@ export function ListedGrid({ layout, children }: { layout: ListedLayout; childre
 
 /**
  * What a section shows instead of its works: loading before the first
- * answer, a failure with Retry, or its empty text. Null once there is
- * something to show.
+ * answer, a failure, or its empty text. Works already shown stay, with a
+ * failure to change them in a line above.
  */
 export function ListedSectionState({
   loading,
@@ -50,15 +49,15 @@ export function ListedSectionState({
 }) {
   const { t } = useTranslation();
   if (error) {
-    const message =
-      error instanceof ApiError || error instanceof Error ? error.message : t("subscriptions.listed.loadFailed");
     return (
-      <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-4 text-sm" role="alert">
-        <p className="text-error-foreground">{message || t("subscriptions.listed.loadFailed")}</p>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
-      </div>
+      <FailureNotice
+        className={empty ? undefined : "mb-4"}
+        size={empty ? "area" : "line"}
+        title={t("subscriptions.listed.loadFailed")}
+        error={error}
+        retrying={loading}
+        onRetry={onRetry}
+      />
     );
   }
   if (loading && empty) {

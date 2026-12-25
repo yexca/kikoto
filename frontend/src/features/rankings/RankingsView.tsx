@@ -2,6 +2,7 @@ import { ListOrdered, Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import type { CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
@@ -146,7 +147,7 @@ export function RankingsView({
   const sort = shownOrder?.sort ?? "";
   const [page, setPage] = useState<RankingPage | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [filter, setFilter] = useState<RankingFilter>("all");
   const [droppedOpen, setDroppedOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -159,7 +160,7 @@ export function RankingsView({
     async (signal?: AbortSignal) => {
       if (selectedId === null) return;
       setLoading(true);
-      setError("");
+      setError(null);
       try {
         const next = await api.getRanking(
           selectedId,
@@ -172,17 +173,19 @@ export function RankingsView({
         const key = snapshot ? `${selectedId}:${snapshot.id}` : "";
         if (canMarkSeen && !next.demo && !at && snapshot && next.variant.unseen && !seenSnapshots.current.has(key)) {
           seenSnapshots.current.add(key);
-          await api.markRankingSeen(selectedId, snapshot.id);
-          markSeen(selectedId, next.variant.id);
+          // The dot stays until a later visit records it.
+          await api.markRankingSeen(selectedId, snapshot.id).then(
+            () => markSeen(selectedId, next.variant.id),
+            () => seenSnapshots.current.delete(key),
+          );
         }
       } catch (loadError) {
-        if (!signal?.aborted)
-          setError(loadError instanceof Error ? loadError.message : t("subscriptions.rankings.loadFailed"));
+        if (!signal?.aborted) setError(loadError);
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [at, canMarkSeen, compare, listedOnlyOn, markSeen, releaseWindow, selectedId, sort, t],
+    [at, canMarkSeen, compare, listedOnlyOn, markSeen, releaseWindow, selectedId, sort],
   );
 
   useEffect(() => {
@@ -227,7 +230,6 @@ export function RankingsView({
     try {
       await api.addAvailabilityWatchTargets([code]);
       setWatched((current) => new Set(current).add(code));
-      toast.success(t("subscriptions.feed.watchAdded", { code }));
     } catch (watchError) {
       toast.notify(toastFromError(watchError, t("subscriptions.feed.watchFailed")));
     } finally {
@@ -241,7 +243,11 @@ export function RankingsView({
 
   if (!overview) {
     return overviewError ? (
-      <LoadFailure message={t("subscriptions.rankings.loadFailed")} onRetry={() => void reload()} />
+      <FailureNotice
+        title={t("subscriptions.rankings.loadFailed")}
+        error={overviewError}
+        onRetry={() => void reload()}
+      />
     ) : (
       <Loading label={t("subscriptions.rankings.loading")} />
     );
@@ -294,7 +300,7 @@ export function RankingsView({
   let body: ReactNode;
   if (!current) {
     body = error ? (
-      <LoadFailure message={error} onRetry={() => void load()} />
+      <FailureNotice title={t("subscriptions.rankings.loadFailed")} error={error} onRetry={() => void load()} />
     ) : (
       <Loading label={t("subscriptions.rankings.loading")} />
     );
@@ -435,6 +441,14 @@ export function RankingsView({
         </div>
       )}
       <ShownWorksActionStatus actions={actions} onOpenRun={onOpenRun} />
+      {current && error !== null && (
+        <FailureNotice
+          size="line"
+          title={t("subscriptions.rankings.loadFailed")}
+          error={error}
+          onRetry={() => void load()}
+        />
+      )}
       {body}
     </div>
   );
@@ -445,18 +459,6 @@ function Loading({ label }: { label: string }) {
     <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground" role="status">
       <Loader2 className="h-4 w-4 animate-spin" />
       {label}
-    </div>
-  );
-}
-
-function LoadFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-4 text-sm" role="alert">
-      <p className="text-error-foreground">{message}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        {t("common.retry")}
-      </Button>
     </div>
   );
 }

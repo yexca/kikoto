@@ -19,7 +19,8 @@ export type WorkflowRunSnapshot = {
   events: WorkflowEvent[];
   candidates: WorkflowCandidate[];
   loading: boolean;
-  error: string;
+  /** Why the latest read failed; null after one that did not. */
+  error: unknown;
 };
 
 type WatcherEntry = {
@@ -45,7 +46,13 @@ type WatcherEntry = {
 };
 
 const entries = new Map<number, WatcherEntry>();
-export const emptySnapshot: WorkflowRunSnapshot = { run: null, events: [], candidates: [], loading: false, error: "" };
+export const emptySnapshot: WorkflowRunSnapshot = {
+  run: null,
+  events: [],
+  candidates: [],
+  loading: false,
+  error: null,
+};
 
 subscribeApiSession(() => {
   const previous = [...entries.values()];
@@ -56,7 +63,7 @@ subscribeApiSession(() => {
     stopStream(entry);
     if (entry.cleanupTimer !== null) window.clearTimeout(entry.cleanupTimer);
     document.removeEventListener("visibilitychange", entry.visibilityListener);
-    publish(entry, { ...emptySnapshot, error: new ApiSessionChangedError().message });
+    publish(entry, { ...emptySnapshot, error: new ApiSessionChangedError() });
     entry.listeners.clear();
   }
 });
@@ -76,7 +83,7 @@ function revokeAccess(entry: WatcherEntry, cause: Error) {
   entry.lastEventId = 0;
   clearPoll(entry);
   stopStream(entry);
-  publish(entry, { ...emptySnapshot, error: cause.message });
+  publish(entry, { ...emptySnapshot, error: cause });
 }
 
 export function isActiveWorkflowStatus(status: string | null | undefined) {
@@ -136,7 +143,7 @@ function refreshEntry(entry: WatcherEntry, replaceEvents = false) {
   }
   const revision = entry.revision;
   entry.accessDenied = false;
-  if (!entry.snapshot.run) publish(entry, { ...entry.snapshot, loading: true, error: "" });
+  if (!entry.snapshot.run) publish(entry, { ...entry.snapshot, loading: true, error: null });
   entry.inFlight = (async () => {
     try {
       const afterId = replaceEvents ? 0 : entry.lastEventId;
@@ -154,7 +161,7 @@ function refreshEntry(entry: WatcherEntry, replaceEvents = false) {
         events: mergeEvents(entry, nextEvents, replaceEvents),
         candidates: nextCandidates,
         loading: false,
-        error: "",
+        error: null,
       });
     } catch (cause) {
       if (!isCurrentEntry(entry) || revision !== entry.revision) return;
@@ -165,7 +172,7 @@ function refreshEntry(entry: WatcherEntry, replaceEvents = false) {
       publish(entry, {
         ...entry.snapshot,
         loading: false,
-        error: cause instanceof Error ? cause.message : "Workflow run refresh failed.",
+        error: cause,
       });
     } finally {
       entry.inFlight = null;
@@ -270,8 +277,7 @@ function startStream(entry: WatcherEntry) {
           revokeAccess(entry, cause);
           return;
         }
-        const message = cause instanceof Error ? cause.message : "Workflow event stream failed.";
-        if (!entry.snapshot.error) publish(entry, { ...entry.snapshot, error: message });
+        if (entry.snapshot.error === null) publish(entry, { ...entry.snapshot, error: cause });
       }
     } finally {
       if (generation === entry.streamGeneration) {
@@ -348,8 +354,8 @@ export function workflowRunSettled(runId: number): Promise<WorkflowRunDetail> {
       if (snapshot.run && !isActiveWorkflowStatus(snapshot.run.status)) {
         const run = snapshot.run;
         finish(() => resolve(run));
-      } else if (!snapshot.run && snapshot.error) {
-        finish(() => reject(new Error(snapshot.error)));
+      } else if (!snapshot.run && snapshot.error !== null) {
+        finish(() => reject(snapshot.error));
       }
     });
   });

@@ -40,9 +40,11 @@ export type RemoteSourceAvailability = {
   summary: SourceAvailabilitySource;
   detail?: RemoteWorkDetail;
   loading?: boolean;
-  error?: string;
+  /** Why the source's details did not load. */
+  error?: unknown;
   treeLoading?: boolean;
-  treeError?: string;
+  /** Why its file tree did not load. */
+  treeError?: unknown;
 };
 
 export type ReforkTarget = {

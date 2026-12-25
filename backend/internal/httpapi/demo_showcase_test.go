@@ -13,6 +13,14 @@ import (
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
+func demoShowcaseRunCount() int {
+	count := len(demoShowcaseWorkflowCodes) + len(demoShowcaseInstanceWorkflowCodes)
+	for _, example := range demoShowcaseActivityExamples {
+		count += example.repeats
+	}
+	return count
+}
+
 func TestDemoFavoritesRefreshOnlyEligibleLocalAssociations(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
@@ -122,7 +130,7 @@ func TestDemoWorkflowAPIShowsOnlyExamples(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
 	}
-	wantRuns := len(demoShowcaseWorkflowCodes) + len(demoShowcaseInstanceWorkflowCodes) + len(demoShowcaseActivityExamples)
+	wantRuns := demoShowcaseRunCount()
 	if page.Total != int64(wantRuns) {
 		t.Fatalf("visible run count = %d, want %d", page.Total, wantRuns)
 	}
@@ -159,8 +167,9 @@ func TestDemoWorkflowAPIShowsOnlyExamples(t *testing.T) {
 		want int64
 	}{
 		{name: "running", want: 1},
-		{name: "attention", want: 3},
-		{name: "history", want: int64(len(demoShowcaseWorkflowCodes) + len(demoShowcaseInstanceWorkflowCodes))},
+		// Repeated failures of one task need attention once.
+		{name: "attention", want: 4},
+		{name: "history", want: int64(wantRuns - 5)},
 	} {
 		response = httptest.NewRecorder()
 		s.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/workflow-runs?view="+view.name, nil))
@@ -185,7 +194,7 @@ func TestDemoWorkflowAPIShowsOnlyExamples(t *testing.T) {
 		WHERE run.trigger_reason = ? AND job.status = 'failed'`, demoShowcaseRunReason).Scan(&failedJobs); err != nil {
 		t.Fatal(err)
 	}
-	if runningJobs != 1 || failedJobs != 3 {
+	if runningJobs != 1 || failedJobs != 6 {
 		t.Fatalf("example job states: running = %d, failed = %d", runningJobs, failedJobs)
 	}
 }
@@ -205,24 +214,25 @@ func TestDemoShowsSampleUpdatesAndUsers(t *testing.T) {
 		}
 	}
 	response := httptest.NewRecorder()
-	s.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/notifications", nil))
-	var updates struct {
-		Total         int64 `json:"total"`
-		Notifications []struct {
-			Type     string `json:"type"`
-			Status   string `json:"status"`
-			WorkCode string `json:"workCode"`
-		} `json:"notifications"`
+	s.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/notifications/summary", nil))
+	var summary struct {
+		Bell struct {
+			NeedsAction, Running workflow.BellRuns
+			News                 workflow.BellNews
+		} `json:"bell"`
 	}
-	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &updates) != nil {
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &summary) != nil {
 		t.Fatalf("notifications = %d %s", response.Code, response.Body.String())
 	}
 	kinds := map[string]int{}
-	for _, notification := range updates.Notifications {
-		kinds[notification.Type+":"+notification.Status]++
+	for _, entry := range summary.Bell.NeedsAction.Items {
+		kinds[entry.Run.WorkflowCode+":"+entry.Run.Status]++
 	}
-	if updates.Total != 3 || kinds["remote_fetch:succeeded"] != 1 || kinds["remote_fetch:failed"] != 1 || kinds["subscription_release:succeeded"] != 1 {
-		t.Fatalf("Demo updates = %d %v", updates.Total, kinds)
+	for _, item := range summary.Bell.News.Items {
+		kinds[item.Type]++
+	}
+	if summary.Bell.Running.Total == 0 || kinds["remote_work_fetch:failed"] != 1 || kinds["remote_fetch"] != 1 || kinds["subscription_release"] != 1 {
+		t.Fatalf("Demo bell = %v, running = %d", kinds, summary.Bell.Running.Total)
 	}
 
 	response = httptest.NewRecorder()

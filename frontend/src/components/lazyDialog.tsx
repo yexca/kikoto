@@ -6,6 +6,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { isChunkLoadError, reloadApp } from "@/lib/chunkLoadError";
 import { startLoad } from "@/lib/effectScope";
 import { preloadableComponent } from "@/lib/preloadableComponent";
+import { reportUnansweredRequest } from "@/lib/serverReachability";
 
 /**
  * A dialog whose chunk loads on demand. Render `Dialog` while the dialog is
@@ -29,10 +30,21 @@ export function lazyDialog<Props extends object>(
     const toast = useToast();
     const [ready, setReady] = useState(dialog.isLoaded);
     const closeAfterLoadFailure = useStableCallback((error: unknown) => {
-      toast.notify({
-        ...toastFromError(error, t("errors.unavailable")),
-        ...(isChunkLoadError(error) ? { actionLabel: t("notFound.reloadApp"), onAction: reloadApp } : {}),
-      });
+      if (isChunkLoadError(error)) {
+        // The server is out of reach, or it no longer has the chunk. Asking it
+        // holds the notice, which an outage makes moot.
+        reportUnansweredRequest();
+        toast.notify({
+          kind: "error",
+          message: t("failure.openDialog"),
+          detail: t("notFound.staleVersionMessage"),
+          actionLabel: t("notFound.reloadApp"),
+          onAction: reloadApp,
+          afterOutage: "drop",
+        });
+      } else {
+        toast.notify(toastFromError(error, t("failure.openDialog")));
+      }
       close(props);
     });
 

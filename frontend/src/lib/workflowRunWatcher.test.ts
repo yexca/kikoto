@@ -79,7 +79,7 @@ describe("workflow run session and access boundaries", () => {
       expect(snapshot?.run).not.toBeNull();
       remote.deny(status);
       await refreshWorkflowRun(71);
-      expect(snapshot).toMatchObject({ run: null, events: [], candidates: [], error: "Example access failure" });
+      expect(snapshot).toMatchObject({ run: null, events: [], candidates: [], error: { status } });
       unsubscribe();
     });
   }
@@ -145,7 +145,7 @@ describe("workflow run session and access boundaries", () => {
     const unsubscribe = subscribeToRun(71, true, (next) => (snapshot = next));
     await refreshWorkflowRun(71);
     await settle();
-    expect(snapshot).toMatchObject({ run: null, events: [], candidates: [], error: "Example stream access failure" });
+    expect(snapshot).toMatchObject({ run: null, events: [], candidates: [], error: { status: 403 } });
     const calls = vi.mocked(fetch).mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);

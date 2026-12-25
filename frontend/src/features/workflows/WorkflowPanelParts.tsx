@@ -1,7 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,21 +18,6 @@ export function WorkflowMetadataLoadingState() {
         <Skeleton reveal className="h-5 w-40" />
         <Skeleton reveal className="h-4 w-72 max-w-full" />
         <Skeleton reveal className="h-32 w-full" />
-      </CardContent>
-    </Card>
-  );
-}
-
-export function WorkflowMetadataErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <Card className="min-h-72 border-error-border" role="alert">
-      <CardContent className="grid min-h-72 place-items-center p-6 text-center">
-        <div>
-          <p className="text-sm text-error-foreground">{message}</p>
-          <Button className="mt-4" size="sm" variant="outline" onClick={onRetry}>
-            {workflowCopy("retry")}
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );

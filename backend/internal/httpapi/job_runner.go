@@ -17,6 +17,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/panicguard"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -201,7 +202,7 @@ func (s *Server) executeClaimedWorkflowJob(ctx context.Context, job workflowJobR
 		return run(ctx, job)
 	}
 	message := "unsupported workflow job type: " + job.WorkerType
-	if err := s.failClaimedWorkflowJob(ctx, job, message); err != nil {
+	if err := s.failClaimedWorkflowJob(ctx, job, message, workflow.FailureInternalError); err != nil {
 		return err
 	}
 	return errors.New(message)
@@ -249,9 +250,9 @@ func (s *Server) handleWorkflowJobResult(ctx context.Context, jobCtx context.Con
 
 var (
 	errWorkflowJobQueued        = errors.New("workflow job is queued")
-	errWorkflowJobPanicked      = errors.New("workflow job stopped unexpectedly")
+	errWorkflowJobPanicked      = workflow.NewCodedFailure(workflow.FailureInternalError, "workflow job stopped unexpectedly")
 	errWorkflowJobLeaseLost     = errors.New("workflow job no longer holds its lease")
-	errWorkflowJobResultMissing = errors.New("workflow job ended without recording its result")
+	errWorkflowJobResultMissing = workflow.NewCodedFailure(workflow.FailureInternalError, "workflow job ended without recording its result")
 )
 
 const workflowJobSettleTimeout = 10 * time.Second
@@ -265,13 +266,13 @@ func (s *Server) settleUnfinishedWorkflowJob(ctx context.Context, jobCtx context
 	if shutdownInterrupted(jobCtx) || strings.TrimSpace(job.LockedBy) == "" {
 		return false
 	}
-	message := errWorkflowJobResultMissing.Error()
+	cause := errWorkflowJobResultMissing
 	if runErr != nil {
-		message = runErr.Error()
+		cause = runErr
 	}
 	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workflowJobSettleTimeout)
 	defer cancel()
-	settled, err := s.failLeasedWorkflowJob(settleCtx, job, message)
+	settled, err := s.failLeasedWorkflowJob(settleCtx, job, cause)
 	if err != nil {
 		slog.Error("settle unfinished workflow job", "run_id", job.RunID, "job_id", job.ID, "worker_type", job.WorkerType, "error", err)
 		return false
@@ -426,6 +427,9 @@ func (s *Server) requeueWorkflowJob(ctx context.Context, job workflowJobRecord, 
 	if err := requeueWorkflowJobTx(ctx, tx, job, availableAt, reason, countRetry); err != nil {
 		return err
 	}
+	if err := workflow.FollowRequeuedRun(ctx, tx, job.RunID); err != nil {
+		return err
+	}
 	return s.workflowStore.CommitQueuedJob(tx)
 }
 
@@ -552,14 +556,14 @@ func (s *Server) updateWorkflowJobCheckpoint(ctx context.Context, jobID int64, p
 
 // failClaimedWorkflowJob is workflow.Store.FailJob for a job this runner
 // claimed.
-func (s *Server) failClaimedWorkflowJob(ctx context.Context, job workflowJobRecord, message string) error {
-	return s.workflowStore.FailJob(ctx, job.lease(), message)
+func (s *Server) failClaimedWorkflowJob(ctx context.Context, job workflowJobRecord, message string, code workflow.FailureCode) error {
+	return s.workflowStore.FailJob(ctx, job.lease(), message, code)
 }
 
 // failLeasedWorkflowJob fails a job its executor left running and notes that
 // no result was recorded. It reports false without changing anything when the
 // job already left that state.
-func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecord, message string) (bool, error) {
+func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecord, cause error) (bool, error) {
 	settled := false
 	err := withDatabaseBusyRetry(ctx, func() error {
 		tx, err := s.db.BeginTx(ctx, nil)
@@ -567,7 +571,7 @@ func (s *Server) failLeasedWorkflowJob(ctx context.Context, job workflowJobRecor
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if failed, err := workflow.FailJobTx(ctx, tx, job.lease(), message); err != nil || !failed {
+		if failed, err := workflow.FailJobTx(ctx, tx, job.lease(), cause.Error(), runfailure.Classify(cause)); err != nil || !failed {
 			return err
 		}
 		if err := workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{

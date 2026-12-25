@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -155,7 +156,7 @@ func (s *Server) enqueueLocalMediaIndex(ctx context.Context, trigger workflowRun
 		// runs from its own job payload either way.
 		_ = json.Unmarshal([]byte(existingInput), &payload)
 		existing.Mode = payload.Mode
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return localMediaIndexQueuedResult{}, err
@@ -206,33 +207,34 @@ func (s *Server) enqueueLocalMediaIndex(ctx context.Context, trigger workflowRun
 func (s *Server) executeLocalMediaIndexJob(ctx context.Context, job workflowJobRecord) error {
 	var payload localMediaIndexPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	mode, err := normalizeLocalMediaIndexMode(payload.Mode)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "selecting", map[string]any{"mode": mode}, 0, 0)
 	targets, err := s.selectLocalMediaIndexTargets(ctx, mode)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if err := s.completeLocalMediaIndexSelection(ctx, job, nodeIDs, mode, len(targets)); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 
 	indexed := 0
 	failures := []string{}
 	failed := 0
+	var causes workflow.FailureTally
 	lastCheckpoint := time.Now()
 	for index, target := range targets {
 		if err := ctx.Err(); err != nil {
@@ -243,6 +245,7 @@ func (s *Server) executeLocalMediaIndexJob(ctx context.Context, job workflowJobR
 				return ctxErr
 			}
 			failed++
+			causes.Add(runfailure.Classify(err))
 			if len(failures) < localMediaIndexFailureLimit {
 				failures = append(failures, target.PrimaryCode+": "+err.Error())
 			}
@@ -266,7 +269,7 @@ func (s *Server) executeLocalMediaIndexJob(ctx context.Context, job workflowJobR
 	summary := map[string]any{
 		"mode": mode, "selected_works": len(targets), "indexed_works": indexed, "failed_works": failed, "failures": failures,
 	}
-	return s.finishLocalMediaIndexJob(context.WithoutCancel(ctx), job, nodeIDs[localMediaIndexIndexNodeID], status, len(targets), summary, failures)
+	return s.finishLocalMediaIndexJob(context.WithoutCancel(ctx), job, nodeIDs[localMediaIndexIndexNodeID], status, len(targets), summary, failures, causes.Code(failed))
 }
 
 // selectLocalMediaIndexTargets reads every target before indexing starts, so
@@ -330,9 +333,9 @@ func (s *Server) completeLocalMediaIndexSelection(ctx context.Context, job workf
 	return tx.Commit()
 }
 
-func (s *Server) finishLocalMediaIndexJob(ctx context.Context, job workflowJobRecord, indexNodeID int64, status string, selected int, summary map[string]any, failures []string) error {
+func (s *Server) finishLocalMediaIndexJob(ctx context.Context, job workflowJobRecord, indexNodeID int64, status string, selected int, summary map[string]any, failures []string, code workflow.FailureCode) error {
 	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
-		Status: status, ErrorMessage: strings.Join(failures, "\n"), TriggerError: strings.Join(failures, "; "),
+		Status: status, ErrorMessage: strings.Join(failures, "\n"), TriggerError: strings.Join(failures, "; "), FailureCode: code,
 		Nodes:    []workflow.NodeResult{{NodeRunID: indexNodeID, Output: summary}},
 		Progress: &workflow.JobProgress{Current: selected, Total: selected}, Checkpoint: completedJobCheckpoint(summary, selected, selected), Summary: summary,
 	}, func(tx *sql.Tx) error {

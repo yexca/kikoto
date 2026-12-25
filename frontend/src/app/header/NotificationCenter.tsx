@@ -1,45 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import {
-  Activity,
-  Bell,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  GitBranchPlus,
-  Inbox,
-  ListChecks,
-  Loader2,
-  X,
-} from "lucide-react";
+import { Activity, Bell as BellIcon, Inbox, Loader2 } from "lucide-react";
 
+import { bellOf, canIgnoreRun } from "@/app/header/bellModel";
 import { HeaderPopover, PopoverHeader, trayButtonClass } from "@/app/header/HeaderPopover";
+import { NeedsActionEntry, NewsEntry, RunningEntry, type EntryAction } from "@/app/header/NotificationEntries";
+import { needsActionPath, newsPath, runningPath } from "@/app/header/notificationLinks";
 import { useBellUpdates } from "@/app/header/useBellUpdates";
-import { Badge } from "@/components/ui/badge";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
-import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
-import { toastFromError, useToast } from "@/components/ui/toast";
-import { ActivityRunSummary } from "@/features/workflows/ActivityRunSummary";
-import { formatRelativeTime, formatTimestamp, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
-import { workflowRunPath, workflowsPath } from "@/lib/workflowLinks";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { intlLocaleFor } from "@/i18n";
-import { useLocale } from "@/i18n/LocaleProvider";
-import { api, type CurrentUser, type WorkflowNotification, type WorkflowRun } from "@/lib/api";
-import { metadataIssuesURL, metadataSyncResultURL } from "@/lib/metadataMaintenance";
+import { api, type Bell, type BellNewsItem, type BellRun, type CurrentUser } from "@/lib/api";
+import { failureReason } from "@/lib/failure";
 import { cn } from "@/lib/tailwindClassNames";
+import { workflowsPath } from "@/lib/workflowLinks";
 
-type Tab = "updates" | "attention";
-
-const NOTIFICATION_PAGE_SIZE = 50;
+const emptyBell: Bell = {
+  needsAction: { total: 0, items: [] },
+  running: { total: 0, items: [] },
+  news: { total: 0, unread: 0, sequence: 0, items: [] },
+};
 
 /**
- * The header bell: personal workflow notifications plus, for workflow operators,
- * the runs that need attention and the newest running job. Activity remains the
- * full surface; this panel only summarizes and links into it.
+ * The header bell. Its panel is one column: what needs a decision with the
+ * actions for it, what is running, and messages. The badge counts only the
+ * first, and a dot stands for unread messages when nothing needs attention.
+ * Opening the panel reads the messages it shows. Workflows remains the full
+ * surface; this panel summarizes and links into it.
  */
 export function NotificationCenter({
   user,
@@ -53,137 +41,117 @@ export function NotificationCenter({
   onOpenPath: (path: string) => void;
 }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const canViewWorkflows = canView("workflows:run");
-  const canViewMetadataIssues = canView("metadata:sync");
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("updates");
-  const [notifications, setNotifications] = useState<WorkflowNotification[]>([]);
-  const [notificationCount, setNotificationCount] = useState(0);
-  const [notificationPage, setNotificationPage] = useState(1);
-  const [notificationTotalPages, setNotificationTotalPages] = useState(1);
-  const [clearableCount, setClearableCount] = useState(0);
-  const [clearing, setClearing] = useState(false);
-  const [attentionRuns, setAttentionRuns] = useState<WorkflowRun[]>([]);
-  const [attentionCount, setAttentionCount] = useState(0);
-  const [runningCount, setRunningCount] = useState(0);
-  const [runningRun, setRunningRun] = useState<WorkflowRun | null>(null);
-  // The badge, as the server counts it.
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [loaded, setLoaded] = useState<Bell | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  // The newest message this session has seen. A read-only server keeps no read
+  // state, so the dot goes by this alone there.
+  const [readThrough, setReadThrough] = useState(0);
+  // Messages that were unread when this opening of the panel showed them.
+  const [highlighted, setHighlighted] = useState<ReadonlySet<number>>(new Set());
+  const [busy, setBusy] = useState<Record<string, EntryAction | "dismiss" | "clear">>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const bell = loaded ?? emptyBell;
+  const { needsAction, running, news } = bell;
 
-  // Stable so the update effects re-subscribe only when their inputs change,
-  // while each read uses the current page and open state. A failed refresh
-  // keeps the notifications and counts already shown until the next one.
-  const refresh = useStableCallback((requestedPage: number = notificationPage) =>
-    api
-      .getNotificationSummary(requestedPage, NOTIFICATION_PAGE_SIZE)
-      .then((summary) => {
-        const page = summary.notifications;
-        setNotifications(page?.notifications ?? []);
-        setNotificationCount(page?.total ?? 0);
-        setNotificationPage(page?.page ?? 1);
-        setNotificationTotalPages(page?.totalPages ?? 1);
-        setClearableCount(page?.clearableTotal ?? 0);
-        const attention = summary.attention;
-        setAttentionRuns(attention?.runs ?? []);
-        setAttentionCount(attention?.total ?? 0);
-        setRunningCount(attention?.running ?? 0);
-        setRunningRun(attention?.runningRun ?? null);
-        setUnreadCount(summary.unreadCount);
-      })
-      .catch(() => undefined),
+  // Stable so the update effects re-subscribe only when their inputs change.
+  // A failed refresh keeps what is shown until the next one.
+  const refresh = useStableCallback(() =>
+    api.getNotificationSummary().then((summary) => {
+      setLoaded(bellOf(summary));
+      setLoadError(null);
+    }, setLoadError),
   );
 
   useBellUpdates({
     refresh,
-    page: notificationPage,
-    pageSize: NOTIFICATION_PAGE_SIZE,
-    pollFast: open && runningCount > 0,
+    pollFast: open && running.total > 0,
     sessionKey: `${user.id}:${canViewWorkflows}`,
   });
 
-  const openChange = (next: boolean) => {
-    setOpen(next);
-    if (!next) return;
-    // Land on whichever list has something to act on.
-    setTab(notificationCount === 0 && attentionCount > 0 ? "attention" : "updates");
-  };
-
   // Opening the panel reads the current state at once.
   useEffect(() => {
-    if (open) refresh();
+    if (open) void refresh();
   }, [open, refresh]);
 
-  const go = (path: string) => {
-    setOpen(false);
-    onOpenPath(path);
+  const hasUnread = news.unread > 0 && news.sequence > readThrough;
+  useEffect(() => {
+    if (!open || !hasUnread) return;
+    const unread = news.items.filter((item) => item.unread).map((item) => item.id);
+    setHighlighted((shown) => new Set([...shown, ...unread]));
+    setReadThrough(news.sequence);
+    // Messages left unread by a failed request are marked at the next opening.
+    if (!readOnly) void api.markNotificationsRead(news.sequence).catch(() => setReadThrough(0));
+  }, [open, hasUnread, news, readOnly]);
+
+  const openChange = (next: boolean) => {
+    setOpen(next);
+    if (next) return;
+    setHighlighted(new Set());
+    setErrors({});
   };
 
-  const dismiss = async (id: number) => {
-    const previous = notifications;
-    const previousCount = notificationCount;
-    const dismissed = notifications.find((item) => item.id === id);
-    setNotifications((items) => items.filter((item) => item.id !== id));
-    setNotificationCount((count) => Math.max(0, count - 1));
-    setUnreadCount((count) => Math.max(0, count - 1));
-    if (dismissed?.status === "succeeded") setClearableCount((count) => Math.max(0, count - 1));
-    try {
-      await api.dismissNotification(id);
-    } catch {
-      setNotifications(previous);
-      setNotificationCount(previousCount);
-      setUnreadCount((count) => count + 1);
-      if (dismissed?.status === "succeeded") setClearableCount((count) => count + 1);
-    }
-  };
+  const opener = (path: string | null) =>
+    path
+      ? () => {
+          openChange(false);
+          onOpenPath(path);
+        }
+      : null;
 
-  const clearSucceeded = async () => {
-    if (clearing || clearableCount === 0) return;
-    setClearing(true);
+  // Runs one entry's request and reads the bell again, so the entry moves or
+  // goes only once the server has settled it. Its button goes with it, so the
+  // focus returns to the list.
+  const act = async (
+    key: string,
+    action: EntryAction | "dismiss" | "clear",
+    failure: string,
+    run: () => Promise<unknown>,
+  ) => {
+    setBusy((current) => ({ ...current, [key]: action }));
+    setErrors(({ [key]: _cleared, ...rest }) => rest);
     try {
-      await api.clearSucceededNotifications();
-      setNotificationPage(1);
-      await refresh(1);
+      await run();
     } catch (error) {
-      toast.notify(toastFromError(error, t("notifications.clearFailed")));
-    } finally {
-      setClearing(false);
+      setErrors((current) => ({ ...current, [key]: `${failure} ${failureReason(error)}` }));
     }
+    await refresh();
+    setBusy(({ [key]: _done, ...rest }) => rest);
+    if (document.activeElement === document.body) bodyRef.current?.focus();
   };
 
-  const notificationPath = (notification: WorkflowNotification): string | null => {
-    if (notification.type === "metadata_onboarding") {
-      if (canViewMetadataIssues) {
-        return metadataSyncResultURL(notification.workflowRunId, notification.status !== "succeeded", canViewWorkflows);
+  const settleRuns = (entry: BellRun, action: EntryAction) => {
+    const failure = t(action === "retry" ? "notifications.retryFailed" : "notifications.ignoreFailed");
+    return act(`run-${entry.run.id}`, action, failure, async () => {
+      if (action === "ignore" && !canViewWorkflows) {
+        await api.dismissNotification(entry.notificationId, true);
+        return;
       }
-      return canViewWorkflows ? workflowRunPath(notification.workflowRunId) : "/";
-    }
-    if (notification.type === "availability_watch_ready") {
-      return `/discover?view=watch&dialog=ready&run=${notification.workflowRunId}`;
-    }
-    if (notification.type === "subscription_release") return "/discover";
-    if (notification.type === "remote_track" && notification.status === "failed") {
-      return canViewWorkflows ? workflowRunPath(notification.workflowRunId) : null;
-    }
-    const workPath = `/${encodeURIComponent(notification.workCode)}`;
-    if (notification.type === "remote_track") {
-      const trackedSource = notification.fileSourceId ? `&trackedSource=${notification.fileSourceId}` : "";
-      return `${workPath}?view=tracked${trackedSource}`;
-    }
-    return `${workPath}?view=local`;
+      if (action === "ignore") {
+        await api.reviewWorkflowRuns(entry.runIds);
+        return;
+      }
+      for (const runId of entry.runIds) await api.retryWorkflowRun(runId);
+    });
   };
 
-  // A run opens the page of the feature it serves; Activity keeps every run's diagnostics.
-  const attentionPath = (run: WorkflowRun) => {
-    if (run.workflowCode === "ai_translation") return "/translation?view=attention";
-    if (run.workflowCode === "asr_transcription" && run.subject)
-      return `/${encodeURIComponent(run.subject)}?view=local`;
-    return canViewMetadataIssues && (run.pendingMetadata ?? 0) > 0
-      ? metadataIssuesURL(run.id)
-      : workflowRunPath(run.id);
-  };
+  // Entries that wait for a decision stay; the server leaves them out.
+  const ignoreAll = () => act("needsAction", "ignore", t("notifications.ignoreFailed"), () => api.reviewWorkflowRuns());
 
-  const showAttention = canViewWorkflows && tab === "attention";
+  const dismiss = (item: BellNewsItem) =>
+    act(`news-${item.id}`, "dismiss", t("notifications.dismissFailed"), () => api.dismissNotification(item.id, true));
+
+  const clearNews = () =>
+    act("news", "clear", t("notifications.clearFailed"), () => api.clearSucceededNotifications(news.sequence));
+
+  const state = [
+    needsAction.total > 0 && t("notifications.attentionCount", { count: needsAction.total }),
+    hasUnread && t("notifications.hasUnread"),
+  ].filter(Boolean);
+  const label = [t("notifications.title"), ...state].join(", ");
+  const empty = needsAction.total + running.total + news.total === 0;
 
   return (
     <HeaderPopover
@@ -193,176 +161,128 @@ export function NotificationCenter({
         <Button
           variant="ghost"
           size="icon"
-          aria-label={t("notifications.title")}
-          title={
-            runningCount > 0
-              ? `${t("notifications.title")} · ${t("notifications.running", { count: runningCount })}`
-              : t("notifications.title")
-          }
+          aria-label={label}
+          title={label}
           className={cn(trayButtonClass, "relative")}
         >
-          <Bell className="h-4 w-4" />
-          {runningCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute bottom-2 right-2 h-2 w-2 rounded-full bg-info ring-2 ring-card motion-safe:animate-pulse sm:bottom-1 sm:right-1"
-            />
-          )}
-          {unreadCount > 0 && (
+          <BellIcon className="h-4 w-4" />
+          {needsAction.total > 0 ? (
             <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-3xs font-semibold leading-none text-primary-foreground ring-2 ring-card sm:-right-0.5 sm:-top-0.5">
-              {unreadCount > 99 ? "99+" : unreadCount}
+              {needsAction.total > 99 ? "99+" : needsAction.total}
             </span>
+          ) : (
+            hasUnread && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary ring-2 ring-card sm:right-0.5 sm:top-0.5" />
+            )
           )}
         </Button>
       }
       ariaLabel={t("notifications.title")}
     >
       <div className="flex min-h-0 w-[min(24rem,calc(100vw-1rem))] max-w-full flex-col">
-        <PopoverHeader
-          title={t("notifications.title")}
-          subtitle={
-            unreadCount > 0 ? t("notifications.itemCount", { count: unreadCount }) : t("notifications.nothingNew")
-          }
-          action={
-            tab === "updates" || !canViewWorkflows ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0 text-muted-foreground"
-                disabled={readOnly || clearing || clearableCount === 0}
-                onClick={() => void clearSucceeded()}
-              >
-                {clearing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                {t("notifications.clearSucceeded")}
-              </Button>
-            ) : undefined
-          }
-        />
-
-        {canViewWorkflows && runningCount > 0 && (
-          <button
-            type="button"
-            className="block w-full shrink-0 border-b bg-info-surface/40 px-3 py-2.5 text-left transition-colors hover:bg-info-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onClick={() => go(workflowsPath())}
-          >
-            <span className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium text-info-foreground">
-              <span className="flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5" />
-                {t("notifications.running", { count: runningCount })}
-              </span>
-              <ChevronRight className="h-3.5 w-3.5" />
-            </span>
-            {runningRun && <ActivityRunSummary run={runningRun} />}
-          </button>
-        )}
-
-        {canViewWorkflows && (
-          <div className="shrink-0 px-3 pt-2.5">
-            <div
-              role="tablist"
-              aria-label={t("notifications.title")}
-              className={segmentedListClassName("grid w-full grid-cols-2")}
-            >
-              <TabButton
-                selected={tab === "updates"}
-                label={t("notifications.updates")}
-                count={notificationCount}
-                onSelect={() => setTab("updates")}
-              />
-              <TabButton
-                selected={tab === "attention"}
-                label={t("workflowActivity.attention")}
-                count={attentionCount}
-                onSelect={() => setTab("attention")}
-              />
-            </div>
-          </div>
-        )}
-
-        <div role={canViewWorkflows ? "tabpanel" : undefined} className="app-scroll min-h-0 flex-1 overflow-auto p-1.5">
-          {showAttention ? (
-            attentionRuns.length === 0 ? (
-              <NotificationEmptyState
-                icon={<CheckCircle2 className="h-5 w-5" />}
-                text={t("notifications.attentionEmpty")}
+        <PopoverHeader title={t("notifications.title")} />
+        <div
+          ref={bodyRef}
+          tabIndex={-1}
+          className="app-scroll min-h-0 flex-1 space-y-1 overflow-auto p-1.5 focus:outline-none"
+        >
+          {empty &&
+            (!loaded && loadError !== null ? (
+              <FailureNotice
+                title={t("notifications.loadFailed")}
+                error={loadError}
+                onRetry={refresh}
+                className="border-0 bg-transparent"
               />
             ) : (
-              <ul className="space-y-0.5">
-                {attentionRuns.map((run) => (
-                  <li key={`attention-${run.id}`}>
-                    <button
-                      type="button"
-                      className="w-full rounded-md p-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
-                      onClick={() => go(attentionPath(run))}
-                    >
-                      <ActivityRunSummary run={run} />
-                      <AttentionReasons run={run} />
-                    </button>
-                  </li>
-                ))}
-                {attentionRuns.length < attentionCount && (
-                  <li className="px-2 pb-1 pt-2 text-xs text-muted-foreground">
-                    {t("notifications.moreInActivity", { count: attentionCount - attentionRuns.length })}
-                  </li>
-                )}
-              </ul>
-            )
-          ) : notifications.length === 0 ? (
-            <NotificationEmptyState icon={<Inbox className="h-5 w-5" />} text={t("notifications.empty")} />
-          ) : (
-            <ul className="space-y-0.5">
-              {notifications.map((notification) => (
-                <NotificationRow
-                  key={`notification-${notification.id}`}
-                  notification={notification}
-                  readOnly={readOnly}
-                  onOpen={() => {
-                    const path = notificationPath(notification);
-                    if (path) go(path);
-                  }}
-                  onDismiss={() => void dismiss(notification.id)}
-                />
+              <PanelState loading={!loaded} />
+            ))}
+          {needsAction.total > 0 && (
+            <PanelSection
+              title={t("notifications.needsAction")}
+              error={errors.needsAction}
+              action={
+                canViewWorkflows &&
+                needsAction.total > 1 &&
+                needsAction.items.some((entry) => canIgnoreRun(entry.run)) && (
+                  <SectionAction
+                    label={t("notifications.ignoreAll")}
+                    busy={busy.needsAction !== undefined}
+                    disabled={readOnly}
+                    onClick={() => void ignoreAll()}
+                  />
+                )
+              }
+            >
+              {needsAction.items.map((entry) => {
+                const key = `run-${entry.run.id}`;
+                return (
+                  <NeedsActionEntry
+                    key={key}
+                    entry={entry}
+                    readOnly={readOnly}
+                    busy={busy[key] as EntryAction | undefined}
+                    error={errors[key]}
+                    onOpen={opener(needsActionPath(entry, canView))}
+                    onAction={(action) => void settleRuns(entry, action)}
+                  />
+                );
+              })}
+              <MoreItems
+                count={needsAction.total - needsAction.items.length}
+                onOpen={canViewWorkflows ? opener(workflowsPath({ tab: "attention" })) : null}
+              />
+            </PanelSection>
+          )}
+          {running.total > 0 && (
+            <PanelSection title={t("notifications.running")}>
+              {running.items.map((entry) => (
+                <RunningEntry key={`run-${entry.run.id}`} entry={entry} onOpen={opener(runningPath(entry, canView))} />
               ))}
-            </ul>
+              <MoreItems
+                count={running.total - running.items.length}
+                onOpen={canViewWorkflows ? opener(workflowsPath()) : null}
+              />
+            </PanelSection>
+          )}
+          {news.total > 0 && (
+            <PanelSection
+              title={t("notifications.news")}
+              error={errors.news}
+              action={
+                <SectionAction
+                  label={t("notifications.clearAll")}
+                  busy={busy.news !== undefined}
+                  disabled={readOnly}
+                  onClick={() => void clearNews()}
+                />
+              }
+            >
+              {news.items.map((item) => {
+                const key = `news-${item.id}`;
+                return (
+                  <NewsEntry
+                    key={key}
+                    item={item}
+                    unread={highlighted.has(item.id)}
+                    readOnly={readOnly}
+                    busy={busy[key] !== undefined}
+                    error={errors[key]}
+                    onOpen={opener(newsPath(item, canView))}
+                    onDismiss={() => void dismiss(item)}
+                  />
+                );
+              })}
+              <MoreItems count={news.total - news.items.length} onOpen={null} />
+            </PanelSection>
           )}
         </div>
-
-        {!showAttention && notificationTotalPages > 1 && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground">
-            <span>{t("notifications.pageOf", { page: notificationPage, totalPages: notificationTotalPages })}</span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                disabled={notificationPage <= 1}
-                aria-label={t("collection.previousPage")}
-                title={t("collection.previousPage")}
-                onClick={() => setNotificationPage((page) => Math.max(1, page - 1))}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                disabled={notificationPage >= notificationTotalPages}
-                aria-label={t("collection.nextPage")}
-                title={t("collection.nextPage")}
-                onClick={() => setNotificationPage((page) => Math.min(notificationTotalPages, page + 1))}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        )}
-
         {canViewWorkflows && (
           <div className="shrink-0 border-t p-1.5">
             <button
               type="button"
-              className="flex h-9 w-full items-center justify-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
-              onClick={() => go(workflowsPath())}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:h-9"
+              onClick={opener(workflowsPath()) ?? undefined}
             >
               <Activity className="h-4 w-4" />
               {t("notifications.openActivity")}
@@ -374,192 +294,94 @@ export function NotificationCenter({
   );
 }
 
-function TabButton({
-  selected,
+function PanelSection({
+  title,
+  action,
+  error,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  error?: string;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="flex min-h-8 items-center justify-between gap-2 px-2">
+        <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+          {title}
+        </h3>
+        {action}
+      </div>
+      {error && (
+        <p role="alert" className="px-2 pb-1.5 text-xs text-error-foreground">
+          {error}
+        </p>
+      )}
+      <ul className="space-y-0.5">{children}</ul>
+    </section>
+  );
+}
+
+/** Acts on every entry of a section, from its heading. */
+function SectionAction({
   label,
-  count,
-  onSelect,
+  busy,
+  disabled,
+  onClick,
 }: {
-  selected: boolean;
   label: string;
-  count: number;
-  onSelect: () => void;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      className={segmentedItemClassName(selected, "min-w-0 justify-center px-2 text-xs")}
-      onClick={onSelect}
+    <Button
+      variant="ghost"
+      size="sm"
+      className="touch-target text-muted-foreground hover:text-foreground"
+      aria-busy={busy}
+      disabled={disabled || busy}
+      onClick={onClick}
     >
-      <span className="truncate">{label}</span>
-      {count > 0 && (
-        <span
-          className={cn(
-            "rounded-full px-1.5 text-3xs font-semibold leading-4 tabular-nums",
-            selected ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground",
-          )}
-        >
-          {count > 99 ? "99+" : count}
-        </span>
-      )}
-    </button>
+      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {label}
+    </Button>
   );
 }
 
-function NotificationEmptyState({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
-      <span className="grid h-10 w-10 place-items-center rounded-full bg-muted">{icon}</span>
-      {text}
-    </div>
-  );
-}
-
-function AttentionReasons({ run }: { run: WorkflowRun }) {
+function MoreItems({ count, onOpen }: { count: number; onOpen: (() => void) | null }) {
   const { t } = useTranslation();
-  const candidates = run.pendingCandidates + run.skippedNodeRuns + run.skippedJobs;
-  const metadata = run.pendingMetadata ?? 0;
-  if (candidates === 0 && metadata === 0) return null;
+  if (count <= 0) return null;
+  if (!onOpen) {
+    return <li className="px-2 py-1.5 text-xs text-muted-foreground">{t("notifications.moreItems", { count })}</li>;
+  }
   return (
-    <span className="mt-1.5 flex flex-wrap gap-1 pl-6">
-      {candidates > 0 && (
-        <Badge variant="warning" className="px-1.5 py-0 text-3xs">
-          {t("notifications.reviewItems", { count: candidates })}
-        </Badge>
-      )}
-      {metadata > 0 && (
-        <Badge variant="warning" className="px-1.5 py-0 text-3xs">
-          {t("notifications.metadataIssues", { count: metadata })}
-        </Badge>
-      )}
-    </span>
-  );
-}
-
-const toneChip = {
-  success: "bg-success-surface text-success-foreground",
-  error: "bg-error-surface text-error-foreground",
-  info: "bg-info-surface text-info-foreground",
-  neutral: "bg-muted text-muted-foreground",
-} as const;
-
-function NotificationRow({
-  notification,
-  readOnly,
-  onOpen,
-  onDismiss,
-}: {
-  notification: WorkflowNotification;
-  readOnly: boolean;
-  onOpen: () => void;
-  onDismiss: () => void;
-}) {
-  const { t } = useTranslation();
-  const { resolvedLocale } = useLocale();
-  const locale = intlLocaleFor(resolvedLocale);
-  const created = parseWorkflowTimestamp(notification.createdAt);
-  const tone =
-    notification.status === "succeeded"
-      ? "success"
-      : notification.status === "failed"
-        ? "error"
-        : notification.status === "queued" || notification.status === "running"
-          ? "info"
-          : "neutral";
-  const Icon =
-    notification.type === "availability_watch_ready" || notification.type === "subscription_release"
-      ? Bell
-      : notification.type === "remote_track"
-        ? GitBranchPlus
-        : notification.type === "metadata_onboarding"
-          ? ListChecks
-          : notification.status === "succeeded"
-            ? CheckCircle2
-            : Download;
-
-  return (
-    <li className="group flex items-start gap-1 rounded-md transition-colors hover:bg-muted">
+    <li>
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-start gap-3 rounded-md p-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="touch-target min-h-8 w-full rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
       >
-        <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", toneChip[tone])}>
-          <Icon className="h-4 w-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words font-medium">{notificationTitle(notification, t)}</span>
-          {notification.type === "metadata_onboarding" && (
-            <span className="block text-xs text-muted-foreground">
-              {t(notification.status === "succeeded" ? "metadataOnboarding.complete" : "metadataOnboarding.partial")}
-            </span>
-          )}
-          <span className="block truncate text-xs text-muted-foreground">
-            {t("notifications.workflowStatus", {
-              id: notification.workflowRunId,
-              status: notificationStatusLabel(notification.status, t),
-            })}
-          </span>
-        </span>
+        {t("notifications.moreInActivity", { count })}
       </button>
-      <div className="flex shrink-0 flex-col items-end gap-0.5 py-1.5 pr-1">
-        {created && (
-          <time
-            className="px-1 text-3xs tabular-nums text-muted-foreground"
-            dateTime={created.toISOString()}
-            title={formatTimestamp(created, locale)}
-          >
-            {formatRelativeTime(created, locale)}
-          </time>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 rounded-full text-muted-foreground/70 hover:text-foreground group-hover:text-muted-foreground"
-          aria-label={t("notifications.dismissFor", { workCode: notification.workCode })}
-          title={t("notifications.dismiss")}
-          disabled={readOnly}
-          onClick={onDismiss}
-        >
-          <X className="h-3.5 w-3.5" />
-        </Button>
-      </div>
     </li>
   );
 }
 
-function notificationTitle(notification: WorkflowNotification, t: TFunction) {
-  if (notification.type === "metadata_onboarding") {
-    return t(notification.status === "succeeded" ? "metadataOnboarding.succeeded" : "metadataOnboarding.attention");
-  }
-  if (notification.type === "availability_watch_ready") {
-    return t("notifications.availabilityReady", { workCode: notification.workCode });
-  }
-  if (notification.type === "subscription_release") {
-    return t("notifications.subscriptionRelease", { workCode: notification.workCode });
-  }
-  if (notification.type === "remote_track") {
-    return notification.status === "failed"
-      ? t("notifications.remoteTrackFailed", { workCode: notification.workCode })
-      : t("notifications.remoteTrackSucceeded", { workCode: notification.workCode });
-  }
-  return t("notifications.generic", { workCode: notification.workCode });
-}
-
-function notificationStatusLabel(status: string, t: TFunction) {
-  const key =
-    status === "queued"
-      ? "notifications.statusQueued"
-      : status === "running"
-        ? "notifications.statusRunning"
-        : status === "succeeded"
-          ? "notifications.statusSucceeded"
-          : status === "failed"
-            ? "notifications.statusFailed"
-            : status === "cancelled"
-              ? "notifications.statusCancelled"
-              : "notifications.statusUnknown";
-  return t(key);
+function PanelState({ loading }: { loading: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
+      {loading ? (
+        <Loader2 className="h-5 w-5 animate-spin" aria-label={t("common.loading")} />
+      ) : (
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-muted">
+          <Inbox className="h-5 w-5" />
+        </span>
+      )}
+      {!loading && t("notifications.empty")}
+    </div>
+  );
 }

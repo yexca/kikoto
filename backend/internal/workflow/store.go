@@ -61,7 +61,11 @@ func (s *Store) ListRuns(ctx context.Context, options ListRunsOptions) (RunsPage
 	queryArgs := append([]any{}, args...)
 	queryArgs = append(queryArgs, options.PageSize, (options.Page-1)*options.PageSize)
 	selectSQL := runSelectSQL(" AND review.user_id = " + strconv.FormatInt(options.ViewerUserID, 10))
-	rows, err := s.db.QueryContext(ctx, selectSQL+` FROM workflow_run AS run WHERE `+whereSQL+` ORDER BY run.created_at DESC, run.id DESC LIMIT ? OFFSET ?`, queryArgs...)
+	// The page is chosen first: SQLite works out every selected column of each
+	// row it sorts, also of those the limit leaves out.
+	const newestFirst = ` ORDER BY run.created_at DESC, run.id DESC`
+	rows, err := s.db.QueryContext(ctx, selectSQL+` FROM workflow_run AS run WHERE run.id IN (
+		SELECT run.id FROM workflow_run AS run WHERE `+whereSQL+newestFirst+` LIMIT ? OFFSET ?)`+newestFirst, queryArgs...)
 	if err != nil {
 		return RunsPage{}, err
 	}
@@ -69,7 +73,12 @@ func (s *Store) ListRuns(ctx context.Context, options ListRunsOptions) (RunsPage
 	if err != nil {
 		return RunsPage{}, err
 	}
-	return RunsPage{Runs: runs, Page: options.Page, PageSize: options.PageSize, Total: total, ViewTotals: viewTotals}, nil
+	page := RunsPage{Runs: runs, Page: options.Page, PageSize: options.PageSize, Total: total, ViewTotals: viewTotals}
+	if options.View == "attention" && total > 0 {
+		err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM workflow_run AS run WHERE "+baseWhereSQL+" AND "+dismissibleRunCondition(options.ViewerUserID), args...).
+			Scan(&page.Dismissible)
+	}
+	return page, err
 }
 
 func buildRunListConditions(options ListRunsOptions) (string, string, []any) {
@@ -338,6 +347,7 @@ func scanRun(row rowScanner) (RunRecord, error) {
 		&item.ProgressBytesCurrent, &item.ProgressBytesTotal, &item.ProgressBytesUnknownItems,
 		&item.CandidateCount, &item.PendingCandidates, &item.AcceptedCandidates, &item.RejectedCandidates,
 		&item.ReviewedAt, &reviewedByUserID, &definitionID, &triggerID, &item.PendingMetadata, &item.PendingFailedMetadata, &item.Subject,
+		&item.FailureCode, &item.FailureCount, &item.Retryable,
 	)
 	item.ReviewedByUserID, item.DefinitionID, item.TriggerID = sqlutil.Int64(reviewedByUserID), sqlutil.Int64(definitionID), sqlutil.Int64(triggerID)
 	return item, err
@@ -386,7 +396,8 @@ func runSelectSQL(reviewFilter string) string {
 		(SELECT COUNT(*) FROM workflow_candidate WHERE workflow_candidate.workflow_run_id = run.id AND workflow_candidate.status = 'rejected'),
 		COALESCE((SELECT review.reviewed_at FROM workflow_run_review AS review WHERE review.workflow_run_id = run.id AND review.status = 'reviewed'` + reviewFilter + ` ORDER BY review.reviewed_at DESC, review.id DESC LIMIT 1), ''),
 		(SELECT review.user_id FROM workflow_run_review AS review WHERE review.workflow_run_id = run.id AND review.status = 'reviewed'` + reviewFilter + ` ORDER BY review.reviewed_at DESC, review.id DESC LIMIT 1),
-		run.workflow_definition_id, run.trigger_id, ` + pendingMetadataSQL + `, ` + pendingFailedMetadataSQL + `, ` + runSubjectSQL
+		run.workflow_definition_id, run.trigger_id, ` + pendingMetadataSQL + `, ` + pendingFailedMetadataSQL + `, ` + runSubjectSQL + `,
+		CASE WHEN run.status IN ('partial', 'failed') THEN run.failure_code ELSE '' END, ` + failureCountSQL + `, ` + retryableRunSQL
 }
 
 // runSubjectSQL names the one work, circle, series, voice actor, or remote

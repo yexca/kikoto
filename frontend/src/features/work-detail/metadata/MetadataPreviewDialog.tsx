@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Loader2 } from "lucide-react";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -57,6 +58,8 @@ export function MetadataPreviewDialog({
   const [expected, setExpected] = useState<WorkMetadataPreviewValues | null>(null);
   const [selections, setSelections] = useState<MetadataPreviewSelections>({});
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [selectedSourceId, setSelectedSourceId] = useState<number | undefined>(undefined);
   const previewSources = sources.filter((source) => source.enabled && librarySourceProvidesMetadata(source));
@@ -64,6 +67,7 @@ export function MetadataPreviewDialog({
   useEffect(() => {
     if (!open) return;
     setLoading(true);
+    setLoadError(null);
     setPreview(null);
     setExpected(null);
     setSelections(Object.fromEntries(comparableFields.map((field) => [field, "current"])));
@@ -72,10 +76,10 @@ export function MetadataPreviewDialog({
         setPreview(result);
         setExpected(copyValues(result.current));
       },
-      onError: (error) => toast.notify(toastFromError(error, t("metadataEditor.previewFailed"))),
+      onError: setLoadError,
       onSettled: () => setLoading(false),
     });
-  }, [open, work.id, selectedSourceId, toast, t]);
+  }, [attempt, open, work.id, selectedSourceId]);
 
   if (!open) return null;
 
@@ -121,7 +125,9 @@ export function MetadataPreviewDialog({
         description={
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 font-mono text-xs">{work.primaryCode}</span>
-            <span className="truncate">{preview?.sourceName ?? t("metadataEditor.previewLoading")}</span>
+            <span className="truncate">
+              {preview?.sourceName ?? (loading ? t("metadataEditor.previewLoading") : "")}
+            </span>
           </span>
         }
         onClose={saving ? undefined : onClose}
@@ -155,6 +161,13 @@ export function MetadataPreviewDialog({
             <Loader2 className="h-4 w-4 animate-spin" />
             {t("metadataEditor.previewLoading")}
           </div>
+        )}
+        {loadError !== null && (
+          <FailureNotice
+            title={t("metadataEditor.previewFailed")}
+            error={loadError}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
         )}
         {preview && expected && (
           <>

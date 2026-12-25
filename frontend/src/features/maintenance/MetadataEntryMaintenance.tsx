@@ -1,11 +1,12 @@
 import { Inbox, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { CollectionPagination } from "@/components/collection/CollectionPagination";
-import { api, ApiError, type MetadataCircle, type MetadataTag } from "@/lib/api";
+import { api, type MetadataCircle, type MetadataTag } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 import { MaintenanceToolbar, useMaintenanceSearch, type MaintenanceToolbarSlots } from "./MaintenanceControls";
 import { MetadataTagDialog } from "./MetadataTagDialog";
@@ -38,13 +39,13 @@ export function MetadataEntryMaintenance({
   });
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refresh, setRefresh] = useState(0);
   const [managed, setManaged] = useState<MetadataTag | MetadataCircle | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [createFailed, setCreateFailed] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<unknown>(null);
   const reload = () => setRefresh((value) => value + 1);
   useEffect(() => {
     setLoading(true);
@@ -65,16 +66,16 @@ export function MetadataEntryMaintenance({
           }
           setResult(next);
           setLoaded(true);
-          setFailed(false);
+          setLoadError(null);
         },
-        onError: () => setFailed(true),
+        onError: setLoadError,
         onSettled: () => setLoading(false),
       },
     );
   }, [kind, page, pageSize, search.query, refresh]);
   const create = async () => {
     setBusy(true);
-    setCreateFailed(null);
+    setCreateError(null);
     try {
       const next = await api.createMetadataTag(name.trim());
       setCreating(false);
@@ -82,11 +83,7 @@ export function MetadataEntryMaintenance({
       setManaged(next);
       reload();
     } catch (error) {
-      setCreateFailed(
-        error instanceof ApiError && error.code === "metadata_tag_hidden"
-          ? "metadataEntries.hiddenNameConflict"
-          : "metadataEntries.saveFailed",
-      );
+      setCreateError(error);
     } finally {
       setBusy(false);
     }
@@ -129,16 +126,16 @@ export function MetadataEntryMaintenance({
           {t("metadataEntries.pendingWorks", { count: result.pendingWorkCount })}
         </p>
       )}
-      {(loaded || !failed) && pagination.totalPages > 1 && (
+      {(loaded || loadError === null) && pagination.totalPages > 1 && (
         <CollectionPagination {...pagination} placement="top" compactMobile compactTop />
       )}
-      {failed && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-          <span>{t("metadataEntries.loadFailed")}</span>
-          <Button variant="outline" size="sm" onClick={reload}>
-            {t("metadataEntries.retry")}
-          </Button>
-        </div>
+      {loadError !== null && (
+        <FailureNotice
+          size={loaded ? "line" : "area"}
+          title={t("metadataEntries.loadFailed")}
+          error={loadError}
+          onRetry={reload}
+        />
       )}
       <section className="min-w-0 border-b" aria-busy={loading}>
         {loading && !loaded ? (
@@ -154,7 +151,7 @@ export function MetadataEntryMaintenance({
                 <MetadataCircleTable circles={result.entries as MetadataCircle[]} onManage={setManaged} />
               )}
             </div>
-            {!result.entries.length && !failed && (
+            {!result.entries.length && loadError === null && (
               <div className="grid min-h-48 place-items-center px-6 py-10 text-center">
                 <div>
                   <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-muted text-muted-foreground">
@@ -208,10 +205,8 @@ export function MetadataEntryMaintenance({
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
-            {createFailed && (
-              <p role="alert" className="mt-2 text-sm text-destructive">
-                {t(createFailed)}
-              </p>
+            {createError !== null && (
+              <FailureNotice className="mt-3" size="line" title={t("metadataEntries.saveFailed")} error={createError} />
             )}
           </DialogBody>
           <DialogFooter>

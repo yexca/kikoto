@@ -89,6 +89,7 @@ export function useFolderEditWorkspace({
   );
   const [resources, setResources] = useState<FolderEditResource[]>([currentResource]);
   const [sourcesStatus, setSourcesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [sourcesError, setSourcesError] = useState<unknown>(null);
   const [sourcesAttempt, setSourcesAttempt] = useState(0);
   const { files, setFiles, selection, setSelection, setSelected, loadResource, readyFiles } = useFolderWorkspaceFiles();
   const [activeId, setActiveId] = useState(CURRENT_FOLDER_RESOURCE);
@@ -143,7 +144,10 @@ export function useFolderEditWorkspace({
         setActiveId(remote.id);
         void loadResource(remote);
       },
-      onError: () => setSourcesStatus("error"),
+      onError: (error) => {
+        setSourcesError(error);
+        setSourcesStatus("error");
+      },
     });
   }, [loadResource, sourcesAttempt, target]);
 
@@ -319,6 +323,7 @@ export function useFolderEditWorkspace({
     demo,
     resources,
     sourcesStatus,
+    sourcesError,
     retrySources: () => setSourcesAttempt((value) => value + 1),
     remoteCheck: localOnly ? undefined : { checking: remoteCheck === "checking", check: () => void checkRemote() },
     localOnly,
@@ -339,7 +344,7 @@ export function useFolderEditWorkspace({
     addCount: currentPlan?.summary.add ?? 0,
     removeCount: request.removeLocationIds.length,
     conflictCount: currentPlan?.summary.conflict ?? 0,
-    planFailed: needsPlan && planRequest.failed && !planCurrent,
+    planError: needsPlan && !planCurrent ? planRequest.error : null,
     retryPlan: planRequest.retry,
     applying,
     arrange: folderWorkspaceArrange({

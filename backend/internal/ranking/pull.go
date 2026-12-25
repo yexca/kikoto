@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/textvalue"
 	"github.com/yexca/kikoto/backend/internal/workflow"
@@ -29,7 +30,7 @@ var (
 	ErrNothingToPull = errors.New("no enabled ranking to refresh")
 	// ErrSourceUnavailable marks a remote list whose source is disabled,
 	// removed, or no longer compatible; its last snapshot stays readable.
-	ErrSourceUnavailable = errors.New("remote source is unavailable")
+	ErrSourceUnavailable = workflow.NewCodedFailure(workflow.FailureSourceMisconfigured, "remote source is unavailable")
 )
 
 // Target is what one pull run covers: every DLsite list, or the lists of one
@@ -193,6 +194,11 @@ func (s *Store) RequestPulls(ctx context.Context, listIDs []int64, requestedBy i
 			}
 			continue
 		}
+		if err != nil {
+			if err := workflow.FollowRequestedRun(ctx, s.db, run.RunID); err != nil {
+				return nil, err
+			}
+		}
 		runs = append(runs, run)
 	}
 	s.PlanDispatch(ctx)
@@ -337,6 +343,8 @@ func (s *Store) RunPull(ctx context.Context, lease workflow.JobLease, payloadJSO
 type recordedTasks struct {
 	outcomes []Outcome
 	failures []string
+	// causes is why the variants without a snapshot failed.
+	causes workflow.FailureTally
 	// schedulesSettled is false when a list's next pull could not be written.
 	schedulesSettled bool
 }
@@ -359,6 +367,7 @@ func (s *Store) recordTasks(ctx context.Context, runID int64, lists []List, task
 			recorded.failures = append(recorded.failures, fmt.Sprintf("%s: %s", variantLabel(task.list, task.variant), err.Error()))
 			slog.Warn("ranking snapshot could not be recorded", "list_id", task.list.ID, "variant_id", task.variant.ID, "error", err)
 		}
+		recorded.causes.Add(runfailure.Classify(task.err))
 		status := pullFailureStatus(task.err)
 		recorded.outcomes = append(recorded.outcomes, task.outcome(status))
 		failedByList[task.list.ID] = append(failedByList[task.list.ID], task)
@@ -410,6 +419,7 @@ func (s *Store) finishPull(ctx context.Context, lease workflow.JobLease, nodeIDs
 	}
 	_, err := s.workflows.FinishJob(ctx, lease, workflow.JobResult{
 		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "\n"), TriggerError: "Ranking pull completed with some failures",
+		FailureCode: record.causes.Code(len(result.Failures)),
 		Nodes: []workflow.NodeResult{
 			node(pullNodeID, map[string]any{"variants": len(result.Lists), "failed": len(pullFailures)}, pullFailures, len(result.Lists)-len(pullFailures)),
 			node(recordNodeID, map[string]any{"recorded": succeeded, "changed": changed, "lists": result.Lists}, record.failures, succeeded),
@@ -442,7 +452,7 @@ func (s *Store) failBeforeClaim(ctx context.Context, lease workflow.JobLease, me
 		SET checkpoint_json = json_set(checkpoint_json, '$.rankingScheduleSettled', 1) WHERE id = ? AND status = 'running'`, lease.JobID); settleErr != nil {
 		slog.Warn("ranking pull without lists could not be marked settled", "job_id", lease.JobID, "error", settleErr)
 	}
-	workflow.LogWriteError(ctx, slog.LevelError, "fail workflow job", s.workflows.FailJob(ctx, lease, message), leaseLogAttrs(lease)...)
+	workflow.LogWriteError(ctx, slog.LevelError, "fail workflow job", s.workflows.FailJob(ctx, lease, message, runfailure.Classify(runErr)), leaseLogAttrs(lease)...)
 	s.PlanDispatch(ctx)
 	return runErr
 }

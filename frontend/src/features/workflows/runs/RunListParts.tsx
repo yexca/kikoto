@@ -1,5 +1,5 @@
-import { Check, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -9,14 +9,16 @@ import type { WorkflowRun } from "@/lib/api";
 import { openMetadataIssues } from "@/lib/metadataMaintenance";
 import { cn } from "@/lib/tailwindClassNames";
 
+import { runFailureReason } from "../runFailure";
+
 const searchDelayMs = 300;
 
 /**
- * Whether a run that needs attention can be marked reviewed. Products reported
+ * Whether a run that needs attention can be dismissed. Products reported
  * as not found may stay pending, as for a delisted work; candidates and
  * retryable metadata failures must be resolved first.
  */
-export function canAcknowledgeRun(run: WorkflowRun) {
+export function canDismissRun(run: WorkflowRun) {
   return (
     (run.status === "failed" || run.status === "partial" || (run.pendingMetadata ?? 0) > 0) &&
     run.pendingCandidates === 0 &&
@@ -24,66 +26,56 @@ export function canAcknowledgeRun(run: WorkflowRun) {
   );
 }
 
-/** One run in a list: its summary opens it; a run with metadata issues or one to review shows those actions. */
+/**
+ * One run in a list: its summary, with why it failed, opens it. Its actions
+ * sit beside the summary where the list is wide, and under it elsewhere.
+ */
 export function RunListItem({
   run,
   selected,
   onSelect,
   canSyncMetadata,
-  acknowledge,
+  explained = false,
+  actions,
 }: {
   run: WorkflowRun;
   selected: boolean;
   onSelect: (run: WorkflowRun) => void;
   canSyncMetadata: boolean;
-  /** Offered in Needs attention; `busy` is the run being marked, if any. */
-  acknowledge?: { busy: number | null; onAcknowledge: (run: WorkflowRun) => void };
+  /** Says why the run waits, also when the reason of a failure is not known. */
+  explained?: boolean;
+  /** What else the list offers for the run, after its metadata issues. */
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const pendingMetadata = run.pendingMetadata ?? 0;
-  const acknowledgeable = Boolean(acknowledge) && canAcknowledgeRun(run);
+  const opensIssues = pendingMetadata > 0 && canSyncMetadata;
+  const waits = [
+    explained && run.pendingCandidates > 0 && t("runFailure.review", { count: run.pendingCandidates }),
+    pendingMetadata > 0 && t("workflowActivity.metadataCount", { count: pendingMetadata }),
+  ].filter(Boolean);
+  const reason = runFailureReason(run, t) || (explained && waits.length === 0 ? t("runFailure.seeDetails") : "");
   return (
-    <li className="relative">
-      <button
-        aria-current={selected ? "true" : undefined}
-        className={cn(
-          "w-full px-3 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/70",
-          selected && "bg-primary/10 hover:bg-primary/10",
+    <li className={cn("@container/run relative", selected && "bg-primary/10")}>
+      <div className="flex flex-col @xl/run:flex-row @xl/run:items-center">
+        <button
+          aria-current={selected ? "true" : undefined}
+          className="min-w-0 flex-1 px-3 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/70"
+          onClick={() => onSelect(run)}
+        >
+          <ActivityRunSummary run={run} reason={[reason, ...waits].filter(Boolean).join(" · ")} />
+        </button>
+        {(opensIssues || actions) && (
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pl-9 empty:hidden @xl/run:shrink-0 @xl/run:justify-end @xl/run:py-3 @xl/run:pl-0">
+            {opensIssues && (
+              <Button size="sm" variant="outline" onClick={() => openMetadataIssues(run.id)}>
+                {t("metadataIssues.openIssues")}
+              </Button>
+            )}
+            {actions}
+          </div>
         )}
-        onClick={() => onSelect(run)}
-      >
-        <ActivityRunSummary run={run} />
-      </button>
-      {(pendingMetadata > 0 || acknowledgeable) && (
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pl-9">
-          {pendingMetadata > 0 && (
-            <span className="text-xs text-warning-foreground">
-              {t("workflowActivity.metadataCount", { count: pendingMetadata })}
-            </span>
-          )}
-          {pendingMetadata > 0 && canSyncMetadata && (
-            <Button size="sm" variant="outline" className="h-8" onClick={() => openMetadataIssues(run.id)}>
-              {t("metadataIssues.openIssues")}
-            </Button>
-          )}
-          {acknowledge && acknowledgeable && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="-ml-2 h-8"
-              disabled={acknowledge.busy !== null}
-              onClick={() => acknowledge.onAcknowledge(run)}
-            >
-              {acknowledge.busy === run.id ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Check className="h-3.5 w-3.5" />
-              )}
-              {t("workflowActivity.acknowledge")}
-            </Button>
-          )}
-        </div>
-      )}
+      </div>
     </li>
   );
 }

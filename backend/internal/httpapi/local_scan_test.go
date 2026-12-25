@@ -1256,7 +1256,7 @@ func TestLocalScanRequestJoinsActiveCompleteScan(t *testing.T) {
 		t.Fatal("watcher changes joined a complete scan")
 	}
 
-	if err := server.failClaimedWorkflowJob(ctx, running, "example failure"); err != nil {
+	if err := server.failClaimedWorkflowJob(ctx, running, "example failure", ""); err != nil {
 		t.Fatal(err)
 	}
 	var triggerError string

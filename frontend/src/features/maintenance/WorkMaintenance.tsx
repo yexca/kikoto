@@ -14,6 +14,7 @@ import {
 import { useEffect, useId, useMemo, useState, type MouseEvent, type MouseEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toastFromError, useToast } from "@/components/ui/toast";
@@ -115,7 +116,7 @@ export function WorkMaintenance({
   const [result, setResult] = useState<MaintenanceWorkPage>({ works: [], page: 1, pageSize: 25, total: 0 });
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedWorkIds, setSelectedWorkIds] = useState<Set<number>>(() => new Set());
   const [inspectedWorkId, setInspectedWorkId] = useState<number | null>(null);
@@ -161,16 +162,16 @@ export function WorkMaintenance({
         }
         setResult(next);
         setHasLoaded(true);
-        setLoadError("");
+        setLoadError(null);
         const present = new Set(
           next.works.filter((work) => canManageSources || canRetryMetadata(work)).map((work) => work.id),
         );
         setSelectedWorkIds((current) => new Set([...current].filter((id) => present.has(id))));
       },
-      onError: () => setLoadError(t("errors.unavailable")),
+      onError: setLoadError,
       onSettled: () => setLoading(false),
     });
-  }, [page, pageSize, query, reason, runId, refreshKey, preferenceRevision, listRevision, canManageSources, t]);
+  }, [page, pageSize, query, reason, runId, refreshKey, preferenceRevision, listRevision, canManageSources]);
 
   const pageWorkIds = useMemo(
     () => result.works.filter((work) => canManageSources || canRetryMetadata(work)).map((work) => work.id),
@@ -194,6 +195,7 @@ export function WorkMaintenance({
     setRefreshKey((current) => current + 1);
     onChanged?.();
   };
+  const controlsDisabled = readOnly || loadError !== null || loading;
   const retryMetadata = async (ids: number[], sourceId?: number) => {
     if (!canSyncMetadata || readOnly || retrying || loading || ids.length === 0) return;
     setRetrying(true);
@@ -203,8 +205,8 @@ export function WorkMaintenance({
       setNotice(t("metadataIssues.retryResult", response));
       setSelectedWorkIds(new Set());
       reload();
-    } catch {
-      setNotice(t("metadataIssues.retryFailed"));
+    } catch (error) {
+      toast.notify(toastFromError(error, t("failure.retryQueue")));
     } finally {
       setRetrying(false);
     }
@@ -218,8 +220,8 @@ export function WorkMaintenance({
       setNotice(t("metadataIssues.dismissResult", response));
       setSelectedWorkIds(new Set());
       reload();
-    } catch {
-      setNotice(t("metadataIssues.dismissFailed"));
+    } catch (error) {
+      toast.notify(toastFromError(error, t("failure.dismissIssues")));
     } finally {
       setDismissing(false);
     }
@@ -254,7 +256,7 @@ export function WorkMaintenance({
   };
 
   const checkSources = async (workIds: number[]) => {
-    if (workIds.length === 0 || !canManageSources || readOnly || !!loadError || loading || checking || deleting) return;
+    if (workIds.length === 0 || !canManageSources || controlsDisabled || checking || deleting) return;
     setCheckingWorkIds(new Set(workIds));
     try {
       const response = await api.checkUnlinkedWorkSources(workIds);
@@ -264,15 +266,13 @@ export function WorkMaintenance({
         return next;
       });
       if (response.queued > 0) {
-        toast.success(
-          `Source check #${response.runId} queued for ${response.queued} ${response.queued === 1 ? "work" : "works"}.`,
-        );
+        toast.success(t("failure.sourceCheckQueued", { run: response.runId, works: response.queued }));
       } else {
-        toast.warning(t("errors.unavailable"));
+        toast.warning(t("failure.sourceCheckNone"));
         reload();
       }
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.sourceCheckStart")));
     } finally {
       setCheckingWorkIds(new Set());
     }
@@ -294,28 +294,20 @@ export function WorkMaintenance({
       const nextPage = pageAfterUnlinkedDelete(page, result.total, pageSize, response.deletedFamilyCount);
       setPendingDelete(null);
       setSelectedWorkIds(new Set());
-      if (response.deletedFamilyCount > 0) {
-        toast.success(
-          `Deleted local information for ${response.deletedFamilyCount} ${response.deletedFamilyCount === 1 ? "work family" : "work families"}.`,
-        );
-      }
       if (response.skipped.length > 0) {
-        toast.warning(
-          `${response.skipped.length} ${response.skipped.length === 1 ? "work was" : "works were"} skipped because source state changed.`,
-        );
+        toast.warning(t("failure.deleteInfoSkipped", { works: response.skipped.length }));
       }
       if (nextPage !== page) {
         setPage(nextPage);
         onChanged?.();
       } else reload();
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.deleteInfo")));
     } finally {
       setDeleting(false);
     }
   };
 
-  const controlsDisabled = readOnly || !!loadError || loading;
   const paginationProps = {
     page,
     pageSize,
@@ -433,7 +425,7 @@ export function WorkMaintenance({
             </WorkSelectionBar>
           ) : (
             // A single page needs no pager; the filter and tab already count the works.
-            (hasLoaded || !loadError) &&
+            (hasLoaded || loadError === null) &&
             totalPages > 1 && <WorkCollectionPagination {...paginationProps} placement="top" compactMobile compactTop />
           )}
           <section id="metadata-records" aria-label={t("workMaintenance.title")} className="min-w-0 border-b">
@@ -450,18 +442,14 @@ export function WorkMaintenance({
                 {notice}
               </p>
             )}
-            {loadError && hasLoaded && (
-              <div
-                className="mb-2 flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md border border-error-border bg-error-surface px-4 py-2"
-                role="alert"
-              >
-                <span className="text-sm text-error-foreground">
-                  {loadError} {t("unlinked.existingResultsShown")}
-                </span>
-                <Button size="sm" variant="outline" onClick={reload}>
-                  {t("common.retry")}
-                </Button>
-              </div>
+            {loadError !== null && hasLoaded && (
+              <FailureNotice
+                className="mb-2"
+                size="line"
+                title={t("failure.works")}
+                error={loadError}
+                onRetry={reload}
+              />
             )}
             <div className="min-h-72">
               <table
@@ -492,18 +480,16 @@ export function WorkMaintenance({
                     </th>
                   </tr>
                 </thead>
-                {!hasLoaded && loadError ? (
+                {!hasLoaded && loadError !== null ? (
                   <tbody>
                     <tr>
                       <td colSpan={columnCount}>
-                        <div className="grid min-h-48 place-items-center px-4 py-10 text-center" role="alert">
-                          <div>
-                            <p className="text-sm text-error-foreground">{loadError}</p>
-                            <Button className="mt-4" size="sm" variant="outline" onClick={reload}>
-                              {t("common.retry")}
-                            </Button>
-                          </div>
-                        </div>
+                        <FailureNotice
+                          className="border-0"
+                          title={t("failure.works")}
+                          error={loadError}
+                          onRetry={reload}
+                        />
                       </td>
                     </tr>
                   </tbody>

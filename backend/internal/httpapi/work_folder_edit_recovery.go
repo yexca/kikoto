@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -143,4 +144,36 @@ func (e *workFolderEditExecution) recoverPublishedItem(ctx context.Context, inde
 		return false, fmt.Errorf("%s changed after publication; review the edit again", relative)
 	}
 	return true, nil
+}
+
+// removeStaging deletes the run's staging directory, which holds only what
+// this run collected and the files a successful edit removed.
+func (e *workFolderEditExecution) removeStaging() {
+	if e.stagingAbs == "" {
+		return
+	}
+	if _, err := validateFetchStagingPath(e.server.cfg.DataRoot, filepath.Dir(e.stagingAbs)); err != nil {
+		slog.Warn("remove work folder edit staging", "run_id", e.job.RunID, "error", err)
+		return
+	}
+	if err := os.RemoveAll(filepath.Dir(e.stagingAbs)); err != nil {
+		slog.Warn("remove work folder edit staging", "run_id", e.job.RunID, "error", err)
+	}
+}
+
+// discardStaging puts lifted and removed files back and deletes what the run
+// collected. A moved or removed file that could not go back keeps the staging
+// folder, so it is never deleted; it returns how many such files there are.
+func (e *workFolderEditExecution) discardStaging(ctx context.Context) int {
+	kept := e.putBackLiftedMoves(ctx) + e.putBackRemovals(ctx)
+	if kept == 0 {
+		e.removeStaging()
+		return 0
+	}
+	for index, item := range e.payload.Items {
+		if workFolderEditItemAdds(item) {
+			_ = os.Remove(e.stagedPath(index))
+		}
+	}
+	return kept
 }

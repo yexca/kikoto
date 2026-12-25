@@ -179,7 +179,7 @@ func TestFailJobFailsEveryUnfinishedNode(t *testing.T) {
 	t.Parallel()
 	inFinishTx(t, openWorkflowTestDB(t), func(ctx context.Context, tx *sql.Tx) {
 		lease, _ := insertRunningJobTx(ctx, t, tx)
-		if settled, err := FailJobTx(ctx, tx, lease, "example failure"); err != nil || !settled {
+		if settled, err := FailJobTx(ctx, tx, lease, "example failure", FailureSourceUnreachable); err != nil || !settled {
 			t.Fatalf("fail = %t, %v", settled, err)
 		}
 		want := [5]string{

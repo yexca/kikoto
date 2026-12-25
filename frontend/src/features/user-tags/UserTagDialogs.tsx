@@ -2,6 +2,7 @@ import { Check, Loader2, Search } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { maxUserTagNameLength } from "@/components/userTagEditorModel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -106,7 +107,7 @@ export function MergeUserTagDialog({
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [candidates, setCandidates] = useState<ManagedUserTag[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [target, setTarget] = useState<ManagedUserTag | null>(null);
 
@@ -116,12 +117,12 @@ export function MergeUserTagDialog({
   }, [query]);
 
   useEffect(() => {
-    setFailed(false);
+    setLoadError(null);
     return startLoad(
       (signal) => userTagsApi.list({ scope, query: debouncedQuery, page: 1, pageSize: USER_TAG_PAGE_SIZE }, signal),
       {
         onSuccess: (result) => setCandidates(mergeTargetCandidates(result.tags, source)),
-        onError: () => setFailed(true),
+        onError: setLoadError,
       },
     );
   }, [debouncedQuery, reloadToken, scope, source]);
@@ -151,13 +152,13 @@ export function MergeUserTagDialog({
         </div>
         <fieldset className="min-w-0">
           <legend className="mb-1.5 text-sm font-medium">{t("personal.tags.mergeTarget")}</legend>
-          {failed ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground">
-              <span>{t("personal.tags.mergeTargetsFailed")}</span>
-              <Button size="sm" variant="outline" onClick={() => setReloadToken((value) => value + 1)}>
-                {t("common.retry")}
-              </Button>
-            </div>
+          {loadError !== null ? (
+            <FailureNotice
+              size="line"
+              title={t("personal.tags.mergeTargetsFailed")}
+              error={loadError}
+              onRetry={() => setReloadToken((value) => value + 1)}
+            />
           ) : candidates === null ? (
             <div className="grid place-items-center py-6 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" aria-label={t("common.loading")} />

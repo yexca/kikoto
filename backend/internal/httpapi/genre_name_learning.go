@@ -115,17 +115,17 @@ func (s *Server) queueGenreNameLearning(ctx context.Context, reason string) {
 func (s *Server) executeGenreNameLearningJob(ctx context.Context, job workflowJobRecord) error {
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	languages := metasync.GenreNameLearningLanguages(s.learnedMetadataLanguages(ctx))
 	pending, err := metasync.PendingGenreNames(ctx, s.db, languages)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if err := s.startGenreNameLearning(ctx, job, nodeIDs, languages, pending); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	lastCheckpoint := time.Now()
@@ -140,7 +140,7 @@ func (s *Server) executeGenreNameLearningJob(ctx context.Context, job workflowJo
 	}
 	result, err := s.newDLsiteMetadataSyncer(ctx).LearnGenreNames(ctx, languages, report)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	status := "succeeded"
@@ -177,7 +177,7 @@ func (s *Server) startGenreNameLearning(ctx context.Context, job workflowJobReco
 func (s *Server) finishGenreNameLearningJob(ctx context.Context, job workflowJobRecord, learnNodeID int64, status string, pending int, result metasync.GenreNameLearningResult) error {
 	done := max(0, pending-result.Remaining)
 	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
-		Status: status, ErrorMessage: strings.Join(result.Failures, "\n"),
+		Status: status, ErrorMessage: strings.Join(result.Failures, "\n"), FailureCode: result.Causes.Code(result.Failed),
 		Nodes:    []workflow.NodeResult{{NodeRunID: learnNodeID, Output: result}},
 		Progress: &workflow.JobProgress{Current: done, Total: pending}, Checkpoint: completedJobCheckpoint(result, done, pending), Summary: result,
 	}, func(tx *sql.Tx) error {

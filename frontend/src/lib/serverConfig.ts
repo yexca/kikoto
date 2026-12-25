@@ -31,23 +31,31 @@ export function isIOSApp() {
   return Capacitor.getPlatform() === "ios";
 }
 
+/** A server address the viewer has to correct before anything is requested from it. */
+export class ServerAddressError extends Error {}
+
 export function normalizeServerURL(value: string) {
   let next = value.trim();
-  if (!next) throw new Error("Server address is required.");
+  if (!next) throw new ServerAddressError("Server address is required.");
 
   const explicitProtocol = /^([a-z][a-z\d+.-]*):\/\//i.exec(next)?.[1].toLowerCase();
   if (explicitProtocol && explicitProtocol !== "http" && explicitProtocol !== "https") {
-    throw new Error("Server address must use http or https.");
+    throw new ServerAddressError("Server address must use http or https.");
   }
   if (!explicitProtocol) {
     next = `http://${next}`;
   }
-  const parsed = new URL(next);
+  let parsed: URL;
+  try {
+    parsed = new URL(next);
+  } catch {
+    throw new ServerAddressError("Server address is not a valid address.");
+  }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Server address must use http or https.");
+    throw new ServerAddressError("Server address must use http or https.");
   }
   if (parsed.username || parsed.password) {
-    throw new Error("Server address must not contain credentials.");
+    throw new ServerAddressError("Server address must not contain credentials.");
   }
   parsed.pathname = parsed.pathname.replace(/\/+$/, "");
   parsed.search = "";

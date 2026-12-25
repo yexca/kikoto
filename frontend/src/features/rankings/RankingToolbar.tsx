@@ -43,7 +43,7 @@ export function RankingToolbar({
   banner: ReactNode;
 }) {
   return (
-    <div className="sticky top-[calc(var(--header-height)+var(--safe-area-top))] z-20 -mx-1 space-y-2 border-b bg-background/95 px-1 pb-2 pt-1 backdrop-blur lg:top-[var(--header-height)]">
+    <div className="sticky top-[calc(var(--header-height)+var(--safe-area-top)+var(--status-bar-height,0px))] z-20 -mx-1 space-y-2 border-b bg-background/95 px-1 pb-2 pt-1 backdrop-blur lg:top-[calc(var(--header-height)+var(--status-bar-height,0px))]">
       <div className="flex items-center gap-2">
         {chooser}
         <div className="flex shrink-0 items-center gap-0.5">{tools}</div>

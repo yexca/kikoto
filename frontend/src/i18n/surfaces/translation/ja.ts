@@ -235,7 +235,6 @@ export const translationJapanese = {
       stopped: "停止 {{count}} 件",
     },
     cancel: "キャンセル",
-    cancelled: "翻訳をキャンセルしました。",
     cancelFailed: "翻訳をキャンセルできませんでした。",
     activity: "実行を表示",
     refresh: "更新",

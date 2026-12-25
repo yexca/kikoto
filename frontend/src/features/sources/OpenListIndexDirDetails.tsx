@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, FolderSearch, Loader2, RefreshCw } from "luc
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -224,10 +225,10 @@ function OpenListIndexWorks({ sourceId, path, revision }: { sourceId: number; pa
   const { resolvedLocale } = useLocale();
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<OpenListIndexWorksPage | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    setFailed(false);
+    setLoadError(null);
     return startLoad(
       (signal) => api.getOpenListIndexWorks(sourceId, path, page, OPENLIST_INDEX_WORKS_PAGE_SIZE, signal),
       {
@@ -238,7 +239,7 @@ function OpenListIndexWorks({ sourceId, path, revision }: { sourceId: number; pa
           if (page > last) setPage(last);
           else setResult(next);
         },
-        onError: () => setFailed(true),
+        onError: setLoadError,
       },
     );
   }, [sourceId, path, page, revision, attempt]);
@@ -250,15 +251,15 @@ function OpenListIndexWorks({ sourceId, path, revision }: { sourceId: number; pa
         {t("openListIndex.worksHeading")}
         {result && result.total > 0 && <span className="ml-1.5 tabular-nums">{result.total}</span>}
       </h5>
-      {failed && (
-        <div role="alert" className="flex items-center justify-between gap-2 text-xs text-error-foreground">
-          <span>{t("openListIndex.worksLoadFailed")}</span>
-          <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>
-            {t("common.retry")}
-          </Button>
-        </div>
+      {loadError !== null && (
+        <FailureNotice
+          size="line"
+          title={t("openListIndex.worksLoadFailed")}
+          error={loadError}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
       )}
-      {result === null && !failed ? (
+      {result === null && loadError === null ? (
         <p className="text-xs text-muted-foreground">{t("common.loading")}</p>
       ) : result && result.works.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t("openListIndex.noWorksHere")}</p>

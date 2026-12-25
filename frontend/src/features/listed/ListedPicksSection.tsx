@@ -112,7 +112,7 @@ export function ListedPicksSection({
       />
       <ListedSectionState
         loading={loading}
-        error={picks ? null : error}
+        error={error}
         empty={items.length === 0}
         emptyText={t("subscriptions.listed.picks.empty")}
         onRetry={retry}

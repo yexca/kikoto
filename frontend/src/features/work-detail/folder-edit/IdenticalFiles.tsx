@@ -2,6 +2,7 @@ import { CopyCheck, Loader2, Lock, LocateFixed, Search, ShieldCheck, Timer, Tras
 import { useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { baseName } from "@/features/work-detail/folder-edit/folderEditLayout";
@@ -156,12 +157,7 @@ export function IdenticalFilesStatus({
   }
   if (check.status === "error") {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs" role="alert">
-        <span className="text-muted-foreground">{t("fileWorkspace.identical.failed")}</span>
-        <Button variant="outline" size="sm" className="h-7 px-2" onClick={onRetry}>
-          {t("folderEdit.retry")}
-        </Button>
-      </div>
+      <FailureNotice size="line" title={t("fileWorkspace.identical.failed")} error={check.error} onRetry={onRetry} />
     );
   }
   if (count === 0) {

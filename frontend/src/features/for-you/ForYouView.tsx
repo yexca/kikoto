@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import {
@@ -89,6 +90,7 @@ function ForYouDraws({
     writeForYouColumnPreference(storageScope, column);
   };
   const sideBySide = cardLayout === "row";
+  const hasItems = FOR_YOU_COLUMNS.some((column) => forYou.columns[column].items.length > 0);
 
   const open = (column: ForYouColumn, item: ForYouItem, rank: number) => {
     // Demo draws are samples and record nothing.
@@ -119,16 +121,23 @@ function ForYouDraws({
         <ForYouTemperaturePicker value={forYou.temperature} onChange={(item) => void forYou.changeTemperature(item)} />
         {toolbar && <div className="ml-auto flex shrink-0 items-center gap-1">{toolbar}</div>}
       </div>
-      {forYou.status === "failed" || forYou.status === "preparing" ? (
+      {forYou.status === "failed" && (
+        <FailureNotice
+          size={hasItems ? "line" : "area"}
+          title={t("subscriptions.forYou.failed")}
+          error={forYou.error}
+          retrying={FOR_YOU_COLUMNS.some((column) => forYou.columns[column].drawing)}
+          onRetry={() => void forYou.drawAll()}
+        />
+      )}
+      {forYou.status === "preparing" ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border bg-card px-4 py-10 text-center text-sm">
-          <p className="text-muted-foreground">
-            {forYou.status === "preparing" ? t("subscriptions.forYou.preparing") : t("subscriptions.forYou.failed")}
-          </p>
+          <p className="text-muted-foreground">{t("subscriptions.forYou.preparing")}</p>
           <Button variant="outline" size="sm" onClick={() => void forYou.drawAll()}>
             {t("common.retry")}
           </Button>
         </div>
-      ) : (
+      ) : forYou.status === "failed" && !hasItems ? null : (
         <>
           {/* Below the three-column width one column shows at a time; its tab
               names it, so the column heading gives way to this row. */}
@@ -172,6 +181,8 @@ function ForYouDraws({
                 key={column}
                 column={column}
                 state={forYou.columns[column]}
+                // A failed draw of every column is reported once above them.
+                showFailure={forYou.status !== "failed"}
                 className={shown === column ? undefined : "hidden @5xl:block"}
                 cardLayout={cardLayout}
                 listClassName={sideBySide ? sideBySideListClassName : undefined}
@@ -191,6 +202,7 @@ function ForYouDraws({
 function ForYouColumnSection({
   column,
   state,
+  showFailure,
   className,
   cardLayout,
   listClassName,
@@ -201,6 +213,7 @@ function ForYouColumnSection({
 }: {
   column: ForYouColumn;
   state: ForYouColumnState;
+  showFailure: boolean;
   className?: string;
   cardLayout: CompactWorkCardLayout | null;
   listClassName?: string;
@@ -224,6 +237,15 @@ function ForYouColumnSection({
         title={title}
         action={<DrawAgainButton column={column} drawing={state.drawing} onClick={onDrawAgain} />}
       />
+      {state.failed && showFailure && (
+        <FailureNotice
+          className={state.items.length > 0 ? "mb-3" : undefined}
+          size="line"
+          title={t("subscriptions.forYou.columnFailed")}
+          error={state.error}
+          onRetry={onDrawAgain}
+        />
+      )}
       {loading ? (
         <div className={cn(workCollectionClassName(), listClassName)} aria-hidden="true">
           {Array.from({ length: 3 }, (_, index) => (
@@ -233,19 +255,14 @@ function ForYouColumnSection({
             </div>
           ))}
         </div>
-      ) : state.failed && state.items.length === 0 ? (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed px-3 py-6 text-sm text-muted-foreground">
-          {t("subscriptions.forYou.columnFailed")}
-          <Button variant="outline" size="sm" onClick={onDrawAgain}>
-            {t("common.retry")}
-          </Button>
-        </div>
       ) : state.items.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-6 text-sm text-muted-foreground">
-          {column === "listen_again" && state.coldStart
-            ? t("subscriptions.forYou.empty.listenAgainCold")
-            : t(`subscriptions.forYou.empty.${column}`)}
-        </p>
+        !state.failed && (
+          <p className="rounded-lg border border-dashed px-3 py-6 text-sm text-muted-foreground">
+            {column === "listen_again" && state.coldStart
+              ? t("subscriptions.forYou.empty.listenAgainCold")
+              : t(`subscriptions.forYou.empty.${column}`)}
+          </p>
+        )
       ) : (
         <ol
           className={cn(workCollectionClassName(), listClassName, "transition-opacity", state.drawing && "opacity-60")}

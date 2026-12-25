@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +7,7 @@ import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { WorkflowNodeRun, WorkflowRun } from "@/lib/api";
 
+import { runStepName, splitFailedSteps } from "./runFailure";
 import {
   formatDuration,
   formatTimestamp,
@@ -151,49 +152,106 @@ function nodeDurationMs(node: WorkflowNodeRun, now: number) {
   return runDurationMs({ status: node.status, startedAt: node.startedAt, finishedAt: node.finishedAt }, now);
 }
 
-/** Compact ordered list of executed steps with per-step status and elapsed time. */
-export function RunSteps({ nodeRuns, demoShowcase = false }: { nodeRuns: WorkflowNodeRun[]; demoShowcase?: boolean }) {
+/**
+ * The run's steps in order, with their status and elapsed time. A run that
+ * failed or did not finish everything shows only the steps that did not
+ * succeed and folds the others into one line.
+ */
+export function RunSteps({
+  run,
+  nodeRuns,
+  failuresOnly = false,
+  statedError = "",
+}: {
+  run: Pick<WorkflowRun, "workflowCode" | "status" | "triggerReason">;
+  nodeRuns: WorkflowNodeRun[];
+  failuresOnly?: boolean;
+  /** A step's error text that the run's outcome already states. */
+  statedError?: string;
+}) {
   const { t } = useTranslation();
-  const { resolvedLocale } = useLocale();
+  const demoShowcase = isDemoShowcaseActiveRun(run);
   const now = useNow(!demoShowcase && nodeRuns.some((node) => isActiveRunStatus(node.status)));
   if (nodeRuns.length === 0) return null;
-  const ordered = [...nodeRuns].sort((left, right) => left.position - right.position || left.id - right.id);
+  const { ordered, failed, others } = splitFailedSteps(nodeRuns);
+  const steps = (nodes: WorkflowNodeRun[], stated: string[] = []) => (
+    <ol className="min-w-0">
+      {nodes.map((node, index) => (
+        <RunStep
+          key={node.id}
+          name={runStepName(run.workflowCode, node, t)}
+          node={node}
+          durationMs={demoShowcase && isActiveRunStatus(node.status) ? null : nodeDurationMs(node, now)}
+          last={index === nodes.length - 1}
+          errorMessage={stated.includes(node.errorMessage) ? "" : node.errorMessage}
+        />
+      ))}
+    </ol>
+  );
   return (
     <section className="min-w-0 space-y-1.5" aria-label={t("workflowActivity.steps")}>
       <h4 className="text-xs font-medium text-muted-foreground">{t("workflowActivity.steps")}</h4>
-      <ol className="min-w-0">
-        {ordered.map((node, index) => {
-          const duration = demoShowcase && isActiveRunStatus(node.status) ? null : nodeDurationMs(node, now);
-          const last = index === ordered.length - 1;
-          return (
-            <li key={node.id} className="relative flex min-w-0 gap-3 pb-2.5 last:pb-0">
-              {!last && <span className="absolute left-[6.5px] top-4 h-[calc(100%-0.75rem)] w-px bg-border" />}
-              <span className="flex h-5 w-3.5 shrink-0 items-center justify-center">
-                <RunStatusDot status={node.status} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-baseline justify-between gap-3">
-                  <span
-                    className={`min-w-0 truncate text-sm ${node.status === "skipped" ? "text-muted-foreground" : ""}`}
-                  >
-                    {node.displayName || node.nodeId}
-                  </span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {duration !== null
-                      ? formatDuration(duration, intlLocaleFor(resolvedLocale))
-                      : t(`workflowActivity.status.${node.status}`, { defaultValue: node.status })}
-                  </span>
-                </div>
-                {node.errorMessage && (
-                  <p className="mt-0.5 break-words text-xs text-error-foreground [overflow-wrap:anywhere]">
-                    {node.errorMessage}
-                  </p>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      {failuresOnly ? (
+        <>
+          {failed.length > 0 && steps(failed, [statedError])}
+          {others.length > 0 && (
+            <details className="group/steps min-w-0">
+              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring marker:hidden">
+                <ChevronRight
+                  className="h-3.5 w-3.5 shrink-0 transition-transform group-open/steps:rotate-90"
+                  aria-hidden="true"
+                />
+                {t("runFailure.otherSteps", { count: others.length })}
+              </summary>
+              <div className="pt-1.5">{steps(others, [statedError, ...failed.map((node) => node.errorMessage)])}</div>
+            </details>
+          )}
+        </>
+      ) : (
+        steps(ordered)
+      )}
     </section>
+  );
+}
+
+function RunStep({
+  name,
+  node,
+  durationMs,
+  last,
+  errorMessage,
+}: {
+  name: string;
+  node: WorkflowNodeRun;
+  durationMs: number | null;
+  last: boolean;
+  errorMessage: string;
+}) {
+  const labels = useRunLabels();
+  const { resolvedLocale } = useLocale();
+  return (
+    <li className="relative flex min-w-0 gap-3 pb-2.5 last:pb-0">
+      {!last && <span className="absolute left-[6.5px] top-4 h-[calc(100%-0.75rem)] w-px bg-border" />}
+      <span className="flex h-5 w-3.5 shrink-0 items-center justify-center">
+        <RunStatusDot status={node.status} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
+          <span className={`min-w-0 truncate text-sm ${node.status === "skipped" ? "text-muted-foreground" : ""}`}>
+            {name}
+          </span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {durationMs !== null
+              ? formatDuration(durationMs, intlLocaleFor(resolvedLocale))
+              : labels.status(node.status)}
+          </span>
+        </div>
+        {errorMessage && (
+          <p className="app-scrollbar mt-0.5 max-h-40 overflow-y-auto whitespace-pre-line break-words text-xs text-error-foreground [overflow-wrap:anywhere]">
+            {errorMessage}
+          </p>
+        )}
+      </div>
+    </li>
   );
 }

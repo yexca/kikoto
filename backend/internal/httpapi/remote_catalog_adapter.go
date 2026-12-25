@@ -12,25 +12,28 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Remote catalog adaptation translates source pages into the shared circle
 // catalog projection without materializing unknown work identities.
 
-func (s *Server) syncCircleRemoteSourceCatalogs(ctx context.Context, partyID int64, circleName string, mode string, sourceIDs []int64) (int, int, error) {
+func (s *Server) syncCircleRemoteSourceCatalogs(ctx context.Context, partyID int64, circleName string, mode string, sourceIDs []int64) (int, workflow.FailureTally, error) {
+	var failed workflow.FailureTally
 	circleName = strings.TrimSpace(circleName)
 	if circleName == "" || strings.HasPrefix(circleName, "Unfetched circle ") {
-		return 0, 0, nil
+		return 0, failed, nil
 	}
 	sources, err := s.loadRemoteSourcesForAvailability(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, failed, err
 	}
 	selected := map[int64]bool{}
 	for _, id := range sourceIDs {
 		selected[id] = true
 	}
-	totalSynced, failed := 0, 0
+	totalSynced := 0
 	for _, source := range sources {
 		if !selected[source.ID] || !sourceHasCatalog(source.SourceType) || !source.Enabled || strings.TrimSpace(source.Endpoint.APIURL) == "" {
 			continue
@@ -42,7 +45,7 @@ func (s *Server) syncCircleRemoteSourceCatalogs(ctx context.Context, partyID int
 			}
 			slog.Warn("circle source check failed", "party_id", partyID, "source_id", source.ID, "error", err)
 			s.setSourceHealthOrLog(ctx, source.ID, "unavailable")
-			failed++
+			failed.Add(runfailure.ClassifySource(err))
 			continue
 		}
 		if synced > 0 {

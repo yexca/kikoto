@@ -37,8 +37,8 @@ export function DLTreeSyncStatus({
       const result = await api.syncDLTreeSource(source.id);
       onSynced(result.source);
       forgetListedSources();
-      if (result.synced) toast.success(t("sourceSetup.dltreeSynced"));
-      else toast.warning(t(`sourceSetup.dltreeStatus.${statusKey(result.source.sync?.lastStatus ?? "")}`));
+      if (!result.synced)
+        toast.warning(t(`sourceSetup.dltreeStatus.${statusKey(result.source.sync?.lastStatus ?? "")}`));
     } catch (error) {
       toast.notify(toastFromError(error, t("sourceSetup.dltreeSyncFailed")));
     } finally {

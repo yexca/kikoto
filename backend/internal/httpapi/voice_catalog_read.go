@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 	"strings"
 	"time"
 )
@@ -17,7 +18,9 @@ func (s *Server) countVoiceCatalogWorks(ctx context.Context, personID int64) (in
 }
 
 type voiceCatalogRefreshOutcome struct {
-	status            string
+	status string
+	// failure is the one reason the sources of the refresh failed.
+	failure           workflow.FailureCode
 	remoteStatus      string
 	remoteScope       bool
 	metadataScope     bool

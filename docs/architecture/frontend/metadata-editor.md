@@ -156,7 +156,7 @@ An edition with an unavailable outcome offers a dismiss action beside its
 retry, and the selection bar dismisses the selected works' unavailable
 editions. A DLsite issue also offers a fetch action per enabled source with
 declared metadata capability, and the selection bar offers one per source for
-the retryable selection; Needs attention on Workflows offers **Mark reviewed**
+the retryable selection; Needs attention on Workflows offers **Dismiss**
 for a run once its pending metadata has no retryable failure.
 
 The metadata editor's **Fetch for edit** action opens a three-column comparison

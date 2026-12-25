@@ -65,9 +65,8 @@ export function RecordDeleteDialog({
     } catch (error) {
       setDeleting(false);
       const key = error instanceof ApiError ? refusalKeys[error.code] : undefined;
-      toast.notify(
-        key ? { kind: "error", message: t(key) } : toastFromError(error, t("records.delete.failed", { name })),
-      );
+      const failure = toastFromError(error, t("records.delete.failed", { name }));
+      toast.notify(key ? { ...failure, detail: t(key) } : failure);
       return;
     }
     player.removeQueueItems(

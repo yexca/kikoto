@@ -1,15 +1,17 @@
-import { AlertTriangle, CheckCircle2, Download, FileJson, Loader2, Upload, X } from "lucide-react";
+import { CheckCircle2, Download, FileJson, Loader2, Upload, X } from "lucide-react";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/input";
-import { toastFromError, useToast } from "@/components/ui/toast";
+import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { startLoad } from "@/lib/effectScope";
+import type { FailureKind } from "@/lib/failure";
 import { cn } from "@/lib/tailwindClassNames";
 import { announceUserTagsChanged } from "@/lib/userTagEvents";
 
@@ -31,6 +33,7 @@ import {
   userDataImportSources,
   type UserDataImportSource,
   type UserDataImportState,
+  type UserDataRequestError,
 } from "./userDataImportModel";
 
 export function UserDataPage({ canImportData, demoMode }: { canImportData: boolean; demoMode: boolean }) {
@@ -66,24 +69,25 @@ export function UserDataPage({ canImportData, demoMode }: { canImportData: boole
 function ExportDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [status, setStatus] = useState<"idle" | "running" | "error">("idle");
-  const running = status === "running";
+  const [running, setRunning] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
 
   const download = async () => {
     if (running) return;
-    setStatus("running");
+    setRunning(true);
+    setExportError(null);
     try {
       const data = await userDataApi.exportData();
       const result = await saveUserDataExport(data, userDataExportFileName());
-      setStatus("idle");
       // Cancelling the save picker is a choice, not a failure.
       if (result === "saved") {
         toast.success(t("personal.userData.exported"));
         onClose();
       }
     } catch (error) {
-      setStatus("error");
-      toast.notify(toastFromError(error, t("personal.userData.exportFailed")));
+      setExportError(error);
+    } finally {
+      setRunning(false);
     }
   };
 
@@ -97,16 +101,8 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       />
       <DialogBody className="space-y-3">
         <p className="text-sm leading-6 text-muted-foreground">{t("personal.userData.exportDescription")}</p>
-        {status === "error" && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-md bg-error-surface px-3 py-2.5 text-sm text-error-foreground"
-          >
-            <span>{t("personal.userData.exportFailed")}</span>
-            <Button type="button" size="sm" variant="outline" onClick={() => void download()}>
-              {t("common.retry")}
-            </Button>
-          </div>
+        {exportError !== null && (
+          <FailureNotice size="line" title={t("personal.userData.exportFailed")} error={exportError} />
         )}
       </DialogBody>
       <DialogFooter>
@@ -128,7 +124,6 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
 
 function ImportDialog({ enabled, demoMode, onClose }: { enabled: boolean; demoMode: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const ids = useId();
   const [state, dispatch] = useReducer(userDataImportReducer, undefined, initialUserDataImportState);
   const fileRef = useRef<File | null>(null);
@@ -183,7 +178,6 @@ function ImportDialog({ enabled, demoMode, onClose }: { enabled: boolean; demoMo
       const result = await userDataApi.importData(request);
       dispatch({ type: "importSucceeded", revision, result });
       for (const scope of ["work", "circle", "voice"] as const) announceUserTagsChanged(scope);
-      toast.success(t("personal.userData.imported", result));
     } catch (error) {
       dispatch({ type: "importFailed", revision, error: classifyUserDataRequestError(error) });
     }
@@ -378,6 +372,14 @@ function RemoteLoadedSummary({
   );
 }
 
+const requestErrorKinds: Record<UserDataRequestError, FailureKind> = {
+  invalid: "failed",
+  too_large: "failed",
+  permission: "permission",
+  read_only: "permission",
+  unavailable: "temporary",
+};
+
 function ImportPreviewPanel({ state, onRetry }: { state: UserDataImportState; onRetry: () => void }) {
   const { t } = useTranslation();
   const { resolvedLocale } = useLocale();
@@ -396,17 +398,13 @@ function ImportPreviewPanel({ state, onRetry }: { state: UserDataImportState; on
   }
   if (state.importing.status === "error") {
     return (
-      <div
-        role="alert"
-        className="flex items-start gap-2 rounded-md bg-error-surface px-3 py-3 text-sm text-error-foreground"
-      >
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>
-          <span className="font-medium">{t("personal.userData.importFailed")}</span>
-          {" · "}
-          {t(`personal.userData.requestErrors.${state.importing.error}`)}
-        </span>
-      </div>
+      <FailureNotice
+        className="my-3"
+        size="line"
+        kind={requestErrorKinds[state.importing.error]}
+        title={t("failure.dataImport")}
+        reason={t(`personal.userData.requestErrors.${state.importing.error}`)}
+      />
     );
   }
   const preview = state.preview;
@@ -421,19 +419,14 @@ function ImportPreviewPanel({ state, onRetry }: { state: UserDataImportState; on
   }
   if (preview.status === "error") {
     return (
-      <div
-        role="alert"
-        className="flex items-center justify-between gap-3 rounded-md bg-error-surface px-3 py-3 text-sm text-error-foreground"
-      >
-        <span>
-          <span className="font-medium">{t("personal.userData.previewFailed")}</span>
-          {" · "}
-          {t(`personal.userData.requestErrors.${preview.error}`)}
-        </span>
-        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
-      </div>
+      <FailureNotice
+        className="my-3"
+        size="line"
+        kind={requestErrorKinds[preview.error]}
+        title={t("failure.importPreview")}
+        reason={t(`personal.userData.requestErrors.${preview.error}`)}
+        onRetry={onRetry}
+      />
     );
   }
   const result = preview.result;

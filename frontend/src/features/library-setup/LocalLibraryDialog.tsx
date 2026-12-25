@@ -2,6 +2,7 @@ import { HardDrive } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsNumberInput, SettingsRow } from "@/components/settings/SettingsSection";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { FloatingSelect } from "@/components/ui/floating-select";
@@ -21,7 +22,8 @@ const SCAN_DEPTH_MAXIMUM = 8;
 export function LocalLibraryDialog({
   name,
   layout,
-  failed,
+  loadError,
+  onReload,
   readOnly,
   settings,
   scanDepthMinimum,
@@ -31,7 +33,8 @@ export function LocalLibraryDialog({
 }: {
   name: string;
   layout: LibraryLayout | null;
-  failed: boolean;
+  loadError: unknown;
+  onReload: () => void;
   readOnly: boolean;
   settings: LocalLibrarySettings;
   scanDepthMinimum: number;
@@ -97,10 +100,10 @@ export function LocalLibraryDialog({
               </SettingsRow>
             </div>
           </LibraryLayoutEditor>
+        ) : loadError !== null ? (
+          <FailureNotice title={t("librarySetup.loadFailed")} error={loadError} onRetry={onReload} />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {failed ? t("librarySetup.loadFailed") : t("maintenance.cache.scanning")}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("maintenance.cache.scanning")}</p>
         )}
       </DialogBody>
     </Dialog>

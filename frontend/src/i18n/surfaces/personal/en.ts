@@ -33,7 +33,6 @@ export const personalEnglish = {
       nameInvalid: "Enter 1 to 40 characters.",
       nameDuplicate: "Another tag already has this name. Merge the tags instead.",
       renameConfirm: "Rename",
-      renamed: "Tag renamed.",
       renameFailed: "The tag could not be renamed.",
       mergeTitle: "Merge “{{name}}”",
       mergeDescription:
@@ -43,13 +42,11 @@ export const personalEnglish = {
       mergeNoTargets: "No other tags match.",
       mergeTargetsFailed: "Target tags could not be loaded.",
       mergeConfirm: "Merge tags",
-      merged: "Merged “{{source}}” into “{{target}}”.",
       mergeFailed: "The tags could not be merged.",
       deleteTitle: "Delete “{{name}}”?",
       deleteDescription: "The tag is removed from {{count}} items. The items themselves are not changed.",
       deleteUnused: "No items use this tag.",
       deleteConfirm: "Delete tag",
-      deleted: "Tag deleted.",
       deleteFailed: "The tag could not be deleted.",
     },
     history: {
@@ -203,7 +200,6 @@ export const personalEnglish = {
       clearDescription:
         "This permanently deletes your listening sessions and statistics. Playback progress, resume positions, and listening marks are kept.",
       clearConfirm: "Clear history",
-      cleared: "Listening history cleared.",
       clearFailed: "Listening history could not be cleared.",
       calendar: {
         title: "Listening calendar",
@@ -414,8 +410,6 @@ export const personalEnglish = {
         read_only: "This instance is read-only.",
         unavailable: "The server is unavailable. Try again.",
       },
-      previewFailed: "Preview failed",
-      importFailed: "Import failed",
     },
   },
   timeZone: {

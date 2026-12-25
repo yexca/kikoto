@@ -1,5 +1,56 @@
 # Unreleased
 
+> [!NOTE]
+> Failures recorded before the upgrade have no reason and show the error of the
+> step that failed. A failure that a later run of the same task followed moves
+> from **Needs attention** to **History**. Messages an account already has
+> start as unread.
+
+<details>
+<summary><strong>Notifications and failures</strong></summary>
+
+- The bell's panel has three sections: what needs attention, what is in
+  progress, and messages. A failure can be retried or ignored where it is
+  listed, and **Ignore all** ignores every one that can be.
+- The number on the bell counts only what needs attention, and one failure
+  counts once. It counted a failed Fetch twice and never went down. New
+  messages show a dot, and opening the panel marks them as read on every
+  device.
+- Every task you start by hand tells you how it ended, also without access to
+  Workflows. Only Fetch, Track, and the first metadata sync did. Tasks started
+  together arrive as one message, and a retry that succeeds turns the failure
+  into a message.
+- On a wide screen every run opens beside its list, also from the bell, a
+  card, or **View run** on another page. Only a run chosen in **Needs
+  attention** or **History** did; the others opened on a page of their own.
+- **Clear all** also clears new subscription releases.
+- A run that failed or did not finish everything says why and what to do about
+  it, in your language, with **Retry** or a button to the matching settings.
+  Its built-in steps have localized names, and only the ones that failed are
+  open.
+- A failed database backup can be retried where it is listed.
+- **Needs attention** lists the latest failure of a task once, with how many
+  times in a row it failed, and drops it when the task succeeds. A full run
+  that succeeds also drops the earlier failures of incremental runs, and any
+  backup that succeeds those of scheduled and manual backups. A run can be
+  retried or ignored in the list, and **Ignore all** ignores the rest.
+- A notice about a failed action names the action and the reason, and stays
+  until you close it. The same notice shows once however often it repeats.
+- A page that cannot load a list says so in its place, with the reason and
+  **Retry** where trying again can help. What was already loaded stays. The
+  circle, voice actor, and Favorites pages repeated the same sentence, and
+  some pages showed the browser's own error text.
+- The web app shows one bar while the server cannot be reached. It reconnects
+  by itself and then loads what was missing.
+- An action whose result the page already shows no longer shows a notice as
+  well.
+- API level 2: `GET /api/notifications/summary` returns the panel's sections as
+  `bell`, runs carry `failureCode`, `failureCount`, and `canRetry`, run details
+  carry `view`, and `POST /api/notifications/read` and
+  `POST /api/workflow-runs/review` are new. Older clients keep what they had.
+
+</details>
+
 <details>
 <summary><strong>Metadata and scans</strong></summary>
 

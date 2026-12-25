@@ -77,7 +77,6 @@ export function useListedWatch() {
     try {
       await api.addAvailabilityWatchTargets([code]);
       setWatched((current) => new Set(current).add(code));
-      toast.success(t("subscriptions.feed.watchAdded", { code }));
     } catch (error) {
       toast.notify(toastFromError(error, t("subscriptions.feed.watchFailed")));
     } finally {

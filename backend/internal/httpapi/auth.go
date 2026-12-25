@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 const sessionCookieName = "kikoto_session"
@@ -52,6 +53,9 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			s.writeSessionCookie(r, w, resolved.cookie, resolved.cookieRenewedUntil)
 		}
 		ctx := context.WithValue(r.Context(), currentUserKey, resolved.user)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			ctx = workflow.WithRequester(ctx, resolved.user.ID)
+		}
 		if resolved.ticket != "" {
 			ctx = withMediaTicket(ctx, resolved.ticket)
 		}

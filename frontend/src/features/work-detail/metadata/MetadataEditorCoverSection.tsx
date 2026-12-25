@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ImageOff } from "lucide-react";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { assetURL, type WorkCoverCandidate, type WorkDetail } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
@@ -85,6 +86,8 @@ export function MetadataEditorCoverSection({
   selected,
   status,
   loading,
+  loadError,
+  onReload,
   onSelect,
 }: {
   manualCover?: WorkDetail["manualOverrides"]["cover"];
@@ -96,6 +99,9 @@ export function MetadataEditorCoverSection({
   selected: CoverChoice;
   status: MetadataFieldStatus;
   loading: boolean;
+  /** Why the covers in the work's folders did not load, else null. */
+  loadError: unknown;
+  onReload: () => void;
   onSelect: (choice: CoverChoice) => void;
 }) {
   const { t } = useTranslation();
@@ -121,6 +127,14 @@ export function MetadataEditorCoverSection({
         </p>
       ) : (
         <div className="space-y-2">
+          {loadError !== null && (
+            <FailureNotice
+              size="line"
+              title={t("libraryDetail.coverCandidatesLoadFailed")}
+              error={loadError}
+              onRetry={onReload}
+            />
+          )}
           {(showProvider || orphanedManualCover || candidates.length > 0) && (
             <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-4">
               {showProvider && (

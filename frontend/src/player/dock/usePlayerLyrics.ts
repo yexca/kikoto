@@ -32,7 +32,8 @@ export function usePlayerLyrics({
   changeLyricsOffset: (target: LyricsPreferenceTarget, offsetMs: number) => void;
 }) {
   const [lyricsFile, setLyricsFile] = useState<TimedLyricsResult | null>(null);
-  const [lyricsError, setLyricsError] = useState("");
+  const [lyricsError, setLyricsError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [activeLyricsLocationId, setActiveLyricsLocationId] = useState<number | null>(null);
   const [usingAutomaticLyrics, setUsingAutomaticLyrics] = useState(true);
   const lyricsOffsetMs = track?.lyricsOffsetMs ?? 0;
@@ -62,7 +63,7 @@ export function usePlayerLyrics({
 
   useEffect(() => {
     setLyricsFile(null);
-    setLyricsError("");
+    setLyricsError(null);
     if (!activeLyricsLocationId) return;
     // The server reads the file where its bytes are, within its text preview
     // limit, and returns its timed lines.
@@ -78,10 +79,10 @@ export function usePlayerLyrics({
             : api.getMediaLyrics(activeLyricsLocationId, signal),
       {
         onSuccess: setLyricsFile,
-        onError: (error) => setLyricsError(error instanceof Error ? error.message : "Lyrics preview failed."),
+        onError: setLyricsError,
       },
     );
-  }, [activeLyricsChoice?.url, activeLyricsLocationId, downloadsPreferred]);
+  }, [activeLyricsChoice?.url, activeLyricsLocationId, attempt, downloadsPreferred]);
 
   const selectLyricsLocation = (locationId: number | null) => {
     if (!track) return;
@@ -102,7 +103,9 @@ export function usePlayerLyrics({
     lyricsText: lyricsFile === null ? null : (lyricsFile.text ?? ""),
     /** The file's lines before the listener's offset; a new file is a new object. */
     fileLyrics,
+    /** Why the file did not load, else null. */
     lyricsError,
+    reloadLyrics: () => setAttempt((value) => value + 1),
     activeLyricsLocationId,
     activeLyricsChoice,
     usingAutomaticLyrics,

@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 const voiceCatalogSourceTimeout = 15 * time.Minute
@@ -108,6 +111,8 @@ type voiceCatalogMetadataResult struct {
 	Synced   int
 	Skipped  int
 	Failed   int
+	// Causes is why the failed works failed.
+	Causes workflow.FailureTally
 }
 
 type voiceCatalogMetadataTarget struct {
@@ -589,51 +594,6 @@ func (s *Server) persistVoiceCatalogRefreshResults(ctx context.Context, reporter
 	return progress, nil
 }
 
-func voiceCatalogSourceRefreshStatus(eligibleSources, successfulSources int) string {
-	if eligibleSources > 0 && successfulSources == 0 {
-		return "failed"
-	}
-	if successfulSources < eligibleSources {
-		return "partial"
-	}
-	return "succeeded"
-}
-
-func voiceCatalogSourceStatusByID(statuses []voiceCatalogSourceStatus) map[int64]voiceCatalogSourceStatus {
-	result := make(map[int64]voiceCatalogSourceStatus, len(statuses))
-	for _, status := range statuses {
-		if status.SourceID > 0 {
-			result[status.SourceID] = status
-		}
-	}
-	return result
-}
-
-func mergeVoiceCatalogSourceStatuses(previous []voiceCatalogSourceStatus, updates []voiceCatalogSourceStatus) []voiceCatalogSourceStatus {
-	updateByID := voiceCatalogSourceStatusByID(updates)
-	merged := make([]voiceCatalogSourceStatus, 0, len(previous)+len(updates))
-	seen := map[int64]bool{}
-	for _, status := range previous {
-		if update, ok := updateByID[status.SourceID]; ok {
-			if len(update.Cursors) == 0 {
-				update.Cursors = status.Cursors
-			}
-			merged = append(merged, update)
-			seen[status.SourceID] = true
-			continue
-		}
-		merged = append(merged, status)
-		seen[status.SourceID] = true
-	}
-	for _, update := range updates {
-		if update.SourceID <= 0 || seen[update.SourceID] {
-			continue
-		}
-		merged = append(merged, update)
-	}
-	return merged
-}
-
 // refreshVoiceCatalogMetadata synchronizes known works of a voice actor's
 // catalog. Incremental mode selects works without a provider snapshot; full
 // mode selects every known work. Catalog-only rows are never materialized.
@@ -650,9 +610,11 @@ func (s *Server) refreshVoiceCatalogMetadata(ctx context.Context, progress voice
 		family, syncErr := s.syncWorkMetadataFamily(ctx, target.FamilyCode)
 		if syncErr != nil {
 			result.Failed++
+			result.Causes.Add(runfailure.Classify(syncErr))
 			slog.Warn("voice catalog metadata refresh failed", "run_id", progress.runID, "code", target.FamilyCode, "error", syncErr)
 		} else if len(family.Failures) > 0 {
 			result.Failed++
+			result.Causes.Add(family.Causes.Code(len(family.Failures)))
 		} else if len(family.SyncedCodes) > 0 {
 			result.Synced++
 		} else {
@@ -688,7 +650,7 @@ func (s *Server) refreshVoiceCatalogRemote(ctx context.Context, progress voiceCa
 	if err := s.startVoiceCatalogGeneration(ctx, payload, previous, progress.runID); err != nil {
 		return voiceCatalogRefreshOutcome{}, err
 	}
-	_, statuses, pages, complete, remoteStatus, err := s.refreshVoiceCatalogSources(ctx, progress, payload, previous)
+	results, statuses, pages, complete, remoteStatus, err := s.refreshVoiceCatalogSources(ctx, progress, payload, previous)
 	if err != nil {
 		if !shutdownInterrupted(ctx) {
 			logWorkflowWriteError(ctx, "fail voice catalog refresh", workflowJobRecord{RunID: progress.runID}, s.markVoiceCatalogRefreshFailed(context.WithoutCancel(ctx), payload, progress.runID))
@@ -710,6 +672,7 @@ func (s *Server) refreshVoiceCatalogRemote(ctx context.Context, progress voiceCa
 	if err != nil {
 		return voiceCatalogRefreshOutcome{}, err
 	}
+	outcome.failure = voiceCatalogFailure(results)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return voiceCatalogRefreshOutcome{}, err

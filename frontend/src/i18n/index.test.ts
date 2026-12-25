@@ -67,6 +67,7 @@ describe("translation resources", () => {
       "./surfaces/adminTools.ts",
       "./surfaces/personal/en.ts",
       "./surfaces/subscriptions/en.ts",
+      "./surfaces/runs/en.ts",
     ]) {
       const source = readFileSync(new URL(module, import.meta.url), "utf8").replace(nativeLabels, "");
       expect(

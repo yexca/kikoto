@@ -75,7 +75,7 @@ test("remote recommendation failure keeps cards and retries only scoring", async
   await expect(page.getByText("Remote Japanese work", { exact: true })).toBeVisible();
   const browseCount = requests.length;
   await setRecommendationScores(page, true);
-  await page.getByRole("status").getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByLabel("Recommended for you", { exact: true })).toHaveText("65");
   await expect(page.getByText("Remote Japanese work", { exact: true })).toBeVisible();
   expect(attempts).toBe(2);

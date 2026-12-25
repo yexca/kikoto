@@ -2,8 +2,8 @@ import { Check, Loader2, Minus, Plus, Zap } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Input } from "@/components/ui/input";
-import { toastFromError } from "@/components/ui/toast";
 import type { FavoriteList } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 
@@ -38,6 +38,7 @@ export function FavoriteListPicker({
   label,
   options,
   loadError,
+  onReload,
   canCreate,
   autoFocusSearch,
   disabled = false,
@@ -48,7 +49,9 @@ export function FavoriteListPicker({
   label: string;
   /** Null while the lists load. */
   options: FavoriteListPickerOption[] | null;
-  loadError?: string;
+  /** Why the lists did not load; null or absent while they have not failed. */
+  loadError?: unknown;
+  onReload?: () => void;
   canCreate: boolean;
   /** Focus the search when the picker opens; phones leave it alone so the keyboard stays closed. */
   autoFocusSearch: boolean;
@@ -63,7 +66,7 @@ export function FavoriteListPicker({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [creating, setCreating] = useState("");
-  const [createError, setCreateError] = useState("");
+  const [createError, setCreateError] = useState<unknown>(null);
 
   // The popover stays invisible until it is positioned, which defeats autoFocus.
   useEffect(() => {
@@ -91,19 +94,19 @@ export function FavoriteListPicker({
 
   const updateQuery = (value: string) => {
     setQuery(value);
-    setCreateError("");
+    setCreateError(null);
     setActiveIndex(value.trim() ? 0 : -1);
   };
 
   const create = async (name: string) => {
     if (creating || disabled) return;
     setCreating(name);
-    setCreateError("");
+    setCreateError(null);
     try {
       await onCreate(name);
       updateQuery("");
     } catch (error) {
-      setCreateError(toastFromError(error, t("workCard.listCreateFailed")).message);
+      setCreateError(error);
     } finally {
       setCreating("");
     }
@@ -134,6 +137,7 @@ export function FavoriteListPicker({
     }
   };
 
+  const failed = loadError !== undefined && loadError !== null;
   const optionId = (index: number) => `${listboxId}-option-${index}`;
   const searchLabel = canCreate ? t("workCard.listSearchOrCreate") : t("workCard.listSearch");
 
@@ -155,10 +159,8 @@ export function FavoriteListPicker({
           onChange={(event) => updateQuery(event.target.value)}
           onKeyDown={handleKeyDown}
         />
-        {createError && (
-          <p role="alert" className="mt-1.5 px-1 text-xs text-destructive">
-            {createError}
-          </p>
+        {createError !== null && (
+          <FailureNotice className="mt-2" size="line" title={t("workCard.listCreateFailed")} error={createError} />
         )}
       </div>
       <div
@@ -203,7 +205,7 @@ export function FavoriteListPicker({
             )}
           </div>
         ))}
-        {options === null && !loadError && (
+        {options === null && !failed && (
           <div className="grid place-items-center py-4 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" aria-label={t("workCard.loadingLists")} />
           </div>
@@ -214,7 +216,16 @@ export function FavoriteListPicker({
           </p>
         )}
       </div>
-      {loadError && <p className="border-t px-3 py-2 text-xs text-muted-foreground">{loadError}</p>}
+      {failed && (
+        <div className="border-t p-2">
+          <FailureNotice
+            size="line"
+            title={t("workCard.favoriteListsLoadFailed")}
+            error={loadError}
+            onRetry={onReload}
+          />
+        </div>
+      )}
       {footer}
     </div>
   );

@@ -12,6 +12,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/outbound"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -388,7 +389,7 @@ func (s *Server) remoteFetchPublicationFailureNode(ctx context.Context, runID in
 func (s *Server) failRemoteWorkFetchPhase(ctx context.Context, job workflowJobRecord, nodeID int64, current, total int, summary remoteWorkSaveSummary, err error) error {
 	output := map[string]any{"plan": summary, "error": err.Error()}
 	_, recordErr := s.finishRecoverableJob(ctx, job, workflow.JobResult{
-		Status: "failed", ErrorMessage: err.Error(),
+		Status: "failed", ErrorMessage: err.Error(), FailureCode: runfailure.Classify(err),
 		Nodes:    []workflow.NodeResult{{NodeRunID: nodeID, OutputPatch: output, ErrorMessage: err.Error()}},
 		Progress: &workflow.JobProgress{Current: current, Total: total}, Summary: output,
 	}, nil)
@@ -399,7 +400,7 @@ func (s *Server) failRemoteWorkFetchPhase(ctx context.Context, job workflowJobRe
 func (s *Server) executeRemoteWorkFetchJob(ctx context.Context, job workflowJobRecord) error {
 	var payload remoteWorkFetchJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	result, err := s.runRemoteWorkFetchJob(ctx, job, payload)
@@ -425,13 +426,13 @@ func (s *Server) runRemoteWorkFetchJob(ctx context.Context, job workflowJobRecor
 		if errors.Is(err, errStoragePoolOffline) || errors.Is(err, errLibraryOffline) {
 			// The manifest is unchanged, so a retry once the pool is back
 			// finishes the publication.
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 		}
 		return result, err
 	}
 	execution, err := s.prepareRemoteWorkFetchExecution(ctx, job.RunID, job.ID, payload)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return remoteWorkSaveResult{}, err
 	}
 	counts, err := s.materializeRemoteWorkFetch(ctx, job, execution)

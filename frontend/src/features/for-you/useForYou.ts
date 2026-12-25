@@ -33,6 +33,7 @@ export function useForYou(storageScope: string) {
   const { demoMode } = useAuth();
   const [restored] = useState(() => readForYouSnapshot(storageScope));
   const [status, setStatus] = useState<ForYouStatus>(restored ? "ready" : "loading");
+  const [error, setError] = useState<unknown>(null);
   const [temperature, setTemperature] = useState<ForYouTemperature | null>(restored?.temperature ?? null);
   const [columns, setColumns] = useState(() => (restored ? forYouColumnsFromSnapshot(restored) : emptyForYouColumns()));
   const [algorithmVersion, setAlgorithmVersion] = useState(restored?.algorithmVersion ?? "");
@@ -75,10 +76,11 @@ export function useForYou(storageScope: string) {
       if (!isCurrentForYouDrawRevision(token, drawRevision.current, requested)) return;
       setColumns((state) => {
         const next = { ...state };
-        for (const column of requested) next[column] = { ...next[column], drawing: false, failed: true };
+        for (const column of requested) next[column] = { ...next[column], drawing: false, failed: true, error };
         return next;
       });
       if (!single) {
+        setError(error);
         setStatus(error instanceof ApiError && error.code === "recommendation_preparing" ? "preparing" : "failed");
       }
     }
@@ -149,6 +151,7 @@ export function useForYou(storageScope: string) {
 
   return {
     status,
+    error,
     temperature,
     columns: columns as Record<ForYouColumn, ForYouColumnState>,
     algorithmVersion,

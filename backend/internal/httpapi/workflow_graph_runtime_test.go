@@ -244,7 +244,7 @@ func TestWorkflowGraphFailureDistinguishesFailedAndPendingNodes(t *testing.T) {
 	jobID, _ := jobResult.LastInsertId()
 	server := NewServer(db, config.Config{})
 	job := workflowJobRecord{ID: jobID, RunID: runID, NodeRunID: failedNodeID, WorkerType: "custom_workflow"}
-	if err := server.failWorkflowGraphJob(context.Background(), job, failedNodeID, "synthetic failure"); err != nil {
+	if err := server.failWorkflowGraphJob(context.Background(), job, failedNodeID, "synthetic failure", nil); err != nil {
 		t.Fatal(err)
 	}
 	var failedStatus, pendingStatus string
@@ -300,7 +300,7 @@ func TestWorkflowGraphFailureDoesNotOverwriteCancellation(t *testing.T) {
 	jobID, _ := jobResult.LastInsertId()
 	server := NewServer(db, config.Config{})
 	job := workflowJobRecord{ID: jobID, RunID: runID, NodeRunID: nodeID, WorkerType: "custom_workflow"}
-	if err := server.failWorkflowGraphJob(context.Background(), job, nodeID, "late failure"); err != nil {
+	if err := server.failWorkflowGraphJob(context.Background(), job, nodeID, "late failure", nil); err != nil {
 		t.Fatal(err)
 	}
 	var runStatus, runSummary, nodeStatus, nodeError, jobStatus, jobError string

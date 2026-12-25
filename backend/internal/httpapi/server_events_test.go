@@ -23,9 +23,9 @@ func TestNotificationSummaryVersionIgnoresRunningProgress(t *testing.T) {
 		return notificationSummary{
 			UnreadCount:   notifications,
 			Notifications: &workflowNotificationsPage{Notifications: []workflowNotificationRecord{}, Page: 1, PageSize: 50, Total: notifications, TotalPages: 1},
-			Attention: &notificationAttention{Running: 1, Runs: []workflow.RunRecord{}, RunningRun: &workflow.RunRecord{
+			Bell: workflow.Bell{Running: workflow.BellRuns{Total: 1, Items: []workflow.BellRun{{Run: workflow.RunRecord{
 				ID: 3, Status: "running", ProgressBytesCurrent: progress, ProgressBytesTotal: 100, CompletedJobs: progress / 10,
-			}},
+			}}}}},
 		}
 	}
 	version := func(value notificationSummary) string {
@@ -127,11 +127,16 @@ func TestServerEventsStreamSendsTheBellVersionWhenItChanges(t *testing.T) {
 	if version, ok := next(300 * time.Millisecond); ok {
 		t.Fatalf("an unrelated commit sent version %q", version)
 	}
-	if err := server.createRemoteFetchNotification(context.Background(), runID, "succeeded", remoteWorkFetchJobPayload{RequestedByUserID: userID, WorkCode: "RJ00000001"}); err != nil {
-		t.Fatal(err)
-	}
+	followTestRun(t, db, userID, runID)
 	second, ok := next(5 * time.Second)
 	if !ok || second == first {
 		t.Fatalf("a new notification sent %q after %q", second, first)
+	}
+	// Another device of the account learns that it was read.
+	if _, err := server.workflowStore.MarkNotificationsRead(context.Background(), userID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if third, ok := next(5 * time.Second); !ok || third == second {
+		t.Fatalf("a read notification sent %q after %q", third, second)
 	}
 }

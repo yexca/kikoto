@@ -162,7 +162,7 @@ func (s *Server) enqueueRemoteWorkTrack(ctx context.Context, userID int64, sourc
 	if err := validateRemoteWorkTrackSource(source); err != nil {
 		return remoteWorkTrackResult{}, err
 	}
-	if existing, ok, err := reuseRemoteWorkTrack(ctx, s.db, userID, sourceID, requestedCode); err != nil {
+	if existing, ok, err := reuseRemoteWorkTrack(ctx, s.db, sourceID, requestedCode); err != nil {
 		return remoteWorkTrackResult{}, err
 	} else if ok {
 		return existing, nil
@@ -173,7 +173,7 @@ func (s *Server) enqueueRemoteWorkTrack(ctx context.Context, userID int64, sourc
 		return remoteWorkTrackResult{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if existing, ok, err := reuseRemoteWorkTrack(ctx, tx, userID, sourceID, requestedCode); err != nil {
+	if existing, ok, err := reuseRemoteWorkTrack(ctx, tx, sourceID, requestedCode); err != nil {
 		return remoteWorkTrackResult{}, err
 	} else if ok {
 		if err := tx.Commit(); err != nil {
@@ -218,12 +218,12 @@ type remoteWorkTrackQueryer interface {
 	contextExecer
 }
 
-func reuseRemoteWorkTrack(ctx context.Context, queryer remoteWorkTrackQueryer, userID, sourceID int64, requestedCode string) (remoteWorkTrackResult, bool, error) {
+func reuseRemoteWorkTrack(ctx context.Context, queryer remoteWorkTrackQueryer, sourceID int64, requestedCode string) (remoteWorkTrackResult, bool, error) {
 	existing, ok, err := activeRemoteWorkTrack(ctx, queryer, sourceID, requestedCode)
 	if err != nil || !ok {
 		return existing, ok, err
 	}
-	if err := subscribeRemoteTrackNotification(ctx, queryer, userID, existing.RunID, existing.WorkID, requestedCode); err != nil {
+	if err := workflow.FollowRequestedRun(ctx, queryer, existing.RunID); err != nil {
 		return remoteWorkTrackResult{}, false, err
 	}
 	existing.Deduplicated = true
@@ -285,9 +285,6 @@ func enqueueRemoteWorkTrackTx(ctx context.Context, tx *sql.Tx, source remoteSour
 		Checkpoint: map[string]any{"phase": "queued", "workCode": requestedCode}, Recoverable: true, MaxRetries: 3, ProgressTotal: 5,
 	})
 	if err != nil {
-		return remoteWorkTrackResult{}, err
-	}
-	if err := subscribeRemoteTrackNotification(ctx, tx, userID, runID, nil, requestedCode); err != nil {
 		return remoteWorkTrackResult{}, err
 	}
 	return remoteWorkTrackResult{
@@ -563,23 +560,23 @@ func recordRemoteWorkSyncWorkflow(ctx context.Context, tx *sql.Tx, runID int64, 
 func (s *Server) executeRemoteWorkTrackJob(ctx context.Context, job workflowJobRecord) error {
 	var payload remoteWorkTrackJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if err := s.updateWorkflowJobCheckpoint(ctx, job.ID, "resolving", map[string]any{
 		"sourceId": payload.SourceID, "workCode": payload.WorkCode,
 	}, 0, 5); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	prepared, err := s.prepareRemoteWorkTrack(ctx, payload.SourceID, payload.WorkCode)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	result, settled, err := s.finishRemoteWorkTrackJob(ctx, job, payload, prepared)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if !settled {

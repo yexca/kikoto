@@ -3,10 +3,10 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/account"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // availabilityWatchRecipients are the enabled accounts that can open the
@@ -34,10 +34,6 @@ func availabilityWatchRecipients(ctx context.Context, tx *sql.Tx) ([]int64, erro
 // createAvailabilityWatchNotifications notifies every account that can open
 // the watch pool and adds each newly available work to its release feed.
 func createAvailabilityWatchNotifications(ctx context.Context, tx *sql.Tx, runID int64, codes []string) error {
-	message := fmt.Sprintf("%d watched works are now available.", len(codes))
-	if len(codes) == 1 {
-		message = codes[0] + " is now available."
-	}
 	recipients, err := availabilityWatchRecipients(ctx, tx)
 	if err != nil {
 		return err
@@ -56,16 +52,9 @@ func createAvailabilityWatchNotifications(ctx context.Context, tx *sql.Tx, runID
 		}
 	}
 	for _, userID := range recipients {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO workflow_notification (
-				user_id, workflow_run_id, notification_type, status, work_code, message
-			)
-			VALUES (?, ?, 'availability_watch_ready', 'succeeded', ?, ?)
-			ON CONFLICT(user_id, workflow_run_id, notification_type) DO UPDATE SET
-				status = excluded.status,
-				work_code = excluded.work_code,
-				message = excluded.message
-		`, userID, runID, codes[0], message); err != nil {
+		if err := workflow.InsertNotification(ctx, tx, workflow.NotificationSpec{
+			UserID: userID, RunID: runID, Type: "availability_watch_ready", Status: "succeeded", WorkCode: codes[0], Count: len(codes),
+		}); err != nil {
 			return err
 		}
 	}

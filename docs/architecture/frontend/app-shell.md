@@ -62,36 +62,63 @@ user preference event. Demo keeps the choice in browser storage scoped to the
 server and Demo user, and the API client sends it with authenticated requests
 (see [Metadata Language](../data-model/work-metadata.md#metadata-language)).
 
-The notification panel (`app/header/NotificationCenter`) splits personal workflow
-notifications (**Updates**) from the global **Needs attention** runs for
-workflow operators, shows the newest running job above both, and ends in an
-**Open Workflows** button. One request, `GET /api/notifications/summary`,
-returns what the panel shows: `unreadCount` (the badge, the account's
-undismissed notifications plus the runs needing attention it may see), one
-notifications page (`page` and `pageSize`, as the notification list takes
-them; null without `library:read`), and the workflow attention state (the
-newest five runs needing attention with their total, the count of queued and
-running runs, and the newest of them; null without `workflows:run`). A dot
-marks running work.
+The notification panel (`app/header/NotificationCenter`) is one column of up to
+three sections, each shown only while it has entries:
+
+- **Needs attention**: runs that failed or wait for a decision. An entry states
+  the task, the reason, and the time, opens the page that settles it, and
+  carries **Retry** and **Ignore** where they apply. An entry with items to
+  review has no **Ignore**. A failure without them whose task runs again is
+  listed under **In progress** alone until that run ends. For an account with
+  `workflows:run`, **Ignore all** ignores every run that can be, listed here or
+  not.
+- **In progress**: queued and running runs with their progress.
+- **Messages**: runs that succeeded and news they brought, such as new works
+  from subscriptions. Each can be dismissed, and **Clear all** dismisses them
+  all.
+
+The badge is the number of entries that need attention. Without any, a dot
+stands for unread messages, and the button's accessible name states both.
+Opening the panel marks the messages it shows as read for the account, on every device;
+read ones stay listed. A read-only Demo keeps what was read in the page only.
+An account with `workflows:run` sees every run its workflow access shows and
+the **Open Workflows** button. Any other account sees only the runs it started
+by hand, without their summaries, and can ignore but not retry them. An entry
+is a link only when the account may open its page
+(`app/header/notificationLinks`).
+
+`GET /api/notifications/summary` returns the sections as `bell`, with the first
+five entries of each run section, the newest 50 messages, and the totals. The
+server folds the runs of one request into one entry, as
+[Notifications](../data-model/workflow-records.md#notifications) describes, so
+the badge can be lower than the run count on the Workflows page. The client
+writes every title from the workflow code, the subject, and the count
+(`app/header/notificationText`) and never shows a server message or a run
+number. The summary's other fields, `unreadCount`, `notifications`, and
+`attention`, serve clients before API level 2, and `app/header/bellModel` reads
+them in turn from a server before that level.
+`POST /api/notifications/read` and `POST /api/notifications/clear-succeeded`
+take the `through` sequence the panel has shown, so neither touches a message
+that arrives meanwhile.
 
 The bell reads the summary when it changes instead of on a timer. While the
-document is visible it holds the server event stream, `GET /api/events` with
-the bell's `page` and `pageSize`, which sends a `notifications` event carrying
-the bell's version when it opens and again whenever a commit changes it. The
-version covers the badge, the notifications page, and which runs need
-attention or run, but not a running job's progress, so a long job does not
-send events. The server reads a stream's bell only after a commit changes
-what the bell is decided from, as
+document is visible it holds the server event stream, `GET /api/events` with the
+page of the flat list it also reads (`page` and `pageSize`), which sends a
+`notifications` event carrying the bell's version when it opens and again
+whenever a commit changes it. The version covers the sections, what is read, and
+the finished runs of a batch, but not a running job's progress, so a long job
+does not send events. The server reads a stream's bell only after a commit
+changes what the bell is decided from, as
 [Concurrency](../../operations/database.md#concurrency) describes, so job
-progress costs no read of an open bell either. The bell reads the summary when a version differs from the last
-one it saw, so a stream reopened after the document was hidden reads nothing
-when nothing changed. A hidden document closes the stream. The server ends a
-stream after 10 minutes and the bell opens another at once. A failed stream
-reads the summary once and opens again after a delay that grows from 1 second
-to 1 minute. A server without the stream (404), or a stream that stays silent for
-10 seconds twice, as a buffering proxy holds it, is polled every 30 seconds
-instead, skipping hidden documents. While open over a running job the panel
-also reads every 5 seconds for its progress.
+progress costs no read of an open bell either. The bell reads the summary when a
+version differs from the last one it saw, so a stream reopened after the
+document was hidden reads nothing when nothing changed. A hidden document closes
+the stream. The server ends a stream after 10 minutes and the bell opens another
+at once. A failed stream reads the summary once and opens again after a delay
+that grows from 1 second to 1 minute. A server without the stream (404), or a
+stream that stays silent for 10 seconds twice, as a buffering proxy holds it, is
+polled every 30 seconds instead, skipping hidden documents. While open over a
+running job the panel also reads every 5 seconds for its progress.
 
 The bottom navigation shows one icon per tab, named by its accessible label:
 Library, Favorites, Circles, and Voice Actors, with Record as the second of

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -85,6 +86,7 @@ func (s *Server) executeLocalWorkCleanup(
 				return s.failMediaCleanupTarget(statusCtx, job, err)
 			}
 			checkpoint.Failures = append(checkpoint.Failures, localWorkCleanupFailure{Code: work.Code, Error: workErr.Error()})
+			checkpoint.causes.Add(runfailure.Classify(workErr))
 		} else {
 			checkpoint.DoneWorks = append(checkpoint.DoneWorks, index)
 		}
@@ -533,7 +535,7 @@ func (s *Server) finishLocalWorkCleanup(
 		nodeStatus = "succeeded"
 	}
 	settled, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
-		Status: status, JobStatus: nodeStatus, ErrorMessage: errorMessage,
+		Status: status, JobStatus: nodeStatus, ErrorMessage: errorMessage, FailureCode: checkpoint.causes.Code(len(checkpoint.Failures)),
 		Nodes: []workflow.NodeResult{
 			{NodeRunID: job.NodeRunID, Status: nodeStatus, Output: summary, ErrorMessage: errorMessage},
 			{NodeRunID: payload.ForgetNodeID, Output: summary},

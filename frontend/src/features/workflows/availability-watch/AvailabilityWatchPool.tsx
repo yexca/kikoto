@@ -14,6 +14,7 @@ import {
 } from "@/components/work-collection/WorkCollectionLayout";
 import { WorkSelectionAction, WorkSelectionBar } from "@/components/work-collection/WorkSelectionBar";
 import { WorkSectionHeading } from "@/components/work-collection/WorkSectionHeading";
+import { failureReason } from "@/lib/failure";
 import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { formatRelativeTime, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
@@ -264,7 +265,7 @@ export function AvailabilityWatchPool({
       toast.success(workflowCopy("addedToWatch", { count: parsed.codes.length }));
       setDraft(parsed.invalid.join(" "));
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : workflowCopy("monitoringPoolSaveFailed"));
+      setAddError(`${workflowCopy("monitoringPoolSaveFailed")} ${failureReason(error)}`);
     } finally {
       setAdding(false);
     }

@@ -1,3 +1,6 @@
+import { isConnectionFailure } from "@/lib/connectionFailure";
+import { onServerReturn } from "@/lib/serverReachability";
+
 /**
  * The one way an effect loads data or holds a listener that registers
  * asynchronously. A load receives a signal to pass to every API call it
@@ -42,6 +45,13 @@ export type LoadHandlers<T> = {
 };
 
 export type LoadOptions = {
+  /**
+   * Runs the load again once the server is back from an outage that failed it.
+   * For a load whose failure shows nothing, so the viewer has nothing to retry;
+   * `startLoad` does it by itself for a load without `onError`. A poll leaves
+   * it out, since its next round loads anyway.
+   */
+  reloadAfterOutage?: boolean;
   /** Waits this long before loading, as a debounce or a poll interval. Cancelling during the wait sends nothing. */
   delayMs?: number;
 };
@@ -75,7 +85,7 @@ export function createEffectScope(): EffectScope {
   const whenCancelled = (release: () => void) => signal.addEventListener("abort", release, { once: true });
   return {
     signal,
-    load<T>(load: Load<T>, handlers: LoadHandlers<T> = {}, { delayMs }: LoadOptions = {}) {
+    load<T>(load: Load<T>, handlers: LoadHandlers<T> = {}, { delayMs, reloadAfterOutage }: LoadOptions = {}) {
       if (signal.aborted) return Promise.resolve();
       // onSettled runs even when a handler throws, so a loading or polling
       // flag it resets is never left set.
@@ -87,7 +97,7 @@ export function createEffectScope(): EffectScope {
           handlers.onSettled?.();
         }
       };
-      const start = () => {
+      const start = (): Promise<void> => {
         if (signal.aborted) return Promise.resolve();
         let pending: Promise<T>;
         try {
@@ -107,7 +117,10 @@ export function createEffectScope(): EffectScope {
                 handlers.onError(error);
               }
             }),
-          (error: unknown) => settle(() => handlers.onError?.(error)),
+          (error: unknown) => {
+            if (reloadAfterOutage && isConnectionFailure(error)) onServerReturn(() => void start(), signal);
+            settle(() => handlers.onError?.(error));
+          },
         );
       };
       if (delayMs === undefined) return start();
@@ -149,6 +162,8 @@ export function createEffectScope(): EffectScope {
 /** Starts one load and returns the function that cancels it. */
 export function startLoad<T>(load: Load<T>, handlers?: LoadHandlers<T>, options?: LoadOptions): () => void {
   const scope = createEffectScope();
-  scope.load(load, handlers, options);
+  // A load that reschedules itself once settled is a poll.
+  const silent = !handlers?.onError && !handlers?.onSettled;
+  scope.load(load, handlers, { reloadAfterOutage: silent, ...options });
   return scope.cancel;
 }

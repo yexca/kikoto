@@ -33,7 +33,6 @@ export const personalHans = {
       nameInvalid: "请输入 1 至 40 个字符。",
       nameDuplicate: "已有同名标签。请改为合并标签。",
       renameConfirm: "重命名",
-      renamed: "标签已重命名。",
       renameFailed: "无法重命名标签。",
       mergeTitle: "合并“{{name}}”",
       mergeDescription: "带有“{{name}}”的项目将改用所选标签，并移除“{{name}}”。同时带有两个标签的项目只保留一个。",
@@ -42,13 +41,11 @@ export const personalHans = {
       mergeNoTargets: "没有匹配的其他标签。",
       mergeTargetsFailed: "无法加载目标标签。",
       mergeConfirm: "合并标签",
-      merged: "已将“{{source}}”合并到“{{target}}”。",
       mergeFailed: "无法合并标签。",
       deleteTitle: "删除“{{name}}”？",
       deleteDescription: "此标签将从 {{count}} 个项目中移除。项目本身不会改变。",
       deleteUnused: "没有项目使用此标签。",
       deleteConfirm: "删除标签",
-      deleted: "标签已删除。",
       deleteFailed: "无法删除标签。",
     },
     history: {
@@ -198,7 +195,6 @@ export const personalHans = {
       clearTitle: "清除收听历史？",
       clearDescription: "这会永久删除你的收听会话和统计。播放进度、续播位置和收听标记会保留。",
       clearConfirm: "清除历史",
-      cleared: "收听历史已清除。",
       clearFailed: "无法清除收听历史。",
       calendar: {
         title: "收听日历",
@@ -399,8 +395,6 @@ export const personalHans = {
         read_only: "此实例为只读。",
         unavailable: "服务器不可用。请重试。",
       },
-      previewFailed: "预览失败",
-      importFailed: "导入失败",
     },
   },
   timeZone: {

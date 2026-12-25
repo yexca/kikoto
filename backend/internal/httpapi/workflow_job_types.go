@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"log/slog"
 
 	"github.com/yexca/kikoto/backend/internal/ranking"
 	"github.com/yexca/kikoto/backend/internal/workflow"
@@ -41,9 +40,9 @@ func (s *Server) workflowJobTypes() map[string]workflowJobType {
 		"llm_translation":             {Run: s.stopLLMTranslationJob, OnCancelTx: cancelLLMTranslationTx},
 		aiTranslationWorkerType:       {Run: s.executeAITranslationJob, OnCancelTx: cancelAITranslationTx},
 		asrWorkerType:                 {Run: s.executeASRTranscriptionJob, OnCancelTx: cancelASRTranscriptionTx},
-		"remote_source_track":         {Run: s.executeRemoteWorkTrackJob, AfterEnd: s.notifyRemoteTrackEnd},
+		"remote_source_track":         {Run: s.executeRemoteWorkTrackJob},
 		"remote_bulk_action":          {Run: s.executeRemoteBulkActionJob},
-		"remote_work_fetch":           {Run: s.executeRemoteWorkFetchJob, OnRequeueTx: prepareRemoteFetchRetry, AfterEnd: s.notifyRemoteFetchEnd},
+		"remote_work_fetch":           {Run: s.executeRemoteWorkFetchJob, OnRequeueTx: prepareRemoteFetchRetry},
 		"remote_media_cache":          {Run: s.executeRemoteMediaCacheJob},
 		"local_library_scan":          {Run: s.executeLocalScanJob},
 		recordScanWorkerType:          {Run: s.executeRecordScanJob},
@@ -93,33 +92,6 @@ func (s *Server) runJobTypes(ctx context.Context, tx *sql.Tx, runID int64) ([]wo
 func (s *Server) afterWorkflowJobEnd(ctx context.Context, job workflowJobRecord, runErr error) {
 	if after := s.workflowJobTypes()[job.WorkerType].AfterEnd; after != nil {
 		after(ctx, job, runErr)
-	}
-}
-
-func workflowJobEndStatus(runErr error) string {
-	if runErr != nil {
-		return "failed"
-	}
-	return "succeeded"
-}
-
-func (s *Server) notifyRemoteFetchEnd(ctx context.Context, job workflowJobRecord, runErr error) {
-	var payload remoteWorkFetchJobPayload
-	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		return
-	}
-	if err := s.createRemoteFetchNotification(ctx, job.RunID, workflowJobEndStatus(runErr), payload); err != nil {
-		slog.Error("create remote fetch notification", "run_id", job.RunID, "error", err)
-	}
-}
-
-func (s *Server) notifyRemoteTrackEnd(ctx context.Context, job workflowJobRecord, runErr error) {
-	var payload remoteWorkTrackJobPayload
-	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		return
-	}
-	if err := s.createRemoteTrackNotification(ctx, job.RunID, workflowJobEndStatus(runErr), payload); err != nil {
-		slog.Error("create remote track notification", "run_id", job.RunID, "error", err)
 	}
 }
 

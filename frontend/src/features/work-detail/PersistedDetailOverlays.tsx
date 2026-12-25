@@ -49,7 +49,6 @@ export function PersistedFilePreviewOverlay({
     ? async (locationId: number) => {
         try {
           await api.setWorkCoverOverride(work.id, locationId);
-          toast.success(i18n.t("libraryDetail.coverOverrideSaved"));
           onClose();
           await onMetadataSaved();
         } catch (error) {

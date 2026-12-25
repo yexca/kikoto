@@ -132,7 +132,7 @@ export function WorkMetadataEditorModal({
   const [ageRatingDraft, setAgeRatingDraft] = useState<AgeRatingDraft>();
   const credits = useMetadataCreditsEditor(initialState);
   const tagEditor = useWorkMetadataTagsEditor(work.id);
-  const coverState = useWorkCoverCandidates(work.id, toast);
+  const coverState = useWorkCoverCandidates(work.id);
   const [coverReverted, setCoverReverted] = useState(false);
   const [stagedLink, setStagedLink] = useState<StagedMetadataLink>(null);
   const [stagedBonus, setStagedBonus] = useState<StagedPurchaseBonus>(null);
@@ -453,6 +453,8 @@ export function WorkMetadataEditorModal({
                     reverted: coverReverted,
                   })}
                   loading={coverState.loadingCovers}
+                  loadError={coverState.coversError}
+                  onReload={coverState.retryCovers}
                   onSelect={selectCover}
                 />
               )}

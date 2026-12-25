@@ -17,6 +17,7 @@ export function useRunList({
   query = "",
   refreshKey,
   staticDemo,
+  enabled = true,
   onPageOutOfRange,
 }: {
   view: string;
@@ -26,17 +27,20 @@ export function useRunList({
   query?: string;
   refreshKey: number;
   staticDemo: boolean;
+  /** False while the list is not shown, which stops its requests. */
+  enabled?: boolean;
   /** The list shrank below the page; receives the last page that still has runs. */
   onPageOutOfRange?: (page: number) => void;
 }) {
   const scope = `${view}\n${workflowCode}\n${query}\n${page}\n${pageSize}`;
   const [snapshot, setSnapshot] = useState<{ scope: string; result: WorkflowRunsPage } | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
   const outOfRange = useRef(onPageOutOfRange);
   outOfRange.current = onPageOutOfRange;
 
   useEffect(() => {
+    if (!enabled) return;
     const effectScope = createEffectScope();
     let fetching = false;
     const load = () => {
@@ -49,9 +53,9 @@ export function useRunList({
             return;
           }
           setSnapshot({ scope, result });
-          setError(false);
+          setError(null);
         },
-        onError: () => setError(true),
+        onError: setError,
         onSettled: () => {
           fetching = false;
         },
@@ -65,10 +69,11 @@ export function useRunList({
       if (timer !== null) window.clearInterval(timer);
       if (!staticDemo) document.removeEventListener("visibilitychange", load);
     };
-  }, [scope, view, page, pageSize, query, workflowCode, revision, refreshKey, staticDemo]);
+  }, [scope, view, page, pageSize, query, workflowCode, revision, refreshKey, staticDemo, enabled]);
 
   return {
     result: snapshot?.scope === scope ? snapshot.result : null,
+    /** Why the latest read failed; null after one that did not. */
     error,
     reload: () => setRevision((value) => value + 1),
   };

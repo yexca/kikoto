@@ -90,7 +90,7 @@ export function HeaderActions({
   const [userOpen, setUserOpen] = useState(false);
   const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
   const [localeBusy, setLocaleBusy] = useState(false);
-  const [localeError, setLocaleError] = useState("");
+  const [localeError, setLocaleError] = useState<unknown>(null);
   const server = useServerConnection(user);
   const locale = useLocale();
   // Every signed-in user chooses an own metadata language; anonymous visitors
@@ -105,11 +105,11 @@ export function HeaderActions({
   const changeLocale = async (next: UiLocale) => {
     if (localeBusy || next === locale.preference) return;
     setLocaleBusy(true);
-    setLocaleError("");
+    setLocaleError(null);
     try {
       await onLocaleChange(next);
-    } catch {
-      setLocaleError(t("appearance.saveFailed"));
+    } catch (error) {
+      setLocaleError(error);
     } finally {
       setLocaleBusy(false);
     }
@@ -178,7 +178,7 @@ export function HeaderActions({
       ? {
           value: metadataDisplayLanguage.value,
           busy: metadataDisplayLanguage.busy,
-          failed: metadataDisplayLanguage.failed,
+          error: metadataDisplayLanguage.error,
           onChange: metadataDisplayLanguage.change,
         }
       : undefined,

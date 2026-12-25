@@ -184,12 +184,12 @@ func TestLocalScanInPoolModeSkipsOfflinePoolsAndUnregisteredFolders(t *testing.T
 	if found != 1 || unregistered != 0 {
 		t.Fatalf("pool work found = %d, unregistered folder work = %d", found, unregistered)
 	}
-	var status, summary string
-	if err := db.QueryRow("SELECT status, summary_json FROM workflow_run WHERE id = ?", runID).Scan(&status, &summary); err != nil {
+	var status, failure, summary string
+	if err := db.QueryRow("SELECT status, failure_code, summary_json FROM workflow_run WHERE id = ?", runID).Scan(&status, &failure, &summary); err != nil {
 		t.Fatal(err)
 	}
-	if status != "partial" || !strings.Contains(summary, `"disk2"`) {
-		t.Fatalf("run status = %q, summary = %s", status, summary)
+	if status != "partial" || failure != "storage_offline" || !strings.Contains(summary, `"disk2"`) {
+		t.Fatalf("run status = %q because of %q, summary = %s", status, failure, summary)
 	}
 }
 

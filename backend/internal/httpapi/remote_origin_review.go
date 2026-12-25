@@ -62,7 +62,7 @@ func (s *Server) pauseRemoteFetchForOriginReview(
 	// The job failed and a retry resumes it, while the run waits for the
 	// review. A cancelled run asks for none.
 	if settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
-		Status: "partial", JobStatus: "failed", ErrorMessage: message,
+		Status: "partial", JobStatus: "failed", ErrorMessage: message, FailureCode: workflow.FailureSourceAddressBlocked,
 		Nodes:    []workflow.NodeResult{{NodeRunID: nodeRunID, OutputPatch: runSummary, ErrorMessage: message}},
 		Progress: &workflow.JobProgress{Current: current, Total: total}, Summary: runSummary,
 	}); err != nil || !settled {

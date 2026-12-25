@@ -64,6 +64,8 @@ function run(overrides: Partial<WorkflowRun>): WorkflowRun {
     reviewedByUserId: null,
     definitionId: null,
     triggerId: null,
+    failureCode: "",
+    failureCount: 0,
     ...overrides,
   };
 }

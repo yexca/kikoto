@@ -15,6 +15,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/localfs"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workcode"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func (s *Server) createLocalScanRun(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +60,9 @@ type localScanResult struct {
 	SkippedLocations int      `json:"skippedLocations"`
 	NewWorkCodes     []string `json:"newWorkCodes"`
 	Failures         []string `json:"failures"`
+
+	// causes is why the failures happened.
+	causes workflow.FailureTally
 }
 
 func (s *Server) configuredLocalScanDepth(ctx context.Context) int {
@@ -255,4 +259,41 @@ func markMissingLocalPresence(ctx context.Context, tx *sql.Tx, fileSourceID int6
 		}
 	}
 	return missingWorkIDs, nil
+}
+
+// localScanNodeResults is what a scan that recorded its findings reports on
+// each of its nodes.
+func localScanNodeResults(nodeIDs map[string]int64, fileSourceID int64, summary localfs.Summary, state localScanPersistState) []workflow.NodeResult {
+	return []workflow.NodeResult{
+		{NodeRunID: nodeIDs["discover"], Status: "succeeded", Output: map[string]any{
+			"candidate_folders": summary.CandidateFolders, "detected_works": summary.DetectedWorks,
+			"scanned_files": summary.ScannedFiles, "ambiguous_folders": summary.AmbiguousFolders,
+			"skipped_locations": state.skippedLocations, "missing_locations": state.missingLocations,
+		}},
+		{NodeRunID: nodeIDs["match"], Status: "succeeded", Input: map[string]any{"detected_works": summary.DetectedWorks}, Output: map[string]any{
+			"matched_works": summary.DetectedWorks, "duplicate_groups": len(summary.DuplicateGroups),
+		}},
+		{NodeRunID: nodeIDs["sync"], Status: "succeeded", Input: map[string]any{"file_source_id": fileSourceID}, Output: map[string]any{
+			"updated_locations": state.updatedLocations, "skipped_locations": state.skippedLocations,
+			"missing_locations": state.missingLocations, "new_work_codes": state.newWorkCodes,
+		}},
+	}
+}
+
+// finishQueuedLocalScanJob settles a scan whose findings are recorded. It
+// reports false when the run was cancelled before the result; the findings stay
+// recorded, and nothing follows the scan.
+func (s *Server) finishQueuedLocalScanJob(ctx context.Context, job workflowJobRecord, completedNodeID int64, result localScanResult, runSummary map[string]any, nodes []workflow.NodeResult) (bool, error) {
+	runSummary["failures"] = result.Failures
+	return s.finishClaimedJob(ctx, job, workflow.JobResult{
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "\n"), TriggerError: strings.Join(result.Failures, "; "),
+		FailureCode: result.causes.Code(len(result.Failures)),
+		Progress:    &workflow.JobProgress{Current: result.ScannedFiles, Total: result.ScannedFiles}, Summary: runSummary, Nodes: nodes,
+		Checkpoint: map[string]any{"phase": "completed", "detail": runSummary, "progressCurrent": result.ScannedFiles, "progressTotal": result.ScannedFiles},
+	}, func(tx *sql.Tx) error {
+		return workflow.InsertEvent(ctx, tx, job.RunID, workflow.EventSpec{
+			NodeRunID: completedNodeID, JobID: job.ID, Level: eventLevelForWorkflowStatus(result.Status),
+			Type: "local_library_scan.completed", Message: "Local library scan " + result.Status, Detail: runSummary,
+		})
+	})
 }

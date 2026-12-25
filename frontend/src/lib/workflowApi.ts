@@ -37,6 +37,12 @@ export type WorkflowRun = {
   triggerId: number | null;
   /** The one work, circle, series, voice actor, or remote source the run acts on; empty for runs over many. */
   subject?: string;
+  /** Why the run failed or did not finish everything; empty when that is not known. */
+  failureCode: string;
+  /** How many times in a row the run's task has failed, this run included; 0 for a run that did not fail. */
+  failureCount: number;
+  /** Whether the viewer can retry the run. */
+  canRetry?: boolean;
 };
 
 export type WorkflowRunsPage = {
@@ -44,6 +50,8 @@ export type WorkflowRunsPage = {
   page: number;
   pageSize: number;
   total: number;
+  /** Of the runs that need attention, how many the viewer can dismiss; only in that view. */
+  dismissible?: number;
   viewTotals: {
     attention?: number;
     history?: number;
@@ -111,7 +119,12 @@ export type ShownWorksActionResult = {
   existing: boolean;
 };
 
+/** The run list that holds a run: what is running, what needs attention, or what ended. */
+export type WorkflowRunView = "running" | "attention" | "history";
+
 export type WorkflowRunDetail = WorkflowRun & {
+  /** The list that holds the run for the viewer; a server before API level 2 does not say. */
+  view?: WorkflowRunView;
   metadataIssues?: { encountered: number; pending: number };
   /** False when the viewer may see the run but not cancel, retry, or review it. */
   canManage?: boolean;
@@ -168,6 +181,16 @@ export type WorkflowRunActionResult = {
   requeued?: number;
   failed?: number;
   active?: number;
+};
+
+/** What a dismissal of several runs did, and the runs that still need the viewer's attention after it. */
+export type WorkflowRunsReviewResult = {
+  reviewed: number;
+  remaining: number;
+  /** Remaining runs with items to review. */
+  remainingCandidates: number;
+  /** Remaining runs with metadata failures to retry. */
+  remainingMetadata: number;
 };
 
 export type LocalCandidateCleanupResult = {
@@ -381,9 +404,49 @@ export type NotificationAttention = {
   runningRun: WorkflowRun | null;
 };
 
+/** One entry of the bell's run sections: a run, or the runs of one workflow that one request queued. */
+export type BellRun = {
+  /** The entry's newest run, or a running one in the running section. */
+  run: WorkflowRun;
+  runIds: number[];
+  /** Every run of the request, whatever its state, and how many of them ended. */
+  batchTotal: number;
+  batchFinished: number;
+  /** The viewer's own notification of `run`, 0 without one. */
+  notificationId: number;
+};
+
+/** The first few entries of a section; `total` counts them all. */
+export type BellRuns = { total: number; items: BellRun[] };
+
+/** One message: a run or batch that succeeded, or news a run brought. */
+export type BellNewsItem = {
+  id: number;
+  runId: number;
+  type: string;
+  workflowCode: string;
+  /** The one work, circle, or source the message is about, or the first of several works. */
+  subject: string;
+  /** How many runs a batch folds, or how many works the news is about; 0 when not recorded. */
+  count: number;
+  fileSourceId: number | null;
+  createdAt: string;
+  unread: boolean;
+};
+
+/** The sections of the header bell. */
+export type Bell = {
+  needsAction: BellRuns;
+  running: BellRuns;
+  /** `sequence` is the newest message; reading or clearing up to it leaves later ones alone. */
+  news: { total: number; unread: number; sequence: number; items: BellNewsItem[] };
+};
+
 /** What the header bell shows, as the server decided it. */
 export type NotificationSummary = {
-  /** The badge: undismissed notifications plus runs needing attention. */
+  /** Absent before API level 2, which has only the lists below. */
+  bell?: Bell;
+  /** Undismissed notifications plus runs needing attention. */
   unreadCount: number;
   /** Null for an account without library access. */
   notifications: WorkflowNotificationsPage | null;
@@ -489,19 +552,17 @@ async function streamWorkflowRunEvents(
   if (ended === "closed") throw new Error("Workflow event stream closed.");
 }
 
+// The flat notification list that a server before API level 2 sends instead of
+// the bell's sections. The summary and its event stream name the same page.
+const bellPageQuery = "page=1&pageSize=50";
+
 /**
- * Follows the server event stream for the header bell on its notifications
- * page: `onNotifications` receives the bell's version when the stream opens
- * and each time it changes. Resolves when the server ends a stream it kept
- * for its lifetime.
+ * Follows the server event stream for the header bell: `onNotifications`
+ * receives the bell's version when the stream opens and each time it changes.
+ * Resolves when the server ends a stream it kept for its lifetime.
  */
-async function streamServerEvents(
-  page: number,
-  pageSize: number,
-  signal: AbortSignal,
-  onNotifications: (version: string) => void,
-) {
-  await readEventStream(`/api/events?page=${page}&pageSize=${pageSize}`, signal, (event) => {
+async function streamServerEvents(signal: AbortSignal, onNotifications: (version: string) => void) {
+  await readEventStream(`/api/events?${bellPageQuery}`, signal, (event) => {
     if (event.name !== "notifications") return;
     const payload: unknown = JSON.parse(event.data);
     if (
@@ -516,10 +577,14 @@ async function streamServerEvents(
 }
 
 export const workflowApi = {
-  getNotificationSummary: (page = 1, pageSize = 50) =>
-    getJSON<NotificationSummary>(`/api/notifications/summary?page=${page}&pageSize=${pageSize}`),
-  dismissNotification: (id: number) => deleteJSON<{ ok: boolean }>(`/api/notifications/${id}`),
-  clearSucceededNotifications: () => postJSON<{ ok: boolean; dismissed: number }>("/api/notifications/clear-succeeded"),
+  getNotificationSummary: () => getJSON<NotificationSummary>(`/api/notifications/summary?${bellPageQuery}`),
+  /** With `batch`, dismisses every notification its entry in the bell folds. */
+  dismissNotification: (id: number, batch = false) =>
+    deleteJSON<{ ok: boolean }>(`/api/notifications/${id}${batch ? "?batch=true" : ""}`),
+  markNotificationsRead: (through: number) =>
+    postJSONBody<{ ok: boolean; read: number }>("/api/notifications/read", { through }),
+  clearSucceededNotifications: (through = 0) =>
+    postJSONBody<{ ok: boolean; dismissed: number }>("/api/notifications/clear-succeeded", { through }),
   listWorkflowDefinitions: () => getJSON<WorkflowDefinition[]>("/api/workflow-definitions"),
   /** The status of the named system workflows, or of every one when none is named. */
   listWorkflowStatuses: (codes: readonly string[] = [], signal?: AbortSignal) =>
@@ -610,6 +675,9 @@ export const workflowApi = {
   cancelWorkflowRun: (id: number) => postJSON<WorkflowRunActionResult>(`/api/workflow-runs/${id}/cancel`),
   retryWorkflowRun: (id: number) => postJSON<WorkflowRunActionResult>(`/api/workflow-runs/${id}/retry`),
   reviewWorkflowRun: (id: number) => postJSON<WorkflowRun>(`/api/workflow-runs/${id}/review`),
+  /** Dismisses the listed runs, or every run the viewer can dismiss; the others stay and are counted. */
+  reviewWorkflowRuns: (runIds?: number[]) =>
+    postJSONBody<WorkflowRunsReviewResult>("/api/workflow-runs/review", runIds ? { runIds } : {}),
   recoverStaleWorkflowRuns: () => postJSON<WorkflowRunActionResult>("/api/workflow-runs/recover-stale"),
   runLocalScan: () => postJSONBody<LocalScanResult>("/api/workflow-runs/local-scan", {}),
   runLocalMediaIndex: (payload: { mode: LocalMediaIndexMode }) =>

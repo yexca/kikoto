@@ -8,7 +8,6 @@ import { LocalSourceStatePanel } from "@/features/work-detail/directory/LocalSou
 import type { FilePreviewRequest } from "@/features/work-detail/dialogs/FilePreviewDialog";
 import {
   DirectoryLoadErrorPanel,
-  DirectoryMessage,
   RemoteSourceStatePanel,
   SourceDirectoryPanel,
   TrackedUnforkedPanel,
@@ -27,8 +26,8 @@ type RemoteOnlyDirectoryPanelProps = {
   activeTrackedForked: boolean;
   activeRemoteAvailability: RemoteSourceAvailability | null;
   primaryRemoteSelected: boolean;
-  message: string;
-  treeError: string;
+  /** Why the source's details or its file tree did not load. */
+  loadError: unknown;
   isDetailLoading: boolean;
   treeLoading: boolean;
   root: TreeNode;
@@ -58,14 +57,10 @@ function remoteOnlyDirectoryDescription(props: RemoteOnlyDirectoryPanelProps) {
 }
 
 function primaryRemoteOnlyDirectoryDescription(props: RemoteOnlyDirectoryPanelProps) {
-  if (props.detail && !props.message && !props.treeError) {
-    return i18n.t("libraryDetail.remoteFilesPreviewDescription", { source: props.detail.sourceName });
-  }
-  return (
-    props.message ||
-    props.treeError ||
-    i18n.t("libraryDetail.loadingRemoteFilesFrom", { source: props.displaySourceName })
-  );
+  if (props.loadError) return props.displaySourceName;
+  return props.detail
+    ? i18n.t("libraryDetail.remoteFilesPreviewDescription", { source: props.detail.sourceName })
+    : i18n.t("libraryDetail.loadingRemoteFilesFrom", { source: props.displaySourceName });
 }
 
 function alternateRemoteOnlyDirectoryDescription(props: RemoteOnlyDirectoryPanelProps) {
@@ -79,19 +74,13 @@ function alternateRemoteOnlyDirectoryDescription(props: RemoteOnlyDirectoryPanel
   if (props.activeTab?.kind === "local" && props.activeTab.status === "available") {
     return i18n.t("libraryDetail.browsingLocalFiles");
   }
-  return (
-    props.activeRemoteAvailability?.summary.error ||
-    i18n.t("libraryDetail.sourceNotSelectedPreview", {
-      source: props.activeTab?.label ?? i18n.t("libraryDetail.sourceInfo"),
-    })
-  );
+  return i18n.t("libraryDetail.sourceNotSelectedPreview", {
+    source: props.activeTab?.label ?? i18n.t("libraryDetail.sourceInfo"),
+  });
 }
 
 function remoteOnlyPrimaryDirectoryEmptyState(props: RemoteOnlyDirectoryPanelProps) {
-  const error = props.message || props.treeError;
-  if (error) {
-    return <DirectoryLoadErrorPanel message={error} onRetry={props.onRetry} />;
-  }
+  if (props.loadError) return <DirectoryLoadErrorPanel error={props.loadError} onRetry={props.onRetry} />;
   if (props.isDetailLoading || props.treeLoading) {
     return <DirectorySkeleton />;
   }
@@ -140,7 +129,6 @@ function remoteOnlyDirectoryPlayback(props: RemoteOnlyDirectoryPanelProps) {
 }
 
 export function RemoteOnlyDirectoryPanel(props: RemoteOnlyDirectoryPanelProps) {
-  const error = props.message || props.treeError;
   const loading = remoteOnlyDirectoryLoading(props);
   const playback = remoteOnlyDirectoryPlayback(props);
   const emptyState = remoteOnlyDirectoryEmptyState(props);
@@ -162,7 +150,6 @@ export function RemoteOnlyDirectoryPanel(props: RemoteOnlyDirectoryPanelProps) {
           ? i18n.t("libraryDetail.noRemoteFiles")
           : i18n.t("libraryDetail.sourcePreviewNotLoaded")
       }
-      toolbar={error ? <DirectoryMessage message={error} /> : undefined}
       emptyState={emptyState}
       loadingMessage={
         loading ? i18n.t("libraryDetail.remoteDirectoryLoading", { code: props.displayRemoteCode }) : undefined

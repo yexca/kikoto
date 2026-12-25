@@ -2,6 +2,7 @@ import { Check, ImageOff, Loader2, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -54,6 +55,7 @@ export function CreatorCoverDialog({
   const [works, setWorks] = useState<CreatorCoverWork[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const chosenCode = cover?.custom ? cover.primaryCode.toUpperCase() : "";
 
@@ -74,7 +76,10 @@ export function CreatorCoverDialog({
           setTotal(result.total);
           setStatus("ready");
         },
-        onError: () => setStatus("failed"),
+        onError: (error) => {
+          setLoadError(error);
+          setStatus("failed");
+        },
       },
     );
   }, [load, request]);
@@ -195,16 +200,12 @@ export function CreatorCoverDialog({
           <p className="py-2 text-center text-sm text-muted-foreground">{t("creator.coverNoWorks")}</p>
         )}
         {status === "failed" && (
-          <div className="flex items-center justify-center gap-3 py-2 text-sm text-muted-foreground" role="alert">
-            <span>{t("creator.coverLoadFailed")}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setRequest((current) => ({ ...current, attempt: current.attempt + 1 }))}
-            >
-              {t("creatorBrowse.retry")}
-            </Button>
-          </div>
+          <FailureNotice
+            size={works.length === 0 ? "area" : "line"}
+            title={t("creator.coverLoadFailed")}
+            error={loadError}
+            onRetry={() => setRequest((current) => ({ ...current, attempt: current.attempt + 1 }))}
+          />
         )}
         {hasMore && (
           <div className="flex justify-center">

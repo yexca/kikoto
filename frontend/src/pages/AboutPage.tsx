@@ -164,7 +164,7 @@ function Sleeve({ appUpdate }: { appUpdate: AppUpdate | null }) {
   return (
     <section
       aria-label={t("about.label")}
-      className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-5 gap-y-5 sm:grid-cols-[9rem_minmax(0,1fr)] lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] lg:grid-cols-1 lg:items-start lg:self-start"
+      className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-5 gap-y-5 sm:grid-cols-[9rem_minmax(0,1fr)] lg:sticky lg:top-[calc(var(--header-height)+var(--status-bar-height,0px)+1.5rem)] lg:grid-cols-1 lg:items-start lg:self-start"
     >
       <Artwork />
       <div className="min-w-0">

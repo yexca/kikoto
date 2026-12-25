@@ -149,7 +149,7 @@ test.describe("with a missing dialog chunk", () => {
     const { scope, role } = await openSourceActions(page);
     const entry = scope.getByRole(role, { name: "Manage lyrics", exact: true });
     const dialog = page.getByRole("dialog", { name: "Manage lyrics", exact: true });
-    const failure = page.getByText("This service is currently unavailable.", { exact: true });
+    const failure = page.getByText("This window could not be opened.", { exact: true });
     await expect(failure).toHaveCount(0);
     await entry.click();
     await expect(failure).toBeVisible();

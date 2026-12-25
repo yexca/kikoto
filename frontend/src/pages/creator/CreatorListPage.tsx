@@ -11,8 +11,8 @@ import {
   creatorCollectionClassName,
 } from "@/components/creator/CreatorCard";
 import { CreatorListToolbar } from "@/components/creator/CreatorListToolbar";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { PageHeaderTitle } from "@/components/pageHeader";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -82,6 +82,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
     results: string;
     empty: string;
     pages: string;
+    loadFailed: string;
   };
 }) {
   const { t } = useTranslation();
@@ -100,7 +101,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
   const [items, setItems] = useState<Item[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [message, setMessage] = useState("");
   const [query, setQuery] = useState(initialBrowseState.query);
   const [requestQuery, setRequestQuery] = useState(initialBrowseState.query);
@@ -115,10 +116,6 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
   const cancelResultsScroll = resultsScroll.cancel;
   const loadItems = useStableCallback(load);
   const emptyMessage = useStableCallback(() => unfilteredEmptyMessage ?? "");
-  const notifyLoadFailure = useStableCallback((error: unknown) => {
-    setLoadError(t("errors.unavailable"));
-    toast.notify(toastFromError(error, t("errors.unavailable")));
-  });
   const hasPendingRestoration = useBrowseHistoryState({
     active,
     stateKey: creatorBrowseSearch({ query, filter, tag: "", page, pageSize }),
@@ -166,7 +163,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
       return;
     }
     setIsLoading(true);
-    setLoadError("");
+    setLoadError(null);
     return startLoad((signal) => loadItems({ page, pageSize, query: requestQuery, filter, signal }), {
       onSuccess: (result) => {
         loadedRequestKey.current = requestKey;
@@ -179,7 +176,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
       },
       onError: (error) => {
         cancelResultsScroll();
-        notifyLoadFailure(error);
+        setLoadError(error);
       },
       onSettled: () => setIsLoading(false),
     });
@@ -191,7 +188,6 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
     filter,
     hasPendingRestoration,
     loadItems,
-    notifyLoadFailure,
     page,
     pageSize,
     reloadToken,
@@ -211,6 +207,8 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
     resultsScroll.queue();
     setPage(value);
   };
+  // A failed first load leaves nothing to count.
+  const countsKnown = hasLoaded || loadError === null;
   const paginationProps = {
     page,
     pageSize,
@@ -272,22 +270,19 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
           onFilterChange={changeFilter}
           onPageSizeChange={changePageSize}
         />
-        <CollectionPagination {...paginationProps} placement="top" />
+        {countsKnown && <CollectionPagination {...paginationProps} placement="top" />}
 
+        {loadError !== null && (
+          <FailureNotice
+            size={hasLoaded ? "line" : "area"}
+            title={copy.loadFailed}
+            error={loadError}
+            onRetry={() => setReloadToken((value) => value + 1)}
+          />
+        )}
         {isLoading && !hasLoaded ? (
           <CreatorCollectionSkeleton label={copy.loading} />
-        ) : !hasLoaded && loadError ? (
-          <Card className={creatorCardMinHeightClassName} role="alert">
-            <CardContent
-              className={`grid ${creatorCardMinHeightClassName} place-items-center gap-3 p-5 text-center text-sm text-destructive`}
-            >
-              <span>{loadError}</span>
-              <Button size="sm" variant="outline" onClick={() => setReloadToken((value) => value + 1)}>
-                {t("creatorBrowse.retry")}
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
+        ) : hasLoaded ? (
           <div className={creatorCollectionClassName} role="region" aria-label={copy.results} aria-busy={isLoading}>
             {items.length > 0 ? (
               items.map((item) => <Fragment key={itemKey(item)}>{renderItem(item, handlers)}</Fragment>)
@@ -301,8 +296,8 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
               </Card>
             )}
           </div>
-        )}
-        <CollectionPagination {...paginationProps} placement="bottom" />
+        ) : null}
+        {countsKnown && <CollectionPagination {...paginationProps} placement="bottom" />}
       </section>
       <BrowseLoadingIndicator refreshing={isLoading && hasLoaded} label={copy.refreshing} />
     </div>

@@ -133,7 +133,7 @@ export function PersistedWorkDetailController({
   work: WorkDetail | null;
   workPreview: WorkPreview | null;
   mediaLoading: boolean;
-  mediaError: string;
+  mediaError: unknown;
   sources: LibrarySource[];
   initialSourceIntent: DetailSourceIntent;
   initialTrackedSourceID: number | null;
@@ -391,7 +391,7 @@ export function PersistedWorkDetailController({
     selectedRemoteDetail,
     selectedRemoteTreeError,
     selectedRemoteTreeLoading,
-    mediaError: mediaError || editionError,
+    mediaError: mediaError ?? editionError,
     isDirectoryLoading,
   });
 

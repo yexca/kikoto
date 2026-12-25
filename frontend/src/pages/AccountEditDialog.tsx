@@ -2,12 +2,13 @@ import { LoaderCircle, Save } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { toastFromError, useToast } from "@/components/ui/toast";
-import { api, type CurrentUser } from "@/lib/api";
+import { useToast } from "@/components/ui/toast";
+import { ApiError, api, type CurrentUser } from "@/lib/api";
 import { validatePasswordChange, type PasswordChangeDraft } from "@/pages/accountSettings";
 
 const emptyPasswordDraft: PasswordChangeDraft = {
@@ -35,6 +36,7 @@ export function AccountEditDialog({
   const [displayName, setDisplayName] = useState(savedDisplayName);
   const [passwordDraft, setPasswordDraft] = useState<PasswordChangeDraft>(emptyPasswordDraft);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [saveFailure, setSaveFailure] = useState<{ password: boolean; error: unknown } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const nextDisplayName = displayName.trim() || user.username;
@@ -60,6 +62,7 @@ export function AccountEditDialog({
       }
     }
     setIsSaving(true);
+    setSaveFailure(null);
     try {
       await api.updateCurrentAccount({
         ...(displayNameChanged ? { displayName: nextDisplayName } : {}),
@@ -71,12 +74,10 @@ export function AccountEditDialog({
           : {}),
       });
       await onAccountUpdated();
-      toast.success(t(passwordTouched ? "account.passwordChanged" : "account.profileUpdated"));
+      if (passwordTouched) toast.success(t("account.passwordChanged"));
       onClose();
     } catch (error) {
-      toast.notify(
-        toastFromError(error, t(passwordTouched ? "account.passwordChangeFailed" : "account.profileUpdateFailed")),
-      );
+      setSaveFailure({ password: passwordTouched, error });
     } finally {
       setIsSaving(false);
     }
@@ -154,6 +155,19 @@ export function AccountEditDialog({
               </>
             )}
           </div>
+          {saveFailure && (
+            <FailureNotice
+              size="line"
+              title={t(saveFailure.password ? "account.passwordChangeFailed" : "account.profileUpdateFailed")}
+              error={saveFailure.error}
+              // The form has checked the new password, so the server refuses the current one.
+              reason={
+                saveFailure.password && saveFailure.error instanceof ApiError && saveFailure.error.status === 400
+                  ? t("failure.accountCheckRefused")
+                  : undefined
+              }
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSaving}>

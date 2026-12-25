@@ -1253,11 +1253,10 @@ test("@desktop release cards offer the watch action and light it on watched work
   const watch = entry.getByRole("button", { name: "Add to Availability Watch" });
   await expect(watch).toBeVisible();
   await watch.click();
-  await expect(page.getByText(`${syntheticWorkCode("RJ", 1)} is now in Availability Watch.`)).toBeVisible();
+  await expect(entry.getByRole("img", { name: "In Availability Watch" })).toBeVisible();
   expect(server.requests.find((request) => request.path === "/api/availability-watch/targets")?.body).toEqual({
     targetCodes: [syntheticWorkCode("RJ", 1)],
   });
-  await expect(entry.getByRole("img", { name: "In Availability Watch" })).toBeVisible();
 });
 
 test("@desktop the feed page's works can have their metadata synced and their sources checked", async ({ page }) => {

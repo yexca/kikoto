@@ -53,9 +53,9 @@ export function useRemoteOnlyWorkDetailData({
   const [selectedMetadataVariantKey, setSelectedMetadataVariantKey] = useState("");
   const [trackedWork, setTrackedWork] = useState<WorkDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [message, setMessage] = useState("");
+  const [detailError, setDetailError] = useState<unknown>(null);
   const [treeLoading, setTreeLoading] = useState(false);
-  const [treeError, setTreeError] = useState("");
+  const [treeError, setTreeError] = useState<unknown>(null);
   const [remoteRetryToken, setRemoteRetryToken] = useState(0);
   const [remoteAvailability, setRemoteAvailability] = useState<RemoteSourceAvailability[]>(() =>
     seedRemoteSourceAvailability(sources, code, preview),
@@ -104,16 +104,16 @@ export function useRemoteOnlyWorkDetailData({
     setSelectedMetadataVariantKey("");
     setTrackedWork(null);
     setNotFound(false);
-    setMessage("");
+    setDetailError(null);
     setTreeLoading(false);
-    setTreeError("");
+    setTreeError(null);
     onReset();
   }, [onReset, source.id, code]);
 
   useEffect(() => {
     setNotFound(false);
-    setMessage("");
-    setTreeError("");
+    setDetailError(null);
+    setTreeError(null);
     setTreeLoading(true);
     // A load that times out still reports, unlike one the effect cancelled.
     const deadline = AbortSignal.timeout(20_000);
@@ -150,7 +150,7 @@ export function useRemoteOnlyWorkDetailData({
           },
           onTracks: (tracks) => {
             setDetail((current) => (current ? { ...current, tracks } : current));
-            setTreeError("");
+            setTreeError(null);
           },
           onTreeError: setTreeError,
         }).finally(request.dispose);
@@ -161,15 +161,12 @@ export function useRemoteOnlyWorkDetailData({
             setNotFound(true);
             return;
           }
-          if (outcome.kind === "failed") {
-            setMessage(outcome.message);
-            toast.notify({ kind: "error", message: outcome.message });
-          }
+          if (outcome.kind === "failed") setDetailError(outcome.error);
         },
         onSettled: () => setTreeLoading(false),
       },
     );
-  }, [source.id, code, remoteRetryToken, toast]);
+  }, [source.id, code, remoteRetryToken]);
 
   useEffect(() => {
     const reconcileTrack = (event: Event) => {
@@ -217,8 +214,7 @@ export function useRemoteOnlyWorkDetailData({
     trackedWork,
     setTrackedWork,
     notFound,
-    message,
-    setMessage,
+    detailError,
     treeLoading,
     setTreeLoading,
     treeError,

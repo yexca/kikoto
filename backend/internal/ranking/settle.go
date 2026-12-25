@@ -116,6 +116,16 @@ func (s *Store) claimLists(ctx context.Context, jobID int64, target Target, now 
 		encoded, total, jobID); err != nil {
 		return nil, err
 	}
+	// The run names the lists it pulls, so its result is compared with other
+	// runs of the same lists only.
+	listIDs, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE workflow_run SET input_json = json_set(input_json, '$.list_ids', json(?))
+		WHERE id = (SELECT workflow_run_id FROM workflow_job WHERE id = ?)`, string(listIDs), jobID); err != nil {
+		return nil, err
+	}
 	return lists, tx.Commit()
 }
 

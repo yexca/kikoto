@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, Plus, Save, Wand2 } from "lucide-
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { PresetDialogBody, presetDialogClassName, type PresetPicker } from "@/components/settings/PresetDialogBody";
 import { SettingsDisclosure, SettingsNumberInput, SettingsRow } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,7 @@ type DetectState =
   | { status: "detecting" }
   | { status: "detected"; apiUrl: string }
   | { status: "failed"; tried: string[] }
-  | { status: "error" };
+  | { status: "error"; error: unknown };
 
 /**
  * The source types sit in a rail beside one form of a fixed height, so
@@ -142,7 +143,7 @@ export function RemoteSourceDialog({
           window.requestAnimationFrame(() => apiInput.current?.focus());
         }
       },
-      onError: () => setDetect({ status: "error" }),
+      onError: (error) => setDetect({ status: "error", error }),
     });
   };
 
@@ -488,7 +489,14 @@ export function RemoteSourceDialog({
  */
 function DetectStatus({ id, detect }: { id: string; detect: DetectState }) {
   const { t } = useTranslation();
-  if (detect.status === "detected" || detect.status === "failed" || detect.status === "error") {
+  if (detect.status === "error") {
+    return (
+      <div id={id}>
+        <FailureNotice size="line" title={t("failure.sourceDetect")} error={detect.error} />
+      </div>
+    );
+  }
+  if (detect.status === "detected" || detect.status === "failed") {
     const found = detect.status === "detected";
     const Icon = found ? CheckCircle2 : AlertTriangle;
     return (
@@ -502,11 +510,7 @@ function DetectStatus({ id, detect }: { id: string; detect: DetectState }) {
             {found ? t("sourceSetup.detectedTitle") : t("sourceSetup.notDetectedTitle")}
           </span>{" "}
           <span className={cn("text-muted-foreground", found && "break-all font-mono")}>
-            {found
-              ? detect.apiUrl
-              : detect.status === "failed"
-                ? t("sourceSetup.notDetectedDescription")
-                : t("sourceSetup.detectError")}
+            {found ? detect.apiUrl : t("sourceSetup.notDetectedDescription")}
           </span>
         </span>
       </p>

@@ -17,6 +17,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/buildinfo"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // remotePlaybackTimeout bounds one proxied remote media response.
@@ -33,7 +34,7 @@ func remotePlaybackURLAllowed(value string, source remoteSourceForUse) (*url.URL
 	return parsed, nil
 }
 
-var errRemotePlaybackSourceUnavailable = errors.New("remote playback source is unavailable")
+var errRemotePlaybackSourceUnavailable = workflow.NewCodedFailure(workflow.FailureSourceMisconfigured, "remote playback source is unavailable")
 
 func remotePlaybackSourceUsable(source remoteSourceForUse) bool {
 	return source.ID > 0 && source.Enabled && isRemoteSourceType(source.SourceType) && strings.TrimSpace(source.Endpoint.APIURL) != ""

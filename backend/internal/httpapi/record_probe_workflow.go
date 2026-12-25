@@ -98,7 +98,7 @@ func (s *Server) enqueueRecordProbe(ctx context.Context, trigger workflowRunTrig
 		ORDER BY run.id DESC LIMIT 1
 	`, recordProbeWorkflowCode).Scan(&existing.RunID, &existing.Status, &existing.JobID)
 	if err == nil {
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return recordProbeQueuedResult{}, err
@@ -148,21 +148,21 @@ func (s *Server) enqueueRecordProbe(ctx context.Context, trigger workflowRunTrig
 func (s *Server) executeRecordProbeJob(ctx context.Context, job workflowJobRecord) error {
 	var checkpoint recordProbeCheckpoint
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &checkpoint); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	remaining, err := s.recordStore.PendingProbes(ctx, checkpoint.TimedOutIDs)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if err := s.startRecordProbeNode(ctx, job, nodeIDs, checkpoint, remaining); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 
@@ -207,10 +207,10 @@ func (s *Server) executeRecordProbeJob(ctx context.Context, job workflowJobRecor
 	case errors.Is(err, record.ErrRootOffline):
 		// Media details read only an online root; one without its marker waits
 		// for the marker to be restored.
-		s.failJobOrLog(settleCtx, job, "the record library is not online")
+		s.failJobAsOrLog(settleCtx, job, err, "the record library is not online")
 		return err
 	case err != nil:
-		s.failJobOrLog(settleCtx, job, "record media probe failed")
+		s.failJobAsOrLog(settleCtx, job, err, "record media probe failed")
 		return err
 	}
 	return s.finishRecordProbeJob(settleCtx, job, nodeIDs[recordProbeProbeNodeID], current, result)
@@ -244,10 +244,10 @@ func (s *Server) startRecordProbeNode(ctx context.Context, job workflowJobRecord
 }
 
 func (s *Server) finishRecordProbeJob(ctx context.Context, job workflowJobRecord, probeNodeID int64, checkpoint recordProbeCheckpoint, result record.ProbeResult) error {
-	status, message := "succeeded", ""
+	status, message, code := "succeeded", "", workflow.FailureCode("")
 	if result.Unavailable {
 		// Without ffprobe every file stays pending; the run says why.
-		status, message = "failed", "ffprobe is unavailable"
+		status, message, code = "failed", "ffprobe is unavailable", workflow.FailureToolMissing
 	}
 	summary := map[string]any{
 		"probed": checkpoint.Probed, "failed": checkpoint.Failed, "timed_out": checkpoint.TimedOut,
@@ -255,7 +255,7 @@ func (s *Server) finishRecordProbeJob(ctx context.Context, job workflowJobRecord
 	}
 	done := checkpoint.done()
 	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
-		Status: status, ErrorMessage: message,
+		Status: status, ErrorMessage: message, FailureCode: code,
 		Nodes:    []workflow.NodeResult{{NodeRunID: probeNodeID, Output: summary, ErrorMessage: message}},
 		Progress: &workflow.JobProgress{Current: done, Total: done}, Checkpoint: completedJobCheckpoint(checkpoint, done, done), Summary: summary,
 	}, func(tx *sql.Tx) error {

@@ -82,7 +82,7 @@ reach them, and who may open them.
   (cards for Scan, Metadata, and Index under Library and for Record scan and
   Media details under Record, then Next), Needs attention, and History, with
   History's workflow filter and search at the end of the row, and run details
-  beside the tabs from 1280px, also reachable through notifications. The address holds the open
+  beside the tab shown from 1280px, wherever the run was opened. The address holds the open
   run, tab, and filters, and the `/activity`, `/runs`, and
   `/workflows?activity=1` addresses redirect into Workflows. See
   [Run Lists](../workflows/run-lists.md#run-lists).

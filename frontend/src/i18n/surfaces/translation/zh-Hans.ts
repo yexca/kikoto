@@ -226,7 +226,6 @@ export const translationHans = {
       stopped: "{{count}} 项已停止",
     },
     cancel: "取消",
-    cancelled: "翻译已取消。",
     cancelFailed: "无法取消翻译。",
     activity: "查看运行",
     refresh: "刷新",

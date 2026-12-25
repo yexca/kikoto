@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CollectionPagination } from "@/components/collection/CollectionPagination";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SubNavTabs } from "@/components/ui/sub-nav";
@@ -47,7 +48,7 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<ManagedUserTagPage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [dialog, setDialog] = useState<TagDialog | null>(null);
   const [duplicateName, setDuplicateName] = useState(false);
@@ -65,7 +66,7 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
 
   useEffect(() => {
     setLoading(true);
-    setLoadFailed(false);
+    setLoadError(null);
     return startLoad(
       (signal) => userTagsApi.list({ scope, query: debouncedQuery, page, pageSize: USER_TAG_PAGE_SIZE }, signal),
       {
@@ -73,8 +74,8 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
           setResult(next);
           setLoading(false);
         },
-        onError: () => {
-          setLoadFailed(true);
+        onError: (error) => {
+          setLoadError(error);
           setLoading(false);
         },
       },
@@ -100,7 +101,6 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
         setResult((current) => (current ? { ...current, tags: replaceTag(current.tags, updated) } : current));
         setDialog(null);
         announceUserTagsChanged(scope);
-        toast.success(t("personal.tags.renamed"));
       },
       (error) => {
         if (isDuplicateTagNameError(error)) setDuplicateName(true);
@@ -112,12 +112,11 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
     void run(
       "merge",
       async () => {
-        const merged = await userTagsApi.merge(scope, source.id, target.id);
+        await userTagsApi.merge(scope, source.id, target.id);
         setDialog(null);
         setPage((current) => pageAfterRemoval(current, tags.length));
         reload();
         announceUserTagsChanged(scope);
-        toast.success(t("personal.tags.merged", { source: source.name, target: merged.name }));
       },
       (error) => toast.notify(toastFromError(error, t("personal.tags.mergeFailed"))),
     );
@@ -131,7 +130,6 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
         setPage((current) => pageAfterRemoval(current, tags.length));
         reload();
         announceUserTagsChanged(scope);
-        toast.success(t("personal.tags.deleted"));
       },
       (error) => toast.notify(toastFromError(error, t("personal.tags.deleteFailed"))),
     );
@@ -185,16 +183,13 @@ export function UserTagManagementPage({ canEdit, demoMode }: { canEdit: boolean;
       />
 
       <div className="space-y-4" role="tabpanel" id="user-tags-panel" aria-labelledby={`user-tags-tab-${scope}`}>
-        {loadFailed && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-lg border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground"
-          >
-            <span>{t("personal.tags.loadFailed")}</span>
-            <Button size="sm" variant="outline" onClick={reload}>
-              {t("common.retry")}
-            </Button>
-          </div>
+        {loadError !== null && (
+          <FailureNotice
+            size={visible ? "line" : "area"}
+            title={t("personal.tags.loadFailed")}
+            error={loadError}
+            onRetry={reload}
+          />
         )}
 
         {visible && (

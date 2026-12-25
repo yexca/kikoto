@@ -104,9 +104,7 @@ export function SubscribeButton({
       });
       setLookup({ ...lookup, subscription: created.subscription, series: [] });
       setDialogOpen(false);
-      toast.success(
-        created.pullRun ? t("subscriptions.button.subscribedPulling") : t("subscriptions.button.subscribedToast"),
-      );
+      if (created.pullRun) toast.success(t("subscriptions.button.subscribedPulling"));
     } catch (error) {
       toast.notify(toastFromError(error, t("subscriptions.button.subscribeFailed")));
       void reload().catch(() => undefined);
@@ -147,7 +145,6 @@ export function SubscribeButton({
       await api.deleteCreatorSubscription(subscription.id);
       setMenuOpen(false);
       setLookup((current) => (current ? { ...current, subscription: null } : current));
-      toast.success(t("subscriptions.button.unsubscribedToast"));
     } catch (error) {
       toast.notify(toastFromError(error, t("subscriptions.button.updateFailed")));
     } finally {

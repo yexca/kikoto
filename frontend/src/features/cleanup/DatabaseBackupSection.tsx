@@ -2,6 +2,7 @@ import { ArchiveRestore, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
@@ -18,7 +19,7 @@ export function DatabaseBackupSection({ readOnly }: { readOnly: boolean }) {
   const { resolvedLocale } = useLocale();
   const toast = useToast();
   const [list, setList] = useState<DatabaseBackupList | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
   const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const watchedRun = useWorkflowRunWatcher(activeRunId);
@@ -27,9 +28,9 @@ export function DatabaseBackupSection({ readOnly }: { readOnly: boolean }) {
   const load = useCallback(async () => {
     try {
       setList(await api.listDatabaseBackups());
-      setLoadFailed(false);
-    } catch {
-      setLoadFailed(true);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error);
     }
   }, []);
 
@@ -73,9 +74,8 @@ export function DatabaseBackupSection({ readOnly }: { readOnly: boolean }) {
   };
 
   const latest = list?.backups[0];
-  let description: string;
-  if (loadFailed) description = t("cleanup.backup.loadFailed");
-  else if (!list) description = t("maintenance.cache.scanning");
+  let description: string | null;
+  if (!list) description = loadError === null ? t("maintenance.cache.scanning") : null;
   else if (!list.available) description = t("cleanup.backup.unavailable");
   else if (!latest) description = t("cleanup.backup.none");
   else
@@ -106,6 +106,15 @@ export function DatabaseBackupSection({ readOnly }: { readOnly: boolean }) {
           {running ? t("cleanup.backup.running") : t("cleanup.backup.run")}
         </Button>
       }
-    />
+    >
+      {loadError !== null && (
+        <FailureNotice
+          size="line"
+          title={t("cleanup.backup.loadFailed")}
+          error={loadError}
+          onRetry={() => void load()}
+        />
+      )}
+    </SettingsSection>
   );
 }

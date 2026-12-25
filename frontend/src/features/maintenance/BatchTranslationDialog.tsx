@@ -1,13 +1,13 @@
 import { Languages, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { FloatingSelect } from "@/components/ui/floating-select";
-import { toastFromError, useToast } from "@/components/ui/toast";
 import { ApiError, api, type TranslationCategory } from "@/lib/api";
 import type { LLMTranslationModel } from "@/lib/llmApi";
 import { serviceModelChoices } from "@/lib/serviceModels";
@@ -39,7 +39,6 @@ export function BatchTranslationDialog({
   onQueued: () => void;
 }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const [providers, setProviders] = useState<LLMTranslationModel[] | null>(null);
   const [choiceKey, setChoiceKey] = useState("");
   // Categories start on what some selected work still lacks.
@@ -50,20 +49,26 @@ export function BatchTranslationDialog({
     files: permissions.files && works.some((work) => work.translation.files.done < work.translation.files.total),
   }));
   const [queueing, setQueueing] = useState(false);
-  const [result, setResult] = useState<{ queued: number; skipped: number; failed: number } | null>(null);
+  const [result, setResult] = useState<{ queued: number; skipped: number; failed: number; error: unknown } | null>(
+    null,
+  );
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [requestError, setRequestError] = useState<unknown>(null);
 
+  const loadProviders = useCallback(async () => {
+    setProviders(null);
+    setLoadError(null);
+    try {
+      const list = await api.listTranslationModels();
+      setProviders(list);
+      setChoiceKey(serviceModelChoices(list)[0]?.key ?? "");
+    } catch (error) {
+      setLoadError(error);
+    }
+  }, []);
   useEffect(() => {
-    void api
-      .listTranslationModels()
-      .then((list) => {
-        setProviders(list);
-        setChoiceKey(serviceModelChoices(list)[0]?.key ?? "");
-      })
-      .catch((error) => {
-        setProviders([]);
-        toast.notify(toastFromError(error, t("aiTranslation.requestFailed")));
-      });
-  }, [toast, t]);
+    void loadProviders();
+  }, [loadProviders]);
 
   const choices = serviceModelChoices(providers ?? []);
   const choice = choices.find((candidate) => candidate.key === choiceKey) ?? null;
@@ -76,6 +81,7 @@ export function BatchTranslationDialog({
   const queue = async () => {
     if (!canQueue || !choice) return;
     setQueueing(true);
+    setRequestError(null);
     try {
       const { results } = await api.requestTranslationBatch(
         works.map((work) => work.id),
@@ -84,13 +90,15 @@ export function BatchTranslationDialog({
       // A work with nothing missing is skipped; another refusal fails only that work.
       const failures = results.filter((item) => item.code && item.code !== "nothing_to_translate");
       const skipped = results.filter((item) => item.code === "nothing_to_translate").length;
-      setResult({ queued: results.length - skipped - failures.length, skipped, failed: failures.length });
-      if (failures.length > 0) {
-        toast.notify(toastFromError(new ApiError("", 422, failures[0].code), t("aiTranslation.requestFailed")));
-      }
+      setResult({
+        queued: results.length - skipped - failures.length,
+        skipped,
+        failed: failures.length,
+        error: failures.length > 0 ? new ApiError("", 422, failures[0].code) : null,
+      });
       onQueued();
     } catch (error) {
-      toast.notify(toastFromError(error, t("aiTranslation.requestFailed")));
+      setRequestError(error);
     } finally {
       setQueueing(false);
     }
@@ -112,7 +120,11 @@ export function BatchTranslationDialog({
               </p>
             )}
             {result.failed > 0 && (
-              <p className="text-destructive">{t("translationCoverage.batch.failed", { count: result.failed })}</p>
+              <FailureNotice
+                size="line"
+                title={t("translationCoverage.batch.failed", { count: result.failed })}
+                error={result.error}
+              />
             )}
             <p className="text-muted-foreground">{t("translationCoverage.batch.reviewHint")}</p>
           </div>
@@ -138,7 +150,9 @@ export function BatchTranslationDialog({
                 onValueChange={setChoiceKey}
                 triggerLabel={
                   providers === null
-                    ? t("aiTranslation.loading")
+                    ? loadError === null
+                      ? t("aiTranslation.loading")
+                      : undefined
                     : choices.length === 0
                       ? t("aiTranslation.noLLMService")
                       : undefined
@@ -146,6 +160,14 @@ export function BatchTranslationDialog({
                 disabled={queueing || choices.length === 0}
               />
             </div>
+            {loadError !== null && (
+              <FailureNotice
+                size="line"
+                title={t("failure.aiServices")}
+                error={loadError}
+                onRetry={() => void loadProviders()}
+              />
+            )}
             {!languageSupported && (
               <p className="text-xs text-warning-foreground">
                 {t("translationCoverage.batch.unsupported", { language: languageLabel })}
@@ -165,6 +187,9 @@ export function BatchTranslationDialog({
               ))}
             </fieldset>
             <p className="text-xs leading-5 text-muted-foreground">{t("translationCoverage.batch.scopeHint")}</p>
+            {requestError !== null && (
+              <FailureNotice size="line" title={t("aiTranslation.requestFailed")} error={requestError} />
+            )}
           </div>
         )}
       </DialogBody>

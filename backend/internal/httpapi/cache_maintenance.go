@@ -486,7 +486,7 @@ func (s *Server) enqueueWorkCacheCleanup(ctx context.Context, workIDs []int64) (
 func (s *Server) executeCacheOrphanCleanupJob(ctx context.Context, job workflowJobRecord) error {
 	payload, checkpoint, err := decodeCacheOrphanCleanupExecution(job)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	statusCtx := context.WithoutCancel(ctx)
@@ -561,7 +561,7 @@ func (s *Server) processCacheCleanupFiles(
 		}
 		deleted, bytes, err := s.deleteOrphanCacheFile(ctx, relPath)
 		if err != nil {
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 			return progress, true, err
 		}
 		if deleted {
@@ -596,7 +596,7 @@ func (s *Server) processCacheCleanupDirectories(
 			return true, err
 		}
 		if err := s.removeEmptyManagedCacheDirectory(relPath); err != nil {
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 			return true, err
 		}
 		progress++
@@ -619,7 +619,7 @@ func (s *Server) recordCacheCleanupCheckpoint(
 	checkpoint.CompletedKeys = append(checkpoint.CompletedKeys, key)
 	completed[key] = true
 	if err := s.updateWorkflowJobCheckpoint(ctx, job.ID, "cleanup", *checkpoint, progress, total); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	return nil

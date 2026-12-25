@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 
 import { formatVideoDuration } from "./videoControlsModel";
@@ -12,6 +13,7 @@ import { formatVideoDuration } from "./videoControlsModel";
  */
 export function VideoPlayerStatus({
   error,
+  cause,
   loading,
   resumePosition,
   onRetry,
@@ -19,6 +21,8 @@ export function VideoPlayerStatus({
   onStartOver,
 }: {
   error: string | null;
+  /** The request that failed for want of a connection, which names that reason and tries again after an outage. */
+  cause?: unknown;
   loading: boolean;
   /** A saved position to offer, or null when the player does not ask. */
   resumePosition: number | null;
@@ -29,15 +33,12 @@ export function VideoPlayerStatus({
   const { t } = useTranslation();
   if (error) {
     return (
-      <div
-        role="alert"
-        className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center"
-      >
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button variant="outline" onClick={onRetry}>
-          {t("videoPlayback.retry")}
-        </Button>
-      </div>
+      <FailureNotice
+        className="absolute inset-0 rounded-none border-0 bg-black"
+        title={error}
+        error={cause}
+        onRetry={onRetry}
+      />
     );
   }
   const prompt =

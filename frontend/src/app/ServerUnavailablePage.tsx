@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { FailureNotice } from "@/components/failure/FailureNotice";
+import { useReloadAfterOutage } from "@/hooks/useServerReachability";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { leaveStoredServer } from "@/lib/serverChange";
 import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
@@ -11,7 +13,7 @@ import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
 /**
  * Shown when startup cannot tell who the viewer is because the server did not
  * answer. It never implies the viewer was signed out, and retries on its own
- * when the device comes back online.
+ * when the device comes back online or the server answers again.
  */
 export function ServerUnavailablePage({ onRetry }: { onRetry: () => Promise<void> }) {
   const { t } = useTranslation();
@@ -25,6 +27,7 @@ export function ServerUnavailablePage({ onRetry }: { onRetry: () => Promise<void
     void onRetry().finally(() => setRetrying(false));
   });
 
+  useReloadAfterOutage(true, retry);
   useEffect(() => {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
@@ -44,11 +47,7 @@ export function ServerUnavailablePage({ onRetry }: { onRetry: () => Promise<void
             <p className="mt-1 text-sm text-muted-foreground">{t("app.serverUnavailableMessage")}</p>
             {mobileServerURL && <p className="mt-2 truncate text-xs text-muted-foreground">{mobileServerURL}</p>}
           </div>
-          {settingsError && (
-            <div className="rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground">
-              {t("serverGate.settingsUnavailable")}
-            </div>
-          )}
+          {settingsError && <FailureNotice size="line" title={t("serverGate.settingsUnavailable")} />}
           <div className="space-y-2">
             <Button className="w-full" disabled={retrying} aria-busy={retrying} onClick={retry}>
               <RefreshCw className={`h-4 w-4 ${retrying ? "animate-spin" : ""}`} aria-hidden="true" />

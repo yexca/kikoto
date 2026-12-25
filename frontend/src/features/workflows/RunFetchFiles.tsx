@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Ban, CheckCircle2, ChevronDown, CircleDashed, Download, PauseCircle, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { api, type FetchFile, type FetchFileState, type WorkflowRun } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 
@@ -40,7 +40,7 @@ const actionLabelKeys: Record<string, string> = {
  */
 function useFetchFiles(run: FetchFilesRun) {
   const [files, setFiles] = useState<FetchFile[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const { id, status, progressBytesCurrent, progressBytesTotal, progressBytesUnknownItems } = run;
   useEffect(
@@ -48,14 +48,14 @@ function useFetchFiles(run: FetchFilesRun) {
       startLoad(() => api.listWorkflowRunFetchFiles(id), {
         onSuccess: (result) => {
           setFiles(result.files);
-          setFailed(false);
+          setError(null);
         },
         // Keep the last known list; only an empty panel needs the failure state.
-        onError: () => setFailed(true),
+        onError: setError,
       }),
     [id, status, progressBytesCurrent, progressBytesTotal, progressBytesUnknownItems, attempt],
   );
-  return { files, failed, retry: () => setAttempt((value) => value + 1) };
+  return { files, error, retry: () => setAttempt((value) => value + 1) };
 }
 
 function FetchFileRow({ file }: { file: FetchFile }) {
@@ -106,24 +106,13 @@ function FetchFileRow({ file }: { file: FetchFile }) {
 
 /** Per-file state of a Fetch run: the current file stays visible, the full list expands on demand. */
 export function RunFetchFiles({ run }: { run: FetchFilesRun }) {
-  const { t } = useTranslation();
   const copy = useFetchFilesCopy();
   const [expanded, setExpanded] = useState(false);
-  const { files, failed, retry } = useFetchFiles(run);
+  const { files, error, retry } = useFetchFiles(run);
 
   if (files === null) {
-    if (!failed) return null;
-    return (
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm"
-        role="alert"
-      >
-        <span className="text-muted-foreground">{copy("fetchFilesLoadFailed")}</span>
-        <Button size="sm" variant="outline" onClick={retry}>
-          {t("common.retry")}
-        </Button>
-      </div>
-    );
+    if (error === null) return null;
+    return <FailureNotice size="line" title={copy("fetchFilesLoadFailed")} error={error} onRetry={retry} />;
   }
   if (files.length === 0) return null;
 

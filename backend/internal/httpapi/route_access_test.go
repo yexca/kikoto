@@ -113,6 +113,7 @@ GET /api/metadata-suggestions/series
 GET /api/metadata-suggestions/voices
 GET /api/notifications
 POST /api/notifications/clear-succeeded
+POST /api/notifications/read
 GET /api/notifications/summary
 DELETE /api/notifications/{id}
 POST /api/playback-reports
@@ -202,6 +203,7 @@ GET /api/workflow-runs/{id}/events
 GET /api/workflow-runs/{id}/events/stream
 GET /api/workflow-runs/{id}/fetch-files
 POST /api/workflow-runs/{id}/review
+POST /api/workflow-runs/review
 GET /api/workflow-status
 GET /api/workflow-triggers
 POST /api/workflow-triggers

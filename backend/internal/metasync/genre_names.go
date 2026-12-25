@@ -11,7 +11,9 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/metadatatags"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // DLsite reports genre names in the requested locale whether or not a work
@@ -38,6 +40,8 @@ type GenreNameLearningResult struct {
 	Failed       int      `json:"failed"`
 	Failures     []string `json:"failures"`
 	Remaining    int      `json:"remaining"`
+	// Causes is why the failed requests failed.
+	Causes workflow.FailureTally `json:"-"`
 }
 
 type genreNameCandidate struct {
@@ -133,6 +137,7 @@ func (s *DLsiteSyncer) LearnGenreNames(ctx context.Context, languages []string, 
 				return result, fetchErr
 			default:
 				result.Failed++
+				result.Causes.Add(runfailure.Classify(fetchErr))
 				if len(result.Failures) < maxGenreNameFailures {
 					result.Failures = append(result.Failures, fmt.Sprintf("%s %s: %s", candidate.code, language, fetchErr.Error()))
 				}

@@ -33,6 +33,8 @@ export type FavoriteShelfNavigation = {
   /** Counts stay hidden until the works counts arrive for this account. */
   worksCountsKnown: boolean;
   listsLoading: boolean;
+  /** The lists did not load, so having none says nothing about the account. */
+  listsFailed: boolean;
   onWorksShelf: (list: "all" | number) => void;
   onEditLists: () => void;
   onAddList: () => void;
@@ -127,7 +129,7 @@ export function FavoriteShelfSidebar({ id, navigation }: { id?: string; navigati
           {lists.map((item) => (
             <ShelfSidebarItem key={item.key} item={item} />
           ))}
-          {lists.length === 0 && (
+          {lists.length === 0 && !navigation.listsFailed && (
             <button type="button" className={subNavItemClassName(false, "text-xs")} onClick={navigation.onAddList}>
               <Plus className="h-4 w-4 shrink-0" />
               {t("favorites.createFirstList")}

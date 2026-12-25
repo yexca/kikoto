@@ -262,18 +262,11 @@ export function usePlayerQueueActions({
           await api.clearMediaLyricsPreference(target.mediaItemId);
         }
       } catch (error) {
-        toast.notify({
-          kind: "warning",
-          message:
-            error instanceof Error
-              ? error.message
-              : choice
-                ? "Lyrics preference could not be saved."
-                : "Lyrics preference could not be cleared.",
-        });
+        // The choice still applies in this session, so a failed save warns.
+        toast.notify({ ...toastFromError(error, t("failure.lyricsChoice")), kind: "warning" });
       }
     },
-    [setQueue, toast],
+    [setQueue, t, toast],
   );
 
   /**

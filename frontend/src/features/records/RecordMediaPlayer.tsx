@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api, type RecordAsset, type RecordProgress, type VideoPlaybackInfo } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { isConnectionFailure } from "@/lib/failure";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
 import { usePlayer, usePlayerTime, type PlaybackMode, type QueueSnapshot } from "@/player/PlayerProvider";
 import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
@@ -100,7 +101,7 @@ export function RecordMediaPlayer({
   const stage = useRef<VideoStageHandle | null>(null);
   const tracker = useRef<RecordProgressTracker | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
-  const [error, setError] = useState<{ busy: boolean } | null>(null);
+  const [error, setError] = useState<{ busy: boolean; cause?: unknown } | null>(null);
   const compatibility = useVideoCompatibility();
   const playbackMode = compatibility.mode;
   const [retryToken, setRetryToken] = useState(0);
@@ -151,7 +152,10 @@ export function RecordMediaPlayer({
         onSuccess: (value) => setSource({ mode: playbackMode, playback: value }),
         onError: (reason) => {
           const status = reason && typeof reason === "object" && "status" in reason ? reason.status : null;
-          setError({ busy: status === 503 || status === 429 });
+          setError({
+            busy: status === 503 || status === 429,
+            cause: isConnectionFailure(reason) ? reason : undefined,
+          });
         },
       },
     );
@@ -352,6 +356,7 @@ export function RecordMediaPlayer({
         {handedOff && <SoundPosition key={handedOff.from} from={handedOff.from} into={soundPositionRef} />}
         <VideoPlayerStatus
           error={error ? t(error.busy ? "records.player.busy" : "records.player.unavailable") : null}
+          cause={error?.cause}
           loading={loading}
           resumePosition={phase.kind === "prompt" ? phase.position : null}
           onRetry={retry}

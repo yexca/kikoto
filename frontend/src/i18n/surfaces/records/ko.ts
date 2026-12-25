@@ -23,7 +23,6 @@ export const recordsKorean = {
     markerMissingNotice:
       "기록 루트의 마커가 없습니다. 계속 탐색하고 재생할 수 있으며, 관리자가 라이브러리 설정에서 마커를 복원할 수 있습니다.",
     rootErrorTitle: "기록을 불러올 수 없습니다",
-    rootErrorMessage: "이 서버와의 연결을 확인한 후 다시 시도하세요.",
     offlineTitle: "기록 루트가 오프라인입니다",
     offlineMessage:
       "기록 디렉터리가 마운트되지 않았거나 마커를 잃었습니다. 다시 사용할 수 있을 때까지 기존 기록은 보존됩니다.",
@@ -45,7 +44,6 @@ export const recordsKorean = {
       },
     },
     folderErrorTitle: "이 폴더를 읽을 수 없습니다",
-    folderErrorMessage: "폴더 목록을 불러오지 못했습니다. 현재 위치는 유지됩니다. 다시 시도하세요.",
     emptyFolder: "이 폴더는 비어 있습니다",
     emptyFolderHint: "디스크에서 동영상이나 사진을 추가한 다음 라이브러리를 스캔하세요.",
     notScannedTitle: "기록이 아직 스캔되지 않았습니다",

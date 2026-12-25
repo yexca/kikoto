@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DeleteAcknowledgeFooter } from "@/components/delete-review";
-import { Button } from "@/components/ui/button";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import {
   folderEditMergeCheckProgress,
@@ -25,7 +25,8 @@ const SHOWN_LOST_FILES = 50;
 type CheckState =
   | { status: "checking"; check: WorkFolderEditMergeCheck | null }
   | { status: "done"; check: WorkFolderEditMergeCheck }
-  | { status: "failed" };
+  /** Without an error, the check stopped making progress. */
+  | { status: "failed"; error?: unknown };
 
 /**
  * Confirms merging local folders. It compares every file of the merged folders
@@ -74,7 +75,7 @@ export function FolderEditMergeConfirmDialog({
       },
       {
         onSuccess: (check) => setState(check ? { status: "done", check } : { status: "failed" }),
-        onError: () => setState({ status: "failed" }),
+        onError: (error) => setState({ status: "failed", error }),
       },
     );
   }, [attempt, checked, workId]);
@@ -116,13 +117,12 @@ export function FolderEditMergeConfirmDialog({
           </div>
         )}
         {state.status === "failed" && (
-          <div className="flex items-center gap-2 rounded-md border border-error-border px-3 py-2" role="alert">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-error" />
-            <span className="min-w-0 flex-1">{t("folderEdit.mergeCheckFailed")}</span>
-            <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>
-              {t("folderEdit.retry")}
-            </Button>
-          </div>
+          <FailureNotice
+            size="line"
+            title={t("folderEdit.mergeCheckFailed")}
+            error={state.error}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
         )}
         {state.status === "done" &&
           (lost.length === 0 ? (

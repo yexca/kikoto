@@ -13,6 +13,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type watchListFixture struct {
@@ -358,6 +359,10 @@ func TestAvailabilityWatchFailsTargetsADownSourceLeftOpen(t *testing.T) {
 	result := f.check(t)
 	if result.Status != "partial" || strings.Join(result.Failures, ",") != "RJ00000003: a remote source is unavailable" {
 		t.Fatalf("check with a source down = %+v", result)
+	}
+	var cause string
+	if err := db.QueryRow(`SELECT failure_code FROM workflow_run ORDER BY id DESC LIMIT 1`).Scan(&cause); err != nil || cause != string(workflow.FailureSourceError) {
+		t.Fatalf("reason the check left targets open = %q, %v", cause, err)
 	}
 	f.want(t, map[string]string{
 		"RJ00000001": "ready | Example Remote | RJ00000001 | files",

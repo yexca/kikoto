@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -381,7 +382,7 @@ func (s *Server) executeLocalLocationCleanupJob(ctx context.Context, job workflo
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT id FROM workflow_node_run WHERE workflow_run_id = ? AND node_id = 'review' LIMIT 1
 	`, job.RunID).Scan(&reviewNodeID); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	_, err := s.performLocalLocationCleanupJob(ctx, job, reviewNodeID)
@@ -391,12 +392,12 @@ func (s *Server) executeLocalLocationCleanupJob(ctx context.Context, job workflo
 func (s *Server) performLocalLocationCleanupJob(ctx context.Context, job workflowJobRecord, reviewNodeID int64) (localCandidateCleanupResult, error) {
 	var payload localLocationCleanupJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return localCandidateCleanupResult{}, err
 	}
 	checkpoint := localLocationCleanupCheckpoint{}
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &checkpoint); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return localCandidateCleanupResult{}, err
 	}
 	result := checkpoint.Result
@@ -415,6 +416,7 @@ func (s *Server) performLocalLocationCleanupJob(ctx context.Context, job workflo
 		if cleanupErr != nil {
 			result.Failed++
 			result.Failures = append(result.Failures, fmt.Sprintf("%d: %s", locationID, cleanupErr.Error()))
+			result.causes.Add(runfailure.Classify(cleanupErr))
 		} else {
 			if deleted {
 				result.Deleted++
@@ -601,7 +603,7 @@ func (s *Server) finishLocalCandidateCleanup(ctx context.Context, job workflowJo
 	}
 	processed := result.Deleted + result.Marked + result.Failed
 	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
-		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "; "),
+		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "; "), FailureCode: result.causes.Code(result.Failed),
 		Nodes: []workflow.NodeResult{
 			{NodeRunID: job.NodeRunID, Output: result},
 			{NodeRunID: reviewNodeID, Status: "succeeded", Output: map[string]any{"candidate_id": candidateID, "candidate_status": reviewStatus}},

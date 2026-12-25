@@ -71,7 +71,7 @@ func (s *Server) enqueueDatabaseOptimize(ctx context.Context, actorUserID int64)
 		LIMIT 1
 	`, databaseOptimizeWorkflowCode).Scan(&existing.RunID, &existing.Status, &existing.JobID)
 	if err == nil {
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return databaseOptimizeQueuedResult{}, err
@@ -113,7 +113,7 @@ func (s *Server) enqueueDatabaseOptimize(ctx context.Context, actorUserID int64)
 func (s *Server) executeDatabaseOptimizeJob(ctx context.Context, job workflowJobRecord) error {
 	var payload databaseOptimizePayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	result, err := s.compactDatabase(ctx)
@@ -121,7 +121,7 @@ func (s *Server) executeDatabaseOptimizeJob(ctx context.Context, job workflowJob
 		return err
 	}
 	if err != nil {
-		s.failJobOrLog(context.WithoutCancel(ctx), job, "database optimization failed: "+err.Error())
+		s.failJobAsOrLog(context.WithoutCancel(ctx), job, err, "database optimization failed: "+err.Error())
 		return err
 	}
 	return s.finishDatabaseOptimizeJob(context.WithoutCancel(ctx), job, payload, result)

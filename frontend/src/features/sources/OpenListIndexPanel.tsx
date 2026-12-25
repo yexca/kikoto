@@ -2,6 +2,7 @@ import { FolderSearch, FolderTree, Loader2, RotateCcw, Square } from "lucide-rea
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -61,12 +62,12 @@ export function OpenListIndexPanel({
   const toast = useToast();
   const sourceId = source.id;
   const [state, setState] = useState<OpenListIndexState | null>(null);
-  const [stateFailed, setStateFailed] = useState(false);
+  const [stateError, setStateError] = useState<unknown>(null);
   const [stateAttempt, setStateAttempt] = useState(0);
   const [nodes, setNodes] = useState<Record<string, OpenListIndexTreeNode>>({});
   const [rootPath, setRootPath] = useState<string | null>(null);
   const [rootMissing, setRootMissing] = useState(false);
-  const [rootFailed, setRootFailed] = useState(false);
+  const [rootError, setRootError] = useState<unknown>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
@@ -93,7 +94,7 @@ export function OpenListIndexPanel({
   const applyState = useCallback(
     (next: OpenListIndexState) => {
       setState(next);
-      setStateFailed(false);
+      setStateError(null);
       reportSummary(next);
     },
     [reportSummary],
@@ -123,7 +124,7 @@ export function OpenListIndexPanel({
           setExpanded((current) => new Set(current).add(listing.dir.path));
         }
         setRootMissing(false);
-        setRootFailed(false);
+        setRootError(null);
         setSelected((current) => current ?? listing.dir.path);
       },
       onError: (error) => {
@@ -131,7 +132,7 @@ export function OpenListIndexPanel({
         const missing = error instanceof ApiError && error.status === 404;
         if (path === undefined) {
           if (missing) setRootMissing(true);
-          else setRootFailed(true);
+          else setRootError(error);
           return;
         }
         if (missing) {
@@ -144,7 +145,9 @@ export function OpenListIndexPanel({
           setSelected((current) => (current === path ? null : current));
         }
         setNodes((current) =>
-          current[path] ? { ...current, [path]: { ...current[path], loading: false, failed: !missing } } : current,
+          current[path]
+            ? { ...current, [path]: { ...current[path], loading: false, failed: !missing, error } }
+            : current,
         );
       },
     });
@@ -161,7 +164,7 @@ export function OpenListIndexPanel({
         applyState(next);
         void loadDir();
       },
-      onError: () => setStateFailed(true),
+      onError: setStateError,
     });
   }, [sourceId, stateAttempt, applyState, loadDir]);
 
@@ -249,16 +252,12 @@ export function OpenListIndexPanel({
       />
       <DialogBody className="grid min-h-0 content-start gap-5 lg:grid-rows-[auto_minmax(0,1fr)] lg:content-stretch lg:overflow-hidden">
         {state === null ? (
-          stateFailed ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 text-sm text-error-foreground"
-            >
-              <span>{t("openListIndex.loadFailed")}</span>
-              <Button variant="outline" size="sm" onClick={() => setStateAttempt((value) => value + 1)}>
-                {t("common.retry")}
-              </Button>
-            </div>
+          stateError !== null ? (
+            <FailureNotice
+              title={t("openListIndex.loadFailed")}
+              error={stateError}
+              onRetry={() => setStateAttempt((value) => value + 1)}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
           )
@@ -297,19 +296,17 @@ export function OpenListIndexPanel({
                       problemsOnly={problemsOnly}
                       onToggle={toggle}
                       onSelect={select}
+                      onReload={(path) => void loadDir(path)}
                     />
                   ) : rootMissing ? (
                     <p className="py-3 text-sm text-muted-foreground">{t("openListIndex.rootNotListed")}</p>
-                  ) : rootFailed ? (
-                    <div
-                      role="alert"
-                      className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-error-foreground"
-                    >
-                      <span>{t("openListIndex.foldersLoadFailed")}</span>
-                      <Button variant="outline" size="sm" onClick={() => void loadDir()}>
-                        {t("common.retry")}
-                      </Button>
-                    </div>
+                  ) : rootError !== null ? (
+                    <FailureNotice
+                      size="line"
+                      title={t("openListIndex.foldersLoadFailed")}
+                      error={rootError}
+                      onRetry={() => void loadDir()}
+                    />
                   ) : (
                     <p className="py-3 text-sm text-muted-foreground">{t("common.loading")}</p>
                   )}

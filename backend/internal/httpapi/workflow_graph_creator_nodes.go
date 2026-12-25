@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // Creator nodes let the circle and voice actor catalog sync presets refresh what a
@@ -24,6 +26,7 @@ func (s *Server) executeGraphVoiceCatalog(ctx context.Context, runID int64, node
 	mode := strings.ToLower(configString(node.Config, "mode"))
 	summary := map[string]any{"mode": firstNonBlankTrimmed(mode, "stored")}
 	partial := false
+	var causes workflow.FailureTally
 	if mode == "incremental" || mode == "full" {
 		progress := voiceCatalogProgress{runID: runID}
 		outcome, err := s.refreshVoiceCatalogRemote(ctx, progress, personID, sourceIDs, mode)
@@ -40,6 +43,9 @@ func (s *Server) executeGraphVoiceCatalog(ctx context.Context, runID int64, node
 		// A failed source keeps its previous rows, so later steps still run on
 		// the stored catalog and the run reports the refresh as partial.
 		partial = outcome.status == "failed" || outcome.status == "partial"
+		if partial {
+			causes.Add(outcome.failure)
+		}
 	}
 	candidates, err := s.voiceCatalogGraphCandidates(ctx, personID, sourceIDs, configInt(node.Config, "maxWorks", 100))
 	if err != nil {
@@ -47,7 +53,7 @@ func (s *Server) executeGraphVoiceCatalog(ctx context.Context, runID int64, node
 	}
 	return graphNodeExecution{
 		Outputs: map[string]graphPortValue{"works": {Type: "work_candidates", Candidates: candidates}},
-		Summary: summary, Partial: partial,
+		Summary: summary, Partial: partial, Causes: causes,
 	}, nil
 }
 
@@ -104,7 +110,7 @@ func (s *Server) executeGraphVoiceMetadata(ctx context.Context, runID int64, nod
 	if err != nil {
 		return graphNodeExecution{}, err
 	}
-	return graphNodeExecution{Partial: result.Failed > 0, Summary: map[string]any{
+	return graphNodeExecution{Partial: result.Failed > 0, Causes: result.Causes, Summary: map[string]any{
 		"targeted": result.Targeted, "synced": result.Synced, "skipped": result.Skipped, "failed": result.Failed,
 	}}, nil
 }
@@ -116,6 +122,7 @@ func (s *Server) executeGraphCircleMetadata(ctx context.Context, node workflowGr
 	client := s.newDLsiteClient()
 	synced, skipped := 0, 0
 	failedCodes := []string{}
+	var causes workflow.FailureTally
 	for _, circleID := range splitPresetWorkflowTargets(configString(node.Config, "circleId"), normalizeMakerID) {
 		partyID, err := s.findCircle(ctx, circleID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -134,6 +141,7 @@ func (s *Server) executeGraphCircleMetadata(ctx context.Context, node workflowGr
 		}
 		synced += result.Synced
 		skipped += result.Skipped
+		causes.Merge(result.Causes)
 		for _, failure := range result.Failures {
 			// Failures carry upstream detail; the node output keeps only codes.
 			slog.Warn("circle metadata refresh failed", "circle_id", circleID, "failure", failure)
@@ -146,7 +154,7 @@ func (s *Server) executeGraphCircleMetadata(ctx context.Context, node workflowGr
 	if len(failedCodes) > graphFailureCodesLimit {
 		failedCodes = failedCodes[:graphFailureCodesLimit]
 	}
-	return graphNodeExecution{Partial: failed > 0, Summary: map[string]any{
+	return graphNodeExecution{Partial: failed > 0, Causes: causes, Summary: map[string]any{
 		"product_mode": productMode, "synced": synced, "skipped": skipped, "failed": failed, "failed_codes": failedCodes,
 	}}, nil
 }
@@ -156,7 +164,8 @@ func (s *Server) executeGraphCircleMetadata(ctx context.Context, node workflowGr
 func (s *Server) executeGraphCircleSources(ctx context.Context, node workflowGraphNode) (graphNodeExecution, error) {
 	sourceIDs := configInt64Slice(node.Config, "sourceIds")
 	mode := configString(node.Config, "mode")
-	matched, failed := 0, 0
+	matched := 0
+	var failed workflow.FailureTally
 	for _, circleID := range splitPresetWorkflowTargets(configString(node.Config, "circleId"), normalizeMakerID) {
 		partyID, err := s.findCircle(ctx, circleID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -174,9 +183,9 @@ func (s *Server) executeGraphCircleSources(ctx context.Context, node workflowGra
 			return graphNodeExecution{}, err
 		}
 		matched += synced
-		failed += failures
+		failed.Merge(failures)
 	}
-	return graphNodeExecution{Partial: failed > 0, Summary: map[string]any{
-		"sources": len(sourceIDs), "matched": matched, "failed_sources": failed, "mode": mode,
+	return graphNodeExecution{Partial: failed.Count() > 0, Causes: failed, Summary: map[string]any{
+		"sources": len(sourceIDs), "matched": matched, "failed_sources": failed.Count(), "mode": mode,
 	}}, nil
 }

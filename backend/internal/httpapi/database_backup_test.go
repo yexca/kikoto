@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/storage"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 func TestDatabaseBackupWorkflowWritesListedBackup(t *testing.T) {
@@ -54,6 +56,68 @@ func TestDatabaseBackupWorkflowWritesListedBackup(t *testing.T) {
 	}
 	if !listed.Available || len(listed.Backups) != 1 || listed.Backups[0].Kind != storage.BackupKindManual || listed.Backups[0].SizeBytes <= 0 {
 		t.Fatalf("listed backups = %+v", listed)
+	}
+}
+
+// A failed scheduled backup is retried as a manual one, whose success settles
+// the failure for every account.
+func TestFailedScheduledBackupIsRetriedAsAManualOne(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	insertUnlinkedMaintenanceUser(t, db, 1)
+	backupDir := filepath.Join(t.TempDir(), "backups")
+	if err := os.WriteFile(backupDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(db, config.Config{DatabaseBackupDir: backupDir})
+	failed, err := server.enqueueDatabaseBackup(context.Background(), storage.BackupKindScheduled, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The job is tried once more by itself, after a wait, before its run fails.
+	for range 2 {
+		if _, err := db.Exec("UPDATE workflow_job SET available_at = NULL"); err != nil {
+			t.Fatal(err)
+		}
+		_ = server.runNextQueuedWorkflowJob(context.Background())
+	}
+	request := func(method, target string, into any) {
+		t.Helper()
+		request := httptest.NewRequest(method, target, nil)
+		actor := currentUser{ID: 1, Permissions: []string{"sources:write", "system:admin", "workflows:run"}}
+		response := httptest.NewRecorder()
+		server.Routes().ServeHTTP(response, request.WithContext(context.WithValue(request.Context(), currentUserKey, actor)))
+		if err := json.Unmarshal(response.Body.Bytes(), into); err != nil || response.Code >= http.StatusBadRequest {
+			t.Fatalf("%s %s = %d: %s (%v)", method, target, response.Code, response.Body, err)
+		}
+	}
+	runPath := "/api/workflow-runs/" + strconv.FormatInt(failed.RunID, 10)
+	var run struct {
+		Status   string `json:"status"`
+		CanRetry bool   `json:"canRetry"`
+	}
+	if request(http.MethodGet, runPath, &run); run.Status != "failed" || !run.CanRetry {
+		t.Fatalf("failed backup = %+v", run)
+	}
+
+	if err := os.Remove(backupDir); err != nil {
+		t.Fatal(err)
+	}
+	var retried workflowRunActionResult
+	if request(http.MethodPost, runPath+"/retry", &retried); retried.NewRunID == nil {
+		t.Fatalf("retry = %+v", retried)
+	}
+	if err := server.runNextQueuedWorkflowJob(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	backups, err := storage.ListBackups(backupDir)
+	if err != nil || len(backups) != 1 || backups[0].Kind != storage.BackupKindManual {
+		t.Fatalf("backups after the retry = %+v, %v", backups, err)
+	}
+	// The account that did not retry has no review of the failure of its own.
+	attention, err := server.workflowStore.ListRuns(context.Background(), workflow.ListRunsOptions{View: "attention", Page: 1, PageSize: 10, ViewerUserID: 2, CanViewAll: true})
+	if err != nil || attention.Total != 0 {
+		t.Fatalf("runs that need attention after the retry = %+v, %v", attention.Runs, err)
 	}
 }
 

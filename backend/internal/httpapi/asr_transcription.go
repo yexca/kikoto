@@ -197,6 +197,10 @@ func (s *Server) createASRTranscription(w http.ResponseWriter, r *http.Request) 
 	var existingRun int64
 	err = s.db.QueryRowContext(r.Context(), "SELECT id,workflow_run_id FROM asr_transcription WHERE audio_media_item_id=? AND state IN ('pending','requesting') ORDER BY created_at DESC LIMIT 1", source.AudioID).Scan(&existingID, &existingRun)
 	if err == nil {
+		if err := workflow.FollowRequestedRun(r.Context(), s.db, existingRun); err != nil {
+			writeError(w, err)
+			return
+		}
 		writeJSON(w, 200, map[string]any{"id": existingID, "runId": existingRun, "state": "pending", "deduplicated": true})
 		return
 	}

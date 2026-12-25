@@ -112,8 +112,7 @@ export function RemoteOnlyWorkDetailController({
     trackedWork,
     setTrackedWork,
     notFound,
-    message,
-    setMessage,
+    detailError,
     treeLoading,
     setTreeLoading,
     treeError,
@@ -123,6 +122,7 @@ export function RemoteOnlyWorkDetailController({
     availabilityLoading,
     retry: retryRemote,
   } = useRemoteOnlyWorkDetailData({ source, sources, code, preview, onWorksChanged, onReset: fetchWorkspace.close });
+  const loadError = detailError ?? treeError;
   const [filePreview, setFilePreview] = useState<FilePreviewRequest | null>(null);
   const [activeRemoteTab, setActiveRemoteTab] = useState<string>(remoteSourceTabKey(source.id));
   const [isFetching, setIsFetching] = useState(false);
@@ -152,12 +152,12 @@ export function RemoteOnlyWorkDetailController({
             ? {
                 ...item,
                 detail: detail ?? undefined,
-                error: message,
+                error: detailError,
                 treeError,
                 treeLoading,
                 summary: {
                   ...item.summary,
-                  status: detail && !treeError ? "available" : message || treeError ? "error" : item.summary.status,
+                  status: detail && treeError === null ? "available" : loadError ? "error" : item.summary.status,
                   primaryCode: detail?.primaryCode || item.summary.primaryCode,
                   title: detail?.title || item.summary.title,
                   coverUrl: detail?.coverUrl || item.summary.coverUrl,
@@ -168,7 +168,7 @@ export function RemoteOnlyWorkDetailController({
         trackedWork?.sourcePresence ?? [],
         undefined,
       ),
-    [detail, message, remoteAvailability, source.id, t, trackedWork, treeError, treeLoading],
+    [detail, detailError, loadError, remoteAvailability, source.id, t, trackedWork, treeError, treeLoading],
   );
   const player = useLibraryPlayer();
   const {
@@ -216,7 +216,6 @@ export function RemoteOnlyWorkDetailController({
   const fetchWork = async (reason: string) => {
     if (!detail?.primaryCode || !requireTrack()) return;
     setIsFetching(true);
-    setMessage("");
     try {
       const requestedCode = remoteDetailActionCode(detail);
       const result = await api.trackRemoteSourceWork(source.id, requestedCode, reason);
@@ -241,14 +240,13 @@ export function RemoteOnlyWorkDetailController({
   const syncForUserState = async (reason: string, status?: ListeningStatus) => {
     if (!detail?.primaryCode || !requireTrack()) return null;
     setIsFetching(true);
-    setMessage("");
     try {
       const result = await api.syncRemoteSourceWork(source.id, remoteDetailActionCode(detail), reason, status);
       await onWorksChanged();
       setDetail((current) => (current ? { ...current, workId: result.workId, importStatus: "synced" } : current));
       return result.workId;
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t(status ? "failure.markSave" : "failure.addToLibrary")));
       return null;
     } finally {
       setIsFetching(false);
@@ -268,7 +266,7 @@ export function RemoteOnlyWorkDetailController({
       markedAs(result.listeningStatus);
       await onWorksChanged();
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.markSave")));
     }
   };
 
@@ -286,7 +284,6 @@ export function RemoteOnlyWorkDetailController({
   const untrackRemoteSource = async () => {
     if (!materializedWorkID || !detail || !requireTrack()) return;
     setIsFetching(true);
-    setMessage("");
     try {
       const currentWork = trackedWork ?? (await api.getWork(materializedWorkID));
       const presence = trackedPresenceForRemoteSource(currentWork, source.id, remoteDetailActionCode(detail));
@@ -303,7 +300,7 @@ export function RemoteOnlyWorkDetailController({
       applyAvailability(availability);
       toast.success(t("libraryDetail.untrackedFromSource", { code: detail.primaryCode, source: sourceName }));
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.untrack")));
     } finally {
       setIsFetching(false);
     }
@@ -355,8 +352,7 @@ export function RemoteOnlyWorkDetailController({
     activeRemoteTab,
     visibleDirectoryStats,
     primaryRemoteSelected,
-    message,
-    treeError,
+    loadError,
     isDetailLoading,
     treeLoading,
     detail,
@@ -370,7 +366,7 @@ export function RemoteOnlyWorkDetailController({
     routingRules: directoryRoutingRules,
     loading: isDetailLoading || treeLoading,
     resumable: false,
-    blocked: message || treeError ? "unavailable" : null,
+    blocked: loadError ? "unavailable" : null,
   });
   const detailActionProps: RemoteOnlyDetailActionsProps = {
     detail,
@@ -409,8 +405,7 @@ export function RemoteOnlyWorkDetailController({
       activeTrackedForked={activeTrackedForked}
       activeRemoteAvailability={activeRemoteAvailability}
       primaryRemoteSelected={primaryRemoteSelected}
-      message={message}
-      treeError={treeError}
+      loadError={loadError}
       isDetailLoading={isDetailLoading}
       treeLoading={treeLoading}
       root={visibleTree}
@@ -449,17 +444,21 @@ export function RemoteOnlyWorkDetailController({
   const selectRemoteLanguageEdition = async (editionCode: string) => {
     if (!detail || editionCode.toUpperCase() === remoteDetailActionCode(detail).toUpperCase()) return;
     setIsFetching(true);
-    setTreeLoading(true);
-    setTreeError("");
     try {
       const metadata = await api.getRemoteSourceWorkMetadata(source.id, editionCode);
       const nextDetail: RemoteWorkDetail = { ...metadata, tracks: [] };
       setDetail(nextDetail);
+      setTreeError(null);
+      setTreeLoading(true);
       fetchWorkspace.close();
-      const tracks = await api.getRemoteSourceWorkTracks(source.id, metadata.remoteCode || editionCode);
-      setDetail((current) => (current ? { ...current, tracks: tracks.tracks } : current));
+      try {
+        const tracks = await api.getRemoteSourceWorkTracks(source.id, metadata.remoteCode || editionCode);
+        setDetail((current) => (current ? { ...current, tracks: tracks.tracks } : current));
+      } catch (error) {
+        setTreeError(error);
+      }
     } catch (error) {
-      setTreeError(error instanceof Error ? error.message : t("libraryDetail.remoteDirectoryFailed"));
+      // The edition already shown stays, so the failed switch reports by itself.
       toast.notify(
         toastFromError(
           error,

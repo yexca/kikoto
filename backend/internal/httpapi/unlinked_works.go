@@ -227,17 +227,17 @@ func (s *Server) enqueueUnlinkedWorkSourceCheck(ctx context.Context, actorUserID
 func (s *Server) executeUnlinkedWorkSourceCheckJob(ctx context.Context, job workflowJobRecord) error {
 	var payload unlinkedWorkSourceCheckPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	checkpoint := unlinkedWorkSourceCheckCheckpoint{CompletedWorkIDs: []int64{}}
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &checkpoint); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	healthySourceIDs, err := s.healthyRemoteSourceIDsForAvailability(ctx, 0)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	checkpoint.HealthySources = len(healthySourceIDs)
@@ -251,7 +251,7 @@ func (s *Server) executeUnlinkedWorkSourceCheckJob(ctx context.Context, job work
 		}
 		outcome, err := s.processUnlinkedWorkSourceCheck(ctx, workID, healthySourceIDs)
 		if err != nil {
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 			return err
 		}
 		checkpoint.Checked += outcome.Checked

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, type DuplicateFileGroup } from "@/lib/api";
 
 export type DuplicateFileCheck =
-  | { status: "idle" | "error" }
+  | { status: "idle" }
+  | { status: "error"; error: unknown }
   | { status: "running"; checkedFiles: number; pendingFiles: number }
   /** `run` numbers the finished checks, so a view can react to each new result. */
   | { status: "done"; groups: DuplicateFileGroup[]; run: number };
@@ -35,8 +36,8 @@ export function useDuplicateFileCheck(workId: number) {
         }
         setCheck({ status: "running", checkedFiles: result.checkedFiles, pendingFiles: result.pendingFiles });
       }
-    } catch {
-      if (current === run.current) setCheck({ status: "error" });
+    } catch (error) {
+      if (current === run.current) setCheck({ status: "error", error });
     }
   };
   const reset = () => {

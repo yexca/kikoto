@@ -2,11 +2,11 @@ import { Inbox, Search, Tags } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
 import { CatalogSyncBadge } from "@/components/creator/CatalogSyncBadge";
 import { CollectionPagination } from "@/components/collection/CollectionPagination";
 import { api, type VoiceAlias, type VoiceSummary, type VoiceSummaryPage } from "@/lib/api";
@@ -51,7 +51,6 @@ export function VoiceAliasMaintenance({
   toolbar: MaintenanceToolbarSlots;
 }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(25);
   const search = useMaintenanceSearch(() => setPage(1));
@@ -65,7 +64,7 @@ export function VoiceAliasMaintenance({
   });
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [managedId, setManagedId] = useState<number | null>(requestedVoiceId);
 
@@ -79,12 +78,12 @@ export function VoiceAliasMaintenance({
         }
         setResult(next);
         setHasLoaded(true);
-        setLoadError("");
+        setLoadError(null);
       },
-      onError: () => setLoadError(t("errors.unavailable")),
+      onError: setLoadError,
       onSettled: () => setLoading(false),
     });
-  }, [page, pageSize, query, refreshKey, t]);
+  }, [page, pageSize, query, refreshKey]);
 
   const totalPages = Math.max(1, Math.ceil(result.total / pageSize));
   const initialLoading = loading && !hasLoaded;
@@ -145,39 +144,21 @@ export function VoiceAliasMaintenance({
           setPage(1);
         }}
       />
-      {(hasLoaded || !loadError) && totalPages > 1 && (
+      {(hasLoaded || loadError === null) && totalPages > 1 && (
         <CollectionPagination {...paginationProps} placement="top" compactMobile compactTop />
       )}
       <section id="metadata-aliases" aria-label={t("workManagement.voiceAliasesTitle")} className="min-w-0 border-b">
         <div className="min-h-64">
-          {loadError && hasLoaded && (
-            <div
-              className="mb-2 flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md border border-error-border bg-error-surface px-4 py-2"
-              role="alert"
-            >
-              <span className="text-sm text-error-foreground">
-                {loadError} {t("unlinked.existingResultsShown")}
-              </span>
-              <Button size="sm" variant="outline" onClick={() => setRefreshKey((current) => current + 1)}>
-                {t("common.retry")}
-              </Button>
-            </div>
+          {loadError !== null && (
+            <FailureNotice
+              className={hasLoaded ? "mb-2" : "min-h-64"}
+              size={hasLoaded ? "line" : "area"}
+              title={t("failure.voices")}
+              error={loadError}
+              onRetry={() => setRefreshKey((current) => current + 1)}
+            />
           )}
-          {!hasLoaded && loadError ? (
-            <div className="grid min-h-64 place-items-center px-4 py-10 text-center" role="alert">
-              <div>
-                <p className="text-sm text-error-foreground">{loadError}</p>
-                <Button
-                  className="mt-4"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRefreshKey((current) => current + 1)}
-                >
-                  {t("common.retry")}
-                </Button>
-              </div>
-            </div>
-          ) : initialLoading ? (
+          {!hasLoaded && loadError !== null ? null : initialLoading ? (
             <VoiceAliasTableSkeleton />
           ) : result.voices.length === 0 ? (
             <div className="grid min-h-64 place-items-center px-6 py-10 text-center">
@@ -223,7 +204,6 @@ export function VoiceAliasMaintenance({
           onClose={closeVoice}
           onAliasesChange={(aliases) => updateVoiceAliases(managedId, aliases)}
           onMerged={() => setRefreshKey((current) => current + 1)}
-          onMessage={(message, tone) => (tone === "error" ? toast.error(message) : toast.success(message))}
         />
       )}
     </div>
@@ -295,7 +275,6 @@ function VoiceAliasDialog({
   onClose,
   onAliasesChange,
   onMerged,
-  onMessage,
 }: {
   personId: number;
   canManage: boolean;
@@ -303,12 +282,11 @@ function VoiceAliasDialog({
   onClose: () => void;
   onAliasesChange: (aliases: VoiceAlias[]) => void;
   onMerged: () => void;
-  onMessage: (message: string, tone: "success" | "error") => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [aliases, setAliases] = useState<VoiceAlias[] | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(
@@ -317,11 +295,11 @@ function VoiceAliasDialog({
         onSuccess: (detail) => {
           setName(detail.displayName);
           setAliases(detail.aliasRecords ?? []);
-          setError("");
+          setError(null);
         },
-        onError: () => setError(t("errors.unavailable")),
+        onError: setError,
       }),
-    [personId, reloadKey, t],
+    [personId, reloadKey],
   );
 
   return (
@@ -334,14 +312,16 @@ function VoiceAliasDialog({
         closeLabel={t("common.close")}
       />
       <DialogBody>
-        {error ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm" role="alert">
-            <span className="text-error-foreground">{error}</span>
-            <Button size="sm" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        ) : aliases === null ? (
+        {error !== null && (
+          <FailureNotice
+            className={aliases === null ? undefined : "mb-4"}
+            size={aliases === null ? "area" : "line"}
+            title={t("failure.voice")}
+            error={error}
+            onRetry={() => setReloadKey((current) => current + 1)}
+          />
+        )}
+        {error !== null && aliases === null ? null : aliases === null ? (
           <div className="skeleton-reveal space-y-2" role="status" aria-label={t("common.loading")} aria-busy="true">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-9 w-full" />
@@ -361,7 +341,6 @@ function VoiceAliasDialog({
               setReloadKey((current) => current + 1);
               onMerged();
             }}
-            onMessage={onMessage}
           />
         )}
       </DialogBody>

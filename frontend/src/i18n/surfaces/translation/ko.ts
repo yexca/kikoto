@@ -231,7 +231,6 @@ export const translationKorean = {
       stopped: "{{count}}개 중지됨",
     },
     cancel: "취소",
-    cancelled: "번역을 취소했습니다.",
     cancelFailed: "번역을 취소할 수 없습니다.",
     activity: "실행 보기",
     refresh: "새로 고침",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { AutosaveStatus, useAutosaveStatus } from "@/components/settings/AutosaveStatus";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +32,8 @@ const restoreFailures: Record<string, string> = {
   record_root_not_recognized: "records.restoreMarkerNotRecognized",
 };
 
-function failureKey(error: unknown, known: Record<string, string>, fallback: string) {
-  return (error instanceof ApiError && known[error.code]) || fallback;
+function knownReason(error: unknown, known: Record<string, string>) {
+  return error instanceof ApiError ? known[error.code] : undefined;
 }
 
 /**
@@ -59,10 +60,9 @@ export function RecordSettingsSection({
   const status = useAutosaveStatus();
   const showRoot = enabled && savedEnabled;
   const { state: rootState, reload, setRoot } = useRecordRoot(showRoot);
-  const [initializing, setInitializing] = useState<"idle" | "busy" | "failed">("idle");
-  const [initializeFailure, setInitializeFailure] = useState("records.initializeFailed");
-  const [restoring, setRestoring] = useState<"idle" | "busy" | "failed">("idle");
-  const [restoreFailure, setRestoreFailure] = useState("records.restoreMarkerFailed");
+  const [initializing, setInitializing] = useState<"idle" | "busy">("idle");
+  const [restoring, setRestoring] = useState<"idle" | "busy">("idle");
+  const [failure, setFailure] = useState<{ title: string; error: unknown; reason?: string } | null>(null);
   const [confirmingFresh, setConfirmingFresh] = useState(false);
 
   const change = (next: boolean) =>
@@ -76,27 +76,29 @@ export function RecordSettingsSection({
 
   const initialize = async (fresh = false) => {
     setInitializing("busy");
+    setFailure(null);
     try {
       const result = await api.initializeRecordRoot({ fresh });
       setRoot(result.root);
       setInitializing("idle");
       setConfirmingFresh(false);
     } catch (error) {
-      setInitializeFailure(failureKey(error, initializeFailures, "records.initializeFailed"));
-      setInitializing("failed");
+      setFailure({ title: "records.initializeFailed", error, reason: knownReason(error, initializeFailures) });
+      setInitializing("idle");
       setConfirmingFresh(false);
     }
   };
 
   const restoreMarker = async () => {
     setRestoring("busy");
+    setFailure(null);
     try {
       const result = await api.restoreRecordMarker();
       setRoot(result.root);
       setRestoring("idle");
     } catch (error) {
-      setRestoreFailure(failureKey(error, restoreFailures, "records.restoreMarkerFailed"));
-      setRestoring("failed");
+      setFailure({ title: "records.restoreMarkerFailed", error, reason: knownReason(error, restoreFailures) });
+      setRestoring("idle");
     }
   };
 
@@ -119,28 +121,10 @@ export function RecordSettingsSection({
       }
     >
       {showRoot && (
-        <SettingsRow
-          title={t("records.settings.root")}
-          description={rootState.status === "error" ? t("records.settings.rootLoadFailed") : undefined}
-        >
+        <SettingsRow title={t("records.settings.root")}>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {initializing === "failed" && (
-              <p role="alert" className="text-sm text-error-foreground">
-                {t(initializeFailure)}
-              </p>
-            )}
-            {restoring === "failed" && (
-              <p role="alert" className="text-sm text-error-foreground">
-                {t(restoreFailure)}
-              </p>
-            )}
             {rootState.status === "loading" && (
               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={t("records.loading")} />
-            )}
-            {rootState.status === "error" && (
-              <Button size="sm" variant="outline" onClick={() => void reload()}>
-                {t("records.retry")}
-              </Button>
             )}
             {root && <Badge variant={rootBadge[root.state]}>{t(`records.settings.rootStates.${root.state}`)}</Badge>}
             {root?.state === "unconfigured" && !readOnly && (
@@ -171,6 +155,24 @@ export function RecordSettingsSection({
             )}
           </div>
         </SettingsRow>
+      )}
+      {showRoot && rootState.status === "error" && (
+        <FailureNotice
+          className="my-3"
+          size="line"
+          title={t("records.settings.rootLoadFailed")}
+          error={rootState.error}
+          onRetry={() => void reload()}
+        />
+      )}
+      {showRoot && failure && (
+        <FailureNotice
+          className="my-3"
+          size="line"
+          title={t(failure.title)}
+          error={failure.error}
+          reason={failure.reason && t(failure.reason)}
+        />
       )}
       {confirmingFresh && (
         <Dialog onClose={() => setConfirmingFresh(false)} size="md" dismissible={initializing !== "busy"}>

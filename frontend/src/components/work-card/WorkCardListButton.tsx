@@ -166,6 +166,7 @@ export function WorkCardListButton({
           label={t("workCard.lists")}
           options={options}
           loadError={membership.loadError}
+          onReload={membership.reload}
           canCreate={canCreate}
           autoFocusSearch={!mobile}
           disabled={disabled}

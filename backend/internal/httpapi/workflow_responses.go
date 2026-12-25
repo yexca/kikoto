@@ -29,4 +29,7 @@ type localCandidateCleanupResult struct {
 	Marked      int      `json:"marked"`
 	Failed      int      `json:"failed"`
 	Failures    []string `json:"failures"`
+
+	// causes is why the failed files failed.
+	causes workflow.FailureTally
 }

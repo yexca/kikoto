@@ -6,6 +6,10 @@ vi.mock("@/lib/api", () => ({ api: {} }));
 import { LibrarySourceList } from "@/features/sources/LibrarySourceList";
 import type { LibraryLayout } from "@/lib/api";
 
+vi.hoisted(() => {
+  (globalThis as typeof globalThis & { __APP_VERSION__: string }).__APP_VERSION__ = "test";
+});
+
 function baseLayout(overrides: Partial<LibraryLayout> = {}): LibraryLayout {
   return {
     mode: "standard",
@@ -27,7 +31,8 @@ describe("LibrarySourceList", () => {
       <LibrarySourceList
         localName="Main local library"
         layout={baseLayout()}
-        layoutFailed={false}
+        layoutError={null}
+        onReloadLayout={vi.fn()}
         reconnectingPool={null}
         onConfigureStorage={vi.fn()}
         onReconnectPool={vi.fn(async () => undefined)}
@@ -63,7 +68,8 @@ describe("LibrarySourceList", () => {
             { path: "disk-b", online: false, canReconnect: true },
           ],
         })}
-        layoutFailed={false}
+        layoutError={null}
+        onReloadLayout={vi.fn()}
         reconnectingPool={null}
         onConfigureStorage={vi.fn()}
         onReconnectPool={vi.fn(async () => undefined)}

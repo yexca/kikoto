@@ -120,7 +120,7 @@ export function ListedNewSection({
       )}
       <ListedSectionState
         loading={load.loading}
-        error={page ? null : load.error}
+        error={load.error}
         empty={items.length === 0}
         emptyText={t("subscriptions.listed.new.empty")}
         onRetry={load.retry}

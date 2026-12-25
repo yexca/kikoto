@@ -173,7 +173,7 @@ test("a work address that fails to load ends in a retry or not-found state, neve
   });
 
   await page.goto("/RJ00000000");
-  await expect(page.getByRole("heading", { name: "Work could not be loaded" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "RJ00000000 could not be loaded." })).toBeVisible();
   await expect(page.getByText("Loading RJ00000000...")).toHaveCount(0);
 
   summaryStatus = 200;

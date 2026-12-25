@@ -37,6 +37,16 @@ type RunRecord struct {
 	// Subject names the one work, circle, series, voice actor, or remote
 	// source a run acts on; empty for runs over many subjects.
 	Subject string `json:"subject"`
+	// FailureCode is why a failed or partial run did not succeed; empty for
+	// other runs and when the reason is not known.
+	FailureCode string `json:"failureCode"`
+	// FailureCount is how many runs of the same task in a row, this one
+	// included, did not succeed; 0 for a run that did not fail.
+	FailureCount int64 `json:"failureCount"`
+	// Retryable reports that a retry can do the run's work again; CanRetry,
+	// that the viewer may start it, which the API decides.
+	Retryable bool `json:"-"`
+	CanRetry  bool `json:"canRetry"`
 }
 
 type RunsPage struct {
@@ -45,6 +55,9 @@ type RunsPage struct {
 	PageSize   int           `json:"pageSize"`
 	Total      int64         `json:"total"`
 	ViewTotals RunViewTotals `json:"viewTotals"`
+	// Dismissible is how many of the attention view's runs a review ends; 0
+	// for other views.
+	Dismissible int64 `json:"dismissible"`
 }
 
 type RunViewTotals struct {

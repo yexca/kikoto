@@ -28,8 +28,12 @@ const statusText = {
   neutral: "text-muted-foreground",
 } as const;
 
-/** One Activity list entry: what ran, how it ended, when, and for how long. */
-export function ActivityRunSummary({ run }: { run: WorkflowRun }) {
+/**
+ * One Activity list entry: what ran, how it ended, when, and for how long. A
+ * list that says why its runs failed passes the `reason`, which also shows how
+ * often the task has failed in a row.
+ */
+export function ActivityRunSummary({ run, reason }: { run: WorkflowRun; reason?: string }) {
   const { t } = useTranslation();
   const labels = useRunLabels();
   const { resolvedLocale } = useLocale();
@@ -62,6 +66,7 @@ export function ActivityRunSummary({ run }: { run: WorkflowRun }) {
             </time>
           )}
         </div>
+        {reason && <p className="break-words text-sm">{reason}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           <span className={statusText[runStatusTone(run.status)]}>{labels.status(run.status)}</span>
           <span aria-hidden="true">·</span>
@@ -72,6 +77,12 @@ export function ActivityRunSummary({ run }: { run: WorkflowRun }) {
             <>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{formatDuration(duration, locale)}</span>
+            </>
+          )}
+          {reason !== undefined && run.failureCount > 1 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{t("runFailure.repeated", { count: run.failureCount })}</span>
             </>
           )}
         </div>

@@ -6,17 +6,17 @@ import { startLoad } from "@/lib/effectScope";
 /** Uses the public capability list; metadata operators need no settings access. */
 export function useMetadataSyncSources(enabled = true) {
   const [sources, setSources] = useState<LibrarySource[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     return startLoad((signal) => api.listLibrarySources(signal), {
       onSuccess: (result) => {
         setSources(result);
-        setFailed(false);
+        setError(null);
       },
-      onError: () => setFailed(true),
+      onError: setError,
     });
   }, [enabled, revision]);
-  return { sources, failed, retry: () => setRevision((value) => value + 1) };
+  return { sources, error, retry: () => setRevision((value) => value + 1) };
 }

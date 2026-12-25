@@ -3,10 +3,10 @@ import { api, type MetadataCircle, type MetadataTag } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
 
 export function useMetadataEntrySuggestions(kind: "tags" | "circles", query: string) {
-  const [result, setResult] = useState<{ key: string; entries: (MetadataTag | MetadataCircle)[]; failed: boolean }>({
+  const [result, setResult] = useState<{ key: string; entries: (MetadataTag | MetadataCircle)[]; error: unknown }>({
     key: "",
     entries: [],
-    failed: false,
+    error: null,
   });
   const key = `${kind}:${query.trim()}`;
   useEffect(() => {
@@ -19,11 +19,12 @@ export function useMetadataEntrySuggestions(kind: "tags" | "circles", query: str
           : api.listMetadataCircles(options).then((page) => page.circles);
       },
       {
-        onSuccess: (entries) => setResult({ key, entries, failed: false }),
-        onError: () => setResult({ key, entries: [], failed: true }),
+        onSuccess: (entries) => setResult({ key, entries, error: null }),
+        onError: (error) => setResult({ key, entries: [], error }),
       },
       { delayMs: 250 },
     );
   }, [key, kind, query]);
-  return result.key === key ? result : { entries: [], failed: false };
+  /** Why the search failed; null while it has not. */
+  return result.key === key ? result : { entries: [], error: null };
 }

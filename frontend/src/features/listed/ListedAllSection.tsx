@@ -312,7 +312,7 @@ function ListedWorks({
     <>
       <ListedSectionState
         loading={load.loading}
-        error={page ? null : load.error}
+        error={load.error}
         empty={items.length === 0}
         emptyText={t("subscriptions.listed.all.empty")}
         onRetry={load.retry}
@@ -388,7 +388,7 @@ function ListedCircles({
     <>
       <ListedSectionState
         loading={load.loading}
-        error={page ? null : load.error}
+        error={load.error}
         empty={items.length === 0}
         emptyText={t("subscriptions.listed.circles.empty")}
         onRetry={load.retry}

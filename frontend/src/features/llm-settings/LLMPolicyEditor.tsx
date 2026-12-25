@@ -2,6 +2,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsRow } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -159,10 +160,8 @@ export function LLMPolicyEditor({
               />
             </div>
           )}
-          {suggestions.failed && (
-            <p role="alert" className="text-xs text-error-foreground">
-              {t("metadataEntries.loadFailed")}
-            </p>
+          {suggestions.error !== null && (
+            <FailureNotice size="line" title={t("metadataEntries.loadFailed")} error={suggestions.error} />
           )}
         </div>
       </SettingsRow>

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -113,11 +114,11 @@ type workFolderEditExecution struct {
 func (s *Server) executeWorkFolderEditJob(ctx context.Context, job workflowJobRecord) error {
 	execution := &workFolderEditExecution{server: s, job: job, node: "stage"}
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &execution.payload); err != nil {
-		s.failJobOrLog(context.WithoutCancel(ctx), job, err.Error())
+		s.failJobOrLog(context.WithoutCancel(ctx), job, err)
 		return err
 	}
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &execution.checkpoint); err != nil {
-		s.failJobOrLog(context.WithoutCancel(ctx), job, err.Error())
+		s.failJobOrLog(context.WithoutCancel(ctx), job, err)
 		return err
 	}
 	execution.total = workFolderEditProgressTotal(execution.payload)
@@ -1189,21 +1190,6 @@ func summarizeWorkFolderEditPayload(payload workFolderEditJobPayload) workFolder
 	return summary
 }
 
-// removeStaging deletes the run's staging directory, which holds only what
-// this run collected and the files a successful edit removed.
-func (e *workFolderEditExecution) removeStaging() {
-	if e.stagingAbs == "" {
-		return
-	}
-	if _, err := validateFetchStagingPath(e.server.cfg.DataRoot, filepath.Dir(e.stagingAbs)); err != nil {
-		slog.Warn("remove work folder edit staging", "run_id", e.job.RunID, "error", err)
-		return
-	}
-	if err := os.RemoveAll(filepath.Dir(e.stagingAbs)); err != nil {
-		slog.Warn("remove work folder edit staging", "run_id", e.job.RunID, "error", err)
-	}
-}
-
 // putBackLiftedMoves returns each moved file that left its place but did not
 // reach its new path to where it was, so a stopped edit never leaves a file
 // only in its staging folder. A file whose old path another file took since
@@ -1264,23 +1250,6 @@ func (e *workFolderEditExecution) putBackMove(index int, move workFolderEditMove
 	return nil
 }
 
-// discardStaging puts lifted and removed files back and deletes what the run
-// collected. A moved or removed file that could not go back keeps the staging
-// folder, so it is never deleted; it returns how many such files there are.
-func (e *workFolderEditExecution) discardStaging(ctx context.Context) int {
-	kept := e.putBackLiftedMoves(ctx) + e.putBackRemovals(ctx)
-	if kept == 0 {
-		e.removeStaging()
-		return 0
-	}
-	for index, item := range e.payload.Items {
-		if workFolderEditItemAdds(item) {
-			_ = os.Remove(e.stagedPath(index))
-		}
-	}
-	return kept
-}
-
 // fail records why the edit stopped. A service stop leaves the job for
 // startup recovery. Any other stop puts lifted files back first, and a
 // failure that will be retried keeps what it already collected.
@@ -1320,7 +1289,7 @@ func (e *workFolderEditExecution) fail(ctx context.Context, runErr error) error 
 		message = fmt.Sprintf("%s; %d moved or removed files could not return to their place and wait in the edit's staging folder for a retry", message, kept)
 	}
 	_, err := s.finishClaimedJob(statusCtx, e.job, workflow.JobResult{
-		Status: "failed", ErrorMessage: message,
+		Status: "failed", ErrorMessage: message, FailureCode: runfailure.Classify(runErr),
 		Nodes:    []workflow.NodeResult{{NodeRunID: e.nodes[e.node], ErrorMessage: message}},
 		Progress: &workflow.JobProgress{Current: e.progress, Total: e.total},
 		Summary: map[string]any{

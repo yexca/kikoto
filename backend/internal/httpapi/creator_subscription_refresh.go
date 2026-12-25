@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
@@ -125,12 +126,12 @@ const creatorSubscriptionDescription = "Refresh subscribed circle and voice acto
 func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job workflowJobRecord) error {
 	var payload creatorSubscriptionJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, "Subscription refresh input is invalid")
+		s.failJobAsOrLog(ctx, job, err, "Subscription refresh input is invalid")
 		return err
 	}
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	execution := &creatorSubscriptionExecution{
@@ -138,23 +139,23 @@ func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job w
 		feed:   map[int64][]string{},
 	}
 	if err := s.activateCreatorSubscriptions(ctx); err != nil {
-		s.failJobOrLog(ctx, job, "Subscriptions could not be loaded")
+		s.failJobAsOrLog(ctx, job, err, "Subscriptions could not be loaded")
 		return err
 	}
 	if err := s.refreshSubscribedCreatorCatalogs(ctx, job, execution); err != nil {
 		if ctx.Err() == nil {
-			s.failJobOrLog(ctx, job, "Subscribed catalogs could not be refreshed")
+			s.failJobAsOrLog(ctx, job, err, "Subscribed catalogs could not be refreshed")
 		}
 		return err
 	}
 	if err := s.activateCreatorSubscriptions(ctx); err != nil {
-		s.failJobOrLog(ctx, job, "Subscriptions could not be loaded")
+		s.failJobAsOrLog(ctx, job, err, "Subscriptions could not be loaded")
 		return err
 	}
 	s.checkpointJobOrLog(ctx, job, "new_works", execution.result, 0, 0)
 	if err := s.processCreatorReleaseCandidates(ctx, job.RunID, s.newDLsiteMetadataSyncer(ctx), execution); err != nil {
 		if ctx.Err() == nil {
-			s.failJobOrLog(ctx, job, "New works could not be added to feeds")
+			s.failJobAsOrLog(ctx, job, err, "New works could not be added to feeds")
 		}
 		return err
 	}
@@ -162,7 +163,7 @@ func (s *Server) executeCreatorSubscriptionRefreshJob(ctx context.Context, job w
 		execution.result.Status = "partial"
 	}
 	if err := s.finishCreatorSubscriptionJob(ctx, job, nodeIDs, execution); err != nil {
-		s.failJobOrLog(ctx, job, "Subscription refresh could not be finalized")
+		s.failJobAsOrLog(ctx, job, err, "Subscription refresh could not be finalized")
 		return err
 	}
 	return nil
@@ -199,7 +200,7 @@ func (s *Server) refreshSubscribedCreatorCatalogs(ctx context.Context, job workf
 			continue
 		}
 		if circle.circleID == "" {
-			execution.fail("catalogs", circle.name+": circle has no DLsite id")
+			execution.fail("catalogs", circle.name+": circle has no DLsite id", "")
 			continue
 		}
 		mode, err := s.creatorSubjectPullMode(ctx, circle.partyID, 0)
@@ -213,7 +214,7 @@ func (s *Server) refreshSubscribedCreatorCatalogs(ctx context.Context, job workf
 			}
 			slog.Warn("subscription circle catalog refresh failed", "circle_id", circle.circleID, "error", err)
 			s.recordCircleCatalogRefreshFailure(context.WithoutCancel(ctx), circle.partyID, mode, job.RunID)
-			execution.fail("catalogs", circle.circleID+": catalog refresh failed")
+			execution.fail("catalogs", circle.circleID+": catalog refresh failed", runfailure.Classify(err))
 			continue
 		}
 		execution.failSeries(circle.circleID, pulled.FailedSeries())
@@ -237,7 +238,7 @@ func (s *Server) refreshSubscribedCreatorCatalogs(ctx context.Context, job workf
 			label = name
 		}
 		if len(sourceIDs) == 0 {
-			execution.fail("catalogs", label+": no compatible remote source")
+			execution.fail("catalogs", label+": no compatible remote source", workflow.FailureSourceMisconfigured)
 			continue
 		}
 		mode, err := s.creatorSubjectPullMode(ctx, 0, personID)
@@ -250,11 +251,11 @@ func (s *Server) refreshSubscribedCreatorCatalogs(ctx context.Context, job workf
 				return ctx.Err()
 			}
 			slog.Warn("subscription voice catalog refresh failed", "person_id", personID, "error", err)
-			execution.fail("catalogs", label+": catalog refresh failed")
+			execution.fail("catalogs", label+": catalog refresh failed", runfailure.Classify(err))
 			continue
 		}
 		if outcome.status == "failed" || outcome.status == "partial" {
-			execution.fail("catalogs", label+": some sources failed")
+			execution.fail("catalogs", label+": some sources failed", outcome.failure)
 		}
 		result.Refreshed++
 		execution.catalogs = append(execution.catalogs, label)
@@ -342,7 +343,7 @@ func (s *Server) addSubscriptionReleasesToAvailabilityWatch(ctx context.Context,
 			continue
 		}
 		if err := s.persistAvailabilityWatchTargets(ctx, userID, codes, false); err != nil {
-			execution.fail("feed", "new works could not be added to Availability Watch")
+			execution.fail("feed", "new works could not be added to Availability Watch", runfailure.Classify(err))
 			continue
 		}
 		execution.watched += len(codes)
@@ -368,6 +369,7 @@ func (s *Server) finishCreatorSubscriptionJob(ctx context.Context, job workflowJ
 	defer func() { _ = tx.Rollback() }()
 	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
 		Status: result.Status, ErrorMessage: strings.Join(result.Failures, "\n"), TriggerError: "Subscription refresh completed with some failures",
+		FailureCode: execution.causes.Code(len(result.Failures)),
 		Nodes: []workflow.NodeResult{
 			node("catalogs", map[string]any{"circles": result.Circles, "voices": result.Voices, "refreshed": result.Refreshed, "catalogs": execution.catalogs}, execution.failures["catalogs"]),
 			node("metadata", map[string]any{"synced": len(execution.metadata), "deferred": result.Deferred, "codes": execution.metadata}, execution.failures["metadata"]),
@@ -394,16 +396,7 @@ func createSubscriptionReleaseNotification(ctx context.Context, tx *sql.Tx, user
 	if len(codes) == 0 {
 		return nil
 	}
-	message := fmt.Sprintf("%d new works from your subscriptions.", len(codes))
-	if len(codes) == 1 {
-		message = codes[0] + " is new from your subscriptions."
-	}
-	_, err := tx.ExecContext(ctx, `
-		INSERT INTO workflow_notification (user_id, workflow_run_id, notification_type, status, work_code, message)
-		VALUES (?, ?, 'subscription_release', 'succeeded', ?, ?)
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO UPDATE SET
-			work_code = excluded.work_code,
-			message = excluded.message
-	`, userID, runID, codes[0], message)
-	return err
+	return workflow.InsertNotification(ctx, tx, workflow.NotificationSpec{
+		UserID: userID, RunID: runID, Type: "subscription_release", Status: "succeeded", WorkCode: codes[0], Count: len(codes),
+	})
 }

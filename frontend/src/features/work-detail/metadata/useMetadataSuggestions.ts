@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { toastFromError, useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
 
 import { api, type WorkCoverCandidate } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
-
-import i18n from "@/i18n";
 
 type SuggestionResult<T> = {
   items: T[];
@@ -55,15 +52,18 @@ export function useDebouncedSuggestion<T>(
   };
 }
 
-export function useWorkCoverCandidates(workId: number, toast: ReturnType<typeof useToast>) {
+export function useWorkCoverCandidates(workId: number) {
   const [coverCandidates, setCoverCandidates] = useState<WorkCoverCandidate[]>([]);
   const [providerCoverUrl, setProviderCoverUrl] = useState("");
   const [selectedCoverId, setSelectedCoverId] = useState<number | null>(null);
   const [initialCoverId, setInitialCoverId] = useState<number | null>(null);
   const [loadingCovers, setLoadingCovers] = useState(false);
+  const [coversError, setCoversError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setLoadingCovers(true);
+    setCoversError(null);
     return startLoad(() => api.listWorkCoverCandidates(workId), {
       onSuccess: (result) => {
         setCoverCandidates(result.candidates);
@@ -72,10 +72,19 @@ export function useWorkCoverCandidates(workId: number, toast: ReturnType<typeof 
         setSelectedCoverId(selected);
         setInitialCoverId(selected);
       },
-      onError: (error) => toast.notify(toastFromError(error, i18n.t("libraryDetail.coverCandidatesLoadFailed"))),
+      onError: setCoversError,
       onSettled: () => setLoadingCovers(false),
     });
-  }, [toast, workId]);
+  }, [attempt, workId]);
 
-  return { coverCandidates, providerCoverUrl, selectedCoverId, setSelectedCoverId, initialCoverId, loadingCovers };
+  return {
+    coverCandidates,
+    providerCoverUrl,
+    selectedCoverId,
+    setSelectedCoverId,
+    initialCoverId,
+    loadingCovers,
+    coversError,
+    retryCovers: () => setAttempt((value) => value + 1),
+  };
 }

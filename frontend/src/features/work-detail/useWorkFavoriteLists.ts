@@ -12,10 +12,11 @@ export function useWorkFavoriteLists(work: WorkDetail | null) {
 
   useEffect(() => {
     if (!work?.id) return;
-    return startLoad(() => api.getWorkFavoriteLists(work.id), {
-      onSuccess: setFavoriteLists,
-      onError: () => setFavoriteLists([]),
-    });
+    return startLoad(
+      () => api.getWorkFavoriteLists(work.id),
+      { onSuccess: setFavoriteLists, onError: () => setFavoriteLists([]) },
+      { reloadAfterOutage: true },
+    );
   }, [work?.id, work?.favorite]);
 
   // A smart list's rule match is in the list without being a favorite; a work

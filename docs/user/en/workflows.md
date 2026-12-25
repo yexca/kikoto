@@ -70,12 +70,24 @@ Workflows make backend actions inspectable.
   it and keeps its interval and mode. A new install runs nothing on its own
   until library setup or you turn a trigger on.
 - Running and Next each show five entries, and **Show all** shows the rest.
-  **Needs attention** lists the runs that wait for a decision, 20 to a page,
-  and its tab counts them while there are any. Its **Recover stale runs**
-  returns a run stuck as running with no work in progress to the queue, or
-  marks it failed when it cannot resume. **History** lists the runs
-  that ended, newest first; it narrows to failed runs or to one workflow, and
-  the search field finds runs by workflow name, work code, circle, or source.
+  **History** lists the runs that ended, newest first; it narrows to failed
+  runs or to one workflow, and the search field finds runs by workflow name,
+  work code, circle, or source.
+- **Needs attention** lists the runs that wait for a decision, 20 to a page,
+  and its tab counts them while there are any. Each says why it waits: items
+  to review, metadata to retry, or why the run failed. When the same task fails
+  again and again, only its latest failure is listed, with how many times in a
+  row it failed, and the failures leave the list once the task succeeds. A full
+  run that succeeds also clears the failures of incremental runs before it, and
+  any backup that succeeds those of scheduled and manual backups.
+  - **Retry** runs the task again or resumes it where it stopped. It shows only
+    for runs that can be retried and that you may retry.
+  - **Ignore** takes a failure off your own list; other accounts keep theirs,
+    and the run stays in History. **Ignore all** does so for every run that can
+    be ignored and says what remains. Runs with items to review or metadata
+    to retry stay until those are settled.
+  - **Recover stale runs** returns a run stuck as running with no work in
+    progress to the queue, or marks it failed when it cannot resume.
 - **Next** lists the triggers that are on: interval schedules by their next
   run, then startup, after-scan, and folder triggers, each with when it runs and whether
   it runs in full. A paused trigger runs nothing, so Next leaves it out; its
@@ -89,13 +101,18 @@ Workflows make backend actions inspectable.
 - Each run shows the status, run number, trigger, and elapsed time. Selecting
   one opens its details: start and finish times, duration, trigger, steps,
   candidates, run actions, and a collapsed **Diagnostic log** of run events.
-  On a wide screen, a run chosen in **Needs attention** or **History** opens
-  beside that list and stays in view while the list scrolls; **Close run**,
-  Escape, or selecting the run again closes it, and another tab or filter
-  closes it too. A run opened from **Running**, a card, a notification, or
-  another page, and every run on a narrower screen, takes the page, and
-  **Back to runs** or the header back button returns to the list it was
-  opened from. `/runs` and
+- The details of a run that failed or did not finish everything start with what
+  went wrong, at which step, and what to do about it, with the buttons that
+  help: **Retry**, **Open metadata issues**, or the settings page to check.
+  Only the steps that failed are open; the others fold into one line. When
+  Kikoto does not know the reason, as for some older runs, it shows the step's
+  own error.
+- On a wide screen, a run opens beside the list shown and stays in view while
+  the list scrolls; **Close run**, Escape, or selecting the run again closes
+  it, and another tab or filter closes it too. A run opened from the bell or
+  another page brings the list that holds it: **Running**, **Needs
+  attention**, or **History**. On a narrower screen the run takes the page,
+  and **Back to runs** or the header back button returns to the list. `/runs` and
   `/activity` links, and earlier links to runs inside Workflows, open
   Workflows with the linked run.
 - Workflows lists every run, including those of features with their own
@@ -151,28 +168,36 @@ administrators.
   folders keeps all of them, and its detail page offers to tidy them up.
 - Node runs expose step-level progress.
 - Candidates expose reviewable outcomes.
-- The header notification center shows **Updates** (your completed or failed
-  workflow results, such as Fetch) and, for workflow operators, the runs that
-  **Need attention**, with the newest running job above both. Fetch
-  notifications open the local work detail and can be dismissed independently
-  for the signed-in user. A Fetch or Track that succeeds on retry notifies
-  again, even after its failure was dismissed; a translation that needs attention opens the
-  Translation page's **Stopped** view, and a transcription its work;
-  **Open Workflows** opens Workflows.
+- The bell in the header lists what **Needs attention**, what is
+  **In progress**, and your **Messages**.
+  - You are told how each task you start by hand ends, whether or not you can
+    open Workflows: a Fetch, a translation, a scan, a backup, a cleanup, and so
+    on. Tasks that run on a schedule or on their own send no message, and only
+    accounts that can use Workflows see their failures.
+  - Tasks started together, such as a Fetch of several works, are one entry.
+    Its message arrives when all of them have ended.
+  - The number on the bell is what needs attention. A dot means there are only
+    new messages. Opening the panel marks them as read on all your devices, and
+    they stay listed until you dismiss them or choose **Clear all**.
+  - A failure stays until it is solved or you choose **Ignore**, which also
+    takes it off **Needs attention** in Workflows. **Ignore all** does so for
+    every one that can be ignored, for accounts that can use Workflows.
+    **Retry** queues the task again, and its success replaces the failure with
+    a message.
+  - Selecting an entry opens the page for it: a fetched work, the Translation
+    page's **Stopped** view for a translation that needs attention, or the run.
+    **Open Workflows** opens Workflows.
 - **Pull remote source rankings**, **Pull DLsite rankings**, Availability
   Watch, and **Refresh subscriptions** are run and configured on the
   [Discover](discover.md) page, and Learn tag names runs on its own; they have
   no card. History lists their runs, and its workflow menu narrows the list to
   one of them. The operations cannot be created, edited, or deleted from the
   page.
-- Needs attention collects unresolved candidates, metadata issues, and
-  unacknowledged failures. Resolving or dismissing recorded issues clears the
-  corresponding dedicated metadata-run notice. Other failures can be marked
-  reviewed once outstanding candidates and retryable metadata failures are
-  resolved; a run whose remaining metadata issues are only products reported
-  unavailable, such as delisted works, can be marked reviewed while those
-  issues stay in Metadata. This acknowledgement is per user. History keeps the
-  original outcome, including failed, partial, and cancelled runs.
+- Resolving or dismissing the metadata issues a metadata run recorded takes the
+  run off **Needs attention**. A run whose remaining metadata issues are only
+  products reported unavailable, such as delisted works, can be ignored while
+  those issues stay in Metadata. History keeps the original outcome, including
+  failed, partial, and cancelled runs.
 - Metadata owns pending-work recovery and the DLsite proxy shortcut.
 - Local scan does not check remote availability or synchronize metadata.
   Metadata sync follows a scan only through its own **After a scan adds
@@ -276,7 +301,7 @@ administrators.
   be retried.
 - A queued or running Fetch is unique per canonical work. Repeated Fetch
   requests reuse that run instead of downloading the same work twice, and every
-  requesting user receives the shared run's terminal notification.
+  requesting user is told how the shared run ends.
 - A Fetch run reports byte-level remote-transfer progress, the observed
   transfer rate, and the estimated time remaining. Unknown-size files stay
   explicit and suppress percentage and remaining-time presentation until their

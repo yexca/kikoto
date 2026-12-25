@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { PaneNote } from "@/features/work-detail/folder-edit/FolderEditPanes";
 import {
@@ -103,12 +104,7 @@ export function ResourceFilesBody({
           {t("folderEdit.loadingFiles")}
         </PaneNote>
       ) : state.status === "error" ? (
-        <PaneNote>
-          {t("folderEdit.filesFailed")}
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {t("folderEdit.retry")}
-          </Button>
-        </PaneNote>
+        <FailureNotice title={t("folderEdit.filesFailed")} error={state.error} onRetry={onRetry} />
       ) : state.files.length === 0 ? (
         <PaneNote>{empty}</PaneNote>
       ) : (

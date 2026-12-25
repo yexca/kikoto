@@ -210,13 +210,7 @@ export function useRemoteFetchWorkspace({
       try {
         await onWorksChanged?.();
       } catch (error) {
-        toast.notify({
-          kind: "warning",
-          message:
-            error instanceof Error
-              ? t("remoteFetch.queuedRefreshFailedWithReason", { reason: error.message })
-              : t("remoteFetch.queuedRefreshFailed"),
-        });
+        toast.notify({ ...toastFromError(error, t("remoteFetch.queuedRefreshFailed")), kind: "warning" });
       }
     } catch (error) {
       if (notifyFetchDestination(toast, error, t)) {
@@ -227,8 +221,7 @@ export function useRemoteFetchWorkspace({
         toast.notify(toastFromError(error, t("remoteFetch.submissionFailed")));
       } else if (fetchSubmissionFailure(error) === "rejected") {
         // The server answered and refused: say why, and that nothing was started.
-        const reason = toastFromError(error, t("remoteFetch.submissionFailed"));
-        toast.notify({ ...reason, message: t("remoteFetch.notStarted", { reason: reason.message }) });
+        toast.notify(toastFromError(error, t("failure.fetchNotStarted")));
       } else if (fetchSubmissionFailure(error) === "plan_changed") {
         try {
           const plan = await api.planRemoteSourceWorkFetch(

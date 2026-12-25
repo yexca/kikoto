@@ -3,6 +3,7 @@ import type { PlaybackReport } from "../../../src/lib/playbackReportApi";
 import { playbackReportResultFixture } from "./playback-reports";
 import type {
   CurrentUser,
+  DLTreeWorkListings,
   FavoriteList,
   LibrarySource,
   LocalMediaRefreshResult,
@@ -521,6 +522,10 @@ export async function mockApplication(
       });
       return;
     }
+    if (url.pathname.endsWith("/dltree-listings")) {
+      await route.fulfill({ json: noListingsFixture(url) });
+      return;
+    }
     if (
       fixture.remoteDetail &&
       url.pathname === `/api/remote-sources/7/works/${fixture.work?.primaryCode ?? work.primaryCode}/tracks`
@@ -976,6 +981,10 @@ export async function mockRemoteSource(
       await route.fulfill({ json: worksPageFixture([work]) });
       return;
     }
+    if (url.pathname.endsWith("/dltree-listings")) {
+      await route.fulfill({ json: noListingsFixture(url) });
+      return;
+    }
     if (
       url.pathname === `/api/works/${work.primaryCode}/source-availability` ||
       url.pathname === "/api/works/RJ00000051/source-availability"
@@ -1425,6 +1434,11 @@ export function mediaFixture(id: number, title: string, path: string, kind: "aud
       }),
     ],
   });
+}
+
+/** The answer about a work's DLTree listings from a library without a DLTree source. */
+function noListingsFixture(url: URL): DLTreeWorkListings {
+  return { workCode: url.pathname.split("/").at(-2) ?? "", sources: [] };
 }
 
 /** An item whose locations carry the lyrics choices the server ranks for it. */

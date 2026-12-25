@@ -115,14 +115,10 @@ func (s *Server) runCacheLimitCleanup(ctx context.Context, sourceID int64, keepL
 		// The caller ended first; the cleanup returns to the queue.
 		return result, err
 	}
-	status := "succeeded"
-	errorMessage := ""
 	if err != nil {
-		status = "failed"
-		errorMessage = err.Error()
 		cleanup = result
 	}
-	if finishErr := s.finishCacheLimitCleanup(jobCtx, job, status, cleanup, errorMessage); finishErr != nil && err == nil {
+	if finishErr := s.finishCacheLimitCleanup(jobCtx, job, cleanup, err); finishErr != nil && err == nil {
 		err = finishErr
 	}
 	return cleanup, err
@@ -131,15 +127,11 @@ func (s *Server) runCacheLimitCleanup(ctx context.Context, sourceID int64, keepL
 func (s *Server) executeMediaCacheLimitCleanupJob(ctx context.Context, job workflowJobRecord) error {
 	var payload mediaCacheLimitCleanupJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	result, err := s.enforceRemoteCacheLimits(ctx, payload.SourceID, payload.KeepLocationID)
-	status, message := "succeeded", ""
-	if err != nil {
-		status, message = "failed", err.Error()
-	}
-	if finishErr := s.finishCacheLimitCleanup(ctx, job, status, result, message); finishErr != nil {
+	if finishErr := s.finishCacheLimitCleanup(ctx, job, result, err); finishErr != nil {
 		return finishErr
 	}
 	return err
@@ -159,8 +151,9 @@ func (s *Server) cacheLimitCleanupNeeded(ctx context.Context, sourceID int64) (b
 	return false, totalLimitGB, 0, nil
 }
 
-func (s *Server) finishCacheLimitCleanup(ctx context.Context, job workflowJobRecord, status string, result remoteCacheLimitResult, errorMessage string) error {
-	return s.finishSingleFileJob(ctx, job, status, status, errorMessage, map[string]any{
+func (s *Server) finishCacheLimitCleanup(ctx context.Context, job workflowJobRecord, result remoteCacheLimitResult, cause error) error {
+	errorMessage, _ := failureOf(cause)
+	return s.finishSingleFileJob(ctx, job, singleFileJobStatus(cause), cause, map[string]any{
 		"removed":            result.Removed,
 		"freed_bytes":        result.FreedBytes,
 		"total_cache_after":  result.TotalAfterBytes,

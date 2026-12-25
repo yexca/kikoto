@@ -4,25 +4,28 @@ import type {
   AvailabilityWatch,
   AvailabilityWatchActionResult,
   AvailabilityWatchRunResult,
+  Bell,
   IntervalSchedulePatch,
   LocalMediaIndexResult,
   LocalScanResult,
   MaintenanceWorkPage,
+  UserPreferences,
   WorkflowCandidate,
   WorkflowDefinition,
   WorkflowEvent,
   WorkflowNodeRun,
-  WorkflowNotification,
-  WorkflowNotificationsPage,
   WorkflowPreset,
   WorkflowRun,
   WorkflowRunActionResult,
+  WorkflowRunsReviewResult,
   WorkflowRunGraph,
   WorkflowRunsPage,
   WorkflowTrigger,
 } from "../../src/lib/api";
 import {
   authenticatedStateFixture,
+  bellNewsFixture,
+  bellRunFixture,
   currentUserFixture,
   fixtureTimestamp,
   intervalScheduleFixture,
@@ -69,17 +72,6 @@ function workflowTriggerFixture(
     ...overrides,
   };
 }
-
-function notificationFixture(
-  overrides: Pick<WorkflowNotification, "id" | "workflowRunId" | "type" | "status" | "workCode"> &
-    Partial<WorkflowNotification>,
-): WorkflowNotification {
-  return { workId: null, fileSourceId: null, message: "", createdAt: fixtureTimestamp, ...overrides };
-}
-
-/** A notifications page; omitted paging fields are filled from the request by `mockWorkflows`. */
-type NotificationPageMock = Pick<WorkflowNotificationsPage, "notifications" | "total"> &
-  Partial<WorkflowNotificationsPage>;
 
 const systemDefinitions: WorkflowDefinition[] = [
   workflowDefinitionFixture({
@@ -278,12 +270,8 @@ async function mockWorkflows(
   runsPage: WorkflowRunsPage = workflowRunsPageFixture([sampleRun], {
     viewTotals: { running: 0, review: 0, failed: 0, completed: 1 },
   }),
-  notificationPage: NotificationPageMock | ((page: number, pageSize: number) => NotificationPageMock) = {
-    notifications: [],
-    total: 0,
-  },
+  bell: () => Partial<Bell> = () => ({}),
   onAvailabilityWatch?: (payload: unknown) => void,
-  onClearSucceeded?: () => void,
 ) {
   let availabilityWatch: AvailabilityWatch = {
     id: 1,
@@ -355,34 +343,8 @@ async function mockWorkflows(
       });
       return;
     }
-    if (url.pathname === "/api/notifications" || url.pathname === "/api/notifications/summary") {
-      const requestedPage = Math.max(1, Number(url.searchParams.get("page") ?? "1"));
-      const requestedPageSize = Math.max(1, Number(url.searchParams.get("pageSize") ?? "50"));
-      const response =
-        typeof notificationPage === "function" ? notificationPage(requestedPage, requestedPageSize) : notificationPage;
-      const clearableTotal = response.notifications.filter(
-        (notification) =>
-          notification.status === "succeeded" &&
-          (notification.type === "remote_fetch" ||
-            notification.type === "remote_track" ||
-            notification.type === "availability_watch_ready"),
-      ).length;
-      const notifications = {
-        page: requestedPage,
-        pageSize: requestedPageSize,
-        totalPages: 1,
-        clearableTotal,
-        ...response,
-      } satisfies WorkflowNotificationsPage;
-      const attentionRuns = runsPage.runs.filter((run) => runInView(run, "attention"));
-      await route.fulfill({
-        json: notificationSummaryFixture(notifications, {
-          total: attentionRuns.length,
-          runs: attentionRuns.slice(0, 5),
-          running: runsPage.viewTotals.running,
-          runningRun: runsPage.runs.find((run) => runInView(run, "running")) ?? null,
-        }),
-      });
+    if (url.pathname === "/api/notifications/summary") {
+      await route.fulfill({ json: notificationSummaryFixture(bell()) });
       return;
     }
     if (url.pathname === "/api/workflow-status") {
@@ -408,15 +370,6 @@ async function mockWorkflows(
             ),
         },
       });
-      return;
-    }
-    if (url.pathname === "/api/notifications/clear-succeeded" && route.request().method() === "POST") {
-      onClearSucceeded?.();
-      await route.fulfill({ json: { ok: true, dismissed: 1 } satisfies ApiResponse<"clearSucceededNotifications"> });
-      return;
-    }
-    if (url.pathname.startsWith("/api/notifications/") && route.request().method() === "DELETE") {
-      await route.fulfill({ json: { ok: true } satisfies ApiResponse<"dismissNotification"> });
       return;
     }
     if (url.pathname === "/api/workflow-definitions") {
@@ -664,192 +617,151 @@ async function mockWorkflows(
   });
 }
 
-test("mobile notification center opens fetched works and dismisses individual results", async ({ page }) => {
-  await mockWorkflows(page, undefined, {
-    total: 2,
-    notifications: [
-      notificationFixture({
-        id: 2,
-        workflowRunId: 72,
-        type: "remote_fetch",
-        status: "failed",
-        workId: 12,
-        workCode: "RJ00000003",
-        message: "Fetch failed for RJ00000003.",
-        createdAt: "2026-07-27T02:00:00Z",
-      }),
-      notificationFixture({
-        id: 1,
-        workflowRunId: 71,
-        type: "remote_fetch",
-        status: "succeeded",
-        workId: 11,
-        workCode: "RJ00000002",
-        message: "Fetch completed for RJ00000002.",
-        createdAt: "2026-07-27T01:00:00Z",
-      }),
-    ],
+test("mobile notification center reads its messages and settles entries in place", async ({ page }) => {
+  let retried = false;
+  let fetched = bellNewsFixture(
+    { id: 2, type: "subscription_release", workflowCode: "creator_subscription_refresh", count: 4, unread: true },
+    { id: 1, type: "remote_fetch", workflowCode: "remote_work_fetch", subject: "RJ00000002" },
+  );
+  const failed = bellRunFixture({
+    id: 72,
+    workflowCode: "remote_work_fetch",
+    displayName: "Fetch RJ00000003",
+    status: "failed",
+    subject: "RJ00000003",
+    canRetry: true,
+  });
+  const running = bellRunFixture(
+    { id: 74, workflowCode: "ai_translation", status: "running", subject: "RJ00000005" },
+    { runIds: [74, 73], batchTotal: 5, batchFinished: 3 },
+  );
+  await mockWorkflows(page, undefined, () => ({
+    needsAction: retried ? { total: 0, items: [] } : { total: 1, items: [failed] },
+    running: { total: 1, items: [running] },
+    news: fetched,
+  }));
+  await page.route("**/api/notifications/read", async (route) => {
+    fetched = { ...fetched, unread: 0, items: fetched.items.map((item) => ({ ...item, unread: false })) };
+    await route.fulfill({ json: { ok: true, read: 1 } satisfies ApiResponse<"markNotificationsRead"> });
+  });
+  await page.route(/\/api\/notifications\/\d+/, async (route) => {
+    fetched = bellNewsFixture(...fetched.items.slice(0, 1));
+    await route.fulfill({ json: { ok: true } satisfies ApiResponse<"dismissNotification"> });
+  });
+  await page.route("**/api/workflow-runs/72/retry", async (route) => {
+    retried = true;
+    await route.fulfill({
+      status: 202,
+      json: { runId: 72, status: "retried", message: "" } satisfies WorkflowRunActionResult,
+    });
   });
   await page.goto("/workflows");
 
-  await page.getByRole("button", { name: "Notifications", exact: true }).click();
+  // The badge counts what needs attention; the button names that and the new messages.
+  const trigger = page.getByRole("button", { name: /^Notifications/ });
+  await expect(trigger).toHaveAccessibleName("Notifications, 1 needs attention, new messages");
+  await expect(trigger).toHaveText("1");
+  const read = page.waitForRequest("**/api/notifications/read");
+  await trigger.click();
+  expect((await read).postDataJSON()).toEqual({ through: 2 });
+  await expect(trigger).toHaveAccessibleName("Notifications, 1 needs attention");
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const news = panel.getByRole("region", { name: "Messages", exact: true });
+  await expect(news.getByRole("button", { name: /^4 new works in your subscriptions New/ })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Workflow update for RJ00000002. Workflow #71 · succeeded", exact: true }),
-  ).toBeVisible();
-  const dismissRequest = page.waitForRequest(
-    (request) => request.method() === "DELETE" && request.url().endsWith("/api/notifications/1"),
-  );
-  await page.getByRole("button", { name: "Dismiss notification for RJ00000002" }).click();
-  await dismissRequest;
-  await expect(
-    page.getByRole("button", { name: "Workflow update for RJ00000002. Workflow #71 · succeeded", exact: true }),
-  ).toHaveCount(0);
+    panel.getByRole("region", { name: "In progress", exact: true }).getByRole("progressbar"),
+  ).toHaveAttribute("aria-valuetext", "3 of 5 done");
 
-  await page
-    .getByRole("button", { name: "Workflow update for RJ00000003. Workflow #72 · failed", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/RJ00000003\?view=local$/);
+  await panel.getByRole("button", { name: "Retry: Fetch of RJ00000003 failed", exact: true }).click();
+  await expect(panel.getByRole("region", { name: "Needs attention", exact: true })).toHaveCount(0);
+  await expect(trigger).toHaveAccessibleName("Notifications");
+
+  const dismissed = page.waitForRequest((request) => request.method() === "DELETE");
+  await news.getByRole("button", { name: "Dismiss: Fetch of RJ00000002 finished", exact: true }).click();
+  expect((await dismissed).url()).toMatch(/\/api\/notifications\/1\?batch=true$/);
+  await expect(news.getByRole("listitem")).toHaveCount(1);
+
+  await news.getByRole("button", { name: /^4 new works in your subscriptions/ }).click();
+  await expect(page).toHaveURL(/\/discover$/);
 });
 
-test("notification center keeps what it shows when a refresh fails", async ({ page }) => {
-  await mockWorkflows(page, undefined, {
-    total: 1,
-    notifications: [
-      notificationFixture({
-        id: 1,
-        workflowRunId: 71,
-        type: "remote_fetch",
-        status: "succeeded",
-        workId: 11,
-        workCode: "RJ00000002",
-        message: "Fetch completed for RJ00000002.",
-        createdAt: "2026-07-27T01:00:00Z",
-      }),
-    ],
-  });
+test("notification center keeps what it shows when a refresh or an action fails", async ({ page }) => {
+  const failed = bellRunFixture({ id: 72, workflowCode: "database_backup", status: "failed" });
+  await mockWorkflows(page, undefined, () => ({ needsAction: { total: 1, items: [failed] } }));
+  await page.route("**/api/workflow-runs/review", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: "Unavailable", code: "database_busy", retryable: true } satisfies ApiErrorBody,
+    }),
+  );
   await page.goto("/workflows");
 
-  const notificationButton = page.getByRole("button", { name: "Notifications", exact: true });
-  await notificationButton.click();
-  const dialog = page.getByRole("dialog", { name: "Notifications" });
-  const row = dialog.getByRole("button", {
-    name: "Workflow update for RJ00000002. Workflow #71 · succeeded",
-    exact: true,
-  });
-  await expect(row).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-
+  const trigger = page.getByRole("button", { name: "Notifications, 1 needs attention", exact: true });
+  await expect(trigger).toBeVisible();
   await page.route("**/api/notifications/summary**", (route) =>
     route.fulfill({ status: 500, json: { error: "Unavailable" } satisfies ApiErrorBody }),
   );
+  // Opening the panel refreshes it.
   const failedRefresh = page.waitForResponse(
     (response) => response.url().includes("/api/notifications/summary") && response.status() === 500,
   );
-  // Opening the panel refreshes it.
-  await notificationButton.click();
+  await trigger.click();
   await failedRefresh;
-  await expect(dialog.getByText("1 item", { exact: true })).toBeVisible();
-  await expect(row).toBeVisible();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const ignore = panel.getByRole("button", { name: "Ignore: Database backup failed", exact: true });
+  await ignore.click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(ignore).toBeEnabled();
+  await expect(trigger).toBeVisible();
 });
 
-test("notification center paginates and clears only succeeded remote notifications", async ({ page }) => {
-  let cleared = false;
-  const futureActionNotification = notificationFixture({
-    id: 3,
-    workflowRunId: 73,
-    type: "future_review_action",
-    status: "succeeded",
-    workId: 13,
-    workCode: "RJ00000004",
-    message: "Review action remains available.",
-    createdAt: "2026-07-27T03:00:00Z",
+test("notification center ignores one failure or every one that can be ignored", async ({ page }) => {
+  const batch = bellRunFixture(
+    { id: 72, workflowCode: "remote_work_fetch", status: "failed", failureCode: "source_unreachable" },
+    { runIds: [72, 71], batchTotal: 2, batchFinished: 2 },
+  );
+  const backup = bellRunFixture({
+    id: 70,
+    workflowCode: "database_backup",
+    status: "failed",
+    failureCode: "disk_full",
   });
-  await mockWorkflows(
-    page,
-    undefined,
-    (requestedPage) => {
-      if (cleared) {
-        return { notifications: [futureActionNotification], page: 1, total: 1, totalPages: 1, clearableTotal: 0 };
-      }
-      if (requestedPage === 2) {
-        return {
-          notifications: [futureActionNotification],
-          page: 2,
-          total: 51,
-          totalPages: 2,
-          clearableTotal: 1,
-        };
-      }
-      return {
-        notifications: [
-          notificationFixture({
-            id: 2,
-            workflowRunId: 72,
-            type: "remote_track",
-            status: "failed",
-            workId: 12,
-            workCode: "RJ00000003",
-            message: "Track failed for RJ00000003.",
-            createdAt: "2026-07-27T02:00:00Z",
-          }),
-          notificationFixture({
-            id: 1,
-            workflowRunId: 71,
-            type: "remote_fetch",
-            status: "succeeded",
-            workId: 11,
-            workCode: "RJ00000002",
-            message: "Fetch completed for RJ00000002.",
-            createdAt: "2026-07-27T01:00:00Z",
-          }),
-        ],
-        page: 1,
-        total: 51,
-        totalPages: 2,
-        clearableTotal: 1,
-      };
-    },
-    undefined,
-    () => {
-      cleared = true;
-    },
-  );
+  const review = bellRunFixture({
+    id: 69,
+    workflowCode: "circle_catalog_sync",
+    status: "partial",
+    pendingCandidates: 2,
+  });
+  let left = [batch, backup, review];
+  await mockWorkflows(page, undefined, () => ({ needsAction: { total: left.length, items: left } }));
+  const requests: unknown[] = [];
+  await page.route("**/api/workflow-runs/review", async (route) => {
+    const body = route.request().postDataJSON() as { runIds?: number[] };
+    requests.push(body);
+    left = body.runIds ? left.filter((entry) => !body.runIds?.includes(entry.run.id)) : [review];
+    await route.fulfill({
+      json: {
+        reviewed: 1,
+        remaining: left.length,
+        remainingCandidates: 1,
+        remainingMetadata: 0,
+      } satisfies ApiResponse<"reviewWorkflowRuns">,
+    });
+  });
   await page.goto("/workflows");
+  await page.getByRole("button", { name: "Notifications, 3 need attention", exact: true }).click();
+  const section = page
+    .getByRole("dialog", { name: "Notifications" })
+    .getByRole("region", { name: "Needs attention", exact: true });
+  await expect(section.getByText("There is not enough free disk space.")).toBeVisible();
 
-  const notificationButton = page.getByRole("button", { name: "Notifications", exact: true });
-  await notificationButton.click();
-  const dialog = page.getByRole("dialog", { name: "Notifications" });
-  await expect(
-    dialog.getByRole("button", { name: "Workflow update for RJ00000002. Workflow #71 · succeeded", exact: true }),
-  ).toBeVisible();
-  await expect(dialog.getByText("Page 1 of 2", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Clear succeeded", exact: true })).toBeEnabled();
-
-  await dialog.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(dialog.getByText("Page 2 of 2", { exact: true })).toBeVisible();
-  await expect(
-    dialog.getByRole("button", {
-      name: "Workflow update for RJ00000004. Workflow #73 · succeeded",
-      exact: true,
-    }),
-  ).toBeVisible();
-
-  const clearRequest = page.waitForRequest(
-    (request) => request.method() === "POST" && request.url().endsWith("/api/notifications/clear-succeeded"),
-  );
-  await dialog.getByRole("button", { name: "Clear succeeded", exact: true }).click();
-  await clearRequest;
-  await expect(
-    dialog.getByRole("button", {
-      name: "Workflow update for RJ00000004. Workflow #73 · succeeded",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Workflow update for RJ00000002. Workflow #71 · succeeded", exact: true }),
-  ).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Clear succeeded", exact: true })).toBeDisabled();
+  await section.getByRole("button", { name: "Ignore: Fetch of 2 works failed", exact: true }).click();
+  await expect(section.getByRole("button", { name: /^Fetch of 2 works failed/ })).toHaveCount(0);
+  await section.getByRole("button", { name: "Ignore all", exact: true }).click();
+  // Items to review are not ignored with the failures, so the action has nothing left to do.
+  await expect(section.getByRole("button", { name: /^Ignore/ })).toHaveCount(0);
+  await expect(section.getByText("2 to review")).toBeVisible();
+  expect(requests).toEqual([{ runIds: [72, 71] }, {}]);
 });
 
 /** An operation's card on the Workflows page. */
@@ -1415,21 +1327,15 @@ test("availability watch saves its schedule and source at once and acts on works
 });
 
 test("availability notifications and earlier watch links open the Watch view", async ({ page }) => {
-  await mockWorkflows(page, undefined, {
-    total: 1,
-    notifications: [
-      notificationFixture({
-        id: 9,
-        workflowRunId: 91,
-        type: "availability_watch_ready",
-        status: "succeeded",
-        workId: null,
-        workCode: "RJ00000001",
-        message: "RJ00000001 is now available.",
-        createdAt: "2026-07-27T02:00:00Z",
-      }),
-    ],
-  });
+  await mockWorkflows(page, undefined, () => ({
+    news: bellNewsFixture({
+      id: 9,
+      runId: 91,
+      type: "availability_watch_ready",
+      workflowCode: "availability_watch",
+      subject: "RJ00000001",
+    }),
+  }));
   // Registered after the mock, so it answers first: the run that found RJ00000001.
   await page.route("**/api/workflow-runs/91", async (route) => {
     await route.fulfill({
@@ -1447,12 +1353,7 @@ test("availability notifications and earlier watch links open the Watch view", a
   await page.goto("/workflows");
 
   await page.getByRole("button", { name: "Notifications", exact: true }).click();
-  await page
-    .getByRole("button", {
-      name: "Availability watch is ready for RJ00000001. Workflow #91 · succeeded",
-      exact: true,
-    })
-    .click();
+  await page.getByRole("button", { name: /^RJ00000001 is now available/ }).click();
   await expect(page.getByRole("tab", { name: "Watch", selected: true })).toBeVisible();
   // The run's newly available works are selected, ready for Fetch in the selection bar.
   const selection = page.getByRole("toolbar", { name: "Selection actions", exact: true });
@@ -1703,7 +1604,7 @@ test("@desktop blocked Fetch origins stay in Review with source recovery actions
   await expect(page).toHaveURL(/\/system\?tab=library&source=8$/);
 });
 
-test("run retry shows progress while pending and reports a failure", async ({ page }) => {
+test("a failed run opens with its reason, and a retry shows progress and reports a failure", async ({ page }) => {
   await mockWorkflows(page);
   const failedRun: WorkflowRun = {
     ...sampleRun,
@@ -1711,6 +1612,9 @@ test("run retry shows progress while pending and reports a failure", async ({ pa
     workflowCode: "local_library_scan",
     displayName: "Failed library scan",
     status: "failed",
+    failureCode: "storage_offline",
+    failureCount: 3,
+    canRetry: true,
   };
   // The retry request stays pending until the test has seen the busy state.
   let answerRetry = () => {};
@@ -1728,12 +1632,35 @@ test("run retry shows progress while pending and reports a failure", async ({ pa
       await route.fulfill({ status: 500, json: { error: "internal error" } satisfies ApiErrorBody });
       return;
     }
-    await route.fulfill({ json: workflowRunDetailFixture(failedRun) });
+    await route.fulfill({
+      json: workflowRunDetailFixture(failedRun, {
+        nodeRuns: [
+          { ...sampleNodes[0], nodeId: "source", nodeType: "select_local_source" },
+          {
+            ...sampleNodes[1],
+            nodeId: "discover",
+            nodeType: "discover_local_files",
+            status: "failed",
+            errorMessage: "Example step error",
+          },
+        ],
+      }),
+    });
   });
 
   await page.goto("/workflows?run=99");
   const activity = page.getByRole("region", { name: "Runs", exact: true });
   await expect(activity.getByRole("heading", { name: "Scan local library", exact: true })).toBeVisible();
+  const outcome = activity.getByRole("region", { name: "Outcome", exact: true });
+  await expect(outcome).toContainText("The library folder or a storage pool is offline.");
+  await expect(outcome).toContainText("Failed at: Discover files · Failed 3 times in a row");
+  await expect(outcome.getByRole("button", { name: "Open storage settings", exact: true })).toBeVisible();
+  // The failed step is open with its own error; the one that succeeded is folded away.
+  const steps = activity.getByRole("region", { name: "Steps", exact: true });
+  await expect(steps.getByText("Example step error", { exact: true })).toBeVisible();
+  await expect(steps.getByText("Select local library", { exact: true })).toBeHidden();
+  await steps.getByText("1 other step", { exact: true }).click();
+  await expect(steps.getByText("Select local library", { exact: true })).toBeVisible();
   const retry = activity.getByRole("button", { name: "Retry", exact: true });
   await retry.click();
   await expect(retry).toBeDisabled();
@@ -1885,7 +1812,8 @@ test("activity deep links load a run outside the visible list page", async ({ pa
 
   await page.goto("/workflows?run=99");
 
-  await expect(page).toHaveURL(/\/workflows\?run=99$/);
+  // The address gains the list that holds the run.
+  await expect(page).toHaveURL(/\/workflows\?tab=history&run=99$/);
   const activity = page.getByRole("region", { name: "Runs", exact: true });
   await expect(activity.getByRole("heading", { name: "Pull DLsite rankings", exact: true })).toBeVisible();
   await expect(activity.getByText("#99", { exact: true })).toBeVisible();
@@ -1966,6 +1894,9 @@ test("workflow metadata loads as one snapshot without an interim empty panel", a
 test("mobile header keeps Notifications and the account panel, which holds the rest", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockWorkflows(page);
+  await page.route("**/api/auth/me/preferences", (route) =>
+    route.fulfill({ json: { metadataLanguages: null } satisfies Partial<UserPreferences> }),
+  );
   await page.goto("/workflows");
 
   await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
@@ -2649,7 +2580,7 @@ for (const viewport of ["mobile", "@desktop"]) {
     await expect(page).toHaveURL(/\/workflows\?tab=attention$/);
     await expect(runningList.getByText("#63", { exact: true })).toBeVisible();
     await expect(panel.getByText("#61", { exact: true })).toBeVisible();
-    await panel.getByRole("button", { name: "Mark reviewed", exact: true }).click();
+    await panel.getByRole("button", { name: "Ignore", exact: true }).click();
     await expect(tab(/^Needs attention\s*1$/)).toBeVisible();
     await expect(panel.getByText("#61", { exact: true })).toHaveCount(0);
     await tab(/^History$/).click();
@@ -2662,7 +2593,7 @@ for (const viewport of ["mobile", "@desktop"]) {
   });
 }
 
-test("Needs attention marks a run reviewed when only not-found products remain", async ({ page }) => {
+test("Needs attention dismisses a run when only not-found products remain", async ({ page }) => {
   await mockWorkflows(page);
   const notFound: WorkflowRun = {
     ...sampleRun,
@@ -2689,10 +2620,81 @@ test("Needs attention marks a run reviewed when only not-found products remain",
   const activity = page.getByRole("region", { name: "Runs", exact: true });
   const row = (id: number) => activity.getByRole("listitem").filter({ hasText: `#${id}` });
   await expect(row(65).getByRole("button", { name: "Open metadata issues", exact: true })).toBeVisible();
-  await expect(row(65).getByRole("button", { name: "Mark reviewed", exact: true })).toHaveCount(0);
-  await row(64).getByRole("button", { name: "Mark reviewed", exact: true }).click();
+  await expect(row(65).getByRole("button", { name: "Ignore", exact: true })).toHaveCount(0);
+  await row(64).getByRole("button", { name: "Ignore", exact: true }).click();
   await expect.poll(() => reviews).toEqual(["/api/workflow-runs/64/review"]);
 });
+
+for (const viewport of ["mobile", "@desktop"]) {
+  test(`${viewport} Needs attention says why runs wait and dismisses all it can at once`, async ({ page }) => {
+    await mockWorkflows(page);
+    const failed: WorkflowRun = {
+      ...sampleRun,
+      id: 66,
+      workflowCode: "remote_work_fetch",
+      status: "failed",
+      failureCode: "source_unreachable",
+      failureCount: 2,
+      canRetry: true,
+    };
+    // A run from before failure codes gives no reason.
+    const uncoded: WorkflowRun = { ...sampleRun, id: 67, status: "partial", failureCount: 1 };
+    const waiting: WorkflowRun = { ...sampleRun, id: 68, status: "partial", failureCount: 1, pendingCandidates: 2 };
+    let dismissed = false;
+    await page.route("**/api/workflow-runs?*", async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const runs = params.get("view") !== "attention" ? [] : dismissed ? [waiting] : [failed, uncoded, waiting];
+      await route.fulfill({
+        json: workflowRunsPageFixture(runs, {
+          pageSize: Number(params.get("pageSize")),
+          dismissible: dismissed ? 0 : 2,
+        }),
+      });
+    });
+    await page.route("**/api/workflow-runs/66/retry", async (route) => {
+      await route.fulfill({
+        status: 202,
+        json: {
+          runId: 66,
+          newRunId: 70,
+          status: "queued",
+          message: "retry started",
+        } satisfies WorkflowRunActionResult,
+      });
+    });
+    await page.route("**/api/workflow-runs/review", async (route) => {
+      dismissed = true;
+      await route.fulfill({
+        json: {
+          reviewed: 2,
+          remaining: 1,
+          remainingCandidates: 1,
+          remainingMetadata: 0,
+        } satisfies WorkflowRunsReviewResult,
+      });
+    });
+    await page.goto("/workflows?tab=attention");
+    const activity = page.getByRole("region", { name: "Runs", exact: true });
+    const row = (id: number) => activity.getByRole("listitem").filter({ hasText: `#${id}` });
+    await expect(row(66)).toContainText("The source did not respond.");
+    await expect(row(66)).toContainText("Failed 2 times in a row");
+    await expect(row(67)).toContainText("Open the run to see what failed.");
+    await expect(row(67).getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+    await expect(row(68)).toContainText("2 items to review");
+    await expect(row(68).getByRole("button", { name: "Ignore", exact: true })).toHaveCount(0);
+
+    // A retry that runs anew keeps its row, which leads to that run.
+    await row(66).getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(row(66).getByRole("status")).toContainText("Retrying as run #70.");
+    await expect(row(66).getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+
+    await activity.getByRole("button", { name: "Ignore all (2)", exact: true }).click();
+    await expect(page.getByText("Ignored 2 runs. Still waiting: 1 run with items to review.")).toBeVisible();
+    await expect(row(66)).toHaveCount(0);
+    await expect(row(68)).toBeVisible();
+    await expect(activity.getByRole("button", { name: /^Ignore all/ })).toHaveCount(0);
+  });
+}
 
 test("Needs attention recovers stale runs and reloads the lists", async ({ page }) => {
   await mockWorkflows(page);
@@ -2785,9 +2787,7 @@ for (const viewport of ["mobile", "@desktop"]) {
   });
 }
 
-test("@desktop a run of a list opens beside it, and a run opened from elsewhere takes the page until Back", async ({
-  page,
-}) => {
+test("@desktop a run opens beside the list shown, and a linked run beside the list that holds it", async ({ page }) => {
   const running: WorkflowRun = {
     ...sampleRun,
     id: 63,
@@ -2841,13 +2841,28 @@ test("@desktop a run of a list opens beside it, and a run opened from elsewhere 
   await expect(detail).toHaveCount(0);
   await expect(operation(page, "Scan")).toBeVisible();
 
-  // A running run opens on its own, and Back returns to the list it was opened from.
+  // A running run opens with the tab shown, and Escape returns to its row above the tabs.
   await activity.getByRole("tab", { name: "History", exact: true }).click();
-  await activity.getByRole("region", { name: "Running", exact: true }).getByRole("button", { name: /#63/ }).click();
-  await expect(page).toHaveURL(/\/workflows\?run=63$/);
-  await expect(activity.getByRole("heading", { name: "Scan local library" })).toBeVisible();
-  await expect(activity.getByRole("tab")).toHaveCount(0);
-  await activity.getByRole("button", { name: "Back to runs", exact: true }).click();
+  const runningRow = activity
+    .getByRole("region", { name: "Running", exact: true })
+    .getByRole("button", { name: /#63/ });
+  const runningDetail = activity.getByRole("heading", { name: "Scan local library", exact: true });
+  await runningRow.click();
+  await expect(page).toHaveURL(/\/workflows\?tab=history&run=63$/);
+  await expect(runningDetail).toBeVisible();
+  await expect(row).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/workflows\?tab=history$/);
-  await expect(activity.getByRole("tab", { name: "History", selected: true })).toBeVisible();
+  await expect(runningRow).toBeFocused();
+
+  // A link from another page names only the run: one that ended brings its list, an active one opens under Running.
+  await page.goto("/workflows?run=51");
+  await expect(page).toHaveURL(/\/workflows\?tab=history&run=51$/);
+  await expect(detail).toBeVisible();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await page.goto("/workflows?run=63");
+  await expect(runningDetail).toBeVisible();
+  await expect(runningRow).toHaveAttribute("aria-current", "true");
+  await expect(operation(page, "Scan")).toBeVisible();
+  await expect(page).toHaveURL(/\/workflows\?run=63$/);
 });

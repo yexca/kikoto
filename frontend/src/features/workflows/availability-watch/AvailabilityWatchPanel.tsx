@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import {
   ScheduleCard,
   scheduleHourOptions,
@@ -19,7 +20,6 @@ import { LatestRunStatus } from "@/features/workflows/LatestRunStatus";
 import { isActiveRunStatus } from "@/features/workflows/runPresentation";
 import { useLatestRun } from "@/features/workflows/useLatestRun";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
-import { WorkflowMetadataErrorState } from "@/features/workflows/WorkflowPanelParts";
 import { api, type AvailabilityWatch, type AvailabilityWatchSource } from "@/lib/api";
 
 const AVAILABILITY_WATCH_CODE = "availability_watch";
@@ -37,8 +37,9 @@ export function AvailabilityWatchLoadState({ state }: { state: AvailabilityWatch
     );
   }
   return (
-    <WorkflowMetadataErrorState
-      message={state.loadError || workflowCopy("availabilityWatchLoadFailed")}
+    <FailureNotice
+      title={workflowCopy("availabilityWatchLoadFailed")}
+      error={state.loadError ?? undefined}
       onRetry={state.retry}
     />
   );

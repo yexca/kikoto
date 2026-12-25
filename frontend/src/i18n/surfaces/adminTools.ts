@@ -21,7 +21,6 @@ export const adminToolsEnglish = {
     detectedTitle: "Compatible API found",
     notDetectedTitle: "No API was detected automatically",
     notDetectedDescription: "Check the address, or enter the API URL under Connection details.",
-    detectError: "Detection could not run. Try again or enter the details manually.",
     sourceType: "Source type",
     typeKikoeru: "Kikoeru",
     kikoeruDescription:
@@ -55,7 +54,6 @@ export const adminToolsEnglish = {
     dltreeAutoFillCardsDescription:
       "After each sync, asks DLsite for the cards of the works it newly listed. Other listed works get cards as they are browsed.",
     dltreeSyncNow: "Sync now",
-    dltreeSynced: "List synced",
     dltreeSyncFailed: "Could not sync the list",
     dltreeListed: "{{codes}} works listed · synced {{time}}",
     dltreeStatus: {
@@ -79,8 +77,6 @@ export const adminToolsEnglish = {
     userAgent: "User-Agent",
     userAgentHint: "Sent with every request to this source. Leave empty to use Kikoto's own.",
     saveFailed: "Source could not be saved.",
-    enabledToast: "{{name}} enabled.",
-    disabledToast: "{{name}} disabled.",
     levels: "levels",
     hours: "hours",
     days: "days",

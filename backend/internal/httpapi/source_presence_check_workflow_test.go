@@ -186,16 +186,19 @@ func TestSourcePresenceCheckUnavailableSourceLeavesWorksUnrecorded(t *testing.T)
 	if got := fixture.presence(t, 101, 2); got != "" {
 		t.Fatalf("unreachable source recorded presence %q", got)
 	}
-	var health, checkNode string
+	var health, failure, checkNode string
 	if err := fixture.db.QueryRow("SELECT health_status FROM file_source_endpoint WHERE file_source_id = 2").Scan(&health); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.db.QueryRow("SELECT failure_code FROM workflow_run WHERE id = ?", queued.RunID).Scan(&failure); err != nil {
 		t.Fatal(err)
 	}
 	if err := fixture.db.QueryRow("SELECT status FROM workflow_node_run WHERE workflow_run_id = ? AND node_id = ?", queued.RunID, sourcePresenceCheckCheckNodeID).
 		Scan(&checkNode); err != nil {
 		t.Fatal(err)
 	}
-	if health != "unavailable" || checkNode != "skipped" {
-		t.Fatalf("health = %s, check node = %s; want unavailable and skipped", health, checkNode)
+	if health != "unavailable" || failure != "source_error" || checkNode != "skipped" {
+		t.Fatalf("health = %s, failure = %q, check node = %s; want unavailable, source_error, and skipped", health, failure, checkNode)
 	}
 }
 

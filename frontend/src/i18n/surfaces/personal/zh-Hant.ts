@@ -33,7 +33,6 @@ export const personalHant = {
       nameInvalid: "請輸入 1 至 40 個字元。",
       nameDuplicate: "已有同名標籤。請改為合併標籤。",
       renameConfirm: "重新命名",
-      renamed: "標籤已重新命名。",
       renameFailed: "無法重新命名標籤。",
       mergeTitle: "合併「{{name}}」",
       mergeDescription: "帶有「{{name}}」的項目將改用所選標籤，並移除「{{name}}」。同時帶有兩個標籤的項目只保留一個。",
@@ -42,13 +41,11 @@ export const personalHant = {
       mergeNoTargets: "沒有符合的其他標籤。",
       mergeTargetsFailed: "無法載入目標標籤。",
       mergeConfirm: "合併標籤",
-      merged: "已將「{{source}}」合併至「{{target}}」。",
       mergeFailed: "無法合併標籤。",
       deleteTitle: "刪除「{{name}}」？",
       deleteDescription: "此標籤將從 {{count}} 個項目中移除。項目本身不會變更。",
       deleteUnused: "沒有項目使用此標籤。",
       deleteConfirm: "刪除標籤",
-      deleted: "標籤已刪除。",
       deleteFailed: "無法刪除標籤。",
     },
     history: {
@@ -198,7 +195,6 @@ export const personalHant = {
       clearTitle: "清除收聽歷史？",
       clearDescription: "這會永久刪除你的收聽工作階段和統計。播放進度、續播位置和收聽標記會保留。",
       clearConfirm: "清除歷史",
-      cleared: "收聽歷史已清除。",
       clearFailed: "無法清除收聽歷史。",
       calendar: {
         title: "收聽日曆",
@@ -399,8 +395,6 @@ export const personalHant = {
         read_only: "此執行個體為唯讀。",
         unavailable: "伺服器無法使用。請重試。",
       },
-      previewFailed: "預覽失敗",
-      importFailed: "匯入失敗",
     },
   },
   timeZone: {

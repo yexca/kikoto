@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 const metadataOnboardingKey = "metadata_onboarding"
@@ -148,13 +150,7 @@ func (s *Server) startMetadataOnboarding(w http.ResponseWriter, r *http.Request)
 		writeError(w, err)
 		return
 	}
-	// Read the durable run status so even a very fast worker cannot finish
-	// between enqueue and subscription without delivering its notification.
-	if _, err := tx.ExecContext(r.Context(), `INSERT INTO workflow_notification (user_id, workflow_run_id, notification_type, status)
-		SELECT ?, id, 'metadata_onboarding', CASE WHEN status = 'succeeded' THEN 'succeeded'
-			WHEN status IN ('partial', 'failed', 'cancelled') THEN 'failed' ELSE 'pending' END
-		FROM workflow_run WHERE id = ?
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO NOTHING`, actor.ID, run.RunID); err != nil {
+	if err := workflow.FollowRunAs(r.Context(), tx, actor.ID, run.RunID, "metadata_onboarding"); err != nil {
 		writeError(w, err)
 		return
 	}

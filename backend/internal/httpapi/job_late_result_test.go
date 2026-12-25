@@ -102,7 +102,7 @@ func lateResults() []lateResult {
 		{
 			name: "media cache", workerType: "remote_media_cache", nodes: []string{"cache"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishMediaCacheRun(ctx, job, "succeeded", "example/track.mp3", "", 7)
+				return s.finishMediaCacheRun(ctx, job, "succeeded", "example/track.mp3", nil, 7)
 			},
 		},
 		{
@@ -138,14 +138,14 @@ func lateResults() []lateResult {
 		{
 			name: "local file index", workerType: localMediaIndexWorkerType, nodes: []string{localMediaIndexSelectNodeID, localMediaIndexIndexNodeID},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, nodes map[string]int64) error {
-				return s.finishLocalMediaIndexJob(ctx, job, nodes[localMediaIndexIndexNodeID], "succeeded", 1, map[string]any{}, nil)
+				return s.finishLocalMediaIndexJob(ctx, job, nodes[localMediaIndexIndexNodeID], "succeeded", 1, map[string]any{}, nil, "")
 			},
 		},
 		{
 			name: "source presence check", workerType: sourcePresenceCheckWorkerType,
 			nodes: []string{sourcePresenceCheckSelectNodeID, sourcePresenceCheckHealthNodeID, sourcePresenceCheckCheckNodeID},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, nodes map[string]int64) error {
-				return s.finishSourcePresenceCheckJob(ctx, job, nodes, sourcePresenceCheckCheckNodeID, "succeeded", sourcePresenceCheckCheckpoint{}, map[string]any{}, "")
+				return s.finishSourcePresenceCheckJob(ctx, job, nodes, sourcePresenceCheckCheckNodeID, "succeeded", sourcePresenceCheckCheckpoint{}, map[string]any{}, "", "")
 			},
 		},
 		{
@@ -166,7 +166,7 @@ func lateResults() []lateResult {
 		{
 			name: "family metadata sync", workerType: "metadata_family_sync", nodes: []string{"sync"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishWorkMetadataSyncJob(ctx, job, "succeeded", "info", map[string]any{}, 1)
+				return s.finishWorkMetadataSyncJob(ctx, job, "succeeded", "info", "", map[string]any{}, 1)
 			},
 		},
 		{
@@ -184,19 +184,19 @@ func lateResults() []lateResult {
 		{
 			name: "cache limit cleanup", workerType: "media_cache_limit_cleanup", nodes: []string{"cleanup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishCacheLimitCleanup(ctx, job, "succeeded", remoteCacheLimitResult{}, "")
+				return s.finishCacheLimitCleanup(ctx, job, remoteCacheLimitResult{}, nil)
 			},
 		},
 		{
 			name: "cache cleanup", workerType: "media_cache_cleanup", nodes: []string{"cleanup"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishMediaCacheCleanup(ctx, job, "succeeded", 7, "example/track.mp3", true, "")
+				return s.finishMediaCacheCleanup(ctx, job, 7, "example/track.mp3", true, nil)
 			},
 		},
 		{
 			name: "local file delete", workerType: "local_media_delete", nodes: []string{"delete"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishLocalMediaDelete(ctx, job, "succeeded", 7, code+"/track.mp3", true, "")
+				return s.finishLocalMediaDelete(ctx, job, "succeeded", 7, code+"/track.mp3", true, nil)
 			},
 		},
 		{
@@ -271,13 +271,13 @@ func lateResults() []lateResult {
 		{
 			name: "shown works metadata sync", workerType: shownWorksMetadataSyncWorkflowCode, nodes: []string{"sync"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishShownWorksJob(ctx, job, "succeeded", nil, 1, 1, map[string]any{}, "", "shown_works.metadata_synced", "example message")
+				return s.finishShownWorksJob(ctx, job, "succeeded", nil, 1, 1, map[string]any{}, "", "", "shown_works.metadata_synced", "example message")
 			},
 		},
 		{
 			name: "shown works source check", workerType: shownWorksSourceCheckWorkflowCode, nodes: []string{"check"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.finishShownWorksJob(ctx, job, "succeeded", nil, 1, 1, map[string]any{}, "", "shown_works.sources_checked", "example message")
+				return s.finishShownWorksJob(ctx, job, "succeeded", nil, 1, 1, map[string]any{}, "", "", "shown_works.sources_checked", "example message")
 			},
 		},
 		{
@@ -295,7 +295,7 @@ func lateResults() []lateResult {
 		{
 			name: "custom workflow failure", workerType: "custom_workflow", nodes: []string{"select", "sync"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.failWorkflowGraphJob(ctx, job, job.NodeRunID, "example failure")
+				return s.failWorkflowGraphJob(ctx, job, job.NodeRunID, "example failure", nil)
 			},
 		},
 		{
@@ -319,7 +319,7 @@ func lateResults() []lateResult {
 		{
 			name: "failure", workerType: "metadata_sync", nodes: []string{"select", "sync"},
 			finish: func(ctx context.Context, s *Server, job workflowJobRecord, _ map[string]int64) error {
-				return s.failClaimedWorkflowJob(ctx, job, "example failure")
+				return s.failClaimedWorkflowJob(ctx, job, "example failure", "")
 			},
 		},
 	}

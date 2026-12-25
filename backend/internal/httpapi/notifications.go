@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type workflowNotificationRecord struct {
@@ -21,6 +23,7 @@ type workflowNotificationRecord struct {
 	CreatedAt     string `json:"createdAt"`
 }
 
+// workflowNotificationsPage is the flat list clients before API level 2 show.
 type workflowNotificationsPage struct {
 	Notifications  []workflowNotificationRecord `json:"notifications"`
 	Page           int                          `json:"page"`
@@ -35,8 +38,6 @@ const (
 	maxNotificationPageSize     = 100
 	maxNotificationPage         = 100000
 )
-
-const clearableNotificationTypesSQL = "'remote_fetch', 'remote_track', 'availability_watch_ready', 'metadata_onboarding'"
 
 type remoteTrackRunStatus struct {
 	RunID       int64  `json:"runId"`
@@ -82,7 +83,8 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, pageSize := notificationPageParams(r)
-	result, err := s.loadNotificationsPage(r.Context(), actor.ID, page, pageSize)
+	_, canListRuns := s.notificationSummaryAccess(actor)
+	result, err := s.loadNotificationsPage(r.Context(), actor.ID, canListRuns, page, pageSize)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -90,49 +92,42 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// loadNotificationsPage reads one page of a user's undismissed notifications
-// with the totals the bell shows.
-func (s *Server) loadNotificationsPage(ctx context.Context, userID int64, page, pageSize int) (workflowNotificationsPage, error) {
-	var total int64
+// loadNotificationsPage reads one page of the flat notification list. The
+// clients that show it count a failure among the runs needing attention when
+// the account sees those, so it is not listed here as well, and they have no
+// text for the plain message of a run.
+func (s *Server) loadNotificationsPage(ctx context.Context, userID int64, canListRuns bool, page, pageSize int) (workflowNotificationsPage, error) {
+	const listedSQL = `
+		FROM workflow_notification AS notification
+		INNER JOIN workflow_run AS run ON run.id = notification.workflow_run_id
+		WHERE notification.user_id = ? AND notification.dismissed_at IS NULL
+			AND notification.notification_type != '` + workflow.NotificationWorkflowRun + `'
+			AND (notification.status = 'succeeded' OR (? AND notification.status = 'failed' AND run.status NOT IN ('queued', 'running')))`
+	result := workflowNotificationsPage{Notifications: []workflowNotificationRecord{}, Page: page, PageSize: pageSize}
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM workflow_notification
-		WHERE user_id = ? AND dismissed_at IS NULL AND status IN ('succeeded', 'failed')
-	`, userID).Scan(&total); err != nil {
+		SELECT COUNT(*), COALESCE(SUM(notification.status = 'succeeded'), 0)`+listedSQL, userID, !canListRuns,
+	).Scan(&result.Total, &result.ClearableTotal); err != nil {
 		return workflowNotificationsPage{}, err
 	}
-	var clearableTotal int64
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM workflow_notification
-		WHERE user_id = ? AND dismissed_at IS NULL AND status = 'succeeded'
-			AND notification_type IN (`+clearableNotificationTypesSQL+`)
-	`, userID).Scan(&clearableTotal); err != nil {
-		return workflowNotificationsPage{}, err
-	}
-	totalPages := max(1, (int(total)+pageSize-1)/pageSize)
-	if page > totalPages {
-		page = totalPages
-	}
-	offset := (page - 1) * pageSize
+	result.TotalPages = max(1, (int(result.Total)+pageSize-1)/pageSize)
+	result.Page = min(page, result.TotalPages)
+	// Read before the rows are open, which hold a connection.
+	redactor := s.remoteAddressRedactorFor(ctx)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT notification.id, notification.workflow_run_id, notification.notification_type,
 			notification.status, notification.work_id,
 			NULLIF(CAST(json_extract(run.input_json, '$.source_id') AS INTEGER), 0),
-			notification.work_code, notification.message, notification.created_at
-		FROM workflow_notification AS notification
-		INNER JOIN workflow_run AS run ON run.id = notification.workflow_run_id
-		WHERE notification.user_id = ? AND notification.dismissed_at IS NULL AND notification.status IN ('succeeded', 'failed')
-		ORDER BY notification.created_at DESC, notification.id DESC
+			notification.work_code, notification.message, notification.created_at`+listedSQL+`
+		ORDER BY notification.sequence DESC, notification.id DESC
 		LIMIT ? OFFSET ?
-	`, userID, pageSize, offset)
+	`, userID, !canListRuns, pageSize, (result.Page-1)*pageSize)
 	if err != nil {
 		return workflowNotificationsPage{}, err
 	}
 	defer func() { _ = rows.Close() }()
-	notifications := []workflowNotificationRecord{}
 	for rows.Next() {
 		var item workflowNotificationRecord
-		var workID sql.NullInt64
-		var fileSourceID sql.NullInt64
+		var workID, fileSourceID sql.NullInt64
 		if err := rows.Scan(&item.ID, &item.WorkflowRunID, &item.Type, &item.Status, &workID, &fileSourceID, &item.WorkCode, &item.Message, &item.CreatedAt); err != nil {
 			return workflowNotificationsPage{}, err
 		}
@@ -142,24 +137,12 @@ func (s *Server) loadNotificationsPage(ctx context.Context, userID int64, page, 
 		if fileSourceID.Valid {
 			item.FileSourceID = &fileSourceID.Int64
 		}
-		notifications = append(notifications, item)
-	}
-	if err := rows.Err(); err != nil {
-		return workflowNotificationsPage{}, err
-	}
-	if redactor := s.remoteAddressRedactorFor(ctx); redactor != nil {
-		for index := range notifications {
-			notifications[index].Message = redactor.text(notifications[index].Message)
+		if redactor != nil {
+			item.Message = redactor.text(item.Message)
 		}
+		result.Notifications = append(result.Notifications, item)
 	}
-	return workflowNotificationsPage{
-		Notifications:  notifications,
-		Page:           page,
-		PageSize:       pageSize,
-		Total:          total,
-		TotalPages:     totalPages,
-		ClearableTotal: clearableTotal,
-	}, nil
+	return result, rows.Err()
 }
 
 func notificationPageParams(r *http.Request) (int, int) {
@@ -179,6 +162,8 @@ func notificationPageParams(r *http.Request) (int, int) {
 	return page, pageSize
 }
 
+// dismissNotification takes one notification off the caller's bell, or with
+// ?batch=true every one its entry folds.
 func (s *Server) dismissNotification(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.requirePermission(w, r, "library:read")
 	if !ok {
@@ -189,199 +174,79 @@ func (s *Server) dismissNotification(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid notification id", false)
 		return
 	}
-	result, err := s.db.ExecContext(r.Context(), `
-		UPDATE workflow_notification
-		SET dismissed_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND user_id = ? AND dismissed_at IS NULL
-	`, id, actor.ID)
+	dismissed, err := s.workflowStore.DismissNotification(r.Context(), actor.ID, id, r.URL.Query().Get("batch") == "true")
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	affected, _ := result.RowsAffected()
-	if affected == 0 {
+	if !dismissed {
 		writeAPIError(w, http.StatusNotFound, "not_found", "notification not found", false)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// decodeNotificationsThrough reads the newest message the caller had been
+// shown, which bounds an action on all of them.
+func decodeNotificationsThrough(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	var body struct {
+		Through int64 `json:"through"`
+	}
+	if !decodeOptionalJSONBody(w, r, &body) {
+		return 0, false
+	}
+	if body.Through < 0 {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid notification sequence", false)
+		return 0, false
+	}
+	return body.Through, true
+}
+
+// markNotificationsRead records that the caller saw its messages.
+func (s *Server) markNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requirePermission(w, r, "library:read")
+	if !ok {
+		return
+	}
+	through, ok := decodeNotificationsThrough(w, r)
+	if !ok {
+		return
+	}
+	read, err := s.workflowStore.MarkNotificationsRead(r.Context(), actor.ID, through)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "read": read})
+}
+
+// clearSucceededNotifications dismisses the caller's messages. Failures stay.
 func (s *Server) clearSucceededNotifications(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.requirePermission(w, r, "library:read")
 	if !ok {
 		return
 	}
-	result, err := s.db.ExecContext(r.Context(), `
-		UPDATE workflow_notification
-		SET dismissed_at = CURRENT_TIMESTAMP
-		WHERE user_id = ? AND dismissed_at IS NULL AND status = 'succeeded'
-			AND notification_type IN (`+clearableNotificationTypesSQL+`)
-	`, actor.ID)
+	through, ok := decodeNotificationsThrough(w, r)
+	if !ok {
+		return
+	}
+	dismissed, err := s.workflowStore.ClearNews(r.Context(), actor.ID, through)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	affected, _ := result.RowsAffected()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dismissed": affected})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dismissed": dismissed})
 }
 
-// createRemoteFetchNotification records a Fetch run's outcome for the accounts
-// that follow it. A changed outcome is shown again even where the earlier one
-// was dismissed, so a retry that succeeds after a dismissed failure notifies.
-func (s *Server) createRemoteFetchNotification(ctx context.Context, runID int64, status string, payload remoteWorkFetchJobPayload) error {
-	if runID <= 0 {
-		return nil
-	}
-	status = strings.TrimSpace(status)
-	if status != "succeeded" && status != "failed" {
-		return nil
-	}
-	var runStatus string
-	if err := s.db.QueryRowContext(ctx, "SELECT status FROM workflow_run WHERE id = ?", runID).Scan(&runStatus); err != nil {
+// commitJoinedRun commits a request that joined a run already queued or
+// running, so its account hears of the run like one it queued itself.
+func commitJoinedRun(ctx context.Context, tx *sql.Tx, runID int64) error {
+	if err := workflow.FollowRequestedRun(ctx, tx, runID); err != nil {
 		return err
 	}
-	if runStatus != status {
-		return nil
-	}
-	code := strings.ToUpper(strings.TrimSpace(payload.WorkCode))
-	var workID sql.NullInt64
-	var editionCode sql.NullString
-	_ = s.db.QueryRowContext(ctx, `
-		SELECT work_id, edition_code FROM remote_fetch_manifest WHERE workflow_run_id = ?
-	`, runID).Scan(&workID, &editionCode)
-	if editionCode.Valid && strings.TrimSpace(editionCode.String) != "" {
-		code = strings.ToUpper(strings.TrimSpace(editionCode.String))
-	}
-	message := "Fetch completed for " + code + "."
-	if status == "failed" {
-		message = "Fetch failed for " + code + "."
-	}
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE workflow_notification
-		SET dismissed_at = CASE WHEN status IS NOT ? THEN NULL ELSE dismissed_at END,
-			status = ?, work_id = COALESCE(?, work_id), work_code = ?, message = ?
-		WHERE workflow_run_id = ? AND notification_type = 'remote_fetch'
-	`, status, status, nullableSQLInt64(workID), code, message, runID); err != nil {
-		return err
-	}
-	if payload.RequestedByUserID <= 0 {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO workflow_notification (
-			user_id, workflow_run_id, notification_type, status, work_id, work_code, message
-		)
-		VALUES (?, ?, 'remote_fetch', ?, ?, ?, ?)
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO UPDATE SET
-			dismissed_at = CASE WHEN workflow_notification.status IS NOT excluded.status THEN NULL ELSE workflow_notification.dismissed_at END,
-			status = excluded.status,
-			work_id = excluded.work_id,
-			work_code = excluded.work_code,
-			message = excluded.message
-	`, payload.RequestedByUserID, runID, status, nullableSQLInt64(workID), code, message)
-	return err
+	return tx.Commit()
 }
 
 type contextExecer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func subscribeRemoteFetchNotification(ctx context.Context, execer contextExecer, userID, runID, workID int64, workCode string) error {
-	if userID <= 0 || runID <= 0 {
-		return nil
-	}
-	var nullableWorkID any
-	if workID > 0 {
-		nullableWorkID = workID
-	}
-	_, err := execer.ExecContext(ctx, `
-		INSERT INTO workflow_notification (
-			user_id, workflow_run_id, notification_type, status, work_id, work_code
-		)
-		VALUES (?, ?, 'remote_fetch', 'pending', ?, ?)
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO NOTHING
-	`, userID, runID, nullableWorkID, strings.ToUpper(strings.TrimSpace(workCode)))
-	return err
-}
-
-func (s *Server) createRemoteTrackNotification(ctx context.Context, runID int64, status string, payload remoteWorkTrackJobPayload) error {
-	if runID <= 0 {
-		return nil
-	}
-	status = strings.TrimSpace(status)
-	if status != "succeeded" && status != "failed" {
-		return nil
-	}
-	var runStatus string
-	var workID sql.NullInt64
-	var primaryCode sql.NullString
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT status,
-			NULLIF(CAST(json_extract(summary_json, '$.work_id') AS INTEGER), 0),
-			CAST(json_extract(summary_json, '$.primary_code') AS TEXT)
-		FROM workflow_run
-		WHERE id = ?
-	`, runID).Scan(&runStatus, &workID, &primaryCode); err != nil {
-		return err
-	}
-	if runStatus != status {
-		return nil
-	}
-	code := strings.ToUpper(strings.TrimSpace(payload.WorkCode))
-	if primaryCode.Valid && strings.TrimSpace(primaryCode.String) != "" {
-		code = strings.ToUpper(strings.TrimSpace(primaryCode.String))
-	}
-	message := "Track completed for " + code + "."
-	if status == "failed" {
-		message = "Track failed for " + code + "."
-	}
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE workflow_notification
-		SET dismissed_at = CASE WHEN status IS NOT ? THEN NULL ELSE dismissed_at END,
-			status = ?, work_id = COALESCE(?, work_id), work_code = ?, message = ?
-		WHERE workflow_run_id = ? AND notification_type = 'remote_track'
-	`, status, status, nullableSQLInt64(workID), code, message, runID); err != nil {
-		return err
-	}
-	if payload.RequestedByUserID <= 0 {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO workflow_notification (
-			user_id, workflow_run_id, notification_type, status, work_id, work_code, message
-		)
-		VALUES (?, ?, 'remote_track', ?, ?, ?, ?)
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO UPDATE SET
-			dismissed_at = CASE WHEN workflow_notification.status IS NOT excluded.status THEN NULL ELSE workflow_notification.dismissed_at END,
-			status = excluded.status,
-			work_id = excluded.work_id,
-			work_code = excluded.work_code,
-			message = excluded.message
-	`, payload.RequestedByUserID, runID, status, nullableSQLInt64(workID), code, message)
-	return err
-}
-
-func subscribeRemoteTrackNotification(ctx context.Context, execer contextExecer, userID, runID int64, workID *int64, workCode string) error {
-	if userID <= 0 || runID <= 0 {
-		return nil
-	}
-	var nullableWorkID any
-	if workID != nil && *workID > 0 {
-		nullableWorkID = *workID
-	}
-	_, err := execer.ExecContext(ctx, `
-		INSERT INTO workflow_notification (
-			user_id, workflow_run_id, notification_type, status, work_id, work_code
-		)
-		VALUES (?, ?, 'remote_track', 'pending', ?, ?)
-		ON CONFLICT(user_id, workflow_run_id, notification_type) DO NOTHING
-	`, userID, runID, nullableWorkID, strings.ToUpper(strings.TrimSpace(workCode)))
-	return err
-}
-
-func nullableSQLInt64(value sql.NullInt64) any {
-	if !value.Valid {
-		return nil
-	}
-	return value.Int64
 }

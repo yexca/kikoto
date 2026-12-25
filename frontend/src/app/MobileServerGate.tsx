@@ -2,16 +2,19 @@ import { Server, WifiOff } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { api } from "@/lib/api";
 import { startMediaTicketLifecycle } from "@/lib/mediaTicket";
+import { recordDiagnostic } from "@/lib/mobileDiagnostics";
 import { markOfflineStart, offlineEntry, startInManualOffline } from "@/lib/offlineEntry";
 import { forgetOfflineAccount } from "@/lib/offlineStore";
 import { serverFormFromURL, serverURLFromForm, type ServerProtocol } from "./serverConnectionForm";
 import {
+  ServerAddressError,
   getStoredServerURL,
   hydrateNativeConfig,
   isNativeApp,
@@ -130,7 +133,12 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
       setState("ready");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Unable to connect to Kikoto.");
+      recordDiagnostic({
+        kind: "connection",
+        message: "Connection failed",
+        detail: err instanceof Error ? err.message : String(err),
+      });
+      setError(t(err instanceof ServerAddressError ? "failure.serverAddress" : "serverGate.unreachable"));
     } finally {
       if (connectionController.current === controller) {
         connectionController.current = null;
@@ -193,11 +201,7 @@ export function MobileServerGate({ children }: { children: React.ReactNode }) {
               />
             </Field>
           </div>
-          {error && (
-            <div className="rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground">
-              {error}
-            </div>
-          )}
+          {error && <FailureNotice size="line" title={error} />}
           {isConnecting && (
             <div className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
               {t("serverGate.connectingAttempt")}

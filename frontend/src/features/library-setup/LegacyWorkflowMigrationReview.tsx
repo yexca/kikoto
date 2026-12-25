@@ -2,6 +2,7 @@ import { Download, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { api, type LegacyWorkflowMigrationItem } from "@/lib/api";
@@ -13,14 +14,14 @@ export function LegacyWorkflowMigrationReview({ readOnly = false }: { readOnly?:
   const toast = useToast();
   const [items, setItems] = useState<LegacyWorkflowMigrationItem[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   const refresh = async () => {
     try {
       setItems(await api.listLegacyWorkflowMigrations());
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error);
     }
   };
   useEffect(() => {
@@ -49,8 +50,16 @@ export function LegacyWorkflowMigrationReview({ readOnly = false }: { readOnly?:
     }
   };
 
-  if (failed)
-    return <p className="text-sm text-warning-foreground">{t("librarySetup.workflowMigration.loadFailed")}</p>;
+  if (loadError !== null) {
+    return (
+      <FailureNotice
+        size="line"
+        title={t("librarySetup.workflowMigration.loadFailed")}
+        error={loadError}
+        onRetry={() => void refresh()}
+      />
+    );
+  }
   if (!items) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label={t("app.loading")} />;
   if (items.length === 0)
     return <p className="text-sm text-muted-foreground">{t("librarySetup.workflowMigration.empty")}</p>;

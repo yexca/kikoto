@@ -96,7 +96,7 @@ func (s *Server) markASRTaskFailed(ctx context.Context, task asrTask, code strin
 func (s *Server) failASRJob(ctx context.Context, job workflowJobRecord, code string) error {
 	ctx = context.WithoutCancel(ctx)
 	message := "Transcription stopped: " + code
-	if err := s.failClaimedWorkflowJob(ctx, job, message); err != nil {
+	if err := s.failClaimedWorkflowJob(ctx, job, message, serviceFailureCode(code)); err != nil {
 		return err
 	}
 	return errors.New(message)

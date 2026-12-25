@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import type { MaintenanceWorkPage, MetadataOnboarding, WorkflowNotificationsPage } from "../../src/lib/api";
-import { fixtureTimestamp, notificationSummaryFixture, type ApiErrorBody } from "./fixtures/api";
+import type { MaintenanceWorkPage, MetadataOnboarding } from "../../src/lib/api";
+import { bellRunFixture, notificationSummaryFixture, type ApiErrorBody } from "./fixtures/api";
 import { mockApplication } from "./fixtures/player-library";
 
 for (const layout of ["mobile", "@desktop"]) {
@@ -98,29 +98,17 @@ for (const canViewActivity of [true, false]) {
     );
     await page.route("**/api/notifications/summary?*", (route) =>
       route.fulfill({
-        json: notificationSummaryFixture(
-          {
-            notifications: [
-              {
-                id: 1,
-                workflowRunId: 42,
-                type: "metadata_onboarding",
-                status: "failed",
-                workId: null,
-                fileSourceId: null,
-                workCode: "",
-                message: "",
-                createdAt: fixtureTimestamp,
-              },
-            ],
-            page: 1,
-            pageSize: 20,
+        json: notificationSummaryFixture({
+          needsAction: {
             total: 1,
-            totalPages: 1,
-            clearableTotal: 0,
-          } satisfies WorkflowNotificationsPage,
-          null,
-        ),
+            items: [
+              bellRunFixture(
+                { id: 42, workflowCode: "metadata_sync", status: "partial", pendingMetadata: canViewActivity ? 1 : 0 },
+                { notificationId: 1 },
+              ),
+            ],
+          },
+        }),
       }),
     );
     let lastRunFilter: string | null = null;
@@ -142,8 +130,8 @@ for (const canViewActivity of [true, false]) {
     await expect(page.getByRole("button", { name: "Refresh list", exact: true })).toBeEnabled();
     expect(lastRunFilter).toBe(canViewActivity ? "42" : null);
     await page.goto("/");
-    await page.getByRole("button", { name: "Notifications", exact: true }).click();
-    await page.getByRole("button", { name: /Metadata sync needs attention.*Workflow/ }).click();
+    await page.getByRole("button", { name: "Notifications, 1 needs attention", exact: true }).click();
+    await page.getByRole("button", { name: /^Metadata sync partly failed/ }).click();
     await expect(page).toHaveURL(expected);
   });
 }

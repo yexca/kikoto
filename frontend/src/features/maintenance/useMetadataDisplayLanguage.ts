@@ -15,7 +15,8 @@ export type MetadataDisplayLanguageState = {
   /** Null until the preference has loaded; "origin" when the user has no preference. */
   value: DlsiteMetadataLanguage | null;
   busy: boolean;
-  failed: boolean;
+  /** Why the choice did not load or save. */
+  error: unknown;
   change: (next: DlsiteMetadataLanguage) => Promise<void>;
 };
 
@@ -34,26 +35,26 @@ export function useMetadataDisplayLanguage(
 ): MetadataDisplayLanguageState {
   const [value, setValue] = useState<DlsiteMetadataLanguage | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [loadedUserId, setLoadedUserId] = useState<number | null>(null);
   const loaded = value !== null && loadedUserId === userId;
 
   useEffect(() => {
     if (!enabled || loaded || userId === null) return;
-    setFailed(false);
+    setError(null);
     return startLoad((signal) => api.getUserPreferences(signal), {
       onSuccess: (preferences) => {
         setValue(preferredDlsiteMetadataLanguage(preferences.metadataLanguages));
         setLoadedUserId(userId);
       },
-      onError: () => setFailed(true),
+      onError: setError,
     });
   }, [enabled, loaded, userId]);
 
   const change = async (next: DlsiteMetadataLanguage) => {
     if (busy || next === value || userId === null) return;
     setBusy(true);
-    setFailed(false);
+    setError(null);
     try {
       const metadataLanguages = next === "origin" ? null : dlsiteMetadataLanguagesFor(next);
       if (demoMode) {
@@ -64,12 +65,12 @@ export function useMetadataDisplayLanguage(
         setValue(preferredDlsiteMetadataLanguage(preferences.metadataLanguages));
       }
       window.dispatchEvent(new CustomEvent(USER_PREFERENCES_CHANGED, { detail: currentClientStorageScope(userId) }));
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setError(failure);
     } finally {
       setBusy(false);
     }
   };
 
-  return { value: loaded ? value : null, busy, failed, change };
+  return { value: loaded ? value : null, busy, error, change };
 }

@@ -1,89 +1,117 @@
 import { Component, type ReactNode } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
+import { useReloadAfterOutage, useServerReachability } from "@/hooks/useServerReachability";
 import { isChunkLoadError, reloadApp } from "@/lib/chunkLoadError";
+import { ServerConnectionError } from "@/lib/connectionFailure";
+import { retryFailedChunks } from "@/lib/preloadableComponent";
+import { reportUnansweredRequest } from "@/lib/serverReachability";
 
 type RouteErrorBoundaryProps = {
   children: ReactNode;
   onOpenLibrary: () => void;
   resetKey: string;
-  title: string;
-  message: string;
-  retryLabel: string;
-  libraryLabel: string;
-  /** Shown instead when the page's code belongs to a version the server no longer has. */
-  staleVersionTitle: string;
-  staleVersionMessage: string;
-  reloadLabel: string;
 };
 
 type RouteErrorBoundaryState = {
-  hasError: boolean;
-  staleVersion: boolean;
+  error: { thrown: unknown } | null;
   resetKey: string;
 };
 
 export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
-  state: RouteErrorBoundaryState = { hasError: false, staleVersion: false, resetKey: this.props.resetKey };
+  state: RouteErrorBoundaryState = { error: null, resetKey: this.props.resetKey };
 
   static getDerivedStateFromProps(
     props: RouteErrorBoundaryProps,
     state: RouteErrorBoundaryState,
   ): RouteErrorBoundaryState | null {
     if (props.resetKey === state.resetKey) return null;
-    return { hasError: false, staleVersion: false, resetKey: props.resetKey };
+    // A page left after its code failed to load gets another try when it opens again.
+    if (state.error) retryFailedChunks();
+    return { error: null, resetKey: props.resetKey };
   }
 
   static getDerivedStateFromError(error: unknown): Partial<RouteErrorBoundaryState> {
-    return { hasError: true, staleVersion: isChunkLoadError(error) };
+    return { error: { thrown: error } };
+  }
+
+  componentDidCatch(error: unknown) {
+    // The page's code did not arrive: the server is out of reach, or it no longer has this version.
+    if (isChunkLoadError(error)) reportUnansweredRequest();
   }
 
   private retry = () => {
-    this.setState({ hasError: false, staleVersion: false });
+    retryFailedChunks();
+    this.setState({ error: null });
   };
 
   private openLibrary = () => {
-    this.setState({ hasError: false, staleVersion: false });
+    this.retry();
     this.props.onOpenLibrary();
   };
 
   render() {
-    if (!this.state.hasError) return this.props.children;
-    const { staleVersion } = this.state;
-
-    return (
-      <div className="py-5 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] lg:px-6">
-        <section
-          className="mx-auto max-w-2xl rounded-lg border bg-card p-6"
-          role="alert"
-          aria-labelledby="route-error-title"
-        >
-          <div className="grid h-10 w-10 place-items-center rounded-md bg-destructive/10 text-destructive">
-            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <h2 id="route-error-title" className="mt-4 text-lg font-semibold">
-            {staleVersion ? this.props.staleVersionTitle : this.props.title}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {staleVersion ? this.props.staleVersionMessage : this.props.message}
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {staleVersion ? (
-              // Retrying would request the same missing chunk; the new app shell names the current ones.
-              <Button onClick={reloadApp}>
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                {this.props.reloadLabel}
-              </Button>
-            ) : (
-              <Button onClick={this.retry}>{this.props.retryLabel}</Button>
-            )}
-            <Button variant="outline" onClick={this.openLibrary}>
-              {this.props.libraryLabel}
-            </Button>
-          </div>
-        </section>
-      </div>
-    );
+    if (!this.state.error) return this.props.children;
+    return <RouteFailure error={this.state.error.thrown} onRetry={this.retry} onOpenLibrary={this.openLibrary} />;
   }
+}
+
+function RouteFailure({
+  error,
+  onRetry,
+  onOpenLibrary,
+}: {
+  error: unknown;
+  onRetry: () => void;
+  onOpenLibrary: () => void;
+}) {
+  const { t } = useTranslation();
+  const chunkMissing = isChunkLoadError(error);
+  const outage = useServerReachability().status !== "online" && chunkMissing;
+  useReloadAfterOutage(chunkMissing, onRetry);
+  const openLibrary = (
+    <Button variant="outline" size="sm" onClick={onOpenLibrary}>
+      {t("notFound.openLibrary")}
+    </Button>
+  );
+
+  return (
+    <div className="py-5 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] lg:px-6">
+      {outage ? (
+        <FailureNotice title={<RouteFailureTitle text={t("notFound.pageUnavailable")} />} error={outageError} />
+      ) : chunkMissing ? (
+        // Retrying would request the same missing chunk; the new app shell names the current ones.
+        <FailureNotice
+          title={<RouteFailureTitle text={t("notFound.staleVersionTitle")} />}
+          reason={t("notFound.staleVersionMessage")}
+          action={
+            <>
+              <Button size="sm" onClick={reloadApp}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {t("notFound.reloadApp")}
+              </Button>
+              {openLibrary}
+            </>
+          }
+        />
+      ) : (
+        <FailureNotice
+          title={<RouteFailureTitle text={t("notFound.pageUnavailable")} />}
+          reason={t("notFound.routeErrorMessage")}
+          onRetry={onRetry}
+          retryLabel={t("notFound.retryPage")}
+          action={openLibrary}
+        />
+      )}
+    </div>
+  );
+}
+
+const outageError = new ServerConnectionError(null);
+
+function RouteFailureTitle({ text }: { text: string }) {
+  return <h2 className="text-lg font-semibold">{text}</h2>;
 }

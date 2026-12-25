@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/circleseries"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 )
 
 // A subscription refresh finds the codes its catalogs gained and adds the new
@@ -266,7 +267,7 @@ func (s *Server) processCreatorReleaseCandidates(ctx context.Context, runID int6
 		}
 		if err != nil && !family.RequestedUnavailable {
 			slog.Warn("subscription new work metadata sync failed", "work_code", candidate.code, "error", err)
-			execution.fail("metadata", candidate.code+": metadata could not be synced")
+			execution.fail("metadata", candidate.code+": metadata could not be synced", runfailure.Classify(err))
 			continue
 		}
 		if family.RequestedUnavailable {

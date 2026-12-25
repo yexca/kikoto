@@ -118,7 +118,6 @@ export const subscriptionsKorean = {
       daysPerPage: "페이지당 일수",
       daysPerPageValue_one: "페이지당 {{count}}일",
       daysPerPageValue_other: "페이지당 {{count}}일",
-      watchAdded: "{{code}}을(를) 가용성 모니터링에 추가했습니다.",
       watchFailed: "작품을 가용성 모니터링에 추가할 수 없습니다.",
       events: {
         released: "신작",
@@ -139,11 +138,9 @@ export const subscriptionsKorean = {
       pending: "구독 중. 첫 카탈로그 가져오기를 기다리는 중",
       covered: "{{name}} 구독에 포함되어 있습니다",
       voiceUnavailable: "성우를 구독하려면 활성화된 호환 원격 소스가 필요합니다.",
-      subscribedToast: "구독했습니다. 신작은 둘러보기 페이지에 표시됩니다.",
       subscribedPulling: "구독했습니다. 기준을 정하는 카탈로그 가져오기를 대기열에 추가했습니다.",
       subscribeFailed: "구독을 저장할 수 없습니다.",
       updateFailed: "구독을 업데이트할 수 없습니다.",
-      unsubscribedToast: "구독을 해지했습니다.",
       menu: "구독 옵션",
       activeDescription: "{{name}}의 신작이 둘러보기 페이지에 표시됩니다.",
       pendingDescription:
@@ -355,7 +352,6 @@ export const subscriptionsKorean = {
         deleteDescription:
           "순위와 기록된 모든 업데이트가 삭제됩니다. 되돌릴 수 없습니다. 다시 표시하면 새 기록이 시작됩니다.",
         deleteConfirm: "순위 삭제",
-        deleted: "순위를 삭제했습니다.",
         added: "순위를 표시했습니다. 첫 가져오기를 대기열에 추가했습니다.",
         updateFailed: "순위를 업데이트할 수 없습니다.",
         pulled: "{{time}} 가져옴",

@@ -14,6 +14,8 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 type sourceAvailabilityResponse struct {
@@ -43,6 +45,20 @@ type sourceAvailabilitySummary struct {
 	// indexIncomplete marks an error that is a code an incomplete source
 	// index lacks: no answer about the work, and no failure of the source.
 	indexIncomplete bool
+	// failure is why the source did not answer.
+	failure workflow.FailureCode
+}
+
+// availabilityFailure is the one reason the sources did not answer about a
+// work.
+func availabilityFailure(results []sourceAvailabilitySummary) workflow.FailureCode {
+	var causes workflow.FailureTally
+	for _, result := range results {
+		if result.Status == "error" {
+			causes.Add(result.failure)
+		}
+	}
+	return causes.Code(0)
 }
 
 type sourceAvailabilityCheckRequest struct {
@@ -185,6 +201,7 @@ func (s *Server) checkOneWorkSourceAvailability(ctx context.Context, source remo
 		// failed, leaves the question open.
 		result.Status = "error"
 		result.Error = "remote source request failed"
+		result.failure = runfailure.Classify(err)
 		slog.Warn("remote source availability check failed", "source_id", source.ID, "work_code", code, "error", err)
 		setHealth("unavailable")
 		return result, s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code)
@@ -216,11 +233,20 @@ func (s *Server) recordSourceAvailabilityObservation(ctx context.Context, code s
 }
 
 func (s *Server) healthyRemoteSourceIDsForAvailability(ctx context.Context, onlySourceID int64) (map[int64]bool, error) {
+	healthy, _, err := s.probeRemoteSourcesForAvailability(ctx, onlySourceID)
+	return healthy, err
+}
+
+// probeRemoteSourcesForAvailability returns the enabled sources that answer,
+// and the one reason the others do not. Without an enabled source the reason
+// is the source settings.
+func (s *Server) probeRemoteSourcesForAvailability(ctx context.Context, onlySourceID int64) (map[int64]bool, workflow.FailureCode, error) {
 	sources, err := s.loadRemoteSourcesForAvailability(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	healthy := map[int64]bool{}
+	var causes workflow.FailureTally
 	for _, source := range sources {
 		if onlySourceID > 0 && source.ID != onlySourceID {
 			continue
@@ -230,6 +256,7 @@ func (s *Server) healthyRemoteSourceIDsForAvailability(ctx context.Context, only
 		}
 		if strings.TrimSpace(source.Endpoint.APIURL) == "" {
 			s.setSourceHealthOrLog(ctx, source.ID, "unavailable")
+			causes.Add(workflow.FailureSourceMisconfigured)
 			continue
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -237,12 +264,16 @@ func (s *Server) healthyRemoteSourceIDsForAvailability(ctx context.Context, only
 		cancel()
 		if err != nil {
 			s.setSourceHealthOrLog(ctx, source.ID, "unavailable")
+			causes.Add(runfailure.ClassifySource(err))
 			continue
 		}
 		s.setSourceHealthOrLog(ctx, source.ID, "healthy")
 		healthy[source.ID] = true
 	}
-	return healthy, nil
+	if len(healthy) == 0 && causes.Count() == 0 {
+		return healthy, workflow.FailureSourceMisconfigured, nil
+	}
+	return healthy, causes.Code(0), nil
 }
 
 func (s *Server) checkRemoteSourceHealth(ctx context.Context, source remoteSourceForUse) error {

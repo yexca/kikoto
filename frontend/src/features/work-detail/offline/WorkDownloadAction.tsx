@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { DownloadLocationDialog } from "@/components/offline-downloads/DownloadLocationDialog";
 import { WorkCardActionButton } from "@/components/work-card/WorkCardActions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
-import { useToast } from "@/components/ui/toast";
+import { useToast, toastFromError } from "@/components/ui/toast";
 import { useOfflineWork } from "@/hooks/useOfflineDownloads";
 import { api, type WorkDetail } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
@@ -115,7 +116,8 @@ function DownloadDialog(props: { work: WorkDetail; playingItem: number | null; o
   const { t } = useTranslation();
   const toast = useToast();
   const [data, setData] = useState<DialogData | null>(null);
-  const [error, setError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
   // A download with no usable location waits here while the listener chooses one.
@@ -178,10 +180,10 @@ function DownloadDialog(props: { work: WorkDetail; playingItem: number | null; o
                 : defaultDownloadSelection(next.audio, playingFolder, next.preferredFolder),
             );
           },
-          onError: () => setError(true),
+          onError: setLoadError,
         },
       ),
-    [playingItem, work],
+    [attempt, playingItem, work],
   );
 
   const folders = useMemo(() => {
@@ -221,7 +223,12 @@ function DownloadDialog(props: { work: WorkDetail; playingItem: number | null; o
       const code = offlineErrorCode(failure);
       // Nothing was queued: the setup step asks where downloads go, then the same selection continues.
       if (code === "location-required") setNeedsLocation(request);
-      else toast.error(code ? t(`offline.errors.${code}`) : t("offline.errors.io"));
+      else {
+        const reported = toastFromError(failure, t("offline.errors.invalid-request"));
+        toast.notify(
+          code && code !== "invalid-request" ? { ...reported, detail: t(`offline.errors.${code}`) } : reported,
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -253,8 +260,17 @@ function DownloadDialog(props: { work: WorkDetail; playingItem: number | null; o
       >
         <DialogHeader title={t("offline.downloadTitle")} onClose={onClose} closeLabel={t("common.close")} />
         <DialogBody className="space-y-4">
-          {error && <p className="text-sm text-error-foreground">{t("offline.filesUnavailable")}</p>}
-          {!data && !error && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
+          {loadError !== null && (
+            <FailureNotice
+              title={t("offline.filesUnavailable")}
+              error={loadError}
+              onRetry={() => {
+                setLoadError(null);
+                setAttempt((value) => value + 1);
+              }}
+            />
+          )}
+          {!data && loadError === null && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
           {data && data.audio.length === 0 && (
             <p className="text-sm text-muted-foreground">{t("offline.nothingToDownload")}</p>
           )}

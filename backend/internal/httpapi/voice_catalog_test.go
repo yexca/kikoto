@@ -380,15 +380,15 @@ func TestVoiceFollowContinuesOnTheStoredCatalogWhenEverySourceFails(t *testing.T
 	if err := server.runNextQueuedWorkflowJob(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	var runStatus, catalogStatus string
-	if err := db.QueryRow("SELECT status FROM workflow_run WHERE id = ?", runID).Scan(&runStatus); err != nil {
+	var runStatus, failure, catalogStatus string
+	if err := db.QueryRow("SELECT status, failure_code FROM workflow_run WHERE id = ?", runID).Scan(&runStatus, &failure); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow("SELECT last_status FROM voice_catalog_refresh_state WHERE person_id = 1").Scan(&catalogStatus); err != nil {
 		t.Fatal(err)
 	}
-	if runStatus != "partial" || catalogStatus != "failed" {
-		t.Fatalf("run status = %q, catalog status = %q; want a partial run that records the failed catalog pass", runStatus, catalogStatus)
+	if runStatus != "partial" || failure != "source_error" || catalogStatus != "failed" {
+		t.Fatalf("run status = %q because of %q, catalog status = %q; want a partial run that records the failed catalog pass", runStatus, failure, catalogStatus)
 	}
 	var metadataStatus string
 	if err := db.QueryRow("SELECT status FROM workflow_node_run WHERE workflow_run_id = ? AND node_id = 'metadata'", runID).Scan(&metadataStatus); err != nil {

@@ -1,7 +1,8 @@
-import { AlertTriangle, Database, Loader2, LogIn, ShieldAlert, X } from "lucide-react";
+import { Database, Loader2, LogIn, ShieldAlert, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsRow } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -51,16 +52,21 @@ export function KikoeruAccountPanel({ disabled, onLoaded }: PanelProps) {
   const locked = disabled || running;
 
   useEffect(() => {
-    return startLoad((signal) => userDataApi.kikoeruOptions(signal), {
-      onSuccess: (next) => {
-        setOptions(next);
-        setServer((current) => current || (next.sources[0] ? String(next.sources[0].id) : manualServer));
+    return startLoad(
+      (signal) => userDataApi.kikoeruOptions(signal),
+      {
+        onSuccess: (next) => {
+          setOptions(next);
+          setServer((current) => current || (next.sources[0] ? String(next.sources[0].id) : manualServer));
+        },
+        // A server can still be named by its address.
+        onError: () => {
+          setOptionsFailed(true);
+          setServer(manualServer);
+        },
       },
-      onError: () => {
-        setOptionsFailed(true);
-        setServer(manualServer);
-      },
-    });
+      { reloadAfterOutage: true },
+    );
   }, []);
 
   /** Runs a change that needs consent now, or after the user confirms the notice. */
@@ -402,12 +408,7 @@ function ReadRow({
         {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : icon}
         {label}
       </Button>
-      {message && (
-        <p role="alert" className="flex items-start gap-1.5 text-xs text-error-foreground">
-          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {message}
-        </p>
-      )}
+      {message && <FailureNotice size="line" title={message} />}
     </div>
   );
 }

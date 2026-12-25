@@ -10,7 +10,9 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/textvalue"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 const maxDLsiteFamilyEditions = 32
@@ -30,6 +32,20 @@ type DLsiteFamilySyncResult struct {
 	// PurchaseBonusParent names the parent product metadata sync detected for
 	// the requested purchase bonus in this attempt.
 	PurchaseBonusParent string `json:"purchaseBonusParent,omitempty"`
+	// Causes is why the failures happened.
+	Causes workflow.FailureTally `json:"-"`
+}
+
+func (result *DLsiteFamilySyncResult) fail(message string, cause error) {
+	result.Failures = append(result.Failures, message)
+	result.Causes.Add(runfailure.Classify(cause))
+}
+
+// notSynchronized is the error of a family with no synchronized product. It
+// carries the reason its products share.
+func (result *DLsiteFamilySyncResult) notSynchronized() error {
+	return workflow.NewCodedFailure(result.Causes.Code(len(result.Failures)),
+		"DLsite family metadata could not be synchronized: "+strings.Join(result.Failures, "; "))
 }
 
 // DLsiteDemoFamilySyncResult describes the bounded language-edition metadata
@@ -179,7 +195,7 @@ func (s *DLsiteSyncer) syncFamily(ctx context.Context, requestedCode string) (DL
 		return result, err
 	}
 	if len(result.SyncedCodes) == 0 {
-		return result, fmt.Errorf("DLsite family metadata could not be synchronized: %s", strings.Join(result.Failures, "; "))
+		return result, result.notSynchronized()
 	}
 	return result, nil
 }
@@ -223,7 +239,7 @@ func (s *DLsiteSyncer) syncFamilyCode(
 			if stopsMetadataRun(ctx, err) {
 				return err
 			}
-			result.Failures = append(result.Failures, fmt.Sprintf("%s cover: %s", code, err.Error()))
+			result.fail(fmt.Sprintf("%s cover: %s", code, err.Error()), err)
 		}
 	}
 	queueFamilyRelationships(product, queue, seen, skipped, result)
@@ -250,7 +266,7 @@ func (s *DLsiteSyncer) recordFamilyFetchFailure(
 			return nil
 		}
 	}
-	result.Failures = append(result.Failures, fmt.Sprintf("%s: %s", code, fetchErr.Error()))
+	result.fail(fmt.Sprintf("%s: %s", code, fetchErr.Error()), fetchErr)
 	return nil
 }
 
@@ -293,7 +309,7 @@ func (s *DLsiteSyncer) syncFamilyCanonical(ctx context.Context, result *DLsiteFa
 		if stopsMetadataRun(ctx, err) {
 			return err
 		}
-		result.Failures = append(result.Failures, fmt.Sprintf("%s origin metadata: %s", result.CanonicalCode, err.Error()))
+		result.fail(fmt.Sprintf("%s origin metadata: %s", result.CanonicalCode, err.Error()), err)
 		return nil
 	}
 	products[result.CanonicalCode] = originProduct
@@ -302,7 +318,7 @@ func (s *DLsiteSyncer) syncFamilyCanonical(ctx context.Context, result *DLsiteFa
 			if stopsMetadataRun(ctx, err) {
 				return err
 			}
-			result.Failures = append(result.Failures, fmt.Sprintf("%s origin cover: %s", result.CanonicalCode, err.Error()))
+			result.fail(fmt.Sprintf("%s origin cover: %s", result.CanonicalCode, err.Error()), err)
 		}
 	}
 	if !containsCode(result.SyncedCodes, result.CanonicalCode) {

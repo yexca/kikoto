@@ -144,6 +144,8 @@ export type OpenListIndexTreeNode = {
   loading: boolean;
   /** The last read of its subfolders failed; what was shown stays. */
   failed: boolean;
+  /** Why it failed. */
+  error?: unknown;
 };
 
 /** "N folders not listed, M failed", leaving out a count of zero. */

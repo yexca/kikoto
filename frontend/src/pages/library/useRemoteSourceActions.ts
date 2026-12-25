@@ -104,7 +104,7 @@ export function useRemoteSourceActions({
       toast.success(t("library.savedAndMarked", { code: work.primaryCode }));
       await onSynced(workId);
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.markSave")));
     } finally {
       setIsSyncingCode(null);
     }
@@ -119,7 +119,7 @@ export function useRemoteSourceActions({
       toast.success(t("library.savedForList", { code: result.primaryCode }));
       return result.workId;
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("creatorBrowse.saveForListFailed")));
       return null;
     } finally {
       setIsSyncingCode(null);

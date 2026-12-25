@@ -32,7 +32,8 @@ export function useWorkFavoriteLists({
   const { t } = useTranslation();
   const toast = useToast();
   const [lists, setLists] = useState<FavoriteList[] | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [optimistic, setOptimistic] = useState<Set<number> | null>(null);
   const [saving, setSaving] = useState(false);
   const listsRef = useRef<FavoriteList[] | null>(null);
@@ -52,16 +53,12 @@ export function useWorkFavoriteLists({
 
   useEffect(() => {
     if (!open || !workId) return;
-    setLoadError("");
+    setLoadError(null);
     return startLoad(() => api.getWorkFavoriteLists(workId), {
       onSuccess: (result) => replaceLists(editableLists(result)),
-      onError: (error) => {
-        const feedback = toastFromError(error, t("workCard.favoriteListsLoadFailed"));
-        toast.notify(feedback);
-        setLoadError(feedback.message);
-      },
+      onError: setLoadError,
     });
-  }, [open, replaceLists, t, toast, workId]);
+  }, [attempt, open, replaceLists, workId]);
 
   // Another work starts from its own lists rather than the previous one's.
   useEffect(() => {
@@ -133,5 +130,6 @@ export function useWorkFavoriteLists({
   const selected = optimistic ?? saved;
   /** Lists whose toggle has not been saved yet. */
   const isPending = (listId: number) => Boolean(optimistic && saved && optimistic.has(listId) !== saved.has(listId));
-  return { lists, selected, loadError, isPending, toggle, create };
+  const reload = () => setAttempt((value) => value + 1);
+  return { lists, selected, loadError, reload, isPending, toggle, create };
 }

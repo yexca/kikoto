@@ -33,7 +33,9 @@ show five entries and **Show all** the rest. **Needs attention**
 (`?tab=attention`, `view=attention`) lists the runs waiting for a decision in
 server pages of twenty, with an empty state, and its tab counts them; beside
 its tab it offers [stale-run recovery](fetch-queue-and-review.md) to accounts
-with `workflows:run` and `sources:write`, and to Demo disabled. Next
+with `workflows:run` and `sources:write`, and to Demo disabled, and
+**Ignore all** while a listed run can be dismissed (see
+[Needs Attention](#needs-attention)). Next
 lists only enabled triggers: interval triggers by their next run, then those
 still waiting for one, then Startup, After, and folder triggers. A paused trigger is
 left out, since it runs nothing; an operation's trigger dialog still lists it
@@ -51,24 +53,28 @@ narrows it to failed runs (`&status=failed`, `view=failed`), a workflow
 filter to one workflow (`&workflow=<code>`), including the workflows that have
 no card, and a search field matches the workflow name, the trigger reason, and
 the run's subject (`&q=`). A workflow that the Discover page configures
-states so above its runs and links there. A row of Needs attention or History
-opens full run details (`?tab=<tab>&run=<id>`) beside its list from 1280px:
-the details stay in view and scroll on their own, and Close, Escape, or
-selecting the row again closes them and returns focus to the row. Choosing
-another row replaces the open run, and another tab or History filter closes
-it. Any other run takes the place of the running list and the tabs
-(`?run=<id>`): a run opened from Running, a card's state, a notice, or a link
-from another page, and every open run below 1280px, where the mobile layout
-returns through the header back action. Opening a run is a history entry, so
-Back returns to the list and filters it was opened from; a linked run returns
-to the tab its address names. The header notification panel opens runs and
-lists here. `/runs`,
-`/activity`, and `/workflows?activity=1` redirect here with their run;
+states so above its runs and links there. A row, a card's state, or a notice
+on the page opens full run details (`?tab=<tab>&run=<id>`) beside the tab
+shown from 1280px: the details stay in view and scroll on their own, and
+Close, Escape, or selecting the row again closes them and returns focus to the
+row. Choosing another row replaces the open run, and another tab or History
+filter closes it. Below 1280px an open run takes the place of the running list
+and the tabs, and the mobile layout returns through the header back action.
+A link from another page names only the run (`?run=<id>`), since the run may
+have ended by the time it is followed. The run details carry `view`, the list
+that holds the run for the viewer (`running`, `attention`, or `history`), and
+the page shows the run alone until it knows it. An ended run then gains its tab
+in the address; an active one opens beside Operations, under Running. A run
+keeps its list while it stays open, also when it ends. The bell names the list
+of an ended run itself. Opening a run on the page is a history entry, so
+Back returns to the list and filters it was opened from; closing a linked run
+leaves its list. `/runs`, `/activity`, and `/workflows?activity=1` redirect here with their run;
 their ended-run lists (`history`, `completed`, `logs`, `failed`) open
 History with that list's workflow (`?runsOf=`, or `?workflow=` on
 `/activity`), their `attention` list opens Needs attention, and their other
 lists open Operations; an earlier `?tab=now` opens Operations. Events, candidates, progress,
-retries, and cancellation are available within the run details.
+retries, and cancellation are available within the
+[run details](#run-details).
 
 The four workflows the Discover page configures (the DLsite and remote source
 ranking pulls, Availability Watch, and the subscription refresh) have no row on
@@ -104,16 +110,83 @@ titles append the subject to the workflow name, and History's search matches
 it.
 
 Running contains running and queued runs; Needs attention contains
-terminal runs with unresolved candidates, pending metadata issues, or
-unacknowledged failures. A dedicated metadata-sync failure with recorded issue
-outcomes leaves attention when those issues are resolved. Unrecorded failures
-require acknowledgement. The successful-attempt boundary prevents a later
-failure from reopening an older resolved association. History contains
-successful runs and runs that were cancelled or manually acknowledged, while
-unresolved failures stay in Needs attention, which marks a run reviewed. Acknowledgements belong to the
-viewer; they cannot dismiss an active run, an unresolved candidate, or a
-retryable metadata failure. A run whose remaining metadata issues are all
-not-found outcomes can be acknowledged, which removes it from that viewer's
-Needs attention while the issues stay in the Metadata issue list. Run records
-expose `pendingMetadata` and its retryable share, `pendingFailedMetadata`.
-Demo keeps these actions read-only.
+terminal runs with unresolved candidates, pending metadata issues, or a
+failure that nobody dismissed and no later run settled (see
+[Needs Attention](#needs-attention)). History contains every other run that
+ended. Nothing in either list changes a run's recorded result.
+
+## Failure Reasons
+
+A run that failed or finished partial carries a `failureCode`, the stable
+reason `internal/workflow` lists in `failure.go`. The code comes from the type
+of the error that stopped the run, which `internal/runfailure` classifies:
+transport errors and HTTP statuses of a source, file system errors, database
+locks, and errors that name their own code. It never comes from a message's
+text. A run whose failures have more than one cause, or a cause no type
+names, has an empty code, and so does a run recorded without one.
+The code holds no path, address, or upstream text; the protected detail stays
+in the step's error and the diagnostic log.
+
+The page states the reason and what to do about it in the viewer's language,
+from `runFailureReason` and `runFailureAdvice` in
+`features/workflows/runFailure.ts`. Without a code, or with a code the client
+does not know, the run details show the failed step's own error instead.
+
+## Needs Attention
+
+Runs of one task are runs of the same workflow whose recorded input asks for
+the same thing, apart from who asked, why the run was queued, and options that
+do not change its target, such as the scan depth. A run whose input does not
+say what it was for, such as one without recorded input, is a task of its own.
+Every database backup is one task, whether the schedule or an account started
+it. A failure leaves Needs attention once a later run of its task ended,
+whatever its result, so repeated failures show only the latest and a success
+removes them all. A run that covers only what changed or is missing is another
+task than the complete run of its target: an incremental scan, index, or
+catalog refresh, or a metadata sync of missing works. A later complete run that
+succeeds removes its failures as well, while one that fails does not, and an
+incremental success never removes the failure of a complete run. A cancelled
+run says nothing about its task. `failureCount` counts how many times in a row
+the task has failed up to that run, and is 0 for a run that did not fail.
+
+A later run never hides an unresolved candidate or a pending metadata issue.
+A dedicated metadata-sync failure with recorded issue outcomes leaves
+attention when those issues are resolved. The successful-attempt boundary
+prevents a later failure from reopening an older resolved association. Run
+records expose `pendingMetadata` and its retryable share,
+`pendingFailedMetadata`.
+
+Dismissals belong to the viewer; they cannot dismiss an active run, an
+unresolved candidate, or a retryable metadata failure. A run whose remaining
+metadata issues are all not-found outcomes can be dismissed, while the issues
+stay in the Metadata issue list. `POST /api/workflow-runs/review` dismisses the
+runs in `runIds`, or every run the viewer can dismiss without it, skips the
+others, and answers with how many it dismissed and what remains. The list's
+`dismissible` count says whether **Ignore all** has anything to do.
+
+Each row states why the run waits: the candidates to review, the metadata
+issues, or the failure reason, with the number of consecutive failures. It
+offers **Retry** where the run's `canRetry` is set, which the server decides by
+the checks the retry endpoint makes, **Ignore** where a dismissal can end it,
+and **Open metadata issues**. A retry that starts a new run leaves the row in
+place, naming that run, until it ends. The failure is settled by how that run
+ends, as by any other run of the task: it stays when the retry is cancelled, or
+when the retry joined a run that was already queued and covers less. Demo keeps
+these actions read-only.
+
+## Run Details
+
+A run that failed or finished partial opens with its outcome: the reason, the
+step that failed, how often the task failed in a row, and what to do. Beside
+it are **Retry**, **Open metadata issues**, and the settings page the reason
+points to: remote sources, the proxy for a workflow that reads the metadata
+provider, storage, Cache & Fetch, translation and transcription services, or
+Cleanup for a full disk. A button shows only to accounts that can use it. The
+steps that did not succeed follow with their errors, the others fold into one
+line, and times, trigger, and step and job counts come after them. A
+succeeded, cancelled, or active run opens with its times and counts and lists
+every step. Every run ends with the diagnostic log.
+
+Steps of built-in workflows have translated names, keyed by step type; a step
+of a custom definition, or of a type the client does not know, keeps the name
+its run recorded.

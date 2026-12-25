@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { NAVIGATION_EVENT, navigateBackOr } from "@/lib/browserHistory";
+import type { WorkflowRunView } from "@/lib/workflowApi";
 import { WORKFLOWS_PATH, workflowTabFromParam, type HistoryStatus, type WorkflowTab } from "@/lib/workflowLinks";
 
 /** Marks an entry this page pushed to open a run, so closing the run steps back to the entry below. */
@@ -14,12 +15,8 @@ function readLocation() {
   return {
     tab,
     runId,
-    /**
-     * The open run belongs to the list it was chosen from, Needs attention or
-     * History, and shows beside it on wide screens. A run opened from anywhere
-     * else, or by a link, takes the page on its own.
-     */
-    runInList: runId !== null && tab !== "operations",
+    /** A link opened the run without naming its list; a run opened here keeps the list it was opened from. */
+    linkedRun: runId !== null && !params.has("tab") && !openedHere(window.history.state),
     status: (tab === "history" && params.get("status") === "failed" ? "failed" : "") as HistoryStatus,
     /** The workflow History is narrowed to; empty for every workflow. */
     workflowCode: tab === "history" ? (params.get("workflow") ?? "") : "",
@@ -34,6 +31,8 @@ function openedHere(state: unknown) {
 /** The Workflows page's address: the list shown, History's filters, and the open run. */
 export function useWorkflowsLocation() {
   const [location, setLocation] = useState(readLocation);
+  // The run that stays with the list shown although its address names none.
+  const [placedRunId, setPlacedRunId] = useState<number | null>(null);
   useEffect(() => {
     const sync = () => setLocation(readLocation());
     window.addEventListener(NAVIGATION_EVENT, sync);
@@ -78,22 +77,23 @@ export function useWorkflowsLocation() {
       setWorkflow: (code: string) => changeList((params) => setOrDelete(params, "workflow", code)),
       setQuery: (query: string) => changeList((params) => setOrDelete(params, "q", query.trim())),
       /**
-       * Opens a run of the list shown, beside it. Opening the first run is a
-       * history step, so Back returns to the list; choosing another run while
-       * one is open replaces it.
+       * Opens a run with the list shown. Opening the first run is a history
+       * step, so Back returns to the list; choosing another run while one is
+       * open replaces it.
        */
-      openListRun: (runId: number) => {
+      openRun: (runId: number) => {
         const params = new URLSearchParams(window.location.search);
         const push = !params.has("run");
         params.set("run", String(runId));
+        setPlacedRunId(runId);
         write(params, push);
       },
-      /**
-       * Opens a run on its own, as a link to it does: from what is running, an
-       * operation's state, or a notice. Back returns to the list and filters
-       * it was opened from.
-       */
-      openRun: (runId: number) => write(new URLSearchParams({ run: String(runId) }), true),
+      /** Shows the list that holds a linked run. An active run is above every tab, so it needs none. */
+      placeRun: (runId: number, view: WorkflowRunView | undefined) => {
+        if (view === "attention" || view === "history")
+          write(new URLSearchParams({ tab: view, run: String(runId) }), false);
+        else setPlacedRunId(runId);
+      },
       /** Steps back to the entry the run was opened from, or drops the run from a linked address. */
       closeRun: () => {
         if (!runOpen()) return;
@@ -103,5 +103,10 @@ export function useWorkflowsLocation() {
       },
     };
   }, []);
-  return { ...location, ...actions };
+  return {
+    ...location,
+    ...actions,
+    /** The open run waits for `placeRun`, since no list is known to hold it yet. */
+    runUnplaced: location.linkedRun && location.runId !== placedRunId,
+  };
 }

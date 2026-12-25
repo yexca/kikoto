@@ -148,6 +148,7 @@ function CircleListPage({ active }: { active: boolean }) {
         loading: t("creatorBrowse.loadingCircles"),
         refreshing: t("creatorBrowse.refreshingCircles"),
         results: t("creatorBrowse.circleResults"),
+        loadFailed: t("failure.circles"),
         empty: t("creatorBrowse.noCircles"),
         pages: t("creatorBrowse.circlePages"),
       }}

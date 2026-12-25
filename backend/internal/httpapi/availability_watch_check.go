@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/watchpool"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // availabilityWatchScope is which sources one check asks.
@@ -22,6 +24,8 @@ type availabilityWatchScope struct {
 	// down reports whether an enabled source with a remote API did not. It is
 	// not asked about any work, so it leaves the question open.
 	down bool
+	// unhealthy is why the sources that did not answer it failed.
+	unhealthy workflow.FailureCode
 	// held limits the codes asked to those the source holds, for a check of
 	// one source's stored list; nil asks every code.
 	held func(ctx context.Context, codes []string) (map[string]bool, error)
@@ -35,17 +39,24 @@ type availabilityWatchOffer struct {
 }
 
 // availabilityWatchUnanswered is why the sources gave no answer about a
-// target: what the run records, and what the target shows.
+// target: what the run records, what the target shows, and the failure code
+// behind it, empty when it is not known.
 type availabilityWatchUnanswered struct {
 	failure string
 	message string
+	cause   workflow.FailureCode
+}
+
+func (unanswered availabilityWatchUnanswered) because(cause workflow.FailureCode) *availabilityWatchUnanswered {
+	unanswered.cause = cause
+	return &unanswered
 }
 
 var (
-	availabilityWatchNoHealthySource = availabilityWatchUnanswered{"no healthy remote source", "Remote source is unavailable"}
-	availabilityWatchSourceDown      = availabilityWatchUnanswered{"a remote source is unavailable", "Remote source is unavailable"}
-	availabilityWatchCheckFailed     = availabilityWatchUnanswered{"availability check failed", "Availability check failed"}
-	availabilityWatchIndexIncomplete = availabilityWatchUnanswered{"source index is incomplete", "Source index is incomplete"}
+	availabilityWatchNoHealthySource = availabilityWatchUnanswered{failure: "no healthy remote source", message: "Remote source is unavailable"}
+	availabilityWatchSourceDown      = availabilityWatchUnanswered{failure: "a remote source is unavailable", message: "Remote source is unavailable"}
+	availabilityWatchCheckFailed     = availabilityWatchUnanswered{failure: "availability check failed", message: "Availability check failed"}
+	availabilityWatchIndexIncomplete = availabilityWatchUnanswered{failure: "source index is incomplete", message: "Source index is incomplete"}
 )
 
 func (s *Server) availabilityWatchScope(ctx context.Context, payload availabilityWatchJobPayload) (availabilityWatchScope, error) {
@@ -73,7 +84,7 @@ func (s *Server) availabilityWatchScope(ctx context.Context, payload availabilit
 		}
 		return scope, nil
 	}
-	scope.healthy, err = s.healthyRemoteSourceIDsForAvailability(ctx, payload.SourceID)
+	scope.healthy, scope.unhealthy, err = s.probeRemoteSourcesForAvailability(ctx, payload.SourceID)
 	scope.down = slices.ContainsFunc(remoteIDs, func(id int64) bool { return !scope.healthy[id] })
 	return scope, err
 }
@@ -89,7 +100,7 @@ func (s *Server) executeAvailabilityWatchTarget(
 ) error {
 	target, err := s.watchPool.Target(ctx, snapshot.ID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch target state could not be loaded")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch target state could not be loaded")
 		return err
 	}
 	if !target.Active || target.Revision != snapshot.Revision {
@@ -124,20 +135,20 @@ func (s *Server) checkAvailabilityWatchTarget(
 	if !execution.listOnly {
 		if err := s.refreshAvailabilityWatchFamilyMetadata(ctx, execution.syncer, targetID, code, &execution.metadata); err != nil {
 			if ctx.Err() == nil {
-				s.failJobOrLog(ctx, job, "Availability Watch family metadata state could not be saved")
+				s.failJobAsOrLog(ctx, job, err, "Availability Watch family metadata state could not be saved")
 			}
 			return false, err
 		}
 	}
 	familyCodes, err := s.availabilityWatchFamilyCodes(ctx, code)
 	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch family could not be loaded")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch family could not be loaded")
 		return false, err
 	}
 	offer, unanswered, err := s.findAvailabilityWatchOffer(ctx, scope, familyCodes)
 	if err != nil {
 		if ctx.Err() == nil {
-			s.failJobOrLog(ctx, job, "Availability Watch source lists could not be read")
+			s.failJobAsOrLog(ctx, job, err, "Availability Watch source lists could not be read")
 		}
 		return false, err
 	}
@@ -149,11 +160,12 @@ func (s *Server) checkAvailabilityWatchTarget(
 		return false, nil
 	case unanswered != nil:
 		result.Failures = append(result.Failures, code+": "+unanswered.failure)
+		execution.causes.Add(unanswered.cause)
 		logWorkflowWriteError(ctx, "record Availability Watch target error", job, s.watchPool.RecordTargetError(ctx, targetID, target.Revision, unanswered.message))
 		return false, nil
 	default:
 		if err := s.watchPool.RecordTargetNotFound(ctx, targetID, target.Revision); err != nil {
-			s.failJobOrLog(ctx, job, "Availability Watch result could not be saved")
+			s.failJobAsOrLog(ctx, job, err, "Availability Watch result could not be saved")
 			return false, err
 		}
 		return false, nil
@@ -164,7 +176,7 @@ func (s *Server) checkAvailabilityWatchTarget(
 		result.NewlyAvailableCodes = append(result.NewlyAvailableCodes, code)
 	}
 	if err := s.watchPool.RecordTargetAvailable(ctx, targetID, target.Revision, offer.sourceID, offer.code, epoch); err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch result could not be saved")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch result could not be saved")
 		return false, err
 	}
 	return true, nil
@@ -186,7 +198,7 @@ func (s *Server) findAvailabilityWatchOffer(ctx context.Context, scope availabil
 	var unanswered *availabilityWatchUnanswered
 	switch {
 	case !scope.remote && !scope.index, scope.remote && len(scope.healthy) == 0:
-		unanswered = &availabilityWatchNoHealthySource
+		unanswered = availabilityWatchNoHealthySource.because(scope.unhealthy)
 	case scope.remote:
 		for _, code := range codes {
 			response, err := s.checkWorkSourceAvailabilityForSourcesWithHealth(ctx, code, scope.sourceID, scope.healthy, "availability_watch", "workflow_run")
@@ -194,7 +206,7 @@ func (s *Server) findAvailabilityWatchOffer(ctx context.Context, scope availabil
 				return nil, nil, ctxErr
 			}
 			if err != nil {
-				unanswered = &availabilityWatchCheckFailed
+				unanswered = availabilityWatchCheckFailed.because(runfailure.Classify(err))
 				break
 			}
 			if hit := firstAvailableSource(response); hit != nil {
@@ -205,7 +217,7 @@ func (s *Server) findAvailabilityWatchOffer(ctx context.Context, scope availabil
 			}
 		}
 		if unanswered == nil && scope.down {
-			unanswered = &availabilityWatchSourceDown
+			unanswered = availabilityWatchSourceDown.because(scope.unhealthy)
 		}
 	}
 	if scope.index {
@@ -252,7 +264,7 @@ func unansweredAvailability(response sourceAvailabilityResponse) *availabilityWa
 			continue
 		}
 		if !response.Sources[index].indexIncomplete {
-			return &availabilityWatchCheckFailed
+			return availabilityWatchCheckFailed.because(availabilityFailure(response.Sources))
 		}
 		unanswered = &availabilityWatchIndexIncomplete
 	}

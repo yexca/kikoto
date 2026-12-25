@@ -26,11 +26,11 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 
 	scope, err := s.localScanScope(ctx, payload.Root, payload.ScanDepth)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if len(scope.online) == 0 {
-		s.failJobOrLog(ctx, job, errLibraryUnavailable.Error())
+		s.failJobOrLog(ctx, job, errLibraryUnavailable)
 		return errLibraryUnavailable
 	}
 	// Changes outside the online pools, such as an unregistered folder or an
@@ -51,7 +51,7 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 	scanSummary.DetectedWorks = len(workFolders)
 	knownRoots, err := s.loadKnownLocalWorkRoots(ctx)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	knownRoots = scope.filterKnownRoots(knownRoots)
@@ -79,14 +79,14 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	result, runSummary, nodes, err := s.persistIncrementalLocalScanResults(
 		ctx, job, payload, scope, workFolders, scanSummary, knownRoots, nodeIDs,
 	)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	scope.applyOfflineResult(&result)
@@ -102,7 +102,7 @@ func (s *Server) executeIncrementalLocalScanJob(ctx context.Context, job workflo
 	}, result.ScannedFiles, result.ScannedFiles)
 	settled, err := s.finishQueuedLocalScanJob(ctx, job, nodeIDs["sync"], result, runSummary, nodes)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if scanSummary.ScannedFiles > 0 {

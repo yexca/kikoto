@@ -118,7 +118,6 @@ export const subscriptionsJapanese = {
       daysPerPage: "1 ページの日数",
       daysPerPageValue_one: "1 ページ {{count}} 日",
       daysPerPageValue_other: "1 ページ {{count}} 日",
-      watchAdded: "{{code}} を配信状況の監視に追加しました。",
       watchFailed: "作品を配信状況の監視に追加できませんでした。",
       events: {
         released: "新作",
@@ -139,11 +138,9 @@ export const subscriptionsJapanese = {
       pending: "購読中。最初のカタログ取得を待っています",
       covered: "{{name}} の購読に含まれています",
       voiceUnavailable: "声優を購読するには、有効な互換リモートソースが必要です。",
-      subscribedToast: "購読しました。新作は「見つける」ページに表示されます。",
       subscribedPulling: "購読しました。基準を設定するカタログ取得をキューに追加しました。",
       subscribeFailed: "購読を保存できませんでした。",
       updateFailed: "購読を更新できませんでした。",
-      unsubscribedToast: "購読を解除しました。",
       menu: "購読オプション",
       activeDescription: "{{name}} の新作が「見つける」ページに表示されます。",
       pendingDescription:
@@ -355,7 +352,6 @@ export const subscriptionsJapanese = {
         deleteDescription:
           "ランキングと記録されたすべての更新が削除されます。元に戻せません。もう一度表示すると新しい履歴が始まります。",
         deleteConfirm: "ランキングを削除",
-        deleted: "ランキングを削除しました。",
         added: "ランキングを表示しました。最初の取得をキューに追加しました。",
         updateFailed: "ランキングを更新できませんでした。",
         pulled: "{{time}}に取得",

@@ -50,7 +50,7 @@ test("optional local badge failure preserves cards and playback while scoring re
   await page.getByRole("button", { name: "Collapse player", exact: true }).click();
 
   await setRecommendationScores(page, true);
-  const failure = page.getByRole("status").filter({ hasText: "Recommendation badges are temporarily unavailable." });
+  const failure = page.getByRole("alert").filter({ hasText: "Recommendation badges could not be loaded." });
   await expect(failure).toBeVisible();
   await expect(page.getByTestId("work-card")).toHaveCount(1);
   await expect(page.getByText(work.title, { exact: true })).toBeVisible();
@@ -99,15 +99,14 @@ test("recommendation preparation failure retains loaded cards and retries withou
   await expect(audio).toHaveJSProperty("paused", false);
   await page.getByRole("button", { name: "Collapse player", exact: true }).click();
   await chooseLibrarySort(page, "Recommended");
-  await expect(page.getByText("Recommendation preparation is temporarily unavailable.", { exact: true })).toBeVisible();
+  const failure = page.getByRole("alert").filter({ hasText: "Library could not be loaded." });
+  await expect(failure).toContainText("It is not available right now.");
   await expect(page.getByTestId("work-card")).toHaveCount(1);
   await expect(page.getByRole("button", { name: /^Explain recommendation score/ })).toHaveCount(0);
   await expect(audio).toHaveJSProperty("paused", false);
   recovered = true;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByText("Recommendation preparation is temporarily unavailable.", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(failure).toHaveCount(0);
   await expect(page.getByTestId("work-card")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Explain recommendation score 66", exact: true })).toBeVisible();
   await expect(audio).toHaveJSProperty("paused", false);

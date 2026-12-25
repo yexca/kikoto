@@ -24,7 +24,6 @@ export const recordsJapanese = {
     markerMissingNotice:
       "記録ルートのマーカーが見つかりません。閲覧と再生は引き続きできます。管理者はライブラリ設定でマーカーを復元できます。",
     rootErrorTitle: "記録を読み込めませんでした",
-    rootErrorMessage: "このサーバーへの接続を確認して、もう一度お試しください。",
     offlineTitle: "記録ルートがオフラインです",
     offlineMessage:
       "記録ディレクトリがマウントされていないか、マーカーが失われています。再び利用できるようになるまで、既存の記録は保持されます。",
@@ -46,8 +45,6 @@ export const recordsJapanese = {
       },
     },
     folderErrorTitle: "このフォルダーを読み取れませんでした",
-    folderErrorMessage:
-      "フォルダーの一覧を読み込めませんでした。現在の場所は保持されています。もう一度お試しください。",
     emptyFolder: "このフォルダーは空です",
     emptyFolderHint: "ディスク上で動画や写真を追加してから、ライブラリをスキャンしてください。",
     notScannedTitle: "記録はまだスキャンされていません",

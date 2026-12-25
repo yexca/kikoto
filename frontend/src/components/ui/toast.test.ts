@@ -5,23 +5,29 @@ vi.hoisted(() => {
 });
 
 describe("toast error localization", () => {
-  it("maps stable API codes to the active locale and hides raw errors", async () => {
-    const [{ ensureUiLocale }, i18nModule, { ApiError }, { toastFromError }] = await Promise.all([
-      import("@/i18n"),
-      import("@/i18n"),
-      import("@/lib/api"),
-      import("@/components/ui/toast"),
-    ]);
+  it("names the failed action, gives the reason in the active locale, and hides raw errors", async () => {
+    const [{ ensureUiLocale }, i18nModule, { ApiError }, { ServerConnectionError }, { toastFromError }] =
+      await Promise.all([
+        import("@/i18n"),
+        import("@/i18n"),
+        import("@/lib/api"),
+        import("@/lib/connectionFailure"),
+        import("@/components/ui/toast"),
+      ]);
     const i18n = i18nModule.default;
     await ensureUiLocale("zh-Hans");
     await i18n.changeLanguage("zh-Hans");
 
     const databaseBusy = toastFromError(
       new ApiError("private upstream detail", 503, "database_busy", true),
-      "fallback",
+      "无法保存标记。",
     );
-    expect(databaseBusy.kind).toBe("warning");
-    expect(databaseBusy.message).toBe("数据库繁忙，请稍后重试。");
+    expect(databaseBusy).toMatchObject({
+      kind: "warning",
+      message: "无法保存标记。",
+      detail: "数据库繁忙，请稍后重试。",
+      persistent: true,
+    });
 
     const demoReadOnly = toastFromError(
       new ApiError("demo mode is read-only", 403, "demo_read_only", false),
@@ -29,12 +35,36 @@ describe("toast error localization", () => {
     );
     expect(demoReadOnly.kind).toBe("warning");
     expect(demoReadOnly.message).toBe("演示模式为只读。");
+    expect(demoReadOnly.persistent).toBeUndefined();
+
+    const unanswered = toastFromError(new ServerConnectionError("Failed to fetch"), "无法保存标记。");
+    expect(unanswered.message).toBe("无法保存标记。");
+    expect(unanswered.detail).toBe(i18n.t("failure.connection"));
 
     const unknown = toastFromError(new Error("private local path"), "安全回退");
     expect(unknown.message).toBe("安全回退");
-    expect(unknown.message).not.toContain("private local path");
+    expect(unknown.detail).toBe(i18n.t("failure.unknown"));
 
     await i18n.changeLanguage("en");
+  });
+});
+
+describe("toast list", () => {
+  it("shows a repeated notice once and leaves failures until they are closed", async () => {
+    const { withToast } = await import("@/components/ui/toast");
+    const failure = {
+      kind: "error",
+      message: "The mark could not be saved.",
+      detail: "The database is busy.",
+    } as const;
+    let items = withToast([], failure);
+    items = withToast(items, { kind: "success", message: "Copied RJ00000001." });
+    items = withToast(items, failure);
+    expect(items.map((item) => item.message)).toEqual(["Copied RJ00000001.", "The mark could not be saved."]);
+    expect(items.map((item) => item.durationMs === null)).toEqual([false, true]);
+
+    // The same action failing for another reason is news.
+    expect(withToast(items, { ...failure, detail: "You do not have permission." })).toHaveLength(3);
   });
 });
 

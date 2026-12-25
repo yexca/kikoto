@@ -2,6 +2,7 @@ import { AudioLines, Cloud, Loader2, Plus, RefreshCw, Server, Settings2, Trash2 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsEmptyState } from "@/components/settings/SettingsEmptyState";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ export function ASRSettingsSection({ readOnly = false }: { readOnly?: boolean })
   const [presets, setPresets] = useState<ASRPreset[]>([]);
   const [hostAddress, setHostAddress] = useState("");
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<{ provider: ASRProvider | null } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ASRProvider | null>(null);
@@ -32,25 +34,23 @@ export function ASRSettingsSection({ readOnly = false }: { readOnly?: boolean })
   const [togglingID, setTogglingID] = useState<string | null>(null);
 
   // The first load owns the section's loading and failed states; a later refresh keeps the list in place.
-  const load = useCallback(
-    async (refresh = false) => {
-      if (refresh) setRefreshing(true);
-      else setLoadState("loading");
-      try {
-        const result = await api.listASRProviders();
-        setProviders(result.providers);
-        setPresets(result.presets);
-        setHostAddress(result.hostAddress);
-        setLoadState("ready");
-      } catch (error) {
-        if (!refresh) setLoadState("failed");
-        toast.notify(toastFromError(error, t("maintenance.asr.loadFailed")));
-      } finally {
-        setRefreshing(false);
-      }
-    },
-    [t, toast],
-  );
+  const load = useCallback(async (refresh = false) => {
+    if (refresh) setRefreshing(true);
+    else setLoadState("loading");
+    try {
+      const result = await api.listASRProviders();
+      setProviders(result.providers);
+      setPresets(result.presets);
+      setHostAddress(result.hostAddress);
+      setLoadState("ready");
+      setLoadError(null);
+    } catch (error) {
+      if (!refresh) setLoadState("failed");
+      setLoadError(error);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     void load();
@@ -78,7 +78,8 @@ export function ASRSettingsSection({ readOnly = false }: { readOnly?: boolean })
 
   const saveProvider = async (draft: ASRServiceDraft) => {
     const saved = await persist(draft);
-    if (saved) toast.success(draft.id ? t("maintenance.asr.saved") : t("maintenance.asr.added"));
+    // A new service shows in the list; what an edit changed mostly does not.
+    if (saved && draft.id) toast.success(t("maintenance.asr.saved"));
     return saved;
   };
 
@@ -118,7 +119,6 @@ export function ASRSettingsSection({ readOnly = false }: { readOnly?: boolean })
       await api.deleteASRProvider(pendingDelete.id);
       setProviders((current) => current.filter((provider) => provider.id !== pendingDelete.id));
       setPendingDelete(null);
-      toast.success(t("maintenance.asr.deleted"));
     } catch (error) {
       toast.notify(toastFromError(error, t("maintenance.asr.deleteFailed")));
     } finally {
@@ -166,19 +166,20 @@ export function ASRSettingsSection({ readOnly = false }: { readOnly?: boolean })
           </>
         }
       >
+        {loadError !== null && loadState !== "loading" && (
+          <FailureNotice
+            className="my-3"
+            size={loadState === "ready" ? "line" : "area"}
+            title={t("maintenance.asr.loadFailed")}
+            error={loadError}
+            onRetry={() => void load(loadState === "ready")}
+          />
+        )}
         {loadState === "loading" ? (
           <SettingsEmptyState icon={<Loader2 className="h-5 w-5 animate-spin" />}>
             {t("maintenance.asr.loading")}
           </SettingsEmptyState>
-        ) : loadState === "failed" ? (
-          <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center">
-            <p className="max-w-sm text-sm text-error-foreground">{t("maintenance.asr.loadFailed")}</p>
-            <Button variant="outline" size="sm" onClick={() => void load()}>
-              <RefreshCw className="h-4 w-4" />
-              {t("common.retry")}
-            </Button>
-          </div>
-        ) : providers.length === 0 ? (
+        ) : loadState === "failed" ? null : providers.length === 0 ? (
           <SettingsEmptyState icon={<AudioLines className="h-5 w-5" />}>
             {t("maintenance.asr.empty")}
           </SettingsEmptyState>

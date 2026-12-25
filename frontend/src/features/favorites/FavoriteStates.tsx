@@ -3,29 +3,6 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 
-export function FavoriteLoadError({
-  message,
-  compact = false,
-  onRetry,
-}: {
-  message: string;
-  compact?: boolean;
-  onRetry: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className={`${compact ? "flex min-h-12 items-center justify-between gap-3 px-3 py-2" : "grid min-h-40 place-items-center gap-3 px-4 py-8 text-center"} rounded-[var(--radius)] border border-error-border bg-error-surface`}
-      role="alert"
-    >
-      <p className="text-sm text-error-foreground">{message}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        {t("common.retry")}
-      </Button>
-    </div>
-  );
-}
-
 export type FavoriteEmptyReason = "filtered" | "shelf" | "list" | "smart";
 
 /** Distinguishes an empty collection, an empty list, and filters that match nothing. */

@@ -41,8 +41,9 @@ export function workflowsPath({
   return `${WORKFLOWS_PATH}${params.size ? `?${params}` : ""}`;
 }
 
-export function workflowRunPath(runId: number) {
-  return `${WORKFLOWS_PATH}?run=${runId}`;
+/** One run, beside the list named where a wide screen has room for both; without one, Workflows finds its list. */
+export function workflowRunPath(runId: number, list?: Exclude<WorkflowTab, "operations">) {
+  return `${WORKFLOWS_PATH}?${list ? `tab=${list}&` : ""}run=${runId}`;
 }
 
 /** Pushes an address of Workflows and tells the app shell the location changed. */
@@ -51,7 +52,7 @@ export function openWorkflowPath(path: string) {
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
 }
 
-/** Opens one run on its own page, the action behind every "open the run" toast and link. */
+/** Opens one run in the list that holds it, the action behind every "open the run" toast and link. */
 export function openWorkflowRun(runId: number) {
   openWorkflowPath(workflowRunPath(runId));
 }

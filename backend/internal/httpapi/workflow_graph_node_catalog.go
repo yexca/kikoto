@@ -10,6 +10,9 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/yexca/kikoto/backend/internal/runfailure"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // input order, keeping each work once and stopping at maxWorks.
@@ -31,6 +34,7 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 	codes := []string{}
 	seen := map[string]bool{}
 	failedSeries := []string{}
+	var causes workflow.FailureTally
 	for _, circleID := range circleIDs {
 		// Only a catalog fetch may add an unknown circle; stored mode reads
 		// what this site already has.
@@ -72,6 +76,7 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 			}
 			for _, series := range pulled.FailedSeries() {
 				failedSeries = append(failedSeries, series.TitleID)
+				causes.Add(runfailure.Classify(series.FetchErr))
 			}
 		}
 		profile, err := s.loadCircleProfileForRefresh(ctx, partyID, circleID)
@@ -94,7 +99,7 @@ func (s *Server) executeGraphCircleCatalog(ctx context.Context, runID int64, nod
 	}
 	execution := graphNodeExecution{Outputs: map[string]graphPortValue{"works": {Type: "work_candidates", Candidates: graphCandidatesForCodes(normalized, 0)}}}
 	if len(failedSeries) > 0 {
-		execution.Partial = true
+		execution.Partial, execution.Causes = true, causes
 		execution.Summary = map[string]any{"failed_series": len(failedSeries), "failed_series_ids": failedSeries[:min(len(failedSeries), graphFailureCodesLimit)]}
 		s.recordRunEventOrLog(ctx, runID, "warn", "circle_catalog.series_failed", "Some series could not be read; their stored works are kept", execution.Summary)
 	}

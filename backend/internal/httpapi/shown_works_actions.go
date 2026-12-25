@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/ranking"
+	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workcode"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 )
@@ -342,7 +343,7 @@ func (s *Server) enqueueShownWorksAction(ctx context.Context, action shownWorksA
 		LIMIT 1
 	`, action.code, origin).Scan(&existing.RunID, &existing.Status, &existing.JobID, &existing.Queued)
 	if err == nil {
-		return existing, tx.Commit()
+		return existing, commitJoinedRun(ctx, tx, existing.RunID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return shownWorksActionResult{}, err
@@ -420,14 +421,15 @@ func (s *Server) executeShownWorksMetadataSyncJob(ctx context.Context, job workf
 func (s *Server) runShownWorksMetadataSync(ctx context.Context, job workflowJobRecord, syncer dlsiteFamilyMetadataSyncer) error {
 	var payload shownWorksPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	checkpoint := shownWorksMetadataCheckpoint{Failed: []string{}}
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &checkpoint); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
+	var causes workflow.FailureTally
 	for checkpoint.Next < len(payload.Codes) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -443,6 +445,7 @@ func (s *Server) runShownWorksMetadataSync(ctx context.Context, job workflowJobR
 		case err != nil:
 			slog.Warn("shown works metadata sync failed", "work_code", code, "run_id", job.RunID, "error", err)
 			checkpoint.Failed = append(checkpoint.Failed, code)
+			causes.Add(runfailure.Classify(err))
 		default:
 			checkpoint.Synced++
 		}
@@ -468,7 +471,7 @@ func (s *Server) runShownWorksMetadataSync(ctx context.Context, job workflowJobR
 		failure = fmt.Sprintf("%d shown works could not be synced", len(checkpoint.Failed))
 	}
 	return s.finishShownWorksJob(context.WithoutCancel(ctx), job, status, checkpoint, checkpoint.Next, len(payload.Codes), summary,
-		failure, "shown_works.metadata_synced", fmt.Sprintf("Synced metadata for %d shown works", checkpoint.Synced))
+		failure, causes.Code(len(checkpoint.Failed)), "shown_works.metadata_synced", fmt.Sprintf("Synced metadata for %d shown works", checkpoint.Synced))
 }
 
 // executeShownWorksSourceCheckJob probes the sources once, then asks the
@@ -477,26 +480,26 @@ func (s *Server) runShownWorksMetadataSync(ctx context.Context, job workflowJobR
 func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workflowJobRecord) error {
 	var payload shownWorksPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	checkpoint := shownWorksSourceCheckpoint{Sources: []shownWorksSource{}, Results: []shownWorksSourceAnswer{}}
 	if err := decodeWorkflowJobCheckpointDetail(job.CheckpointJSON, &checkpoint); err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
-	healthy, err := s.healthyRemoteSourceIDsForAvailability(ctx, 0)
+	healthy, unhealthy, err := s.probeRemoteSourcesForAvailability(ctx, 0)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	if !checkpoint.Started {
 		sources, err := s.loadRemoteSourcesForAvailability(ctx)
 		if err != nil {
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 			return err
 		}
 		for _, source := range sources {
@@ -516,9 +519,10 @@ func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workfl
 	}
 	if len(healthy) == 0 {
 		return s.finishShownWorksJob(context.WithoutCancel(ctx), job, "failed", checkpoint, checkpoint.Next, len(payload.Codes), summary(),
-			"no remote source answered", "shown_works.sources_checked", "No remote source answered the source check")
+			"no remote source answered", unhealthy, "shown_works.sources_checked", "No remote source answered the source check")
 	}
 	failureStreak := 0
+	var causes workflow.FailureTally
 	for checkpoint.Next < len(payload.Codes) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -530,7 +534,7 @@ func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workfl
 			return ctxErr
 		}
 		if err != nil {
-			s.failJobOrLog(ctx, job, err.Error())
+			s.failJobOrLog(ctx, job, err)
 			return err
 		}
 		answer := shownWorksSourceAnswer{Code: code, Available: []int64{}, Missing: []int64{}}
@@ -552,6 +556,7 @@ func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workfl
 		default:
 			checkpoint.Failed++
 			failureStreak++
+			causes.Add(availabilityFailure(response.Sources))
 		}
 		checkpoint.Results = append(checkpoint.Results, answer)
 		checkpoint.Next++
@@ -568,12 +573,12 @@ func (s *Server) executeShownWorksSourceCheckJob(ctx context.Context, job workfl
 		failure = fmt.Sprintf("%d shown works could not be checked", checkpoint.Failed+len(payload.Codes)-checkpoint.Next)
 	}
 	return s.finishShownWorksJob(context.WithoutCancel(ctx), job, status, checkpoint, checkpoint.Next, len(payload.Codes), summary(),
-		failure, "shown_works.sources_checked", fmt.Sprintf("%d of %d shown works are on a source", checkpoint.Available, checkpoint.Next))
+		failure, causes.Code(checkpoint.Failed), "shown_works.sources_checked", fmt.Sprintf("%d of %d shown works are on a source", checkpoint.Available, checkpoint.Next))
 }
 
 // finishShownWorksJob records the result on the job, its node, and its run.
 func (s *Server) finishShownWorksJob(ctx context.Context, job workflowJobRecord, status string, checkpoint any, current, total int,
-	summary map[string]any, failure, eventType, message string) error {
+	summary map[string]any, failure string, code workflow.FailureCode, eventType, message string) error {
 	// The event states the counts; each code's answer stays in the summary.
 	detail := map[string]any{}
 	for key, value := range summary {
@@ -582,7 +587,7 @@ func (s *Server) finishShownWorksJob(ctx context.Context, job workflowJobRecord,
 		}
 	}
 	_, err := s.finishClaimedJob(ctx, job, workflow.JobResult{
-		Status: status, ErrorMessage: failure,
+		Status: status, ErrorMessage: failure, FailureCode: code,
 		Nodes:    []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: summary, ErrorMessage: failure}},
 		Progress: &workflow.JobProgress{Current: current, Total: total}, Checkpoint: completedJobCheckpoint(checkpoint, current, total), Summary: summary,
 	}, func(tx *sql.Tx) error {

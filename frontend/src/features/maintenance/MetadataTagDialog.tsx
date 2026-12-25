@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -30,11 +31,11 @@ export function MetadataTagDialog({
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<MetadataTag | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
   const suggestions = useMetadataEntrySuggestions("tags", query);
   const mutate = async (request: () => Promise<MetadataTag>) => {
     setBusy(true);
-    setFailed(false);
+    setSaveError(null);
     try {
       const next = await request();
       setTag(next);
@@ -43,8 +44,8 @@ export function MetadataTagDialog({
       setQuery("");
       setTarget(null);
       onChanged();
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setSaveError(error);
     } finally {
       setBusy(false);
     }
@@ -159,10 +160,8 @@ export function MetadataTagDialog({
                       </Button>
                     ))}
                 </div>
-                {suggestions.failed && (
-                  <p role="alert" className="text-sm text-muted-foreground">
-                    {t("metadataEntries.loadFailed")}
-                  </p>
+                {suggestions.error !== null && (
+                  <FailureNotice size="line" title={t("metadataEntries.loadFailed")} error={suggestions.error} />
                 )}
                 {target && (
                   <div className="space-y-2 rounded-md border p-3">
@@ -182,10 +181,8 @@ export function MetadataTagDialog({
               </>
             )}
           </fieldset>
-          {failed && (
-            <p role="alert" className="text-sm text-destructive">
-              {t("metadataEntries.saveFailed")}
-            </p>
+          {saveError !== null && (
+            <FailureNotice size="line" title={t("metadataEntries.saveFailed")} error={saveError} />
           )}
         </div>
       </DialogBody>

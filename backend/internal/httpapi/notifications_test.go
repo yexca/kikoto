@@ -10,7 +10,17 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
+
+// followTestRun lets userID follow a run as if it had asked for it by hand.
+func followTestRun(t *testing.T, db *sqlutil.DB, userID, runID int64) {
+	t.Helper()
+	if err := workflow.FollowRequestedRun(workflow.WithRequester(context.Background(), userID), db, runID); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestFetchNotificationListsAndDismissesForOwner(t *testing.T) {
 	t.Parallel()
@@ -22,17 +32,14 @@ func TestFetchNotificationListsAndDismissesForOwner(t *testing.T) {
 	userID, _ := userResult.LastInsertId()
 	runResult, err := db.Exec(`
 		INSERT INTO workflow_run (workflow_code, display_name, status, trigger_type, input_json)
-		VALUES ('remote_work_fetch', 'Fetch remote work', 'succeeded', 'manual', '{}')
+		VALUES ('remote_work_fetch', 'Fetch remote work', 'succeeded', 'manual', '{"work_code":"rj00000001"}')
 	`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runID, _ := runResult.LastInsertId()
 	server := NewServer(db, config.Config{})
-	payload := remoteWorkFetchJobPayload{RequestedByUserID: userID, WorkCode: "RJ00000001"}
-	if err := server.createRemoteFetchNotification(context.Background(), runID, "succeeded", payload); err != nil {
-		t.Fatal(err)
-	}
+	followTestRun(t, db, userID, runID)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/notifications", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{ID: userID, Permissions: []string{"library:read"}}))
@@ -71,41 +78,7 @@ func TestFetchNotificationListsAndDismissesForOwner(t *testing.T) {
 	}
 }
 
-func TestFetchNotificationCompletesSubscriberWithoutOriginalRequestUser(t *testing.T) {
-	t.Parallel()
-	db := openMigratedTestDB(t)
-	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('subscriber', 'Subscriber', 'user')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	userID, _ := userResult.LastInsertId()
-	runResult, err := db.Exec(`
-		INSERT INTO workflow_run (workflow_code, display_name, status, trigger_type, input_json)
-		VALUES ('remote_work_fetch', 'Fetch remote work', 'succeeded', 'manual', '{"work_code":"RJ00000000"}')
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runID, _ := runResult.LastInsertId()
-	if err := subscribeRemoteFetchNotification(context.Background(), db, userID, runID, 0, "RJ00000000"); err != nil {
-		t.Fatal(err)
-	}
-
-	server := NewServer(db, config.Config{})
-	if err := server.createRemoteFetchNotification(context.Background(), runID, "succeeded", remoteWorkFetchJobPayload{WorkCode: "RJ00000000"}); err != nil {
-		t.Fatal(err)
-	}
-
-	var status, message string
-	if err := db.QueryRow(`SELECT status, message FROM workflow_notification WHERE user_id = ? AND workflow_run_id = ?`, userID, runID).Scan(&status, &message); err != nil {
-		t.Fatal(err)
-	}
-	if status != "succeeded" || message != "Fetch completed for RJ00000000." {
-		t.Fatalf("notification status = %q message = %q", status, message)
-	}
-}
-
-func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) {
+func TestNotificationsPaginateAndClearKeepsFailures(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
 	userResult, err := db.Exec(`INSERT INTO user_account (username, display_name, role) VALUES ('notify-page-user', 'Notify Page User', 'user')`)
@@ -139,7 +112,7 @@ func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) 
 
 	insertNotification(userID, "remote_fetch", "succeeded")
 	insertNotification(userID, "remote_track", "succeeded")
-	insertNotification(userID, "future_review_action", "succeeded")
+	insertNotification(userID, "subscription_release", "succeeded")
 	insertNotification(userID, "remote_fetch", "failed")
 	insertNotification(otherUserID, "remote_fetch", "succeeded")
 
@@ -159,7 +132,7 @@ func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) 
 	if err := json.Unmarshal(pageResponse.Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
 	}
-	if page.Page != 1 || page.PageSize != 2 || page.Total != 4 || page.TotalPages != 2 || page.ClearableTotal != 2 || len(page.Notifications) != 2 {
+	if page.Page != 1 || page.PageSize != 2 || page.Total != 4 || page.TotalPages != 2 || page.ClearableTotal != 3 || len(page.Notifications) != 2 {
 		t.Fatalf("page = %+v", page)
 	}
 
@@ -176,7 +149,7 @@ func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) 
 	clearRequest := requestFor(userID, http.MethodPost, "/api/notifications/clear-succeeded")
 	clearResponse := httptest.NewRecorder()
 	server.clearSucceededNotifications(clearResponse, clearRequest)
-	if clearResponse.Code != http.StatusOK || !strings.Contains(clearResponse.Body.String(), `"dismissed":2`) {
+	if clearResponse.Code != http.StatusOK || !strings.Contains(clearResponse.Body.String(), `"dismissed":3`) {
 		t.Fatalf("clear response = %d %s", clearResponse.Code, clearResponse.Body.String())
 	}
 
@@ -187,7 +160,7 @@ func TestNotificationsPaginateAndClearOnlyClearableSucceededTypes(t *testing.T) 
 	if err := db.QueryRow(`SELECT COUNT(*) FROM workflow_notification WHERE user_id = ? AND dismissed_at IS NULL`, otherUserID).Scan(&otherActive); err != nil {
 		t.Fatal(err)
 	}
-	if active != 2 || otherActive != 1 {
-		t.Fatalf("active notifications = %d, other user = %d; want 2 and 1", active, otherActive)
+	if active != 1 || otherActive != 1 {
+		t.Fatalf("active notifications = %d, other user = %d; want only the failure and 1", active, otherActive)
 	}
 }

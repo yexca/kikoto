@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -565,18 +566,22 @@ func (s *Server) finishAITranslationJob(ctx context.Context, job workflowJobReco
 		return err
 	}
 	counts := map[string]int{}
-	rows, err := tx.QueryContext(ctx, "SELECT state, COUNT(*) FROM translation_item WHERE workflow_run_id = ? GROUP BY state", job.RunID)
+	var causes workflow.FailureTally
+	rows, err := tx.QueryContext(ctx, "SELECT state, failure_code, COUNT(*) FROM translation_item WHERE workflow_run_id = ? GROUP BY state, failure_code", job.RunID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var state string
+		var state, failure string
 		var count int
-		if err := rows.Scan(&state, &count); err != nil {
+		if err := rows.Scan(&state, &failure, &count); err != nil {
 			_ = rows.Close()
 			return err
 		}
-		counts[state] = count
+		counts[state] += count
+		if slices.Contains(translationStoppedStates, state) {
+			causes.Add(serviceFailureCode(failure))
+		}
 	}
 	if err := rows.Close(); err != nil {
 		return err
@@ -606,7 +611,7 @@ func (s *Server) finishAITranslationJob(ctx context.Context, job workflowJobReco
 		message = "Translation stopped: no item reached review"
 	}
 	settled, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
-		Status: status, JobStatus: jobStatus, ErrorMessage: message, Summary: summary,
+		Status: status, JobStatus: jobStatus, ErrorMessage: message, FailureCode: causes.Code(0), Summary: summary,
 		Nodes: []workflow.NodeResult{{NodeRunID: job.NodeRunID, Output: summary, ErrorMessage: message}},
 	})
 	if err != nil || !settled {

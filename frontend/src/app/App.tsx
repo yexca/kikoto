@@ -452,17 +452,7 @@ function AuthenticatedApp() {
           </header>
           <ConnectionBanner offline={offlineMode.offline} manual={offlineMode.manual} />
 
-          <RouteErrorBoundary
-            resetKey={routeRenderKey}
-            onOpenLibrary={() => openPath("/")}
-            title={t("notFound.pageUnavailable")}
-            message={t("notFound.routeErrorMessage")}
-            retryLabel={t("notFound.retryPage")}
-            libraryLabel={t("notFound.openLibrary")}
-            staleVersionTitle={t("notFound.staleVersionTitle")}
-            staleVersionMessage={t("notFound.staleVersionMessage")}
-            reloadLabel={t("notFound.reloadApp")}
-          >
+          <RouteErrorBoundary resetKey={routeRenderKey} onOpenLibrary={() => openPath("/")}>
             <Suspense fallback={<RouteLoading />}>
               <div className="py-[var(--page-padding-y)] pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] lg:px-6">
                 {page !== "not-found" && !canAccessCurrentPage && (

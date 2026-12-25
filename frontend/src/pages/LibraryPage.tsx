@@ -496,7 +496,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
         recordWorkRecommendationEvent(work, status === "paused" ? "paused_mark" : "positive_mark");
       }
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.markSave")));
     }
   };
 
@@ -505,7 +505,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
       const result = await api.updateWorkUserState(workID, { userRating: rating });
       localWorks.patchWork(workID, { userRating: result.userRating });
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.ratingSave")));
     }
   };
 
@@ -524,7 +524,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
       );
       await refreshCurrentWorksPage();
     } catch (error) {
-      toast.notify(toastFromError(error, t("errors.unavailable")));
+      toast.notify(toastFromError(error, t("failure.untrack")));
     } finally {
       setIsUntracking(false);
     }

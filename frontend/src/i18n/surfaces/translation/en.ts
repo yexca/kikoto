@@ -233,7 +233,6 @@ export const translationEnglish = {
       stopped: "{{count}} stopped",
     },
     cancel: "Cancel",
-    cancelled: "Translation cancelled.",
     cancelFailed: "The translation could not be cancelled.",
     activity: "View run",
     refresh: "Refresh",

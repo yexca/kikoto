@@ -13,6 +13,7 @@ import {
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { ActionMenu, type ActionMenuSubject } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,14 +36,15 @@ const tileFocus =
  */
 export function RecordSectionMore({
   loading,
-  failed,
+  error,
   onMore,
 }: {
   loading: boolean;
-  failed: boolean;
+  error: unknown;
   onMore: () => void;
 }) {
   const { t } = useTranslation();
+  const failed = error !== null;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = ref.current;
@@ -61,13 +63,7 @@ export function RecordSectionMore({
     return () => observer.disconnect();
   }, [failed, loading, onMore]);
   if (failed) {
-    return (
-      <div className="flex justify-center pt-3">
-        <Button type="button" variant="outline" size="sm" onClick={onMore}>
-          {t("records.retry")}
-        </Button>
-      </div>
-    );
+    return <FailureNotice className="mt-3" size="line" title={t("failure.more")} error={error} onRetry={onMore} />;
   }
   return (
     <div ref={ref} className="flex h-10 items-center justify-center text-muted-foreground">

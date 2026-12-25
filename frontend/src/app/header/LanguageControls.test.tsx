@@ -3,12 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LanguageControls } from "@/app/header/LanguageControls";
 
+vi.hoisted(() => {
+  (globalThis as typeof globalThis & { __APP_VERSION__: string }).__APP_VERSION__ = "test";
+});
+
 describe("LanguageControls", () => {
   const props = {
     activeLocale: "en",
     onLocaleChange: vi.fn(),
     localeBusy: false,
-    localeError: "",
+    localeError: null,
   } as const;
 
   it("offers only the UI language to anonymous visitors", () => {
@@ -21,7 +25,7 @@ describe("LanguageControls", () => {
     const rendered = renderToStaticMarkup(
       <LanguageControls
         {...props}
-        metadataLanguage={{ value: "origin", busy: false, failed: false, onChange: vi.fn() }}
+        metadataLanguage={{ value: "origin", busy: false, error: null, onChange: vi.fn() }}
       />,
     );
     const groups = [...rendered.matchAll(/role="group" aria-label="([^"]+)"/g)].map((match) => match[1]);

@@ -267,7 +267,7 @@ export function SubNavColumn({
       // A sticky column taller than the space above the page's bottom padding and player clearance would be
       // pushed up at the end of the page, so its list scrolls instead.
       className={cn(
-        "sticky top-20 flex max-h-[calc(100dvh-5rem-var(--page-padding-y)-var(--app-content-bottom-clearance))] w-56 shrink-0 flex-col gap-1 self-start border-r pr-3 xl:w-60",
+        "sticky top-[calc(5rem+var(--status-bar-height,0px))] flex max-h-[calc(100dvh-5rem-var(--status-bar-height,0px)-var(--page-padding-y)-var(--app-content-bottom-clearance))] w-56 shrink-0 flex-col gap-1 self-start border-r pr-3 xl:w-60",
         className,
       )}
     >

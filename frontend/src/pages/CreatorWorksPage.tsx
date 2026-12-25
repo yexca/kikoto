@@ -156,6 +156,7 @@ function VoiceListPage({ active }: { active: boolean }) {
         loading: t("creatorBrowse.loadingVoices"),
         refreshing: t("creatorBrowse.refreshingVoices"),
         results: t("creatorBrowse.voiceResults"),
+        loadFailed: t("failure.voices"),
         empty: t("creatorBrowse.noVoices"),
         pages: t("creatorBrowse.voicePages"),
       }}

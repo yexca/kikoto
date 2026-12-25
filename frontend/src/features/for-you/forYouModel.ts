@@ -14,6 +14,8 @@ export type ForYouColumnState = {
   coldStart: boolean;
   drawing: boolean;
   failed: boolean;
+  /** Why its last draw failed. */
+  error?: unknown;
 };
 
 export type ForYouDrawRevision = {

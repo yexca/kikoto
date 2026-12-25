@@ -1,10 +1,9 @@
 import { AudioLines, Check, History, Languages, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { useTranslationReviewActions } from "@/components/translation/useTranslationReviewActions";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -35,7 +34,7 @@ import { serviceModelChoices } from "@/lib/serviceModels";
 import { cn } from "@/lib/tailwindClassNames";
 import { interfaceLyricsLanguage, modelTranslationDirection, modelTranslationTargets } from "@/lib/translationTargets";
 import { allLyricsLanguages } from "@/lib/lyricsLanguage";
-import { LyricsTranslationMatrix, UnavailableMark } from "./LyricsTranslationMatrix";
+import { LyricsTranslationMatrix } from "./LyricsTranslationMatrix";
 import { TranslationResults } from "./TranslationResults";
 import {
   activeLyricsCells,
@@ -52,6 +51,7 @@ import {
   type LyricsPlan,
   type PlanTrack,
 } from "./translateWithAIModel";
+import { TranslationPlanCell } from "@/features/work-detail/translation/TranslationPlanCell";
 
 const categories: readonly TranslationCategory[] = ["title", "description", "tags", "files"];
 const languageOrder = metadataTagNameLanguages.map(([language]) => language);
@@ -128,13 +128,15 @@ export function TranslateWithAIDialog({
   const [chosenCategories, setChosenCategories] = useState<Set<TranslationCategory>>(() => new Set(categories));
   const [lyricsChosen, setLyricsChosen] = useState(true);
   const [plan, setPlan] = useState<TranslationPlan | null>(null);
-  const [planError, setPlanError] = useState(false);
+  const [planError, setPlanError] = useState<unknown>(null);
   const [providers, setProviders] = useState<LLMTranslationModel[] | null>(null);
   const [choiceKey, setChoiceKey] = useState("");
   const [lyricsMode, setLyricsMode] = useState<LyricsMode>("missing");
   const [customPlan, setCustomPlan] = useState<LyricsPlan>(() => ({ selection: new Map() }));
   const [submitting, setSubmitting] = useState(false);
   const [items, setItems] = useState<TranslationItem[]>([]);
+  const [itemsError, setItemsError] = useState<unknown>(null);
+  const [providersError, setProvidersError] = useState<unknown>(null);
 
   // Only the latest plan request applies, so a slower answer for languages
   // chosen before never replaces the plan of the current ones.
@@ -144,9 +146,9 @@ export function TranslateWithAIDialog({
       planLoad.run(() => api.translationPlan(work.id, languages), {
         onSuccess: (next) => {
           setPlan(next);
-          setPlanError(false);
+          setPlanError(null);
         },
-        onError: () => setPlanError(true),
+        onError: setPlanError,
       }),
     [languages, planLoad, work.id],
   );
@@ -154,24 +156,29 @@ export function TranslateWithAIDialog({
     try {
       const result = await api.listTranslationItems(["review", "active", "attention", "history"], { workId: work.id });
       setItems(result.items);
+      setItemsError(null);
     } catch (error) {
-      toast.notify(toastFromError(error, t("aiTranslation.reviewLoadFailed")));
+      setItemsError(error);
     }
-  }, [t, toast, work.id]);
+  }, [work.id]);
+  const loadProviders = useCallback(async () => {
+    setProvidersError(null);
+    try {
+      const result = await api.listTranslationModels(work.id);
+      setProviders(result);
+      setChoiceKey((current) => current || serviceModelChoices(result)[0]?.key || "");
+    } catch (error) {
+      setProvidersError(error);
+    }
+  }, [work.id]);
 
   useEffect(() => {
     void loadPlan();
   }, [loadPlan]);
   useEffect(() => {
     void loadItems();
-    api
-      .listTranslationModels(work.id)
-      .then((result) => {
-        setProviders(result);
-        setChoiceKey((current) => current || serviceModelChoices(result)[0]?.key || "");
-      })
-      .catch(() => setProviders([]));
-  }, [loadItems, work.id]);
+    void loadProviders();
+  }, [loadItems, loadProviders]);
 
   const running = items.some((item) => resultsSection(item.state) === "active");
   useEffect(() => {
@@ -272,11 +279,9 @@ export function TranslateWithAIDialog({
       setTab("results");
       await Promise.all([loadItems(), loadPlan()]);
     } catch (error) {
-      toast.notify(
-        error instanceof ApiError && requestRefusals.has(error.code)
-          ? { kind: "error", message: t(`aiTranslation.refusals.${error.code}`) }
-          : toastFromError(error, t("aiTranslation.requestFailed")),
-      );
+      const failure = toastFromError(error, t("aiTranslation.requestFailed"));
+      const refused = error instanceof ApiError && requestRefusals.has(error.code);
+      toast.notify(refused ? { ...failure, detail: t(`aiTranslation.refusals.${error.code}`) } : failure);
     } finally {
       setSubmitting(false);
     }
@@ -346,23 +351,20 @@ export function TranslateWithAIDialog({
     </fieldset>
   );
 
-  const planState = planError ? (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground"
-    >
-      {t("aiTranslation.planFailed")}
-      <Button size="sm" variant="outline" onClick={() => void loadPlan()}>
-        <RefreshCw className="h-4 w-4" />
-        {t("common.retry")}
-      </Button>
-    </div>
-  ) : !plan ? (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      {t("aiTranslation.loadingPlan")}
-    </p>
-  ) : null;
+  const planState =
+    planError !== null ? (
+      <FailureNotice
+        size="line"
+        title={t("aiTranslation.planFailed")}
+        error={planError}
+        onRetry={() => void loadPlan()}
+      />
+    ) : !plan ? (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        {t("aiTranslation.loadingPlan")}
+      </p>
+    ) : null;
 
   return (
     <Dialog
@@ -471,7 +473,7 @@ export function TranslateWithAIDialog({
                           const entry = language[category];
                           return (
                             <td key={language.language} className="px-2 py-2 text-center">
-                              <PlanCell
+                              <TranslationPlanCell
                                 missing={missingCount(language, category)}
                                 complete={missingCount(language, category) === 0}
                                 unavailable={!translatesText(language.language)}
@@ -538,7 +540,7 @@ export function TranslateWithAIDialog({
                       const open = tracks.some((track) => lyricsCellOpen(track, language.language, cellContext));
                       return (
                         <td key={language.language} className="px-2 py-2 text-center">
-                          <PlanCell
+                          <TranslationPlanCell
                             missing={planned}
                             complete={!missing}
                             unavailable={!open}
@@ -570,7 +572,9 @@ export function TranslateWithAIDialog({
                   onValueChange={setChoiceKey}
                   triggerLabel={
                     providers === null
-                      ? t("aiTranslation.loading")
+                      ? providersError === null
+                        ? t("aiTranslation.loading")
+                        : undefined
                       : choices.length === 0
                         ? t("aiTranslation.noLLMService")
                         : undefined
@@ -578,6 +582,15 @@ export function TranslateWithAIDialog({
                   disabled={submitting || choices.length === 0}
                 />
               </div>
+              {providersError !== null && (
+                <FailureNotice
+                  className="mt-2"
+                  size="line"
+                  title={t("failure.aiServices")}
+                  error={providersError}
+                  onRetry={() => void loadProviders()}
+                />
+              )}
               {providers !== null && choices.length === 0 && <p className="mt-1 text-xs">{settingsLink}</p>}
               {unsupported.length > 0 && (
                 <p className="mt-1 text-xs text-warning-foreground">
@@ -653,7 +666,15 @@ export function TranslateWithAIDialog({
           )}
         </DialogBody>
       ) : (
-        <DialogBody key="results">
+        <DialogBody key="results" className="space-y-4">
+          {itemsError !== null && (
+            <FailureNotice
+              size="line"
+              title={t("aiTranslation.reviewLoadFailed")}
+              error={itemsError}
+              onRetry={() => void loadItems()}
+            />
+          )}
           <TranslationResults
             items={items}
             busyIds={review.busyIds}
@@ -724,60 +745,5 @@ export function TranslateWithAIDialog({
         )}
       </DialogFooter>
     </Dialog>
-  );
-}
-
-/**
- * What one language lacks in one category: nothing, what is sent, or × when
- * the model cannot translate it. Dimmed while the category is not sent.
- */
-function PlanCell({
-  missing,
-  complete,
-  unavailable,
-  noneChosen = false,
-  active,
-  sent,
-  origin,
-  note,
-}: {
-  /** What is sent. */
-  missing: number;
-  /** Whether nothing is missing. */
-  complete: boolean;
-  /** Whether the chosen model cannot translate what is missing. */
-  unavailable: boolean;
-  /** Whether what is missing is left out cell by cell. */
-  noneChosen?: boolean;
-  active: number;
-  sent: boolean;
-  origin: boolean;
-  note?: string;
-}) {
-  const { t } = useTranslation();
-  if (origin) return <span className="text-xs text-muted-foreground">{t("aiTranslation.originalNames")}</span>;
-  return (
-    <span className="inline-flex flex-col items-center gap-0.5">
-      {complete ? (
-        <span className="text-success-foreground" title={t("aiTranslation.nothingMissing")}>
-          <Check className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">{t("aiTranslation.nothingMissing")}</span>
-        </span>
-      ) : unavailable ? (
-        <UnavailableMark />
-      ) : noneChosen ? (
-        <span className="text-xs text-muted-foreground">{t("aiTranslation.noneChosen")}</span>
-      ) : (
-        <span className={cn("tabular-nums", sent ? "text-warning-foreground" : "text-muted-foreground")}>
-          {t("aiTranslation.missingCount", { count: missing })}
-        </span>
-      )}
-      {active > 0 && (
-        <Badge variant="info" className="px-1.5 py-0 text-2xs">
-          {t("aiTranslation.activeCount", { count: active })}
-        </Badge>
-      )}
-      {note && <span className="text-2xs text-muted-foreground">{note}</span>}
-    </span>
   );
 }

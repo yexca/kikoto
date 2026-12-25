@@ -23,6 +23,10 @@ func (s *Server) listWorkflowRuns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := s.markRetryableRuns(r.Context(), actor, page.Runs); err != nil {
+		writeError(w, err)
+		return
+	}
 	s.remoteAddressRedactorFor(r.Context()).runs(page.Runs)
 	writeJSON(w, http.StatusOK, page)
 }

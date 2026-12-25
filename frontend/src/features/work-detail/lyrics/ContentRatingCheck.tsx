@@ -3,18 +3,23 @@ import { Loader2, RotateCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ContentAssessment } from "@/components/content/ContentAssessment";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import type { LLMAssessment } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { type ContentBoundary, type ContentClass } from "@/features/work-detail/lyrics/contentRatingModel";
 
 type ContentRatingState =
-  { key: string; status: "checking" | "failed" } | { key: string; status: "done"; assessment: LLMAssessment };
+  | { key: string; status: "checking" }
+  | { key: string; status: "failed"; error: unknown }
+  | { key: string; status: "done"; assessment: LLMAssessment };
 
 export type ContentRating = {
   status: "idle" | "checking" | "failed" | "done";
   /** The checked class, until the checked input changes. */
   contentClass: ContentClass | null;
   assessment: LLMAssessment | null;
+  /** Why the check failed. */
+  error?: unknown;
   run: () => void;
 };
 
@@ -30,12 +35,15 @@ export function useContentRating(key: string, check: () => Promise<LLMAssessment
     setState({ key, status: "checking" });
     check()
       .then((assessment) => setState((latest) => (latest?.key === key ? { key, status: "done", assessment } : latest)))
-      .catch(() => setState((latest) => (latest?.key === key ? { key, status: "failed" } : latest)));
+      .catch((error: unknown) =>
+        setState((latest) => (latest?.key === key ? { key, status: "failed", error } : latest)),
+      );
   };
   return {
     status: current?.status ?? "idle",
     contentClass: current?.status === "done" ? current.assessment.class : null,
     assessment: current?.status === "done" ? current.assessment : null,
+    error: current?.status === "failed" ? current.error : undefined,
     run,
   };
 }
@@ -97,8 +105,11 @@ export function ContentRatingButton({
 export function ContentRatingResult({
   rating,
   service,
+  reason,
 }: {
   rating: ContentRating;
+  /** The caller's own words for why the check was refused. */
+  reason?: string;
   /** The chosen service, when there is one. */
   service: (ContentBoundary & { name: string }) | null;
 }) {
@@ -112,9 +123,13 @@ export function ContentRatingResult({
   }
   if (rating.status === "failed") {
     return (
-      <p className="text-xs text-error-foreground" aria-live="polite">
-        {t("contentRating.failed")}
-      </p>
+      <FailureNotice
+        size="line"
+        title={t("contentRating.failed")}
+        error={rating.error}
+        reason={reason}
+        onRetry={rating.run}
+      />
     );
   }
   return null;

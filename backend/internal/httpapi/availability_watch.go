@@ -126,6 +126,8 @@ type availabilityWatchExecution struct {
 	syncer    dlsiteFamilyMetadataSyncer
 	metadata  availabilityWatchFamilyMetadata
 	listOnly  bool
+	// causes is why the targets failed.
+	causes workflow.FailureTally
 }
 
 // availabilityWatchCheckRequest is one check to queue.
@@ -699,30 +701,30 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 	defer s.checkUpdatedAvailabilityWatchLists(ctx)
 	var payload availabilityWatchJobPayload
 	if err := decodeWorkflowJobPayload(job.PayloadJSON, &payload); err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch snapshot is invalid")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch snapshot is invalid")
 		return err
 	}
 	if payload.RequestedByUserID <= 0 {
-		s.failJobOrLog(ctx, job, "Availability Watch requester is unavailable")
+		s.failUnavailableRequesterOrLog(ctx, job, sql.ErrNoRows, "Availability Watch requester is unavailable")
 		return fmt.Errorf("availability watch requester is unavailable")
 	}
 	owner, err := s.accountStore.LoadByID(ctx, payload.RequestedByUserID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch requester is unavailable")
+		s.failUnavailableRequesterOrLog(ctx, job, err, "Availability Watch requester is unavailable")
 		return err
 	}
 	if missing := missingWorkflowGraphPermission(owner.Permissions, availabilityWatchPermissions); missing != "" {
-		s.failJobOrLog(ctx, job, "Availability Watch permission is no longer available")
+		s.failJobOrLog(ctx, job, workflow.NewCodedFailure(workflow.FailurePermissionRevoked, "Availability Watch permission is no longer available"))
 		return fmt.Errorf("availability watch requires permission %s", missing)
 	}
 	nodeIDs, err := workflow.NodeRunIDs(ctx, s.db, job.RunID)
 	if err != nil {
-		s.failJobOrLog(ctx, job, err.Error())
+		s.failJobOrLog(ctx, job, err)
 		return err
 	}
 	scope, err := s.availabilityWatchScope(ctx, payload)
 	if err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch source health check failed")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch source health check failed")
 		return err
 	}
 	execution := availabilityWatchExecution{
@@ -748,7 +750,7 @@ func (s *Server) executeAvailabilityWatchJob(ctx context.Context, job workflowJo
 		execution.result.Status = "partial"
 	}
 	if err := s.finishAvailabilityWatchJob(ctx, job, nodeIDs, execution); err != nil {
-		s.failJobOrLog(ctx, job, "Availability Watch run could not be finalized")
+		s.failJobAsOrLog(ctx, job, err, "Availability Watch run could not be finalized")
 		return err
 	}
 	return nil
@@ -779,6 +781,7 @@ func (s *Server) finishAvailabilityWatchJob(ctx context.Context, job workflowJob
 	defer func() { _ = tx.Rollback() }()
 	if _, err := workflow.FinishJobTx(ctx, tx, job.lease(), workflow.JobResult{
 		Status: result.Status, ErrorMessage: errorMessage, TriggerError: "Availability Watch completed with some failures",
+		FailureCode: execution.causes.Code(len(result.Failures)),
 		Nodes: []workflow.NodeResult{
 			{NodeRunID: nodeIDs["metadata"], Status: metadataStatus, Output: map[string]any{"synced": len(metadata.Synced), "fresh": metadata.Skipped, "failures": metadata.Failed}, ErrorMessage: strings.Join(metadata.Failed, "\n")},
 			{NodeRunID: nodeIDs["check"], Status: checkStatus, Output: map[string]any{"checked": result.Checked, "failures": result.Failures}, ErrorMessage: errorMessage},

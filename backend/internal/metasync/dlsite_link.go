@@ -75,8 +75,8 @@ func (s *DLsiteSyncer) syncLinkedWork(ctx context.Context, code string, sourceCo
 		if errors.Is(err, dlsite.ErrNoProduct) {
 			result.RequestedUnavailable = true
 		}
-		result.Failures = append(result.Failures, fmt.Sprintf("%s (metadata from %s): %s", code, sourceCode, err.Error()))
-		return result, fmt.Errorf("DLsite family metadata could not be synchronized: %s", strings.Join(result.Failures, "; "))
+		result.fail(fmt.Sprintf("%s (metadata from %s): %s", code, sourceCode, err.Error()), err)
+		return result, result.notSynchronized()
 	}
 	result.SyncedCodes = append(result.SyncedCodes, code)
 	if s.cacheRoot != "" {
@@ -84,7 +84,7 @@ func (s *DLsiteSyncer) syncLinkedWork(ctx context.Context, code string, sourceCo
 			if stopsMetadataRun(ctx, err) {
 				return result, err
 			}
-			result.Failures = append(result.Failures, fmt.Sprintf("%s cover: %s", code, err.Error()))
+			result.fail(fmt.Sprintf("%s cover: %s", code, err.Error()), err)
 		}
 	}
 	return result, nil

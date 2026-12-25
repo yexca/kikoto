@@ -365,19 +365,52 @@ that their decision needs.
 
 ## Failure and Recovery
 
+Each failure is said once, in one place, and says what failed, why, and what
+to do. What it is decides the place:
+
+| What happened | Where it shows |
+| --- | --- |
+| Content did not load, or a form was refused | In place, with `FailureNotice` |
+| An action finished and the page does not show how | A toast |
+| A lasting condition: no connection, offline mode, maintenance | The one status bar at the top |
+| A background task ended | The notification bell |
+
 - Preserve the app shell and global player when a route or remote panel fails.
-- Render known local metadata before slower media or remote state.
+- Render known local metadata before slower media or remote state. When a
+  refresh fails, keep what is shown and mark only the part that failed.
 - Loading, empty, unavailable, permission, retryable, and terminal failure are
-  distinct states; do not collapse all of them into one toast.
-- A transient toast reports an event. A failure that still blocks the task needs
-  a persistent inline state with a Retry or recovery action.
+  distinct states; do not collapse all of them into one toast or one notice.
+- `FailureNotice` (`frontend/src/components/failure/`) shows every failure in
+  place: a title that names what failed, the reason, and Retry or another way
+  on. `area` stands in for content that did not load; `line` sits beside
+  content that did, or in a form or dialog. It offers Retry only where trying
+  again can help, so not for a missing permission or a missing item. Pages do
+  not build their own error blocks.
+- A failure shown in place raises no toast, and neither does a background
+  refresh that fails.
+- A toast for a failed action comes from `toastFromError(error, action)`: the
+  action that failed is the title, and the reason is the second line. A success
+  whose result the page shows, such as a new row or a changed switch, raises no
+  toast.
+- A failure's toast stays until it is closed. Others leave by themselves, and
+  wait while the pointer or keyboard focus is on them. Raising the same notice
+  again updates the one on screen.
 - A toast's one action sits on its own line under the message, so the message
   keeps the toast's full width; its action and Dismiss stay 36 px tall.
 - Every toast sits on the popover surface in the normal text color; only its
   icon and countdown bar take the success, warning, info, or error color.
-- User-facing errors are concise and sanitized; what stays in protected
+- `failureReason` (`frontend/src/lib/failure.ts`) turns an error into its
+  reason, from the stable error code and status. Raw browser messages and the
+  server's own diagnostics never reach the interface; what stays in protected
   diagnostics is listed in
   [Errors, Logs, and Diagnostics](security.md#errors-logs-and-diagnostics).
+- One failed request is not an outage. In the browser, the status bar reports
+  the server unreachable once a public route does not answer either, tries
+  again by itself, and leaves when the server is back. While it shows, no toast
+  or notice repeats the lost connection, and content that the outage kept from
+  loading loads by itself afterwards. The native shells show their own
+  connection, version, and offline bar in the same place, one at a time. An
+  offline storage pool is not an outage and stays with the works it affects.
 
 ## Semantic UI Boundaries
 

@@ -23,7 +23,6 @@ export const recordsEnglish = {
     markerMissingNotice:
       "The record root has lost its marker. You can still browse and play it; an administrator can restore the marker in Library settings.",
     rootErrorTitle: "Record could not be loaded",
-    rootErrorMessage: "Check the connection to this server and try again.",
     offlineTitle: "Record root is offline",
     offlineMessage:
       "The record directory is not mounted or has lost its marker. Existing records stay preserved until it is available again.",
@@ -45,7 +44,6 @@ export const recordsEnglish = {
       },
     },
     folderErrorTitle: "This folder could not be read",
-    folderErrorMessage: "The folder listing did not load. Your place is kept; try again.",
     emptyFolder: "This folder is empty",
     emptyFolderHint: "Add videos or photos to it on disk, then scan the library.",
     notScannedTitle: "Record has not been scanned yet",

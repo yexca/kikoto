@@ -2,6 +2,7 @@ import { Bot, Cloud, Loader2, Plus, RefreshCw, Save, Server, Settings2, Trash2 }
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { SettingsEmptyState } from "@/components/settings/SettingsEmptyState";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export function LLMSettingsSection({
   const [savedPolicy, setSavedPolicy] = useState<LLMPolicy>(emptyPolicy);
   const [policy, setPolicy] = useState<LLMPolicy>(emptyPolicy);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<{ provider: LLMProvider | null } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<LLMProvider | null>(null);
@@ -55,29 +57,27 @@ export function LLMSettingsSection({
   });
 
   // The first load owns the section's loading and failed states; a later refresh keeps the list in place.
-  const load = useCallback(
-    async (refresh = false) => {
-      if (refresh) setRefreshing(true);
-      else setLoadState("loading");
-      try {
-        const result = await api.listProviders();
-        setProviders(result.providers);
-        setPresets(result.presets);
-        setHostAddress(result.hostAddress);
-        setSavedPolicy(result.policy);
-        setNoticeAccepted(result.noticeAccepted);
-        // A refresh leaves unsaved policy edits as they are.
-        if (!refresh || !policyDirtyRef.current) setPolicy(result.policy);
-        setLoadState("ready");
-      } catch (error) {
-        if (!refresh) setLoadState("failed");
-        toast.notify(toastFromError(error, t("maintenance.llm.loadFailed")));
-      } finally {
-        setRefreshing(false);
-      }
-    },
-    [t, toast],
-  );
+  const load = useCallback(async (refresh = false) => {
+    if (refresh) setRefreshing(true);
+    else setLoadState("loading");
+    try {
+      const result = await api.listProviders();
+      setProviders(result.providers);
+      setPresets(result.presets);
+      setHostAddress(result.hostAddress);
+      setSavedPolicy(result.policy);
+      setNoticeAccepted(result.noticeAccepted);
+      // A refresh leaves unsaved policy edits as they are.
+      if (!refresh || !policyDirtyRef.current) setPolicy(result.policy);
+      setLoadState("ready");
+      setLoadError(null);
+    } catch (error) {
+      if (!refresh) setLoadState("failed");
+      setLoadError(error);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     void load();
@@ -105,7 +105,8 @@ export function LLMSettingsSection({
 
   const saveProvider = async (draft: ProviderDraft) => {
     const saved = await persist(draft);
-    if (saved) toast.success(draft.id ? t("maintenance.llm.saved") : t("maintenance.llm.added"));
+    // A new provider shows in the list; what an edit changed mostly does not.
+    if (saved && draft.id) toast.success(t("maintenance.llm.saved"));
     return saved;
   };
 
@@ -145,7 +146,6 @@ export function LLMSettingsSection({
       await api.deleteProvider(pendingDelete.id);
       setProviders((current) => current.filter((provider) => provider.id !== pendingDelete.id));
       setPendingDelete(null);
-      toast.success(t("maintenance.llm.deleted"));
     } catch (error) {
       toast.notify(toastFromError(error, t("maintenance.llm.deleteFailed")));
     } finally {
@@ -204,19 +204,20 @@ export function LLMSettingsSection({
             </>
           }
         >
+          {loadError !== null && loadState !== "loading" && (
+            <FailureNotice
+              className="my-3"
+              size={loadState === "ready" ? "line" : "area"}
+              title={t("maintenance.llm.loadFailed")}
+              error={loadError}
+              onRetry={() => void load(loadState === "ready")}
+            />
+          )}
           {loadState === "loading" ? (
             <SettingsEmptyState icon={<Loader2 className="h-5 w-5 animate-spin" />}>
               {t("maintenance.llm.loading")}
             </SettingsEmptyState>
-          ) : loadState === "failed" ? (
-            <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center">
-              <p className="max-w-sm text-sm text-error-foreground">{t("maintenance.llm.loadFailed")}</p>
-              <Button variant="outline" size="sm" onClick={() => void load()}>
-                <RefreshCw className="h-4 w-4" />
-                {t("common.retry")}
-              </Button>
-            </div>
-          ) : providers.length === 0 ? (
+          ) : loadState === "failed" ? null : providers.length === 0 ? (
             <SettingsEmptyState icon={<Bot className="h-5 w-5" />}>{t("maintenance.llm.empty")}</SettingsEmptyState>
           ) : (
             providers.map((provider) => (

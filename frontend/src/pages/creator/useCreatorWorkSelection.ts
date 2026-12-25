@@ -22,8 +22,6 @@ export type CreatorWorkSelectionOptions<W> = {
   remoteTargets: (works: readonly W[]) => RemoteWorkTarget[];
   /** Refreshes the page once the queued runs finish. */
   reload: () => Promise<unknown>;
-  /** Runs as each bulk run starts. */
-  onBulkStart?: () => void;
 };
 
 export type CreatorWorkSelection<W> = ReturnType<typeof useCreatorWorkSelection<W>>;
@@ -41,7 +39,6 @@ export function useCreatorWorkSelection<W>({
   forkable,
   remoteTargets,
   reload,
-  onBulkStart,
 }: CreatorWorkSelectionOptions<W>) {
   const requireBulkFetch = usePermissionGate(REMOTE_BULK_FETCH_PERMISSIONS);
   const requireBulkTrack = usePermissionGate(REMOTE_BULK_TRACK_PERMISSIONS, { deferDemo: true });
@@ -79,7 +76,6 @@ export function useCreatorWorkSelection<W>({
   const runBulkFetch = async () => {
     if (!requireBulkFetch()) return;
     setBusy(true);
-    onBulkStart?.();
     try {
       await recordBulkRuns("fetch", remoteTargets(fetchableWorks), creatorBulkCopy, reload);
     } finally {
@@ -114,7 +110,6 @@ export function useCreatorWorkSelection<W>({
     },
     bulkFork: async () => {
       if (forkableWorks.length === 0 || !requireBulkTrack()) return;
-      onBulkStart?.();
       await runBusy(() => recordBulkRuns("track", remoteTargets(forkableWorks), creatorBulkCopy, reload));
     },
     saveConfirm,

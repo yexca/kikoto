@@ -553,19 +553,21 @@ func systemWorkflowTriggerIsAsync(code string) bool {
 	}
 }
 
+var errTriggerOwnerUnavailable = workflow.NewCodedFailure(workflow.FailurePermissionRevoked, "trigger owner is unavailable")
+
 func (s *Server) loadSystemWorkflowTriggerOwner(ctx context.Context, userID int64, permissions []string) (currentUser, error) {
 	if userID <= 0 {
-		return currentUser{}, fmt.Errorf("trigger owner is unavailable")
+		return currentUser{}, errTriggerOwnerUnavailable
 	}
 	owner, err := s.accountStore.LoadByID(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return currentUser{}, fmt.Errorf("trigger owner is unavailable")
+		return currentUser{}, errTriggerOwnerUnavailable
 	}
 	if err != nil {
 		return currentUser{}, err
 	}
 	if missing := missingWorkflowGraphPermission(owner.Permissions, permissions); missing != "" {
-		return currentUser{}, fmt.Errorf("trigger owner no longer has required permission %s", missing)
+		return currentUser{}, workflow.NewCodedFailure(workflow.FailurePermissionRevoked, "trigger owner no longer has required permission "+missing)
 	}
 	return owner, nil
 }

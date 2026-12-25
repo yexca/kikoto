@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObj
 import { useTranslation } from "react-i18next";
 
 import { DemoPreviewNotice } from "@/components/DemoReadOnlyNotice";
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { FileManagerPanes } from "@/features/work-detail/folder-edit/FileManagerPanes";
@@ -282,14 +283,14 @@ function WorkspaceFooter({
               {t("folderEdit.collision", { path: collision })}
             </span>
           </>
-        ) : workspace.planFailed ? (
-          <>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-error" />
-            <span className={cn(line, "text-error-foreground")}>{t("folderEdit.planFailed")}</span>
-            <Button variant="ghost" size="sm" className="shrink-0 px-2" onClick={workspace.retryPlan}>
-              {t("folderEdit.retry")}
-            </Button>
-          </>
+        ) : workspace.planError !== null ? (
+          <FailureNotice
+            className="flex-1 py-1"
+            size="line"
+            title={t("folderEdit.planFailed")}
+            error={workspace.planError}
+            onRetry={workspace.retryPlan}
+          />
         ) : readiness === "refreshing" || workspace.applying ? (
           <>
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -348,7 +349,11 @@ function WorkspaceFooter({
         <Button
           onClick={onApply}
           disabled={
-            workspace.demo || readiness !== "ready" || workspace.applying || workspace.planFailed || collision !== null
+            workspace.demo ||
+            readiness !== "ready" ||
+            workspace.applying ||
+            workspace.planError !== null ||
+            collision !== null
           }
         >
           <CheckCircle2 className="h-4 w-4" />

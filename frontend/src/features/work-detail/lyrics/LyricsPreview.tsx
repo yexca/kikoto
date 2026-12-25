@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Clock3, FileText, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { lyricsTimingCheck } from "@/features/work-detail/lyrics/lyricsManagerModel";
 import { formatTrackDuration } from "@/features/work-detail/media/mediaTreeModel";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -12,7 +13,7 @@ import { type ParsedLyrics, untimedLyrics } from "@/lib/timedLyrics";
 const previewLineCount = 6;
 const panelLineCount = 200;
 
-type LyricsPreviewState = { key: string; text: string; parsed: ParsedLyrics } | { key: string; failed: true };
+type LyricsPreviewState = { key: string; text: string; parsed: ParsedLyrics } | { key: string; error: unknown };
 
 /**
  * Shows the first lines of a lyrics file and warns when its timed lines run
@@ -35,6 +36,7 @@ export function LyricsPreview({
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<LyricsPreviewState | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const loadText = useStableCallback(load);
   useEffect(
     () =>
@@ -47,10 +49,10 @@ export function LyricsPreview({
         },
         {
           onSuccess: ({ text, parsed }) => setState({ key: loadKey, text, parsed }),
-          onError: () => setState({ key: loadKey, failed: true }),
+          onError: (error) => setState({ key: loadKey, error }),
         },
       ),
-    [loadKey, loadText],
+    [attempt, loadKey, loadText],
   );
   const current = state?.key === loadKey ? state : null;
   const text = current && "text" in current ? current.text : null;
@@ -60,6 +62,17 @@ export function LyricsPreview({
     [parsed, durationSeconds],
   );
   const panel = variant === "panel";
+  const failure = current && "error" in current && (
+    <FailureNotice
+      size="line"
+      title={t("lyricsManager.previewFailed")}
+      error={current.error}
+      onRetry={() => {
+        setState(null);
+        setAttempt((value) => value + 1);
+      }}
+    />
+  );
   const lines = useMemo(
     () =>
       text === null || parsed === null ? [] : previewLines(text, parsed, panel ? panelLineCount : previewLineCount),
@@ -80,7 +93,7 @@ export function LyricsPreview({
             {t("lyricsManager.previewLoading")}
           </p>
         ) : !check ? (
-          <p className="text-muted-foreground">{t("lyricsManager.previewFailed")}</p>
+          failure
         ) : (
           <>
             {check.exceedsAudio ? (
@@ -123,7 +136,7 @@ export function LyricsPreview({
             {t("lyricsManager.previewLoading")}
           </p>
         ) : !check ? (
-          <p className="text-muted-foreground">{t("lyricsManager.previewFailed")}</p>
+          failure
         ) : (
           <>
             {check.exceedsAudio ? (

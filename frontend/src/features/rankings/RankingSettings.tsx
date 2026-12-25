@@ -3,8 +3,8 @@ import { ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureNotice } from "@/components/failure/FailureNotice";
 import { ScheduleCard, ScheduleNextRun, ScheduleRunButton } from "@/components/settings/ScheduleCard";
-import { Button } from "@/components/ui/button";
 import { FloatingSelect } from "@/components/ui/floating-select";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { LatestRunStatus } from "@/features/workflows/LatestRunStatus";
@@ -79,12 +79,7 @@ export function RankingSettings({
 
   if (!overview) {
     return error ? (
-      <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-4 text-sm" role="alert">
-        <p className="text-error-foreground">{t("subscriptions.rankings.loadFailed")}</p>
-        <Button size="sm" variant="outline" onClick={() => void reload()}>
-          {t("common.retry")}
-        </Button>
-      </div>
+      <FailureNotice title={t("subscriptions.rankings.loadFailed")} error={error} onRetry={() => void reload()} />
     ) : (
       <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground" role="status">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -133,7 +128,6 @@ export function RankingSettings({
       await api.deleteRanking(row.list.id);
       setDeleting(null);
       setExpandedKey(null);
-      toast.success(t("subscriptions.rankings.settings.deleted"));
       await reload();
     });
   const rowView = (row: RankingSettingRow, followYear = false) => (

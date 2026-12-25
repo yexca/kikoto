@@ -1,9 +1,11 @@
 import { Network } from "@capacitor/network";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import i18n from "@/i18n";
 import { APP_CLIENT_VERSION, appClientPlatformName, appCompatibility, githubReleaseURL } from "@/lib/appInfo";
-import { api, type HealthStatus } from "@/lib/api";
+import { ApiError, api, type HealthStatus } from "@/lib/api";
 import { createEffectScope } from "@/lib/effectScope";
+import { failureReason } from "@/lib/failure";
 import { recordDiagnostic } from "@/lib/mobileDiagnostics";
 import { manualOfflineOn, subscribeOfflineSwitch } from "@/lib/offlineSwitch";
 import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
@@ -135,15 +137,18 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
       applyHealth(health);
       return health;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Server is not reachable.";
       const next = {
         ...initialConnection,
         kind: "offline" as const,
-        message,
+        message: error instanceof ApiError ? failureReason(error) : i18n.t("failure.connection"),
         lastCheckedAt: new Date().toISOString(),
       };
       setConnection(next);
-      recordDiagnostic({ kind: "connection", message: "Connection failed", detail: message });
+      recordDiagnostic({
+        kind: "connection",
+        message: "Connection failed",
+        detail: error instanceof Error ? error.message : String(error),
+      });
       return null;
     }
   }, [applyHealth]);

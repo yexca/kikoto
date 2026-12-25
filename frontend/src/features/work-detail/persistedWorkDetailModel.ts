@@ -197,9 +197,9 @@ export function persistedDirectoryLoadState({
   work: WorkDetail | null;
   selectedRemoteSource: RemoteSourceAvailability | null | undefined;
   selectedRemoteDetail: RemoteWorkDetail | null;
-  selectedRemoteTreeError: string;
+  selectedRemoteTreeError: unknown;
   selectedRemoteTreeLoading: boolean;
-  mediaError: string;
+  mediaError: unknown;
   isDirectoryLoading: boolean;
 }) {
   const sourceDetailsLoading = Boolean(
@@ -235,7 +235,7 @@ export function persistedHeroPlaybackBlock({
   selectedRemoteSource,
   selectedRemoteDetail,
 }: {
-  mediaLoadError: string;
+  mediaLoadError: unknown;
   showNoSourceDirectory: boolean;
   selectedSource: SourceTabInfo | null | undefined;
   selectedRemoteSource: RemoteSourceAvailability | null | undefined;

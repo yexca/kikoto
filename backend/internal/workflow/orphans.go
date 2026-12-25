@@ -264,12 +264,15 @@ func failIdleRun(ctx context.Context, tx *sql.Tx, run idleRun, reason string) er
 		args  []any
 	}{
 		{`UPDATE workflow_node_run SET status = 'failed', error_message = CASE WHEN error_message <> '' THEN error_message ELSE ? END, finished_at = CURRENT_TIMESTAMP WHERE workflow_run_id = ? AND status IN ('queued', 'running')`, []any{reason, run.id}},
-		{`UPDATE workflow_run SET status = 'failed', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')`, []any{summary, run.id}},
+		{`UPDATE workflow_run SET status = 'failed', failure_code = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')`, []any{string(FailureInterrupted), summary, run.id}},
 	}
 	for _, item := range queries {
 		if _, err := tx.ExecContext(ctx, item.query, item.args...); err != nil {
 			return err
 		}
+	}
+	if err := settleRunNotificationsTx(ctx, tx, run.id, "failed"); err != nil {
+		return err
 	}
 	return InsertEvent(ctx, tx, run.id, EventSpec{
 		Level: "warn", Type: "run.recovered_stale", Message: "Run with no remaining job was marked failed",
@@ -357,6 +360,13 @@ func failLeaseRun(ctx context.Context, tx *sql.Tx, lease JobLease, settlement le
 	`, settlement.reason, lease.RunID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE workflow_run SET status = 'failed', summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')`, summaryJSON, lease.RunID)
-	return err
+	ended, err := tx.ExecContext(ctx, `UPDATE workflow_run SET status = 'failed', failure_code = ?, summary_json = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('queued', 'running')`,
+		string(FailureInterrupted), summaryJSON, lease.RunID)
+	if err != nil {
+		return err
+	}
+	if affected, err := ended.RowsAffected(); err != nil || affected == 0 {
+		return err
+	}
+	return settleRunNotificationsTx(ctx, tx, lease.RunID, "failed")
 }
