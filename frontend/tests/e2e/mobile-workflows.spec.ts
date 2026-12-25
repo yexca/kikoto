@@ -702,13 +702,13 @@ test("notification center marks messages read once per opening while the server 
     await unread.click();
     await refused;
     await expect(panel.getByRole("region", { name: "Messages", exact: true })).toBeVisible();
-    // A repeated request would follow the refused one at once.
-    await page.waitForTimeout(300);
-    expect(requests).toBe(opening);
+    // A repeated request would follow the refused one at once, so before this one is answered.
+    await page.evaluate(() => fetch("/api/runtime-settings").then((response) => response.text()));
     // Closed, the bell still says that there are messages to read.
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
     await expect(unread).toBeVisible();
+    expect(requests).toBe(opening);
   }
 });
 
