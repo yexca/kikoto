@@ -41,6 +41,7 @@ func (s *Store) ListRuns(ctx context.Context, options ListRunsOptions) (RunsPage
 		options.PageSize = 25
 	}
 	baseWhereSQL, whereSQL, args := buildRunListConditions(options)
+	seen := visibleRunSQL("other", options.ViewerUserID, options.CanViewAll)
 	var total int64
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM workflow_run AS run WHERE "+whereSQL, args...).Scan(&total); err != nil {
 		return RunsPage{}, err
@@ -52,8 +53,8 @@ func (s *Store) ListRuns(ctx context.Context, options ListRunsOptions) (RunsPage
 			COALESCE(SUM(CASE WHEN `+reviewRunCondition+` THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+failedRunCondition+` THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+completedRunCondition+` THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN `+attentionRunCondition(options.ViewerUserID)+` THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN `+historyRunCondition(options.ViewerUserID)+` THEN 1 ELSE 0 END), 0)
+			COALESCE(SUM(CASE WHEN `+attentionRunCondition(options.ViewerUserID, seen)+` THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN `+historyRunCondition(options.ViewerUserID, seen)+` THEN 1 ELSE 0 END), 0)
 		FROM workflow_run AS run
 		WHERE `+baseWhereSQL, args...).Scan(&viewTotals.Running, &viewTotals.Review, &viewTotals.Failed, &viewTotals.Completed, &viewTotals.Attention, &viewTotals.History); err != nil {
 		return RunsPage{}, err
@@ -75,7 +76,7 @@ func (s *Store) ListRuns(ctx context.Context, options ListRunsOptions) (RunsPage
 	}
 	page := RunsPage{Runs: runs, Page: options.Page, PageSize: options.PageSize, Total: total, ViewTotals: viewTotals}
 	if options.View == "attention" && total > 0 {
-		err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM workflow_run AS run WHERE "+baseWhereSQL+" AND "+dismissibleRunCondition(options.ViewerUserID), args...).
+		err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM workflow_run AS run WHERE "+baseWhereSQL+" AND "+dismissibleRunCondition(options.ViewerUserID, seen), args...).
 			Scan(&page.Dismissible)
 	}
 	return page, err
@@ -101,9 +102,9 @@ func buildRunListConditions(options ListRunsOptions) (string, string, []any) {
 		like := "%" + query + "%"
 		args = append(args, like, like, like, like)
 	}
-	conditions, args = appendRunVisibility(conditions, args, options.ViewerUserID, options.CanViewAll)
+	conditions = append(conditions, visibleRunSQL("run", options.ViewerUserID, options.CanViewAll))
 	baseWhereSQL := strings.Join(conditions, " AND ")
-	viewConditions := appendRunViewCondition(append([]string{}, conditions...), options.View, options.ViewerUserID)
+	viewConditions := appendRunViewCondition(append([]string{}, conditions...), options)
 	return baseWhereSQL, strings.Join(viewConditions, " AND "), args
 }
 
@@ -113,8 +114,9 @@ const reviewRunCondition = `(run.status NOT IN ('queued', 'running', 'failed') A
 	EXISTS (SELECT 1 FROM workflow_candidate WHERE workflow_candidate.workflow_run_id = run.id AND workflow_candidate.status NOT IN ('accepted', 'rejected', 'ignored', 'resolved')))`
 const completedRunCondition = `(run.status NOT IN ('queued', 'running', 'failed') AND NOT ` + reviewRunCondition + `)`
 
-func appendRunViewCondition(conditions []string, view string, viewerUserID int64) []string {
-	switch view {
+func appendRunViewCondition(conditions []string, options ListRunsOptions) []string {
+	seen := visibleRunSQL("other", options.ViewerUserID, options.CanViewAll)
+	switch options.View {
 	case "running":
 		return append(conditions, runningRunCondition)
 	case "failed":
@@ -122,9 +124,9 @@ func appendRunViewCondition(conditions []string, view string, viewerUserID int64
 	case "review":
 		return append(conditions, reviewRunCondition)
 	case "attention":
-		return append(conditions, attentionRunCondition(viewerUserID))
+		return append(conditions, attentionRunCondition(options.ViewerUserID, seen))
 	case "history":
-		return append(conditions, historyRunCondition(viewerUserID))
+		return append(conditions, historyRunCondition(options.ViewerUserID, seen))
 	case "completed", "logs":
 		return append(conditions, completedRunCondition)
 	default:
@@ -132,30 +134,32 @@ func appendRunViewCondition(conditions []string, view string, viewerUserID int64
 	}
 }
 
-func appendRunVisibility(conditions []string, args []any, viewerUserID int64, canViewAll bool) ([]string, []any) {
+// visibleRunSQL is the condition under which an account's workflow access shows
+// it the run with the given alias: any but the private runs of others.
+func visibleRunSQL(alias string, viewerUserID int64, canViewAll bool) string {
 	if canViewAll || viewerUserID <= 0 {
-		return conditions, args
+		return "1"
 	}
-	conditions = append(conditions, `(
+	viewer := strconv.FormatInt(viewerUserID, 10)
+	return `(
 		(
 			NOT EXISTS (
 				SELECT 1
 				FROM workflow_definition AS private_definition
-				WHERE private_definition.id = run.workflow_definition_id
+				WHERE private_definition.id = ` + alias + `.workflow_definition_id
 					AND private_definition.scope = 'user'
 			)
-			AND NOT (run.workflow_definition_id IS NULL AND run.trigger_reason = 'custom_definition')
+			AND NOT (` + alias + `.workflow_definition_id IS NULL AND ` + alias + `.trigger_reason = 'custom_definition')
 		)
 		OR EXISTS (
 			SELECT 1
 			FROM workflow_definition AS owned_definition
-			WHERE owned_definition.id = run.workflow_definition_id
+			WHERE owned_definition.id = ` + alias + `.workflow_definition_id
 				AND owned_definition.scope = 'user'
-				AND owned_definition.owner_user_id = ?
+				AND owned_definition.owner_user_id = ` + viewer + `
 		)
-		OR COALESCE(CAST(json_extract(run.input_json, '$.requested_by_user_id') AS INTEGER), 0) = ?
-	)`)
-	return conditions, append(args, viewerUserID, viewerUserID)
+		OR COALESCE(CAST(json_extract(` + alias + `.input_json, '$.requested_by_user_id') AS INTEGER), 0) = ` + viewer + `
+	)`
 }
 
 func (s *Store) LoadRun(ctx context.Context, id int64) (RunRecord, error) {

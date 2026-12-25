@@ -30,13 +30,18 @@ const completeTaskKeySQL = `(run.workflow_code || ' ' || json_replace(
 const completedTaskSQL = `substr(other.task_key, 1, 160) = substr(` + completeTaskKeySQL + `, 1, 160) AND other.task_key = ` + completeTaskKeySQL + `
    AND other.finished_at IS NOT NULL AND other.status IN ('succeeded', 'partial', 'failed') AND other.status = 'succeeded'`
 
-// supersededRunSQL reports that a later run of the task ended, with whatever
-// result, or that a later complete run of its target succeeded: the task's
-// state is that run's.
-const supersededRunSQL = `(EXISTS (SELECT 1 FROM workflow_run AS other WHERE ` + sameTaskSQL + `
-   AND (other.finished_at, other.id) > (run.finished_at, run.id))
+// supersededRunSQL reports that the task's state is that of a later run: one of
+// the task, or a complete one of its target, that succeeded, or one of the task
+// that ended otherwise and meets seen. A success settles the task whoever asked
+// for it. A failure replaces an earlier one only for a viewer it is shown to,
+// which seen decides for the run aliased other; to anyone else the earlier one
+// would go without a word.
+func supersededRunSQL(seen string) string {
+	return `(EXISTS (SELECT 1 FROM workflow_run AS other WHERE ` + sameTaskSQL + `
+   AND (other.finished_at, other.id) > (run.finished_at, run.id) AND (other.status = 'succeeded' OR ` + seen + `))
    OR EXISTS (SELECT 1 FROM workflow_run AS other WHERE ` + completedTaskSQL + `
    AND (other.finished_at, other.id) > (run.finished_at, run.id)))`
+}
 
 // lastSuccessSQL is when the task of run, or a complete run of its target, last
 // succeeded before run ended, as one row of finished_at and id.

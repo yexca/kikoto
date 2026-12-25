@@ -136,15 +136,14 @@ type runningLease struct {
 }
 
 func loadRunningLeases(ctx context.Context, db rowsQuerier, sweep OrphanSweep) ([]runningLease, error) {
-	conditions, args := appendRunVisibility([]string{"job.status = 'running'"}, nil, sweep.ViewerUserID, sweep.CanViewAll)
 	rows, err := db.QueryContext(ctx, `
 		SELECT job.id, job.workflow_run_id, COALESCE(job.workflow_node_run_id, 0), job.locked_by,
 			job.recoverable = 1 AND job.resume_count < job.max_retries
 		FROM workflow_job AS job
 		INNER JOIN workflow_run AS run ON run.id = job.workflow_run_id
-		WHERE `+strings.Join(conditions, " AND ")+`
+		WHERE job.status = 'running' AND `+visibleRunSQL("run", sweep.ViewerUserID, sweep.CanViewAll)+`
 		ORDER BY job.id ASC
-	`, args...)
+	`)
 	if err != nil {
 		return nil, err
 	}
@@ -184,18 +183,16 @@ type idleRun struct {
 
 func settleIdleRuns(ctx context.Context, tx *sql.Tx, sweep OrphanSweep) (int64, int64, error) {
 	cutoff := time.Now().UTC().Add(-sweep.IdleRunGrace).Format("2006-01-02 15:04:05")
-	conditions, args := appendRunVisibility([]string{
-		"run.status IN ('queued', 'running')",
-		"NOT EXISTS (SELECT 1 FROM workflow_job AS active WHERE active.workflow_run_id = run.id AND active.status = 'running')",
-		"COALESCE((SELECT MAX(changed.updated_at) FROM workflow_job AS changed WHERE changed.workflow_run_id = run.id), run.created_at) <= ?",
-	}, []any{cutoff}, sweep.ViewerUserID, sweep.CanViewAll)
 	rows, err := tx.QueryContext(ctx, `
 		SELECT run.id, run.status,
 			(SELECT COUNT(*) FROM workflow_job AS queued WHERE queued.workflow_run_id = run.id AND queued.status = 'queued')
 		FROM workflow_run AS run
-		WHERE `+strings.Join(conditions, " AND ")+`
+		WHERE run.status IN ('queued', 'running')
+			AND NOT EXISTS (SELECT 1 FROM workflow_job AS active WHERE active.workflow_run_id = run.id AND active.status = 'running')
+			AND COALESCE((SELECT MAX(changed.updated_at) FROM workflow_job AS changed WHERE changed.workflow_run_id = run.id), run.created_at) <= ?
+			AND `+visibleRunSQL("run", sweep.ViewerUserID, sweep.CanViewAll)+`
 		ORDER BY run.id ASC
-	`, args...)
+	`, cutoff)
 	if err != nil {
 		return 0, 0, err
 	}

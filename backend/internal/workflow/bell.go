@@ -78,8 +78,8 @@ type BellRun struct {
 type BellNews struct {
 	Total  int64 `json:"total"`
 	Unread int64 `json:"unread"`
-	// Sequence is the newest message read here. Marking messages read or
-	// clearing them up to it never touches one that arrived since.
+	// Sequence is the newest message shown. Marking messages read or clearing
+	// them up to it never touches one that arrived since.
 	Sequence int64          `json:"sequence"`
 	Items    []BellNewsItem `json:"items"`
 }
@@ -105,17 +105,22 @@ type BellNewsItem struct {
 // LoadBell reads the header bell of an account. A failure is only ever an
 // entry of NeedsAction, whether the account sees it as a workflow operator or
 // as the one who started the run, and a run that still needs someone is not
-// also a message. A failure whose task runs again is in Running alone, and back
-// here when that run settles nothing.
+// also a message that it ended; the news it brought is one all the same. A
+// failure whose task runs again is in Running alone, and back here when that run
+// settles nothing. Only what the bell shows the account hides a failure, apart
+// from a success.
 func (s *Store) LoadBell(ctx context.Context, viewer BellViewer) (Bell, error) {
 	bell := Bell{
 		NeedsAction: BellRuns{Items: []BellRun{}}, Running: BellRuns{Items: []BellRun{}},
 		News: BellNews{Items: []BellNewsItem{}}, Attention: BellAttention{Runs: []RunRecord{}},
 	}
-	attentionCondition, listed := attentionRunCondition(viewer.UserID), "1"
+	listed := visibleRunSQL("other", viewer.UserID, viewer.CanViewAll)
+	attentionCondition := attentionRunCondition(viewer.UserID, listed)
 	if !viewer.CanListRuns {
-		// What a review or a metadata issue needs is not theirs to decide.
-		attentionCondition = "run.status IN ('failed', 'partial') AND " + attentionCondition
+		// What a review or a metadata issue needs is not theirs to decide. A later
+		// failure they ignored still stands for the ones before it.
+		attentionCondition = "run.status IN ('failed', 'partial') AND " +
+			attentionRunCondition(viewer.UserID, "EXISTS (SELECT 1 "+followedNotificationSQL("other", viewer.UserID)+")")
 		listed = "EXISTS (SELECT 1 " + ownFollowedNotificationSQL("other", viewer.UserID) + ")"
 	}
 	// What waits for a decision does not depend on how the task ends next.
@@ -143,12 +148,18 @@ func (s *Store) LoadBell(ctx context.Context, viewer BellViewer) (Bell, error) {
 	return bell, nil
 }
 
-// ownFollowedNotificationSQL reads the viewer's own rows that follow the run
-// with the given alias. The plus sign keeps the index of open messages out: it
-// would read all of the viewer's for every run.
-func ownFollowedNotificationSQL(alias string, viewerUserID int64) string {
+// followedNotificationSQL reads the viewer's own rows that follow the run with
+// the given alias, also those the viewer dismissed.
+func followedNotificationSQL(alias string, viewerUserID int64) string {
 	return `FROM workflow_notification AS own WHERE own.workflow_run_id = ` + alias + `.id AND own.user_id = ` + strconv.FormatInt(viewerUserID, 10) + `
-		AND +own.dismissed_at IS NULL AND own.notification_type IN ` + followedNotificationTypesSQL
+		AND own.notification_type IN ` + followedNotificationTypesSQL
+}
+
+// ownFollowedNotificationSQL reads those the viewer did not dismiss. The plus
+// sign keeps the index of open messages out: it would read all of the viewer's
+// for every run.
+func ownFollowedNotificationSQL(alias string, viewerUserID int64) string {
+	return followedNotificationSQL(alias, viewerUserID) + ` AND +own.dismissed_at IS NULL`
 }
 
 type bellRunRow struct {
@@ -166,7 +177,7 @@ func (s *Store) bellRunRows(ctx context.Context, viewer BellViewer, condition, o
 		conditions, args = append(conditions, "run.trigger_reason = ?"), append(args, DemoShowcaseTriggerReason)
 	}
 	if viewer.CanListRuns {
-		conditions, args = appendRunVisibility(conditions, args, viewer.UserID, viewer.CanViewAll)
+		conditions = append(conditions, visibleRunSQL("run", viewer.UserID, viewer.CanViewAll))
 	} else {
 		conditions = append(conditions, "EXISTS (SELECT 1 "+ownNotification+")")
 	}
@@ -305,6 +316,7 @@ func (s *Store) loadBellNews(ctx context.Context, userID int64, needsAction map[
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT notification.id, notification.workflow_run_id, notification.notification_type, notification.sequence,
 			notification.created_at, notification.read_at IS NULL, notification.item_count, notification.batch_key,
+			notification.notification_type IN `+followedNotificationTypesSQL+`,
 			run.workflow_code, COALESCE(NULLIF(notification.work_code, ''), `+runSubjectSQL+`),
 			CASE WHEN json_valid(run.input_json) THEN NULLIF(CAST(json_extract(run.input_json, '$.source_id') AS INTEGER), 0) END
 		FROM workflow_notification AS notification
@@ -332,15 +344,16 @@ func (s *Store) loadBellNews(ctx context.Context, userID int64, needsAction map[
 		var item BellNewsItem
 		var sequence int64
 		var batchKey string
+		var ownOutcome bool
 		var fileSourceID sql.NullInt64
 		if err := rows.Scan(&item.ID, &item.RunID, &item.Type, &sequence, &item.CreatedAt, &item.Unread, &item.Count, &batchKey,
-			&item.WorkflowCode, &item.Subject, &fileSourceID); err != nil {
+			&ownOutcome, &item.WorkflowCode, &item.Subject, &fileSourceID); err != nil {
 			return BellNews{}, err
 		}
-		news.Sequence = max(news.Sequence, sequence)
-		if needsAction[item.RunID] {
+		if ownOutcome && needsAction[item.RunID] {
 			continue
 		}
+		news.Sequence = max(news.Sequence, sequence)
 		item.FileSourceID = sqlutil.Int64(fileSourceID)
 		key := entryKey{batchKey, item.WorkflowCode, item.Type}
 		if at, found := position[key]; found && batchKey != "" {

@@ -685,6 +685,33 @@ test("mobile notification center reads its messages and settles entries in place
   await expect(page).toHaveURL(/\/discover$/);
 });
 
+test("notification center marks messages read once per opening while the server refuses it", async ({ page }) => {
+  const news = bellNewsFixture({ id: 2, type: "workflow_run", workflowCode: "database_backup", unread: true });
+  await mockWorkflows(page, undefined, () => ({ news }));
+  let requests = 0;
+  await page.route("**/api/notifications/read", async (route) => {
+    requests += 1;
+    await route.fulfill({ status: 500, json: { error: "Unavailable" } satisfies ApiErrorBody });
+  });
+  await page.goto("/workflows");
+
+  const unread = page.getByRole("button", { name: "Notifications, new messages", exact: true });
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  for (const opening of [1, 2]) {
+    const refused = page.waitForResponse("**/api/notifications/read");
+    await unread.click();
+    await refused;
+    await expect(panel.getByRole("region", { name: "Messages", exact: true })).toBeVisible();
+    // A repeated request would follow the refused one at once.
+    await page.waitForTimeout(300);
+    expect(requests).toBe(opening);
+    // Closed, the bell still says that there are messages to read.
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(unread).toBeVisible();
+  }
+});
+
 test("notification center keeps what it shows when a refresh or an action fails", async ({ page }) => {
   const failed = bellRunFixture({ id: 72, workflowCode: "database_backup", status: "failed" });
   await mockWorkflows(page, undefined, () => ({ needsAction: { total: 1, items: [failed] } }));

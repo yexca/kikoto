@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -238,8 +239,108 @@ func TestBellBringsBackAFailureItsRetryDidNotSettle(t *testing.T) {
 	}
 }
 
+// An account keeps its failure while another account's run of the same task,
+// which it is not shown, is queued or fails. Only a success settles it for
+// everyone. An operator, who sees both runs, has the latest alone.
+func TestBellKeepsAFailureAnotherAccountsRunDidNotSettle(t *testing.T) {
+	test := newBellTest(t)
+	listener, other, operator := test.user("listener"), test.user("other"), test.user("operator")
+	const code = "RJ00000001"
+	expect := func(when string, userID int64, operates bool, want ...int64) {
+		t.Helper()
+		got := []int64{}
+		for _, item := range test.bell(userID, operates).NeedsAction.Items {
+			got = append(got, item.RunIDs...)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: account %d needs to act on runs %v, want %v", when, userID, got, want)
+		}
+	}
+	first := test.queue(WithRequester(test.ctx, listener), "remote_work_fetch", "manual", code)
+	test.finish(first, "failed")
+	second := test.queue(WithRequester(test.ctx, other), "remote_work_fetch", "manual", code)
+	expect("while the other run is queued", listener, false, first)
+	expect("while the other run is queued", operator, true)
+	test.finish(second, "failed")
+	expect("after the other run failed", listener, false, first)
+	expect("after the other run failed", other, false, second)
+	expect("after the other run failed", operator, true, second)
+
+	// The account's own later failure stands for the first, also once ignored.
+	third := test.queue(WithRequester(test.ctx, listener), "remote_work_fetch", "manual", code)
+	test.finish(third, "failed")
+	expect("after its own second failure", listener, false, third)
+	ignored, err := test.store.DismissNotification(test.ctx, listener, test.bell(listener, false).NeedsAction.Items[0].NotificationID, true)
+	if test.must(err); !ignored {
+		t.Fatal("the failure was not ignored")
+	}
+	expect("after ignoring the latest failure", listener, false)
+
+	test.finish(test.queue(WithRequester(test.ctx, operator), "remote_work_fetch", "manual", code), "succeeded")
+	expect("after the operator's run succeeded", other, false)
+	expect("after the operator's run succeeded", operator, true)
+}
+
+// A failed run that only others may see does not take an earlier one of its
+// task off the lists of an account whose workflow access leaves it out.
+func TestAFailureTheViewerCannotSeeHidesNone(t *testing.T) {
+	test := newBellTest(t)
+	viewer, other := test.user("viewer"), test.user("other")
+	private := func(userID int64, status, finishedAt string) int64 {
+		t.Helper()
+		result, err := test.db.Exec(`INSERT INTO workflow_run (workflow_code, display_name, status, trigger_type, trigger_reason, input_json, finished_at)
+			VALUES ('example_custom', 'Example', ?, 'manual', 'custom_definition', json_object('example', 1, 'requested_by_user_id', ?), ?)`, status, userID, finishedAt)
+		test.must(err)
+		id, _ := result.LastInsertId()
+		return id
+	}
+	own := private(viewer, "failed", "2030-01-01 00:00:00")
+	private(other, "failed", "2030-01-02 00:00:00")
+	private(other, "queued", "")
+	if bell := test.bell(viewer, true); bell.NeedsAction.Total != 1 || bell.NeedsAction.Items[0].Run.ID != own {
+		t.Errorf("needs action = %+v", bell.NeedsAction)
+	}
+	page, err := test.store.ListRuns(test.ctx, ListRunsOptions{View: "attention", ViewerUserID: viewer})
+	if test.must(err); page.Total != 1 || page.ViewTotals.Attention != 1 || page.Dismissible != 1 || page.Runs[0].ID != own {
+		t.Errorf("runs that need attention = %+v", page)
+	}
+	if view, err := test.store.RunView(test.ctx, own, viewer, false); err != nil || view != "attention" {
+		t.Errorf("view of the run = %q, %v", view, err)
+	}
+	reviewed, err := test.store.ReviewRuns(test.ctx, ReviewOptions{ViewerUserID: viewer})
+	if test.must(err); reviewed.Reviewed != 1 || reviewed.Remaining != 0 {
+		t.Errorf("review = %+v", reviewed)
+	}
+}
+
+// The news a run brought is told beside the run's failure, so an account that
+// lists runs is not the only one to miss it, and clearing takes only what the
+// bell showed.
+func TestBellTellsTheNewsOfARunThatDidNotFinishEverything(t *testing.T) {
+	test := newBellTest(t)
+	listener := test.user("listener")
+	runID := test.queue(test.ctx, "creator_subscription_refresh", "schedule", "")
+	test.finish(runID, "partial")
+	test.inTx(func(tx *sql.Tx) error {
+		return InsertNotification(test.ctx, tx, NotificationSpec{
+			UserID: listener, RunID: runID, Type: "subscription_release", Status: "succeeded", WorkCode: "RJ00000001", Count: 3,
+		})
+	})
+	for operator, failures := range map[bool]int64{false: 0, true: 1} {
+		bell := test.bell(listener, operator)
+		if bell.NeedsAction.Total != failures || bell.News.Total != 1 || bell.News.Unread != 1 || bell.News.Items[0].Count != 3 {
+			t.Errorf("workflow access %v: needs action = %d, news = %+v; want %d and the release", operator, bell.NeedsAction.Total, bell.News, failures)
+		}
+	}
+	_, err := test.store.ClearNews(test.ctx, listener, test.bell(listener, true).News.Sequence)
+	test.must(err)
+	if bell := test.bell(listener, true); bell.NeedsAction.Total != 1 || bell.News.Total != 0 {
+		t.Errorf("bell after clearing the messages = %+v", bell)
+	}
+}
+
 // What waits for a decision stays on the bell while the task runs again, and is
-// no message meanwhile.
+// no message meanwhile, so nothing that marks the shown messages covers it.
 func TestBellKeepsProductsNotFoundWhileTheirSyncRunsAgain(t *testing.T) {
 	test := newBellTest(t)
 	operator := test.user("operator")
@@ -257,7 +358,7 @@ func TestBellKeepsProductsNotFoundWhileTheirSyncRunsAgain(t *testing.T) {
 		test.must(err)
 	}
 	test.queue(test.ctx, "metadata_sync", "schedule", "")
-	if bell := test.bell(operator, true); bell.NeedsAction.Total != 1 || bell.NeedsAction.Items[0].Run.ID != runID || bell.Running.Total != 1 || bell.News.Total != 0 {
+	if bell := test.bell(operator, true); bell.NeedsAction.Total != 1 || bell.NeedsAction.Items[0].Run.ID != runID || bell.Running.Total != 1 || bell.News.Total != 0 || bell.News.Sequence != 0 {
 		t.Fatalf("bell while the sync runs again = %+v", bell)
 	}
 }

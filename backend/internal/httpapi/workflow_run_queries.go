@@ -61,7 +61,7 @@ func (s *Server) getWorkflowRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	view, err := s.workflowStore.RunView(r.Context(), id, actor.ID)
+	view, err := s.workflowStore.RunView(r.Context(), id, actor.ID, canViewAllWorkflowRuns(actor))
 	if err != nil {
 		writeError(w, err)
 		return

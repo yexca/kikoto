@@ -40,7 +40,10 @@ const encounteredMetadataSQL = `EXISTS (SELECT 1 FROM metadata_sync_attempt_run 
 const pendingCandidateSQL = `EXISTS (SELECT 1 FROM workflow_candidate AS candidate
  WHERE candidate.workflow_run_id = run.id AND candidate.status NOT IN ('accepted', 'rejected', 'ignored', 'resolved'))`
 
-func attentionRunCondition(viewerUserID int64) string {
+// attentionRunCondition selects the runs that need the viewer's attention. seen
+// is the condition under which the viewer is shown the run aliased other; see
+// supersededRunSQL.
+func attentionRunCondition(viewerUserID int64, seen string) string {
 	// Reviews belong to the viewer, including when an administrator can see all runs.
 	reviewed := `EXISTS (SELECT 1 FROM workflow_run_review AS review WHERE review.workflow_run_id = run.id
    AND review.status = 'reviewed' AND review.user_id = ` + strconv.FormatInt(viewerUserID, 10) + `)`
@@ -53,19 +56,19 @@ func attentionRunCondition(viewerUserID int64) string {
 	return `(NOT (` + runningRunCondition + `) AND (` + pendingCandidateSQL + ` OR ` + pendingFailedMetadataSQL + ` > 0
 	   OR (` + pendingMetadataSQL + ` > 0 AND NOT ` + reviewed + `)
 	   OR (run.status IN ('failed', 'partial') AND NOT ` + reviewed + ` AND NOT ` + resolvedMetadata + `
-	     AND NOT ` + supersededRunSQL + `)))`
+	     AND NOT ` + supersededRunSQL(seen) + `)))`
 }
 
-func historyRunCondition(viewerUserID int64) string {
-	return `(NOT (` + runningRunCondition + `) AND NOT ` + attentionRunCondition(viewerUserID) + `)`
+func historyRunCondition(viewerUserID int64, seen string) string {
+	return `(NOT (` + runningRunCondition + `) AND NOT ` + attentionRunCondition(viewerUserID, seen) + `)`
 }
 
 // RunView names the view of ListRuns that holds a run for the viewer: running,
 // attention, or history. Every run is in exactly one of them.
-func (s *Store) RunView(ctx context.Context, id int64, viewerUserID int64) (string, error) {
+func (s *Store) RunView(ctx context.Context, id int64, viewerUserID int64, canViewAll bool) (string, error) {
 	var view string
 	err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN `+runningRunCondition+` THEN 'running'
-		WHEN `+attentionRunCondition(viewerUserID)+` THEN 'attention' ELSE 'history' END
+		WHEN `+attentionRunCondition(viewerUserID, visibleRunSQL("other", viewerUserID, canViewAll))+` THEN 'attention' ELSE 'history' END
 		FROM workflow_run AS run WHERE run.id = ?`, id).Scan(&view)
 	return view, err
 }

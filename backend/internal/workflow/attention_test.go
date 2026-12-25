@@ -52,7 +52,7 @@ func TestAttentionTracksMetadataRecoveryAndViewerReviews(t *testing.T) {
 		}
 		// A run says which list holds it, so a link to it can open that list.
 		for _, run := range result.Runs {
-			if held, err := store.RunView(ctx, run.ID, viewer); err != nil || held != view {
+			if held, err := store.RunView(ctx, run.ID, viewer, true); err != nil || held != view {
 				t.Fatalf("run %d of %s reports view %q: %v", run.ID, view, held, err)
 			}
 		}

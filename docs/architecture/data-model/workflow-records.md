@@ -163,8 +163,10 @@ with the same rule as the runs that need attention on the Workflows page, so it
 appears once whether the account follows the run or operates workflows. While a
 run that would settle it is queued or running and shown to the account, the
 bell lists that run alone, except when the failed run also holds candidates or
-metadata issues to settle; the Workflows page keeps the failure listed. An
-account that ignores it reviews the run (`workflow_run_review`), which takes it
-off both places for that account. The notification `message` column is only
-read for rows an earlier release wrote. Database cleanup can remove dismissed
-notifications.
+metadata issues to settle; the Workflows page keeps the failure listed. For an
+account without `workflows:run`, another account's later run of the task
+settles its failure only by success. News a run brought, such as new releases,
+is a message also while the run itself needs attention. An account that ignores
+it reviews the run (`workflow_run_review`), which takes it off both places for
+that account. The notification `message` column is only read for rows an
+earlier release wrote. Database cleanup can remove dismissed notifications.

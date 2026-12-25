@@ -4,9 +4,16 @@ import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
 
 import { resources } from "@/i18n/resources/all";
-import type { WorkflowNodeRun, WorkflowRun } from "@/lib/api";
+import type { WorkflowNodeRun, WorkflowRun, WorkflowRunDetail } from "@/lib/api";
 
-import { failureSettings, runFailureAdvice, runFailureReason, runStepName, splitFailedSteps } from "./runFailure";
+import {
+  canRetryRun,
+  failureSettings,
+  runFailureAdvice,
+  runFailureReason,
+  runStepName,
+  splitFailedSteps,
+} from "./runFailure";
 
 const i18n = createInstance();
 await i18n.init({ lng: "zh-Hans", fallbackLng: "en", resources });
@@ -38,6 +45,33 @@ describe("run failure reasons", () => {
     expect(settings("remote_work_fetch")).toBe("sources");
     expect(settings("dlsite_popular_collection")).toBe("proxy");
     expect(settings("creator_subscription_refresh")).toBeNull();
+  });
+});
+
+describe("retrying a run", () => {
+  const details = (overrides: Partial<WorkflowRunDetail>) =>
+    ({
+      ...run({ status: "failed", pendingCandidates: 0 }),
+      nodeRuns: [],
+      canManage: true,
+      ...overrides,
+    }) as WorkflowRunDetail;
+
+  it("is up to the server when it says whether the viewer can", () => {
+    expect(canRetryRun(details({ canRetry: true, workflowCode: "database_backup" }))).toBe(true);
+    expect(canRetryRun(details({ canRetry: false }))).toBe(false);
+  });
+
+  it("stays in the details of a run from a server before API level 2", () => {
+    expect(canRetryRun(details({}))).toBe(true);
+    expect(canRetryRun(details({ workflowCode: "metadata_sync" }))).toBe(true);
+    expect(canRetryRun(details({ status: "partial", pendingCandidates: 1 }))).toBe(true);
+    expect(canRetryRun(details({ status: "partial" }))).toBe(false);
+    expect(canRetryRun(details({ status: "succeeded" }))).toBe(false);
+    expect(canRetryRun(details({ workflowCode: "database_backup" }))).toBe(false);
+    expect(canRetryRun(details({ canManage: false }))).toBe(false);
+    // A list does not say whether the viewer may manage the run.
+    expect(canRetryRun(run({ status: "failed" }))).toBe(false);
   });
 });
 

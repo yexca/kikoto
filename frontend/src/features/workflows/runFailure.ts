@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import type { WorkflowNodeRun, WorkflowRun } from "@/lib/api";
+import type { WorkflowNodeRun, WorkflowRun, WorkflowRunDetail } from "@/lib/api";
 
 /**
  * Why a run failed or did not finish everything, in one sentence. Empty when
@@ -16,9 +16,35 @@ export function runFailureAdvice(run: WorkflowRun, t: TFunction): string {
   return run.failureCode ? t(`runFailure.advice.${run.failureCode}`, { defaultValue: "" }) : "";
 }
 
-/** Whether the viewer can retry the run. The server decides it, by the same checks a retry makes. */
-export function canRetryRun(run: WorkflowRun): boolean {
-  return run.canRetry === true;
+/** Workflows whose failed runs a server before API level 2 retries. */
+const retryableBeforeLevel2 = new Set([
+  "local_library_scan",
+  "local_media_index",
+  "metadata_sync",
+  "remote_work_fetch",
+  "media_cache",
+  "media_cache_cleanup",
+  "media_location_cleanup",
+  "media_cleanup_forget_work",
+  "work_folder_edit",
+  "local_media_delete",
+  "local_location_cleanup",
+  "source_presence_check",
+]);
+
+/**
+ * Whether the viewer can retry the run. The server decides it, by the same
+ * checks a retry makes. A server before API level 2 does not say, so there the
+ * workflow decides, and only in the run's details, which carry whether the
+ * viewer may manage the run.
+ */
+export function canRetryRun(run: WorkflowRun | WorkflowRunDetail): boolean {
+  if (run.canRetry !== undefined) return run.canRetry;
+  if (!("nodeRuns" in run) || run.canManage === false || !retryableBeforeLevel2.has(run.workflowCode)) return false;
+  return (
+    run.status === "failed" ||
+    (run.status === "partial" && run.workflowCode === "remote_work_fetch" && run.pendingCandidates > 0)
+  );
 }
 
 /** The run that a retry started; null when the retry continues the same run. */

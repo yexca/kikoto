@@ -60,12 +60,14 @@ function publishReachability(next: Partial<ServerReachability>) {
 /**
  * Whether Kikoto itself answers. Any JSON answer counts, an error included; a
  * gateway's own error page or a sign-in page in front of the server does not.
+ * It carries the credentials of every other request, which a proxy that asks
+ * for a sign-in needs to let it through.
  */
 async function serverAnswers() {
   try {
     const response = await fetch(PROBE_PATH, {
       cache: "no-store",
-      credentials: "omit",
+      credentials: "include",
       redirect: "error",
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
@@ -83,6 +85,15 @@ function wait(ms: number) {
   });
 }
 
+function markOnline() {
+  failures = 0;
+  publishReachability({
+    status: "online",
+    retrying: false,
+    returns: state.status === "unreachable" ? state.returns + 1 : state.returns,
+  });
+}
+
 async function check() {
   globalThis.clearTimeout(timer);
   const current = ++round;
@@ -97,12 +108,7 @@ async function check() {
   }
   if (current !== round) return;
   if (answers) {
-    failures = 0;
-    publishReachability({
-      status: "online",
-      retrying: false,
-      returns: state.status === "unreachable" ? state.returns + 1 : state.returns,
-    });
+    markOnline();
     return;
   }
   publishReachability({ status: "unreachable", retrying: false });
@@ -115,6 +121,14 @@ export function reportUnansweredRequest() {
   if (isNativeApp() || state.status !== "online") return;
   publishReachability({ status: "checking" });
   void check();
+}
+
+/** Reports an answer that Kikoto itself gave to a request, which ends a check or an outage at once. */
+export function reportAnsweredRequest() {
+  if (state.status === "online") return;
+  round += 1;
+  globalThis.clearTimeout(timer);
+  markOnline();
 }
 
 /** Asks an unreachable server again now instead of at the next automatic attempt. */

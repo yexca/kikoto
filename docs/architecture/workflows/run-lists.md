@@ -141,13 +141,15 @@ say what it was for, such as one without recorded input, is a task of its own.
 Every database backup is one task, whether the schedule or an account started
 it. A failure leaves Needs attention once a later run of its task ended,
 whatever its result, so repeated failures show only the latest and a success
-removes them all. A run that covers only what changed or is missing is another
-task than the complete run of its target: an incremental scan, index, or
-catalog refresh, or a metadata sync of missing works. A later complete run that
-succeeds removes its failures as well, while one that fails does not, and an
-incremental success never removes the failure of a complete run. A cancelled
-run says nothing about its task. `failureCount` counts how many times in a row
-the task has failed up to that run, and is 0 for a run that did not fail.
+removes them all. A later failure that the viewer is not shown, such as one of
+another account's private workflow, hides none of theirs. A run that covers
+only what changed or is missing is another task than the complete run of its
+target: an incremental scan, index, or catalog refresh, or a metadata sync of
+missing works. A later complete run that succeeds removes its failures as well,
+while one that fails does not, and an incremental success never removes the
+failure of a complete run. A cancelled run says nothing about its task.
+`failureCount` counts how many times in a row the task has failed up to that
+run, and is 0 for a run that did not fail.
 
 A later run never hides an unresolved candidate or a pending metadata issue.
 A dedicated metadata-sync failure with recorded issue outcomes leaves
@@ -167,12 +169,13 @@ others, and answers with how many it dismissed and what remains. The list's
 Each row states why the run waits: the candidates to review, the metadata
 issues, or the failure reason, with the number of consecutive failures. It
 offers **Retry** where the run's `canRetry` is set, which the server decides by
-the checks the retry endpoint makes, **Ignore** where a dismissal can end it,
-and **Open metadata issues**. A retry that starts a new run leaves the row in
-place, naming that run, until it ends. The failure is settled by how that run
-ends, as by any other run of the task: it stays when the retry is cancelled, or
-when the retry joined a run that was already queued and covers less. Demo keeps
-these actions read-only.
+the checks the retry endpoint makes (for a server before API level 2, which
+does not say, the run details decide by workflow and status), **Ignore** where
+a dismissal can end it, and **Open metadata issues**. A retry that starts a new
+run leaves the row in place, naming that run, until it ends. The failure is
+settled by how that run ends, as by any other run of the task: it stays when
+the retry is cancelled, or when the retry joined a run that was already queued
+and covers less. Demo keeps these actions read-only.
 
 ## Run Details
 

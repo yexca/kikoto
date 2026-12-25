@@ -48,6 +48,9 @@ export function NotificationCenter({
   // The newest message this session has seen. A read-only server keeps no read
   // state, so the dot goes by this alone there.
   const [readThrough, setReadThrough] = useState(0);
+  // The server did not record what an opening showed. The next one marks it
+  // again; trying within the same opening would repeat a failing request.
+  const [unrecorded, setUnrecorded] = useState(false);
   // Messages that were unread when this opening of the panel showed them.
   const [highlighted, setHighlighted] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState<Record<string, EntryAction | "dismiss" | "clear">>({});
@@ -76,19 +79,26 @@ export function NotificationCenter({
     if (open) void refresh();
   }, [open, refresh]);
 
-  const hasUnread = news.unread > 0 && news.sequence > readThrough;
+  const hasUnread = news.unread > 0 && (news.sequence > readThrough || (unrecorded && !open));
   useEffect(() => {
     if (!open || !hasUnread) return;
     const unread = news.items.filter((item) => item.unread).map((item) => item.id);
     setHighlighted((shown) => new Set([...shown, ...unread]));
     setReadThrough(news.sequence);
-    // Messages left unread by a failed request are marked at the next opening.
-    if (!readOnly) void api.markNotificationsRead(news.sequence).catch(() => setReadThrough(0));
+    if (readOnly) return;
+    void api.markNotificationsRead(news.sequence).then(
+      () => setUnrecorded(false),
+      () => setUnrecorded(true),
+    );
   }, [open, hasUnread, news, readOnly]);
 
   const openChange = (next: boolean) => {
     setOpen(next);
-    if (next) return;
+    if (next) {
+      if (unrecorded) setReadThrough(0);
+      setUnrecorded(false);
+      return;
+    }
     setHighlighted(new Set());
     setErrors({});
   };

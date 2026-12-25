@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/storage"
 )
@@ -30,8 +29,8 @@ type ReviewResult struct {
 // dismissibleRunCondition selects the runs that need the viewer's attention
 // and that their review ends: neither a pending candidate nor a retryable
 // metadata failure is dismissed.
-func dismissibleRunCondition(viewerUserID int64) string {
-	return `(` + attentionRunCondition(viewerUserID) + ` AND NOT ` + pendingCandidateSQL + ` AND ` + pendingFailedMetadataSQL + ` = 0)`
+func dismissibleRunCondition(viewerUserID int64, seen string) string {
+	return `(` + attentionRunCondition(viewerUserID, seen) + ` AND NOT ` + pendingCandidateSQL + ` AND ` + pendingFailedMetadataSQL + ` = 0)`
 }
 
 // ReviewRuns marks the chosen runs reviewed for the viewer. Runs that cannot
@@ -43,17 +42,17 @@ func (s *Store) ReviewRuns(ctx context.Context, options ReviewOptions) (ReviewRe
 		return ReviewResult{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	visible, args := appendRunVisibility([]string{"1 = 1"}, nil, options.ViewerUserID, options.CanViewAll)
-	from := " FROM workflow_run AS run WHERE " + strings.Join(visible, " AND ")
-	chosen, chosenArgs := "", args
+	from := " FROM workflow_run AS run WHERE " + visibleRunSQL("run", options.ViewerUserID, options.CanViewAll)
+	seen := visibleRunSQL("other", options.ViewerUserID, options.CanViewAll)
+	chosen, chosenArgs := "", []any{}
 	if options.RunIDs != nil {
 		ids, err := json.Marshal(options.RunIDs)
 		if err != nil {
 			return ReviewResult{}, err
 		}
-		chosen, chosenArgs = " AND run.id IN (SELECT value FROM json_each(?))", append(append([]any{}, args...), string(ids))
+		chosen, chosenArgs = " AND run.id IN (SELECT value FROM json_each(?))", append(chosenArgs, string(ids))
 	}
-	runIDs, err := queryRunIDs(ctx, tx, "SELECT run.id"+from+chosen+" AND "+dismissibleRunCondition(options.ViewerUserID), chosenArgs)
+	runIDs, err := queryRunIDs(ctx, tx, "SELECT run.id"+from+chosen+" AND "+dismissibleRunCondition(options.ViewerUserID, seen), chosenArgs)
 	if err != nil {
 		return ReviewResult{}, err
 	}
@@ -65,7 +64,7 @@ func (s *Store) ReviewRuns(ctx context.Context, options ReviewOptions) (ReviewRe
 	result := ReviewResult{Reviewed: int64(len(runIDs))}
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*), COALESCE(SUM(`+pendingCandidateSQL+`), 0), COALESCE(SUM(`+pendingFailedMetadataSQL+` > 0), 0)`+
-		from+" AND "+attentionRunCondition(options.ViewerUserID), args...).
+		from+" AND "+attentionRunCondition(options.ViewerUserID, seen)).
 		Scan(&result.Remaining, &result.RemainingCandidates, &result.RemainingMetadata); err != nil {
 		return ReviewResult{}, err
 	}

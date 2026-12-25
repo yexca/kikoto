@@ -9,7 +9,7 @@ import { recordApiError } from "@/lib/mobileDiagnostics";
 import { nativeAssetURL } from "@/lib/nativeAssetTransport";
 import { assertServerRequestsAllowed, isOfflineURL, manualOfflineOn } from "@/lib/offlineSwitch";
 import { getStoredServerURL, getStoredSessionToken, isNativeApp } from "@/lib/serverConfig";
-import { reportUnansweredRequest } from "@/lib/serverReachability";
+import { reportAnsweredRequest, reportUnansweredRequest } from "@/lib/serverReachability";
 
 const BUILD_API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -166,7 +166,10 @@ export function completeResponse(response: Response) {
 export async function readApiJSON<T>(response: Response): Promise<T> {
   try {
     assertResponseCurrent(response);
-    return (await response.json()) as T;
+    const payload = (await response.json()) as T;
+    // JSON is Kikoto's own answer; a page that a gateway serves in its place fails to parse.
+    reportAnsweredRequest();
+    return payload;
   } catch (error) {
     // The connection dropped while the body was still arriving.
     if (error instanceof TypeError) throw unansweredRequest(error);
