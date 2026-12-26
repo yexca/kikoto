@@ -344,6 +344,7 @@ func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries
 	endpoint := fmt.Sprintf("%s%s/per_page/%d", series.URL, makerLanguageOptionsPath(languages), makerSeriesPageSize)
 	codes := []string{}
 	seen := map[string]bool{}
+	listsNone := false
 	for page := 1; page <= makerSeriesMaxPages; page++ {
 		if err := waitMakerCatalogDelay(ctx, delay); err != nil {
 			return nil, err
@@ -352,13 +353,14 @@ func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries
 		if page > 1 {
 			pageURL = fmt.Sprintf("%s/page/%d", endpoint, page)
 		}
-		pageCodes, err := c.fetchMakerSeriesPage(ctx, series.TitleID, pageURL)
+		pageCodes, statesNone, err := c.fetchMakerSeriesPage(ctx, series.TitleID, pageURL)
 		if err != nil {
 			if page > 1 && isMissingPage(err) {
 				break
 			}
 			return nil, err
 		}
+		listsNone = listsNone || statesNone
 		added := 0
 		for _, code := range pageCodes {
 			if !seen[code] {
@@ -373,32 +375,37 @@ func (c *Client) fetchMakerSeriesCatalog(ctx context.Context, series MakerSeries
 			break
 		}
 	}
-	if len(codes) == 0 && series.WorkCount > 0 {
+	// A page that names no work and does not say so is one this parser cannot
+	// read. One that says so is DLsite's answer, whatever the profile counts.
+	if len(codes) == 0 && series.WorkCount > 0 && !listsNone {
 		return nil, fmt.Errorf("dlsite series %s declares %d works but its page lists none", series.TitleID, series.WorkCount)
 	}
 	return codes, nil
 }
 
-func (c *Client) fetchMakerSeriesPage(ctx context.Context, titleID string, endpoint string) ([]string, error) {
+// fetchMakerSeriesPage returns the works a series page lists, and whether the
+// page states that no work matches.
+func (c *Client) fetchMakerSeriesPage(ctx context.Context, titleID string, endpoint string) ([]string, bool, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	request.Header.Set("Accept", "text/html")
 	request.Header.Set("User-Agent", c.userAgent)
 	response, err := c.httpClient.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, HTTPStatusError{Operation: "dlsite series " + titleID, Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
+		return nil, false, HTTPStatusError{Operation: "dlsite series " + titleID, Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return parseWorkCodes(string(body)), nil
+	rawHTML := string(body)
+	return parseWorkCodes(rawHTML), noWorksPattern.MatchString(rawHTML), nil
 }
 
 func makerProfileURLs(baseURL string, site string, makerID string, page int, languages []string) []string {

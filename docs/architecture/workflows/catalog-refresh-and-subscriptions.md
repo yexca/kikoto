@@ -42,13 +42,14 @@ redirects a later page to the maker's first page. The circle takes the name
 its profile shows, not the page title, which adds the name's reading.
 
 Every pull also reads each series the circle's profile lists, page by page,
-waiting the request delay before each request. A series that fails, or that
-lists no work although the profile declares some, keeps its stored works, and
-the run is partial and names it; once DLsite refuses or rate-limits a series
-request, the remaining series count as failed without a request. A series'
-works are the ones DLsite lists plus those a manual override assigns to it. A
-full pull removes a series the profile does not list unless an override still
-assigns works to it.
+waiting the request delay before each request. A series that fails keeps its
+stored works, and the run is partial and names it; once DLsite refuses or
+rate-limits a series request, the remaining series count as failed without a
+request. A page that lists no work although the profile declares some is a
+failure too, unless the page itself states that no work matches: DLsite then
+lists none, and the series is read as empty. A series' works are the ones
+DLsite lists plus those a manual override assigns to it. A full pull removes a
+series the profile does not list unless an override still assigns works to it.
 
 Reading a circle, changing its per-user state, and a detail refresh never
 create one. An unknown maker id returns `404` with `circle_not_in_database`;

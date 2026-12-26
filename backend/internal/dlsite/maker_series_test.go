@@ -46,6 +46,10 @@ func makerSeriesClient(declared []int, page func(titleID string, page int) (int,
 	})})
 }
 
+// seriesNoWorks is what a series page shows in place of its works when none
+// matches, as for a series DLsite no longer lists.
+const seriesNoWorks = `<div id="search_result_list" class="loading_display_open"><div class="work_not_found"><p class="lead">No work matches</p><div class="work_not_found_guide"></div></div></div>`
+
 func seriesWorkList(numbers ...int) string {
 	body := `<div id="search_result_list" class="loading_display_open"><ul class="n_worklist">`
 	for _, number := range numbers {
@@ -56,13 +60,15 @@ func seriesWorkList(numbers ...int) string {
 
 func TestMakerCatalogReadsEveryPageOfASeries(t *testing.T) {
 	requests := map[string]int{}
-	client := makerSeriesClient([]int{3, 3, 3, 3, 0}, func(titleID string, page int) (int, string) {
+	client := makerSeriesClient([]int{3, 3, 3, 3, 0, 3}, func(titleID string, page int) (int, string) {
 		requests[titleID]++
 		switch {
 		case titleID == "SRI0000000003":
 			return http.StatusOK, seriesLoadingPlaceholder + seriesWorkList()
 		case titleID == "SRI0000000005":
 			return http.StatusOK, seriesLoadingPlaceholder
+		case titleID == "SRI0000000006":
+			return http.StatusOK, seriesLoadingPlaceholder + seriesNoWorks
 		case page == 1:
 			return http.StatusOK, seriesLoadingPlaceholder + seriesWorkList(1, 2)
 		case titleID == "SRI0000000001":
@@ -88,6 +94,7 @@ func TestMakerCatalogReadsEveryPageOfASeries(t *testing.T) {
 		{"declares works but lists none", nil, true, 1},
 		{"drops the pages before a failed one", nil, true, 2},
 		{"declares and lists none", []string{}, false, 1},
+		{"declares works but states there are none", []string{}, false, 1},
 	} {
 		t.Run(want.name, func(t *testing.T) {
 			got := profile.Series[index]
