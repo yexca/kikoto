@@ -9,6 +9,7 @@ import type {
   LocalMediaIndexResult,
   LocalScanResult,
   MaintenanceWorkPage,
+  NotificationSummary,
   UserPreferences,
   WorkflowCandidate,
   WorkflowDefinition,
@@ -789,6 +790,43 @@ test("notification center ignores one failure or every one that can be ignored",
   await expect(section.getByRole("button", { name: /^Ignore/ })).toHaveCount(0);
   await expect(section.getByText("2 to review")).toBeVisible();
   expect(requests).toEqual([{ runIds: [72, 71] }, {}]);
+});
+
+test("notification center ignores a failure of a server that takes one run at a time", async ({ page }) => {
+  let runs = [
+    workflowRunFixture({ id: 72, workflowCode: "remote_work_fetch", subject: "RJ00000097", status: "failed" }),
+    workflowRunFixture({ id: 70, workflowCode: "database_backup", status: "failed" }),
+  ];
+  await mockWorkflows(page);
+  // Before API level 2 the summary has no sections and runs are reviewed by their id alone.
+  await page.route("**/api/notifications/summary**", (route) =>
+    route.fulfill({
+      json: {
+        unreadCount: runs.length,
+        notifications: null,
+        attention: { total: runs.length, runs, running: 0, runningRun: null },
+      } satisfies NotificationSummary,
+    }),
+  );
+  await page.route("**/api/workflow-runs/review", (route) =>
+    route.fulfill({ status: 405, body: "Method Not Allowed" }),
+  );
+  await page.route("**/api/workflow-runs/72/review", async (route) => {
+    const [reviewed, ...left] = runs;
+    runs = left;
+    await route.fulfill({ json: reviewed satisfies ApiResponse<"reviewWorkflowRun"> });
+  });
+  await page.goto("/workflows");
+  await page.getByRole("button", { name: "Notifications, 2 need attention", exact: true }).click();
+  const section = page
+    .getByRole("dialog", { name: "Notifications" })
+    .getByRole("region", { name: "Needs attention", exact: true });
+  await expect(section.getByRole("button", { name: "Ignore: Database backup failed", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Ignore all", exact: true })).toHaveCount(0);
+
+  await section.getByRole("button", { name: "Ignore: Fetch of RJ00000097 failed", exact: true }).click();
+  await expect(section.getByRole("button", { name: /^Fetch of RJ00000097 failed/ })).toHaveCount(0);
+  await expect(section.getByRole("alert")).toHaveCount(0);
 });
 
 /** An operation's card on the Workflows page. */

@@ -8,13 +8,19 @@ const workflowCodes: Record<string, string> = {
   subscription_release: "creator_subscription_refresh",
 };
 
+/** The bell of a server, with what that server can do about it. */
+export type PanelBell = Bell & {
+  /** The server ignores several runs in one request; an older one takes them one at a time. */
+  ignoresTogether: boolean;
+};
+
 /**
  * What the panel shows. A server before API level 2 sends no sections, so they
  * are read from its flat lists: it keeps no read state, and its failures are
  * runs for an account that lists those and notifications for one that does not.
  */
-export function bellOf(summary: NotificationSummary): Bell {
-  if (summary.bell) return summary.bell;
+export function bellOf(summary: NotificationSummary): PanelBell {
+  if (summary.bell) return { ...summary.bell, ignoresTogether: true };
   const listed = summary.notifications?.notifications ?? [];
   const failures = summary.attention ? summary.attention.runs.map(singleRun) : listed.filter(isFailed).map(failedRun);
   const running = summary.attention?.runningRun ? [singleRun(summary.attention.runningRun)] : [];
@@ -23,6 +29,7 @@ export function bellOf(summary: NotificationSummary): Bell {
     needsAction: { total: summary.attention?.total ?? failures.length, items: failures },
     running: { total: summary.attention?.running ?? 0, items: running },
     news: { total: news.length, unread: 0, sequence: 0, items: news.map(readNews) },
+    ignoresTogether: false,
   };
 }
 

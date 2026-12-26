@@ -96,7 +96,8 @@ writes every title from the workflow code, the subject, and the count
 (`app/header/notificationText`) and never shows a server message or a run
 number. The summary's other fields, `unreadCount`, `notifications`, and
 `attention`, serve clients before API level 2, and `app/header/bellModel` reads
-them in turn from a server before that level.
+them in turn from a server before that level. Such a server ignores one run per
+request, so its panel has no **Ignore all**.
 `POST /api/notifications/read` and `POST /api/notifications/clear-succeeded`
 take the `through` sequence the panel has shown, so neither touches a message
 that arrives meanwhile.

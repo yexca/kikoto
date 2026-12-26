@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, Bell as BellIcon, Inbox, Loader2 } from "lucide-react";
 
-import { bellOf, canIgnoreRun } from "@/app/header/bellModel";
+import { bellOf, canIgnoreRun, type PanelBell } from "@/app/header/bellModel";
 import { HeaderPopover, PopoverHeader, trayButtonClass } from "@/app/header/HeaderPopover";
 import { NeedsActionEntry, NewsEntry, RunningEntry, type EntryAction } from "@/app/header/NotificationEntries";
 import { needsActionPath, newsPath, runningPath } from "@/app/header/notificationLinks";
@@ -11,15 +11,16 @@ import { useBellUpdates } from "@/app/header/useBellUpdates";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { api, type Bell, type BellNewsItem, type BellRun, type CurrentUser } from "@/lib/api";
+import { api, type BellNewsItem, type BellRun, type CurrentUser } from "@/lib/api";
 import { failureReason } from "@/lib/failure";
 import { cn } from "@/lib/tailwindClassNames";
 import { workflowsPath } from "@/lib/workflowLinks";
 
-const emptyBell: Bell = {
+const emptyBell: PanelBell = {
   needsAction: { total: 0, items: [] },
   running: { total: 0, items: [] },
   news: { total: 0, unread: 0, sequence: 0, items: [] },
+  ignoresTogether: false,
 };
 
 /**
@@ -43,7 +44,7 @@ export function NotificationCenter({
   const { t } = useTranslation();
   const canViewWorkflows = canView("workflows:run");
   const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState<Bell | null>(null);
+  const [loaded, setLoaded] = useState<PanelBell | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   // The newest message this session has seen. A read-only server keeps no read
   // state, so the dot goes by this alone there.
@@ -57,7 +58,7 @@ export function NotificationCenter({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const bell = loaded ?? emptyBell;
-  const { needsAction, running, news } = bell;
+  const { needsAction, running, news, ignoresTogether } = bell;
 
   // Stable so the update effects re-subscribe only when their inputs change.
   // A failed refresh keeps what is shown until the next one.
@@ -139,11 +140,12 @@ export function NotificationCenter({
         await api.dismissNotification(entry.notificationId, true);
         return;
       }
-      if (action === "ignore") {
+      if (action === "ignore" && ignoresTogether) {
         await api.reviewWorkflowRuns(entry.runIds);
         return;
       }
-      for (const runId of entry.runIds) await api.retryWorkflowRun(runId);
+      const settle = action === "ignore" ? api.reviewWorkflowRun : api.retryWorkflowRun;
+      for (const runId of entry.runIds) await settle(runId);
     });
   };
 
@@ -213,6 +215,7 @@ export function NotificationCenter({
               error={errors.needsAction}
               action={
                 canViewWorkflows &&
+                ignoresTogether &&
                 needsAction.total > 1 &&
                 needsAction.items.some((entry) => canIgnoreRun(entry.run)) && (
                   <SectionAction
