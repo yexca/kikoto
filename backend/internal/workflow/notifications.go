@@ -18,9 +18,12 @@ const followedNotificationTypesSQL = `('remote_fetch', 'remote_track', 'metadata
 
 // nextNotificationSequenceSQL is the next message number of the account that
 // userColumn names. Writers are serialized, so a reader that has seen a number
-// has seen every message up to it.
+// has seen every message up to it. Database cleanup and a deleted run take
+// rows with their numbers away, so a number is at least the current time in
+// milliseconds: a client that saw the deleted message must not take the next
+// one for it.
 func nextNotificationSequenceSQL(userColumn string) string {
-	return `(SELECT COALESCE(MAX(numbered.sequence), 0) + 1 FROM workflow_notification AS numbered WHERE numbered.user_id = ` + userColumn + `)`
+	return `(SELECT MAX(COALESCE(MAX(numbered.sequence), 0) + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) FROM workflow_notification AS numbered WHERE numbered.user_id = ` + userColumn + `)`
 }
 
 // unfinishedBatchSQL holds a message back while the request behind it still

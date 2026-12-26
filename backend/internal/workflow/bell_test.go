@@ -464,3 +464,26 @@ func TestBellReadAndClearStopAtWhatWasShown(t *testing.T) {
 		t.Fatalf("news after clearing = %+v", news)
 	}
 }
+
+// A page that saw a message compares numbers with it, so deleting that message
+// never gives its number, or a lower one, to a message the page has not shown.
+func TestBellNumbersANewMessageAboveADeletedOne(t *testing.T) {
+	test := newBellTest(t)
+	listener := test.user("listener")
+	asked := WithRequester(test.ctx, listener)
+	for range 3 {
+		test.finish(test.queue(asked, "database_backup", "manual", ""), "succeeded")
+	}
+	seen := test.bell(listener, false).News.Sequence
+	_, err := test.store.ClearNews(test.ctx, listener, 0)
+	test.must(err)
+	_, err = test.db.Exec("DELETE FROM workflow_notification WHERE dismissed_at IS NOT NULL")
+	test.must(err)
+
+	test.finish(test.queue(asked, "remote_work_fetch", "manual", "RJ00000001"), "succeeded")
+	_, err = test.store.MarkNotificationsRead(test.ctx, listener, seen)
+	test.must(err)
+	if news := test.bell(listener, false).News; news.Unread != 1 || news.Sequence <= seen {
+		t.Fatalf("news after a cleanup = %+v, want a message above %d", news, seen)
+	}
+}

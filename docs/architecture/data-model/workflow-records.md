@@ -152,8 +152,10 @@ and undismissed for everyone, and it removes the reviews of the run's earlier
 failure. A retry that queues a new run hands over the followers and leaves the
 failed run as it is, for a later run of the task to settle.
 
-`sequence` numbers an account's messages in the order they arrive, `read_at`
-is when the account saw one, and `dismissed_at` when it closed one. `batch_key`
+`sequence` numbers an account's messages in the order they arrive. A number is
+the previous one plus one or the current time in milliseconds, whichever is
+higher, so a message that is deleted never passes its number on. `read_at` is
+when the account saw one, and `dismissed_at` when it closed one. `batch_key`
 is shared by the runs of one request. The bell (`workflow.LoadBell`) folds the
 runs of one workflow in one batch into one entry, and holds back the batch's
 message until each of its runs has ended.

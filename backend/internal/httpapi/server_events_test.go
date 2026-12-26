@@ -133,7 +133,11 @@ func TestServerEventsStreamSendsTheBellVersionWhenItChanges(t *testing.T) {
 		t.Fatalf("a new notification sent %q after %q", second, first)
 	}
 	// Another device of the account learns that it was read.
-	if _, err := server.workflowStore.MarkNotificationsRead(context.Background(), userID, 1); err != nil {
+	bell, err := server.workflowStore.LoadBell(context.Background(), workflow.BellViewer{UserID: userID, CanNotify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.workflowStore.MarkNotificationsRead(context.Background(), userID, bell.News.Sequence); err != nil {
 		t.Fatal(err)
 	}
 	if third, ok := next(5 * time.Second); !ok || third == second {
