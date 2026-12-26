@@ -13,6 +13,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/llm"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // translationAddNamedFile adds a file with a translatable name beside the
@@ -62,7 +63,8 @@ func resendTranslationItemsAs(t *testing.T, server *Server, actor currentUser, i
 	t.Helper()
 	body, _ := json.Marshal(translationReviewRequest{IDs: ids})
 	request := httptest.NewRequest(http.MethodPost, "/api/translation/items/resend", strings.NewReader(string(body)))
-	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, actor))
+	ctx := workflow.WithRequester(request.Context(), actor.ID)
+	request = request.WithContext(context.WithValue(ctx, currentUserKey, actor))
 	response := httptest.NewRecorder()
 	server.resendTranslationItems(response, request)
 	if response.Code != http.StatusOK {

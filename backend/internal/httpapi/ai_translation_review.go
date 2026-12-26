@@ -710,26 +710,29 @@ func requeueTranslationItemTx(ctx context.Context, tx *sql.Tx, item translationI
 }
 
 // requeueAITranslationJobTx queues a run's job again after its items were
-// queued, whatever the job ended with.
+// queued, whatever the job ended with. The requester follows the run once it
+// is queued: before that it would be told the outcome the resend replaces.
 func requeueAITranslationJobTx(ctx context.Context, tx *sql.Tx, runID int64) error {
-	if err := workflow.FollowRequestedRun(ctx, tx, runID); err != nil {
-		return err
-	}
 	result, err := tx.ExecContext(ctx, `UPDATE workflow_job SET status = 'queued', available_at = NULL, error_message = '', locked_by = '', locked_at = NULL, heartbeat_at = NULL, updated_at = CURRENT_TIMESTAMP
 		WHERE workflow_run_id = ? AND worker_type = ? AND status IN ('succeeded', 'failed', 'cancelled')`, runID, aiTranslationWorkerType)
 	if err != nil {
 		return err
 	}
-	if count, err := result.RowsAffected(); err != nil || count == 0 {
-		// A job that is queued or running picks the items up itself.
+	count, err := result.RowsAffected()
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = 'queued', error_message = '', finished_at = NULL WHERE workflow_run_id = ?", runID); err != nil {
-		return err
+	// A job that is queued or running picks the items up itself.
+	if count > 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE workflow_node_run SET status = 'queued', error_message = '', finished_at = NULL WHERE workflow_run_id = ?", runID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_run SET status = 'queued', finished_at = NULL,
+			summary_json = json_set(COALESCE(NULLIF(summary_json, ''), '{}'), '$.retry_reason', 'Translation items resent') WHERE id = ?`, runID); err != nil {
+			return err
+		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE workflow_run SET status = 'queued', finished_at = NULL,
-		summary_json = json_set(COALESCE(NULLIF(summary_json, ''), '{}'), '$.retry_reason', 'Translation items resent') WHERE id = ?`, runID)
-	return err
+	return workflow.FollowRequestedRun(ctx, tx, runID)
 }
 
 // retryAITranslationRun queues the run's failed items again, the retry

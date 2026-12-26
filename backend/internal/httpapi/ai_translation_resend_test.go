@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/workflow"
 )
 
 // A resend accepted while a later language is in flight must still run, and
@@ -113,6 +114,63 @@ func TestAITranslationResendWhileAnotherLanguageRuns(t *testing.T) {
 				t.Fatalf("ready=%d requests=%d completed result=%q", ready, calls.Load(), laterResult)
 			}
 		})
+	}
+}
+
+// Someone who resends the failed items of several runs hears once, when the
+// last of them ends, also when the runs were another account's.
+func TestAITranslationResendReportsEveryRunAsOneMessage(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) <= 2 {
+			http.Error(w, "Synthetic rejection", http.StatusUnprocessableEntity)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"title\":\"Example translated title\"}"}}]}`))
+	}))
+	t.Cleanup(upstream.Close)
+	f := newManualOverrideFixture(t, config.Config{})
+	disableAutoAccept(t, f.db)
+	if _, err := f.db.Exec("UPDATE work SET age_rating = 'general' WHERE id = ?", f.workID); err != nil {
+		t.Fatal(err)
+	}
+	created, err := f.db.Exec("INSERT INTO user_account (username, display_name, role) VALUES ('second-reviewer', 'Example Reviewer', 'admin')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewerID, _ := created.LastInsertId()
+	provider := llmTestProvider(t, f, upstream.URL, "external", "safe")
+	ctx := context.Background()
+	for _, language := range []string{"en-us", "ko-kr"} {
+		if _, err := f.server.submitAITranslation(workflow.WithRequester(ctx, f.userID), translationActor(t, f.server, f.userID), f.workID, aiTranslationRequest{
+			Languages: []string{language}, Categories: []string{"title"}, ProviderID: provider.ID,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.server.runNextQueuedWorkflowJob(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var first, second int64
+	if err := f.db.QueryRow("SELECT MIN(id), MAX(id) FROM translation_item WHERE state = 'failed'").Scan(&first, &second); err != nil || first == second {
+		t.Fatalf("failed items = %d and %d, %v; want one in each run", first, second, err)
+	}
+	resendTranslationItemsAs(t, f.server, translationActor(t, f.server, reviewerID), first, second)
+
+	for ended, want := range []struct{ messages, runs int64 }{{0, 0}, {0, 0}, {1, 2}} {
+		if ended > 0 {
+			if err := f.server.runNextQueuedWorkflowJob(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		bell, err := f.server.workflowStore.LoadBell(ctx, workflow.BellViewer{UserID: reviewerID, CanNotify: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bell.News.Total != want.messages || (want.messages > 0 && bell.News.Items[0].Count != want.runs) {
+			t.Fatalf("messages after %d of 2 runs = %+v, want %+v", ended, bell.News, want)
+		}
 	}
 }
 
