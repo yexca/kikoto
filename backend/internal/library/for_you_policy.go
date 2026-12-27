@@ -3,6 +3,7 @@ package library
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"time"
 )
@@ -17,6 +18,10 @@ const ForYouAlgorithmVersion = "for-you-v1"
 
 // ForYouDrawSize is how many works one column draw holds.
 const ForYouDrawSize = 6
+
+// forYouCircleLimit is how many works of one circle a column draw holds while
+// other circles can fill it.
+const forYouCircleLimit = 2
 
 type ForYouColumn string
 
@@ -123,9 +128,13 @@ func (history forYouHistory) played() bool {
 }
 
 type forYouCandidate struct {
-	WorkID        int64
-	State         recommendationFrozenState
-	Features      []recommendationFeature
+	WorkID   int64
+	State    recommendationFrozenState
+	Features []recommendationFeature
+	// Circles are the circles the circle limit counts the work under. A work
+	// whose circle is unknown has none and is never limited: its voices would
+	// only be a guess at who made it.
+	Circles       []string
 	History       forYouHistory
 	RatingAverage float64
 	Sales         int
@@ -350,9 +359,12 @@ func forYouLiking(state recommendationFrozenState) float64 {
 }
 
 // forYouSample orders a column's candidates for one draw. Recent unopened
-// showings lower a score first; the window then keeps the best candidates and
+// showings lower a score first; the window then takes the best candidates and
 // Gumbel keys over score/T order them, which draws without replacement with
-// P ∝ exp(score/T).
+// P ∝ exp(score/T). A window is as many draws wide as its multiple and holds
+// no more of one circle than those draws may, so the works of one liked circle
+// do not shut every other circle out. The candidates outside the window follow
+// it by score, for a column the window cannot fill within the circle limit.
 func forYouSample(pool []forYouScored, temperature forYouTemperatureSettings, rng *rand.Rand) []forYouScored {
 	adjusted := make([]forYouScored, len(pool))
 	for index, item := range pool {
@@ -365,18 +377,63 @@ func forYouSample(pool []forYouScored, temperature forYouTemperatureSettings, rn
 		}
 		return adjusted[i].candidate.WorkID < adjusted[j].candidate.WorkID
 	})
+	window, rest := adjusted, []forYouScored(nil)
 	if temperature.window > 0 {
-		adjusted = adjusted[:min(len(adjusted), temperature.window*ForYouDrawSize)]
+		window = forYouFill(nil, adjusted, temperature.window*ForYouDrawSize, temperature.window*forYouCircleLimit)
+		inWindow := make(map[int64]bool, len(window))
+		for _, item := range window {
+			inWindow[item.candidate.WorkID] = true
+		}
+		rest = forYouWithout(adjusted, inWindow)
 	}
-	keys := make(map[int64]float64, len(adjusted))
-	for _, item := range adjusted {
+	keys := make(map[int64]float64, len(window))
+	for _, item := range window {
 		uniform := max(rng.Float64(), math.SmallestNonzeroFloat64)
 		keys[item.candidate.WorkID] = item.score/temperature.softness - math.Log(-math.Log(uniform))
 	}
-	sort.SliceStable(adjusted, func(i, j int) bool {
-		return keys[adjusted[i].candidate.WorkID] > keys[adjusted[j].candidate.WorkID]
+	sort.SliceStable(window, func(i, j int) bool {
+		return keys[window[i].candidate.WorkID] > keys[window[j].candidate.WorkID]
 	})
-	return adjusted
+	return append(window, rest...)
+}
+
+// forYouFill adds works of order to picks until it holds size works, passing
+// over a work once picks hold limit works of one of its circles. When order
+// cannot fill picks within the limit, the works passed over follow in their
+// own order, so only too few candidates leave picks short.
+func forYouFill(picks, order []forYouScored, size, limit int) []forYouScored {
+	perCircle := map[string]int{}
+	for _, item := range picks {
+		for _, circle := range item.candidate.Circles {
+			perCircle[circle]++
+		}
+	}
+	passed := []forYouScored{}
+	for _, item := range order {
+		if len(picks) >= size {
+			return picks
+		}
+		if slices.ContainsFunc(item.candidate.Circles, func(circle string) bool { return perCircle[circle] >= limit }) {
+			passed = append(passed, item)
+			continue
+		}
+		for _, circle := range item.candidate.Circles {
+			perCircle[circle]++
+		}
+		picks = append(picks, item)
+	}
+	return append(picks, passed[:min(len(passed), max(0, size-len(picks)))]...)
+}
+
+// forYouWithout keeps the works of order that are not in ids.
+func forYouWithout(order []forYouScored, ids map[int64]bool) []forYouScored {
+	kept := make([]forYouScored, 0, len(order))
+	for _, item := range order {
+		if !ids[item.candidate.WorkID] {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }
 
 // forYouPercentiles places each pool's works by score within the pool, so
@@ -398,25 +455,22 @@ func forYouPercentiles(pool []forYouScored) map[int64]float64 {
 	return result
 }
 
-// forYouAssemble draws each requested column from its pool and keeps a work in
-// one column only: the column where it places highest among that column's
-// candidates. The column that gives a work up refills from its own order.
+// forYouAssemble draws each requested column from its pool within the circle
+// limit and keeps a work in one column only: the column where it places
+// highest among that column's candidates. The column that gives a work up
+// refills from its own order.
 func forYouAssemble(pools map[ForYouColumn][]forYouScored, columns []ForYouColumn, exclude map[int64]bool, temperature forYouTemperatureSettings, rng *rand.Rand) map[ForYouColumn][]forYouScored {
 	orders := map[ForYouColumn][]forYouScored{}
 	percentiles := map[ForYouColumn]map[int64]float64{}
 	for _, column := range columns {
-		available := make([]forYouScored, 0, len(pools[column]))
-		for _, item := range pools[column] {
-			if !exclude[item.candidate.WorkID] {
-				available = append(available, item)
-			}
-		}
 		percentiles[column] = forYouPercentiles(pools[column])
-		orders[column] = forYouSample(available, temperature, rng)
+		orders[column] = forYouSample(forYouWithout(pools[column], exclude), temperature, rng)
 	}
 	owner := map[int64]ForYouColumn{}
+	claims := map[ForYouColumn][]forYouScored{}
 	for _, column := range columns {
-		for _, item := range orders[column][:min(ForYouDrawSize, len(orders[column]))] {
+		claims[column] = forYouFill(nil, orders[column], ForYouDrawSize, forYouCircleLimit)
+		for _, item := range claims[column] {
 			id := item.candidate.WorkID
 			current, claimed := owner[id]
 			if !claimed || percentiles[column][id] > percentiles[current][id] {
@@ -431,16 +485,14 @@ func forYouAssemble(pools map[ForYouColumn][]forYouScored, columns []ForYouColum
 	}
 	for _, column := range columns {
 		picks := []forYouScored{}
-		for _, item := range orders[column] {
-			if len(picks) == ForYouDrawSize {
-				break
-			}
-			id := item.candidate.WorkID
-			if owned, claimed := owner[id]; claimed && owned == column || !taken[id] {
+		for _, item := range claims[column] {
+			if owner[item.candidate.WorkID] == column {
 				picks = append(picks, item)
-				taken[id] = true
-				owner[id] = column
 			}
+		}
+		picks = forYouFill(picks, forYouWithout(orders[column], taken), ForYouDrawSize, forYouCircleLimit)
+		for _, item := range picks {
+			taken[item.candidate.WorkID] = true
 		}
 		result[column] = picks
 	}

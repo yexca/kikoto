@@ -32,6 +32,7 @@ import type {
   RankingSnapshotRef,
   RankingTimeline,
   RankingVariant,
+  RecommendationEventInput,
   ReleaseFeedPage,
   ShownWorksActionResult,
   WorkflowRun,
@@ -66,6 +67,14 @@ type SubscriptionServer = {
   runs?: Record<string, WorkflowRunDetail>;
   /** The For you draw requests; each answer names its draw number in the work titles. */
   forYouDraws?: ForYouDrawRequest[];
+  /** How many works a For you column draws; one when absent. */
+  forYouWorks?: number;
+  /** Holds back the answer to a For you draw until it resolves. */
+  forYouGate?: Promise<void>;
+  /** The server records a For you draw itself, as one before API level 3 does. */
+  recordsForYouDraws?: boolean;
+  /** The recommendation events reported. */
+  recommendationEvents?: RecommendationEventInput[];
   requests: Array<{ method: string; path: string; body: unknown }>;
   feedQueries: string[];
 };
@@ -201,27 +210,28 @@ function rankingPageFixture(
 /** Waits until the location names these query values; null means the key is absent. */
 const FOR_YOU_COLUMNS: ForYouColumn[] = ["maybe_like", "try_new", "listen_again"];
 
-/** A For you draw of `columns` whose one work per column is titled after the draw number. */
-function forYouDrawFixture(draw: number, columns: ForYouColumn[]): ForYouDraw {
+/** A For you draw of `columns` with `works` works each, titled after the draw number. */
+function forYouDrawFixture(draw: number, columns: ForYouColumn[], works = 1): ForYouDraw {
   return {
     temperature: 3,
     algorithmVersion: "for-you-v1",
     columns: columns.map((column) => {
-      const ordinal = FOR_YOU_COLUMNS.indexOf(column) + 1;
+      const first = FOR_YOU_COLUMNS.indexOf(column) + 1;
       return {
         column,
         coldStart: false,
-        items: [
-          {
+        items: Array.from({ length: works }, (_, index) => {
+          const ordinal = first + index * FOR_YOU_COLUMNS.length;
+          return {
             work: workFixture({
               id: ordinal,
               primaryCode: syntheticWorkCode("RJ", ordinal),
               title: `Example Work ${ordinal} from draw ${draw}`,
             }),
             score: 50,
-            reason: { kind: "unexplored" },
-          },
-        ],
+            reason: { kind: "unexplored" as const },
+          };
+        }),
       };
     }),
   };
@@ -424,8 +434,17 @@ async function mockSubscriptions(page: Page, server: SubscriptionServer) {
     }
     if (url.pathname === "/api/for-you/draw" && server.forYouDraws) {
       const body = request.postDataJSON() as ForYouDrawRequest;
-      server.forYouDraws.push(body);
-      await route.fulfill({ json: forYouDrawFixture(server.forYouDraws.length, body.columns ?? [...FOR_YOU_COLUMNS]) });
+      const number = server.forYouDraws.push(body);
+      const draw = forYouDrawFixture(number, body.columns ?? [...FOR_YOU_COLUMNS], server.forYouWorks);
+      if (!server.recordsForYouDraws) draw.drawId = `draw-${number}`;
+      await server.forYouGate;
+      await route.fulfill({ json: draw });
+      return;
+    }
+    if (url.pathname === "/api/recommendation-events") {
+      const { events } = request.postDataJSON() as { events: RecommendationEventInput[] };
+      server.recommendationEvents?.push(...events);
+      await route.fulfill({ status: 201, json: { recorded: events.length } });
       return;
     }
     if (url.pathname === "/api/circles/RG00001") {
@@ -1390,6 +1409,115 @@ test("For you opens again on the column last chosen on a narrow screen", async (
   await page.goto("/for-you");
   await expect(columns.getByRole("tab", { name: "Try new" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Example Work 2 from draw 1")).toBeVisible();
+});
+
+test("For you reports a column's works once, when the column is on screen", async ({ page }) => {
+  const events: RecommendationEventInput[] = [];
+  const server: SubscriptionServer = { requests: [], feedQueries: [], forYouDraws: [], recommendationEvents: events };
+  await mockSubscriptions(page, server);
+  const reported = () => events.map((event) => `${event.eventType} ${event.contextId} ${event.workId}`);
+  const columns = page.getByRole("tablist", { name: "For you column" });
+  await page.goto("/for-you");
+  await expect(page.getByText("Example Work 1 from draw 1")).toBeVisible();
+  await expect.poll(reported).toEqual(["impression maybe_like 1"]);
+  expect(events[0]).toMatchObject({ surface: "for_you", rank: 1, score: 50, algorithmVersion: "for-you-v1" });
+
+  await columns.getByRole("tab", { name: "Try new" }).click();
+  await expect(page.getByText("Example Work 2 from draw 1")).toBeVisible();
+  await expect.poll(reported).toEqual(["impression maybe_like 1", "impression try_new 2"]);
+
+  // Showing the same draw again, by its tab or after a reload, adds nothing:
+  // the next report is the column shown for the first time by a wide window,
+  // tall enough here to hold all three.
+  await columns.getByRole("tab", { name: "Maybe like" }).click();
+  await expect(page.getByText("Example Work 1 from draw 1")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Example Work 1 from draw 1")).toBeVisible();
+  await page.setViewportSize({ width: 1600, height: 1300 });
+  await expect(page.getByText("Example Work 3 from draw 1")).toBeVisible();
+  const shown = ["impression maybe_like 1", "impression try_new 2", "impression listen_again 3"];
+  await expect.poll(reported).toEqual(shown);
+
+  await page.getByRole("button", { name: "Draw Try new again" }).click();
+  await expect(page.getByText("Example Work 2 from draw 2")).toBeVisible();
+  await expect.poll(reported).toEqual([...shown, "impression try_new 2"]);
+});
+
+test("@desktop For you reports a column below the fold once its works are scrolled into view", async ({ page }) => {
+  // Simple cards stack the three columns, each most of a screen tall.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const events: RecommendationEventInput[] = [];
+  const server: SubscriptionServer = {
+    requests: [],
+    feedQueries: [],
+    forYouDraws: [],
+    forYouWorks: 6,
+    recommendationEvents: events,
+  };
+  await mockSubscriptions(page, server);
+  // Each report holds the whole column, so its first work stands for it.
+  const reported = () => events.filter((event) => event.rank === 1).map((event) => event.contextId);
+  const works = (name: string) => page.getByRole("region", { name }).getByRole("list").first();
+  /** Scrolls so that `visible` pixels of the works show at the bottom of the window, and lets it settle. */
+  const reveal = (name: string, visible: number) =>
+    works(name).evaluate(async (list, pixels) => {
+      window.scrollBy(0, list.getBoundingClientRect().top - window.innerHeight + pixels);
+      for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+    }, visible);
+
+  await page.goto("/for-you");
+  await expect(page.getByText("Example Work 1 from draw 1")).toBeVisible();
+  await expect.poll(reported).toEqual(["maybe_like"]);
+  expect(events).toHaveLength(6);
+
+  // The heading and the edge of the first cards are not the works, and neither
+  // is what the page header covers: with just over half of its works left in the
+  // window, Try new is still unreported when Listen again is.
+  await reveal("Try new", 60);
+  await expect(page.getByRole("heading", { name: "Try new" })).toBeInViewport();
+  await works("Try new").evaluate((list) => {
+    const { bottom, height } = list.getBoundingClientRect();
+    window.scrollBy(0, bottom - height / 2 - 20);
+  });
+  await expect.poll(reported).toEqual(["maybe_like", "listen_again"]);
+
+  await reveal("Try new", 600);
+  await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new"]);
+
+  // Scrolling back shows no new draw. One that arrives while its column is out
+  // of view waits for it, and one of the column in view does not.
+  await page.getByRole("button", { name: "Draw Maybe like again" }).scrollIntoViewIfNeeded();
+  let release = () => {};
+  server.forYouGate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.getByRole("button", { name: "Draw Maybe like again" }).click();
+  await reveal("Listen again", 600);
+  release();
+  await expect(page.getByText("Example Work 1 from draw 2")).toBeAttached();
+  await page.getByRole("button", { name: "Draw Listen again again" }).click();
+  await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new", "listen_again"]);
+  await reveal("Maybe like", 600);
+  await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new", "listen_again", "maybe_like"]);
+  expect(events).toHaveLength(30);
+});
+
+test("For you leaves showings to a server that records them at the draw", async ({ page }) => {
+  const events: RecommendationEventInput[] = [];
+  const server: SubscriptionServer = {
+    requests: [],
+    feedQueries: [],
+    forYouDraws: [],
+    recordsForYouDraws: true,
+    recommendationEvents: events,
+  };
+  await mockSubscriptions(page, server);
+  await page.goto("/for-you");
+  const work = page.getByText("Example Work 1 from draw 1");
+  await expect(work).toBeVisible();
+  await work.click();
+  // Opens are reported either way, and nothing was reported before this one.
+  await expect.poll(() => events.map((event) => event.eventType)).toEqual(["open"]);
 });
 
 test("Demo shows a sample feed without actions", async ({ page }) => {

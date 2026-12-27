@@ -47,6 +47,12 @@ export type ForYouColumnDraw = {
 export type ForYouDraw = {
   temperature: ForYouTemperature;
   algorithmVersion: string;
+  /**
+   * Names a draw whose works this client reports as shown. Absent when the
+   * server recorded them at the draw, as one before API level 3 does, or
+   * records none, as in Demo.
+   */
+  drawId?: string;
   columns: ForYouColumnDraw[];
 };
 
@@ -60,5 +66,7 @@ export type ForYouDrawRequest = {
 };
 
 export const forYouApi = {
-  drawForYou: (request: ForYouDrawRequest) => postJSONBody<ForYouDraw>("/api/for-you/draw", request),
+  // A server before API level 3 refuses an unknown body field but ignores the query.
+  drawForYou: (request: ForYouDrawRequest) =>
+    postJSONBody<ForYouDraw>("/api/for-you/draw?reportImpressions=true", request),
 };

@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 
-import type { Work } from "@/lib/api";
-import type { ForYouColumn, ForYouItem, ForYouReason, ForYouTemperature } from "@/lib/forYouApi";
+import type { RecommendationEventInput, Work } from "@/lib/api";
+import type { ForYouColumn, ForYouDraw, ForYouItem, ForYouReason, ForYouTemperature } from "@/lib/forYouApi";
 
 // Kept here as type-checked key sets so the model stays free of the API transport.
 const COLUMN_KEYS: Record<ForYouColumn, true> = { maybe_like: true, try_new: true, listen_again: true };
@@ -12,6 +12,8 @@ const FOR_YOU_COLUMNS = Object.keys(COLUMN_KEYS) as ForYouColumn[];
 export type ForYouColumnState = {
   items: ForYouItem[];
   coldStart: boolean;
+  /** The draw to report once its works are in view; absent when nothing is to be reported. */
+  drawId?: string;
   drawing: boolean;
   failed: boolean;
   /** Why its last draw failed. */
@@ -58,6 +60,49 @@ export function emptyForYouColumns(): Record<ForYouColumn, ForYouColumnState> {
   return { maybe_like: drawing(), try_new: drawing(), listen_again: drawing() };
 }
 
+/** The columns with a completed draw in place of the works it drew anew. */
+export function forYouColumnsFromDraw(
+  columns: Record<ForYouColumn, ForYouColumnState>,
+  draw: ForYouDraw,
+): Record<ForYouColumn, ForYouColumnState> {
+  const next = { ...columns };
+  for (const { column, items, coldStart } of draw.columns) {
+    // An empty column shows no work to report.
+    const drawId = items.length > 0 ? draw.drawId : undefined;
+    next[column] = { items, coldStart, drawId, drawing: false, failed: false };
+  }
+  return next;
+}
+
+/**
+ * Whether a column's works count as shown, from the visible height of their
+ * list, its whole height, and the height of the screen between the fixed bars:
+ * half of the works are visible, or they fill half of the screen, which a list
+ * taller than the screen reaches too.
+ */
+export function worksCountAsShown(visible: number, works: number, screen: number): boolean {
+  return visible > 0 && visible >= Math.min(works, screen) / 2;
+}
+
+/** What the For you surface reports about a card, at its position from 1. */
+export function forYouEvent(
+  eventType: "impression" | "open",
+  column: ForYouColumn,
+  item: ForYouItem,
+  rank: number,
+  algorithmVersion: string,
+): RecommendationEventInput {
+  return {
+    workId: item.work.id,
+    eventType,
+    contextId: column,
+    algorithmVersion,
+    rank,
+    score: item.score,
+    surface: "for_you",
+  };
+}
+
 /**
  * The draw on screen, kept so For you shows the same works when it is opened
  * again: each column's works and the temperature they were drawn with.
@@ -65,7 +110,7 @@ export function emptyForYouColumns(): Record<ForYouColumn, ForYouColumnState> {
 export type ForYouSnapshot = {
   temperature: ForYouTemperature;
   algorithmVersion: string;
-  columns: Record<ForYouColumn, { items: ForYouItem[]; coldStart: boolean }>;
+  columns: Record<ForYouColumn, Pick<ForYouColumnState, "items" | "coldStart" | "drawId">>;
 };
 
 /**
@@ -80,7 +125,10 @@ export function forYouSnapshotFromColumns(
 ): ForYouSnapshot | null {
   if (FOR_YOU_COLUMNS.some((column) => columns[column].drawing)) return null;
   if (FOR_YOU_COLUMNS.some((column) => columns[column].failed && columns[column].items.length === 0)) return null;
-  const kept = (column: ForYouColumn) => ({ items: columns[column].items, coldStart: columns[column].coldStart });
+  const kept = (column: ForYouColumn) => {
+    const { items, coldStart, drawId } = columns[column];
+    return { items, coldStart, drawId };
+  };
   return {
     temperature,
     algorithmVersion,
@@ -110,7 +158,9 @@ export function parseForYouSnapshot(value: unknown): ForYouSnapshot | null {
     const state = columns[column];
     if (!isRecord(state) || typeof state.coldStart !== "boolean" || !Array.isArray(state.items)) return null;
     if (!state.items.every(isForYouItem)) return null;
-    parsed[column] = { items: state.items, coldStart: state.coldStart };
+    // A draw kept without an id was recorded when it was drawn.
+    const drawId = typeof state.drawId === "string" ? state.drawId : undefined;
+    parsed[column] = { items: state.items, coldStart: state.coldStart, drawId };
   }
   return { temperature: temperature as ForYouTemperature, algorithmVersion, columns: parsed };
 }

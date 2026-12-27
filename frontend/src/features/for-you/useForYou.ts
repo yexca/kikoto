@@ -9,7 +9,9 @@ import { USER_PREFERENCES_CHANGED } from "@/lib/recommendationSession";
 import {
   advanceForYouDrawRevision,
   emptyForYouColumns,
+  forYouColumnsFromDraw,
   forYouColumnsFromSnapshot,
+  forYouEvent,
   forYouSnapshotFromColumns,
   initialForYouDrawRevision,
   isCurrentForYouDrawRevision,
@@ -17,6 +19,7 @@ import {
   patchForYouColumns,
   type ForYouColumnState,
 } from "./forYouModel";
+import { claimForYouShowing } from "./forYouShowings";
 import { readForYouSnapshot, writeForYouSnapshot } from "./forYouSnapshotStore";
 
 /** Whether the first draw is still loading, failed, or waits for recommendations to finish preparing. */
@@ -64,13 +67,7 @@ export function useForYou(storageScope: string) {
       if (!isCurrentForYouDrawRevision(token, drawRevision.current, requested)) return;
       setTemperature(result.temperature);
       setAlgorithmVersion(result.algorithmVersion);
-      setColumns((state) => {
-        const next = { ...state };
-        for (const item of result.columns) {
-          next[item.column] = { items: item.items, coldStart: item.coldStart, drawing: false, failed: false };
-        }
-        return next;
-      });
+      setColumns((state) => forYouColumnsFromDraw(state, result));
       setStatus("ready");
     } catch (error) {
       if (!isCurrentForYouDrawRevision(token, drawRevision.current, requested)) return;
@@ -87,7 +84,7 @@ export function useForYou(storageScope: string) {
   }, []);
 
   // A kept draw is shown as it was; only a first open draws, and only once,
-  // since every draw records its works as shown.
+  // since the works a draw shows are drawn less often afterwards.
   const firstDrawStarted = useRef(false);
   useEffect(() => {
     if (restored || firstDrawStarted.current) return;
@@ -122,6 +119,16 @@ export function useForYou(storageScope: string) {
       }
     },
     [demoMode, draw],
+  );
+  // The view calls this while a column's works are in view; the first call for
+  // a draw of the column reports them as shown.
+  const reportShown = useCallback(
+    (column: ForYouColumn, { drawId, items }: Pick<ForYouColumnState, "drawId" | "items">) => {
+      if (!drawId || !claimForYouShowing(storageScope, drawId, column)) return;
+      const events = items.map((item, index) => forYouEvent("impression", column, item, index + 1, algorithmVersion));
+      void api.recordRecommendationEvents(events).catch(() => undefined);
+    },
+    [algorithmVersion, storageScope],
   );
   // Marks and ratings change the card in place; the next draw reads them.
   const patchWork = useCallback((workId: number, patch: Partial<Work>) => {
@@ -158,6 +165,7 @@ export function useForYou(storageScope: string) {
     drawAll,
     drawColumn,
     changeTemperature,
+    reportShown,
     patchWork,
   };
 }

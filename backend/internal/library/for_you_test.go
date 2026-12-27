@@ -2,7 +2,10 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -235,8 +238,205 @@ func TestForYouRotationLowersUnopenedWorks(t *testing.T) {
 	}
 	pool[0].score, pool[0].candidate.Unopened = 90, 3
 	order := forYouSample(pool, ForYouTemperature(1).settings(), rand.New(rand.NewPCG(1, 2)))
-	if len(order) != 2*ForYouDrawSize || order[0].candidate.WorkID == 1 {
-		t.Fatalf("rotated work still leads: %d candidates, first %d", len(order), order[0].candidate.WorkID)
+	if position := slices.Index(forYouOrderIDs(order), 1); position < 2*ForYouDrawSize {
+		t.Fatalf("rotated work is candidate %d, inside the window", position)
+	}
+}
+
+func forYouOrderIDs(items []forYouScored) []int64 {
+	ids := []int64{}
+	for _, item := range items {
+		ids = append(ids, item.candidate.WorkID)
+	}
+	return ids
+}
+
+// forYouCirclePool scores one work of each named circle in turn, with ids from
+// firstID; an empty name is a work without a known circle.
+func forYouCirclePool(firstID int64, score float64, circles ...string) []forYouScored {
+	pool := []forYouScored{}
+	for index, circle := range circles {
+		candidate := &forYouCandidate{WorkID: firstID + int64(index)}
+		if circle != "" {
+			candidate.Circles = []string{circle}
+		}
+		pool = append(pool, forYouScored{candidate: candidate, score: score})
+	}
+	return pool
+}
+
+func forYouCircleCounts(items []forYouScored) map[string]int {
+	counts := map[string]int{}
+	for _, item := range items {
+		for _, circle := range item.candidate.Circles {
+			counts[circle]++
+		}
+	}
+	return counts
+}
+
+// Thirty better works of one circle would fill every window up to temperature
+// 3; the column still holds two of them beside other circles.
+func TestForYouDrawHoldsTwoWorksOfACircle(t *testing.T) {
+	pool := forYouCirclePool(1, 90, slices.Repeat([]string{"liked"}, 30)...)
+	pool = append(pool, forYouCirclePool(101, 50, "other-1", "other-1", "other-1", "other-2", "other-3", "other-4")...)
+	columns := []ForYouColumn{ForYouMaybeLike}
+	for temperature := MinForYouTemperature; temperature <= MaxForYouTemperature; temperature++ {
+		lastDrawn := false
+		for seed := uint64(1); seed <= 20; seed++ {
+			draw := func() []forYouScored {
+				return forYouAssemble(map[ForYouColumn][]forYouScored{ForYouMaybeLike: pool}, columns, map[int64]bool{},
+					temperature.settings(), rand.New(rand.NewPCG(seed, 9)))[ForYouMaybeLike]
+			}
+			drawn := draw()
+			if len(drawn) != ForYouDrawSize {
+				t.Fatalf("temperature %d, seed %d: drew %d works", temperature, seed, len(drawn))
+			}
+			for circle, count := range forYouCircleCounts(drawn) {
+				if count > 2 {
+					t.Fatalf("temperature %d, seed %d: %d works of %s", temperature, seed, count, circle)
+				}
+			}
+			if again := draw(); !reflect.DeepEqual(forYouOrderIDs(again), forYouOrderIDs(drawn)) {
+				t.Fatalf("temperature %d, seed %d: drew %v, then %v", temperature, seed, forYouOrderIDs(drawn), forYouOrderIDs(again))
+			}
+			lastDrawn = lastDrawn || slices.Contains(forYouOrderIDs(drawn), 106)
+		}
+		// The other circles are in the window, so every draw of them varies.
+		if !lastDrawn {
+			t.Fatalf("temperature %d never drew the last of the equal works", temperature)
+		}
+	}
+}
+
+// The limit reads the circles of the library's own catalog.
+func TestForYouCountsCatalogCircles(t *testing.T) {
+	store, userID, now := seedForYouLibrary(t)
+	// Works 5 to 8 stay with one circle; works 9 to 12 get one each.
+	for id := 9; id <= 12; id++ {
+		if _, err := store.db.Exec("INSERT INTO party (id, display_name) VALUES (?, ?)", id, fmt.Sprintf("Example Circle %d", id)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.db.Exec("UPDATE work_party SET party_id = ? WHERE work_id = ?", id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scaleDrainCatalog(t, store)
+	for seed := int64(1); seed <= 10; seed++ {
+		draw, err := store.DrawForYou(context.Background(), ForYouRequest{UserID: userID, Columns: []ForYouColumn{ForYouMaybeLike}, Seed: seed, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		picks := forYouColumnIDs(draw, ForYouMaybeLike)
+		shared := 0
+		for id := int64(5); id <= 8; id++ {
+			if _, ok := picks[id]; ok {
+				shared++
+			}
+		}
+		if len(picks) != ForYouDrawSize || shared > 2 {
+			t.Fatalf("seed %d: %d works, %d of one circle", seed, len(picks), shared)
+		}
+	}
+}
+
+func TestForYouFillFollowsTheDrawnOrder(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		circles []string
+		want    []int64
+	}{
+		{"later circles replace a third work", []string{"a", "a", "a", "b", "a", "c", "d"}, []int64{1, 2, 4, 6, 7}},
+		{"too few circles let the passed works back in order", []string{"a", "a", "a", "b", "a", "a"}, []int64{1, 2, 4, 3, 5}},
+		{"one circle still fills the column", []string{"a", "a", "a", "a", "a", "a"}, []int64{1, 2, 3, 4, 5}},
+		{"unknown circles are not one circle", []string{"", "", "", "", "", "a"}, []int64{1, 2, 3, 4, 5}},
+		{"a small library gives what it has", []string{"a", "a", "a"}, []int64{1, 2, 3}},
+	} {
+		if got := forYouOrderIDs(forYouFill(nil, forYouCirclePool(1, 50, test.circles...), 5, 2)); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: drew %v, want %v", test.name, got, test.want)
+		}
+	}
+	// A work of two circles counts under both.
+	both := forYouCirclePool(1, 50, "a", "b", "a", "b", "c")
+	both[1].candidate.Circles = []string{"a", "b"}
+	if got := forYouOrderIDs(forYouFill(nil, both, 3, 2)); !reflect.DeepEqual(got, []int64{1, 2, 4}) {
+		t.Errorf("work of two circles: drew %v", got)
+	}
+}
+
+// The column that gives a work up refills within the circle limit, counting
+// the works it keeps.
+func TestForYouRefillKeepsTheCircleLimit(t *testing.T) {
+	shared := forYouCirclePool(1, 60, "a", "b", "c", "d")
+	maybe := append(slices.Clone(shared), forYouCirclePool(11, 60, slices.Repeat([]string{"liked"}, 20)...)...)
+	maybe = append(maybe, forYouCirclePool(41, 20, "e", "f", "g", "h")...)
+	// The shared works lead Try new, so it keeps them.
+	tryNew := forYouCirclePool(51, 10, "i", "j", "k", "l")
+	for _, item := range shared {
+		tryNew = append(tryNew, forYouScored{candidate: item.candidate, score: 95})
+	}
+	for seed := uint64(1); seed <= 20; seed++ {
+		drawn := forYouAssemble(map[ForYouColumn][]forYouScored{ForYouMaybeLike: maybe, ForYouTryNew: tryNew},
+			[]ForYouColumn{ForYouMaybeLike, ForYouTryNew}, map[int64]bool{}, ForYouTemperature(1).settings(), rand.New(rand.NewPCG(seed, 5)))
+		seen := map[int64]bool{}
+		for column, items := range drawn {
+			if len(items) != ForYouDrawSize || forYouCircleCounts(items)["liked"] > 2 {
+				t.Fatalf("seed %d: %s = %v, circles %v", seed, column, forYouOrderIDs(items), forYouCircleCounts(items))
+			}
+			for _, id := range forYouOrderIDs(items) {
+				if seen[id] {
+					t.Fatalf("seed %d: work %d is in both columns", seed, id)
+				}
+				seen[id] = true
+			}
+		}
+	}
+}
+
+// A listed code's circle is usually unknown to the profile, so the limit reads
+// the listed name, however it is written, for any number of picks.
+func TestListedPicksHoldTwoWorksOfAListedCircle(t *testing.T) {
+	profile := ListedPickProfile{profile: emptyRecommendationProfile(), config: DefaultRecommendationConfig(), ColdStart: true}
+	candidates := []ListedCandidate{}
+	add := func(circle string, rating float64) {
+		candidates = append(candidates, ListedCandidate{
+			Code: testfixture.WorkCode(testfixture.PrefixRJ, len(candidates)+1), Circle: circle, Rating: rating, Sales: 1000,
+		})
+	}
+	for range 15 {
+		add("Example Circle", 5)
+		add("EXAMPLE  CIRCLE", 5)
+	}
+	for index := range 5 {
+		add(fmt.Sprintf("Example Other Circle %d", index), 3)
+		add(fmt.Sprintf("Example Other Circle %d", index), 3)
+	}
+	circles := map[string]string{}
+	for index, candidate := range candidates {
+		circles[candidate.Code] = candidate.Circle
+		if index < 30 {
+			circles[candidate.Code] = "Example Circle"
+		}
+	}
+	for _, count := range []int{6, 12} {
+		for seed := int64(1); seed <= 10; seed++ {
+			picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates, count, 1, seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			perCircle := map[string]int{}
+			for _, pick := range picks {
+				perCircle[circles[pick.Code]]++
+			}
+			if len(picks) != count || perCircle["Example Circle"] != 2 {
+				t.Fatalf("count %d, seed %d: %d picks, circles %v", count, seed, len(picks), perCircle)
+			}
+		}
+	}
+	// One circle alone still fills the draw.
+	picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates[:30], 6, 1, 1)
+	if err != nil || len(picks) != 6 {
+		t.Fatalf("one circle drew %d picks, %v", len(picks), err)
 	}
 }
 

@@ -229,9 +229,10 @@ its address, add no new listings.
 
 **Maybe like** draws a few listed works you do not own, with the reason
 above each card, as in [For you](for-you.md): a circle or voice actor you
-like, or a high rating. Until your listening says what you like, it picks by
-DLsite rating and sales, and the heading says so. **Draw again** draws other
-works; the draw stays the same while the tab stays open.
+like, or a high rating. A draw holds at most two works of one circle unless
+there are too few others to fill it. Until your listening says what you like,
+it picks by DLsite rating and sales, and the heading says so. **Draw again**
+draws other works; the draw stays the same while the tab stays open.
 
 Tags and ratings come from cards, so works without a card can only match by
 circle or voice actor. When many works by circles and voice actors you like

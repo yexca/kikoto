@@ -23,6 +23,9 @@ type ForYouRequest struct {
 	// Seed fixes the draw for tests; 0 draws a fresh seed.
 	Seed int64
 	Now  time.Time
+	// ClientReportsImpressions says the client reports a column's works once
+	// it shows the column, so the draw records none.
+	ClientReportsImpressions bool
 }
 
 type ForYouPick struct {
@@ -54,7 +57,8 @@ const (
 // DrawForYou draws the requested columns from the latest preference profile.
 // Candidates come from the Library's bounded recommendation recall over local
 // works plus the account's recent history; nothing outside the library is
-// read or created. Every shown work is recorded as a For you impression.
+// read or created. Unless the client reports what it shows, every drawn work
+// is recorded as a For you impression.
 func (s *Store) DrawForYou(ctx context.Context, request ForYouRequest) (ForYouDraw, error) {
 	if request.UserID <= 0 {
 		return ForYouDraw{}, errors.New("for you requires an account")
@@ -150,6 +154,9 @@ func (s *Store) DrawForYou(ctx context.Context, request ForYouRequest) (ForYouDr
 		}
 		result.Columns = append(result.Columns, draw)
 	}
+	if request.ClientReportsImpressions {
+		return result, nil
+	}
 	return result, s.recordForYouImpressions(ctx, request.UserID, result)
 }
 
@@ -217,6 +224,11 @@ func (s *Store) loadForYouCandidates(ctx context.Context, userID, epoch int64, i
 	}
 	for id, workFeatures := range features {
 		candidates[id].Features = workFeatures
+		for _, f := range workFeatures {
+			if f.Kind == "circle" {
+				candidates[id].Circles = append(candidates[id].Circles, f.key())
+			}
+		}
 	}
 	progress := map[int64]Progress{}
 	for start := 0; start < len(ids); start += 500 {

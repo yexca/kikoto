@@ -8,6 +8,7 @@ import { syntheticWorkCode } from "@/test-support/workCode";
 import {
   advanceForYouDrawRevision,
   emptyForYouColumns,
+  forYouColumnsFromDraw,
   forYouColumnsFromSnapshot,
   forYouReasonText,
   forYouSnapshotFromColumns,
@@ -16,6 +17,7 @@ import {
   otherColumnWorkIds,
   parseForYouSnapshot,
   patchForYouColumns,
+  worksCountAsShown,
 } from "./forYouModel";
 
 const t = i18n.getFixedT("en") as TFunction;
@@ -83,6 +85,40 @@ describe("For you model", () => {
 
     columns.try_new.items = [];
     expect(forYouSnapshotFromColumns(columns, 1, "for-you-v1")).toBeNull();
+  });
+
+  it("names the draw to report only for a column with works, and only while the server leaves it to the client", () => {
+    const draw = (drawId?: string) => ({
+      temperature: 3 as const,
+      algorithmVersion: "for-you-v1",
+      drawId,
+      columns: [
+        { column: "maybe_like" as const, coldStart: false, items: [item(1)] },
+        { column: "try_new" as const, coldStart: false, items: [] },
+        { column: "listen_again" as const, coldStart: false, items: [item(3)] },
+      ],
+    });
+    const reported = (columns: ReturnType<typeof emptyForYouColumns>) =>
+      Object.values(columns).map((column) => column.drawId);
+    const drawn = forYouColumnsFromDraw(emptyForYouColumns(), draw("draw-1"));
+    expect(reported(drawn)).toEqual(["draw-1", undefined, "draw-1"]);
+
+    // A kept draw stays the same draw.
+    const kept = JSON.parse(JSON.stringify(forYouSnapshotFromColumns(drawn, 3, "for-you-v1"))) as unknown;
+    expect(reported(forYouColumnsFromSnapshot(parseForYouSnapshot(kept)!))).toEqual(["draw-1", undefined, "draw-1"]);
+
+    // A draw the server recorded replaces the id of the one before it.
+    expect(reported(forYouColumnsFromDraw(drawn, draw()))).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("counts works as shown from half of them, or half a screen of a taller list", () => {
+    expect(worksCountAsShown(149, 300, 800)).toBe(false);
+    expect(worksCountAsShown(150, 300, 800)).toBe(true);
+    // Six full cards in one phone column never show half of themselves.
+    expect(worksCountAsShown(299, 3600, 600)).toBe(false);
+    expect(worksCountAsShown(300, 3600, 600)).toBe(true);
+    // A hidden column has no height.
+    expect(worksCountAsShown(0, 0, 800)).toBe(false);
   });
 
   it("rejects a stored value this version did not write", () => {

@@ -130,12 +130,31 @@ reads candidates through the Local-scope recall above plus the account's most
 recent 1,000 works with playback history, and measures novelty against the
 catalog features of the works the account has heard or marked. It writes no
 profile evidence and no generation of its own. `user_preference.for_you_temperature`
-holds the account's temperature, a step from 1 to 5 (NULL is 3). Every drawn work is a `recommendation_event` impression with
+holds the account's temperature, a step from 1 to 5 (NULL is 3).
+
+A column draw holds at most two works of one circle. Works over the limit are
+passed over in the drawn order and return, in that order, only when the other
+candidates cannot fill the column. Temperatures 1 to 4 draw from a window of the
+best candidates, several draws wide, which takes no more works of a circle than
+that many draws may hold, so one liked circle leaves room for others. A work
+counts under each of its circles. A work without a known circle is never
+limited: the voice fallback of the Library's creator diversity does not apply.
+
+A shown work is a `recommendation_event` impression with
 `surface = 'for_you'` and the column as `context_id`; opens report the same
 surface. Impressions of the last three days not followed by an open or play
-lower a work's score in later draws. Library events use `surface = 'library'`,
-and the recommendation activity report reads only those. A Demo draw
-(`algorithmVersion` `demo`) samples the admitted local works at random, each
-column preferring works the other columns do not show, with example reasons
-from each work's DLsite rating or circle and random scores. It records no
-impression, saves no temperature, and reads no profile or generation.
+lower a work's score in later draws. The client reports a column's impressions
+to `POST /api/recommendation-events` once the column's works are
+[scrolled into view](../frontend/discover-and-for-you.md). It says so with
+`reportImpressions=true` on the draw, and the `drawId` of the answer confirms
+that the draw recorded none. A draw without the parameter, from a client before
+API level 3, records every drawn work and answers without a `drawId`, as a
+server before level 3 always does; the client then reports no impressions. So
+one side records each draw, whichever versions meet.
+
+Library events use `surface = 'library'`, and the recommendation activity
+report reads only those. A Demo draw (`algorithmVersion` `demo`) samples the
+admitted local works at random, each column preferring works the other columns
+do not show, with example reasons from each work's DLsite rating or circle and
+random scores. It records no impression and answers without a `drawId`, saves no
+temperature, and reads no profile or generation.

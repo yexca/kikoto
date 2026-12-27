@@ -1,5 +1,5 @@
 import { Compass, Repeat, Shuffle, Sparkles, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -29,16 +29,21 @@ import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { readForYouColumnPreference, writeForYouColumnPreference } from "./forYouColumnPreference";
-import type { ForYouColumnState } from "./forYouModel";
+import { forYouEvent, type ForYouColumnState } from "./forYouModel";
 import { ForYouReasonLabel } from "./ForYouReasonLabel";
 import { ForYouTemperaturePicker } from "./ForYouTemperaturePicker";
 import { useForYou } from "./useForYou";
+import { useWorksOnScreen } from "./useWorksOnScreen";
 
 const COLUMN_ICONS: Record<ForYouColumn, LucideIcon> = {
   maybe_like: Sparkles,
   try_new: Compass,
   listen_again: Repeat,
 };
+
+// The header and the outage bar cover the top of the page.
+const worksClassName =
+  "scroll-mt-[calc(var(--header-height)+var(--safe-area-top)+var(--status-bar-height,0px))] transition-opacity";
 
 // Side by side, each column is a single track of row cards.
 const sideBySideListClassName =
@@ -51,8 +56,9 @@ const sideBySideListClassName =
  * the width is too narrow for full or simple cards and too short a run for
  * mini covers, so those modes stack the three columns as sections in
  * the card grid.
- * Cards offer the Library's own actions, and opening one records an open so
- * later draws rotate. The draw stays as drawn for the browser session.
+ * Cards offer the Library's own actions. A column whose works come into view
+ * reports them as shown, and opening one records an open, so later draws
+ * rotate. The draw stays as drawn for the browser session.
  */
 export function ForYouView(props: ForYouViewProps) {
   const auth = useAuth();
@@ -99,17 +105,7 @@ function ForYouDraws({
       return;
     }
     void api
-      .recordRecommendationEvents([
-        {
-          workId: item.work.id,
-          eventType: "open",
-          contextId: column,
-          algorithmVersion: forYou.algorithmVersion,
-          rank,
-          score: item.score,
-          surface: "for_you",
-        },
-      ])
+      .recordRecommendationEvents([forYouEvent("open", column, item, rank, forYou.algorithmVersion)])
       .catch(() => undefined);
     onOpenWork(item.work.primaryCode);
   };
@@ -187,6 +183,7 @@ function ForYouDraws({
                 cardLayout={cardLayout}
                 listClassName={sideBySide ? sideBySideListClassName : undefined}
                 canMark={canMark}
+                onShown={forYou.reportShown}
                 onDrawAgain={() => void forYou.drawColumn(column)}
                 onOpen={(item, rank) => open(column, item, rank)}
                 onPatch={forYou.patchWork}
@@ -207,6 +204,7 @@ function ForYouColumnSection({
   cardLayout,
   listClassName,
   canMark,
+  onShown,
   onDrawAgain,
   onOpen,
   onPatch,
@@ -218,6 +216,8 @@ function ForYouColumnSection({
   cardLayout: CompactWorkCardLayout | null;
   listClassName?: string;
   canMark: boolean;
+  /** Called while the column's works are in view, again for each change of them. */
+  onShown: (column: ForYouColumn, state: ForYouColumnState) => void;
   onDrawAgain: () => void;
   onOpen: (item: ForYouItem, rank: number) => void;
   onPatch: (workId: number, patch: Partial<Work>) => void;
@@ -227,6 +227,11 @@ function ForYouColumnSection({
   const title = t(`subscriptions.forYou.columns.${column}`);
   const headingId = `for-you-${column}-heading`;
   const loading = state.drawing && state.items.length === 0;
+  const [works, setWorks] = useState<HTMLElement | null>(null);
+  const onScreen = useWorksOnScreen(works);
+  useEffect(() => {
+    if (onScreen) onShown(column, state);
+  }, [column, onScreen, onShown, state]);
   return (
     <section id={`for-you-${column}`} aria-labelledby={headingId} className={cn("min-w-0", className)}>
       {/* Hidden while the tabs name the column; it still names the section. */}
@@ -265,7 +270,8 @@ function ForYouColumnSection({
         )
       ) : (
         <ol
-          className={cn(workCollectionClassName(), listClassName, "transition-opacity", state.drawing && "opacity-60")}
+          ref={setWorks}
+          className={cn(workCollectionClassName(), listClassName, worksClassName, state.drawing && "opacity-60")}
           aria-busy={state.drawing}
         >
           {state.items.map((item, index) => (

@@ -165,7 +165,8 @@ func (profile ListedPickProfile) features(candidate ListedCandidate) []recommend
 
 // DrawListedPicks draws up to count candidates as For you's Maybe like draws
 // a column: each scored by its affinity, or by rating and sales on a cold
-// start, then sampled at the temperature. seed 0 draws a fresh seed.
+// start, then sampled at the temperature within the circle limit. seed 0 draws
+// a fresh seed.
 func (s *Store) DrawListedPicks(ctx context.Context, profile ListedPickProfile, candidates []ListedCandidate, count int, temperature ForYouTemperature, seed int64) ([]ListedPick, error) {
 	if seed == 0 {
 		var raw [8]byte
@@ -181,13 +182,18 @@ func (s *Store) DrawListedPicks(ctx context.Context, profile ListedPickProfile, 
 			WorkID: int64(index + 1), State: recommendationFrozenState{ListeningStatus: "none"},
 			Features: profile.features(listed), RatingAverage: listed.Rating, Sales: listed.Sales,
 		}
+		// Features only hold circles the profile knows, so the limit counts the
+		// listed name.
+		if circle := searchtext.Fold(listed.Circle); circle != "" {
+			candidate.Circles = []string{circle}
+		}
 		if scored, ok := forYouMaybeLike(candidate, profile.profile, profile.config, profile.ColdStart); ok {
 			pool = append(pool, scored)
 		}
 	}
 	rng := mathrand.New(mathrand.NewPCG(uint64(seed), 0x6c6973746564))
 	order := forYouSample(pool, temperature.settings(), rng)
-	drawn := order[:min(max(count, 0), len(order))]
+	drawn := forYouFill(nil, order, count, forYouCircleLimit)
 	if err := s.nameForYouReasons(ctx, map[ForYouColumn][]forYouScored{ForYouMaybeLike: drawn}); err != nil {
 		return nil, err
 	}

@@ -91,10 +91,11 @@ against the circle and voice actors each code is listed with, read as the
 list reads them (see Reading Listed Codes), so a disabled source's mirror
 never matches, and the cards' circle, voice actors, and tags; at most 2,000
 matches, best rated first, are scored in Go with the profile and drawn at the
-account's temperature, each with its For you reason. A profile with no
-feedback, or one no listed code matches, draws a cold start instead: the codes
-whose card DLsite rated, else the newest codes. A draw records nothing, so it
-has no impressions or rotation.
+account's temperature, each with its For you reason. For you's circle limit
+counts the listed circle by its folded name, since the profile may not know the
+circle. A profile with no feedback, or one no listed code matches, draws a cold
+start instead: the codes whose card DLsite rated, else the newest codes. A draw
+records nothing, so it has no impressions or rotation.
 
 The directed fill asks DLsite for the cards of the unowned listed codes whose
 listed circle or voice actors the profile likes, so picks can match them by

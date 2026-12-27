@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/yexca/kikoto/backend/internal/library"
 )
@@ -30,11 +31,18 @@ type forYouColumnResponse struct {
 type forYouResponse struct {
 	Temperature      library.ForYouTemperature `json:"temperature"`
 	AlgorithmVersion string                    `json:"algorithmVersion"`
-	Columns          []forYouColumnResponse    `json:"columns"`
+	// DrawID names a draw whose impressions the client reports as it shows each
+	// column. It is absent when the server recorded them or records none.
+	DrawID  string                 `json:"drawId,omitempty"`
+	Columns []forYouColumnResponse `json:"columns"`
 }
 
 // drawForYou draws the named For you columns, or all three, for the signed-in
-// account. A draw records impressions, so it is a POST.
+// account. With `reportImpressions=true` the client reports the works of a
+// column once it shows them; a draw without it, from a client before API level
+// 3, records every drawn work, so it is a POST. The choice is a query parameter
+// because a server before level 3 refuses an unknown body field; that server
+// answers without a draw id, which tells the client not to report.
 func (s *Server) drawForYou(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requirePermission(w, r, "library:read")
 	if !ok {
@@ -51,7 +59,10 @@ func (s *Server) drawForYou(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid For you draw", false)
 		return
 	}
-	request := library.ForYouRequest{UserID: user.ID, Exclude: payload.Exclude}
+	request := library.ForYouRequest{
+		UserID: user.ID, Exclude: payload.Exclude,
+		ClientReportsImpressions: r.URL.Query().Get("reportImpressions") == "true",
+	}
 	seenColumns := map[library.ForYouColumn]bool{}
 	for _, raw := range payload.Columns {
 		column, ok := library.ParseForYouColumn(raw)
@@ -101,6 +112,9 @@ func (s *Server) drawForYou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response := forYouResponse{Temperature: draw.Temperature, AlgorithmVersion: library.ForYouAlgorithmVersion, Columns: []forYouColumnResponse{}}
+	if request.ClientReportsImpressions {
+		response.DrawID = strconv.FormatInt(draw.Seed, 10)
+	}
 	for _, column := range draw.Columns {
 		items := []forYouItem{}
 		for _, pick := range column.Picks {

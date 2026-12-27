@@ -19,8 +19,10 @@ account menu behind your avatar. Links to `/discover?view=for-you` open it.
   Relisten, and listening time) and the longer ago you played them. A work you are listening to now, or
   stopped in the last two weeks, is left to **Recently played** in the
   Library. Works you rated one or two stars are never offered.
-- A work appears in one column only. Every column holds works with local
-  files; works only on a remote source or only in a catalog are not drawn.
+- A work appears in one column only, and a column holds at most two works of
+  one circle unless there are too few others to fill it. Every column holds
+  works with local files; works only on a remote source or only in a catalog
+  are not drawn.
 - Above each card is why it was drawn, after an icon for what it rests on (a
   circle, voice, tag, rating, or past play), such as **A circle you like: …**,
   **A tag you rarely hear: …**, or **4 months since last played, rated 5**.
@@ -39,7 +41,10 @@ account menu behind your avatar. Links to `/discover?view=for-you` open it.
 - The shuffle button beside a column's heading draws that column anew from
   your current ratings and marks, leaving out what the other columns show.
   Each draw is random, and works shown recently that you neither opened nor
-  played are drawn less often for three days, so the columns rotate.
+  played are drawn less often for three days, so the columns rotate. A
+  column's works count as shown once about half of them, or half a screen of
+  them, is in view. A column you do not scroll to, or one a narrow window
+  hides, does not count.
 - Before you have rated, favorited, or marked anything, **Maybe like** follows
   the DLsite rating and sales, and **Listen again** waits for works you play.
 - On a narrow window or a phone, the switch under the temperature chooses the

@@ -181,7 +181,20 @@ and `/maintenance?tab=recommendation` redirect to `/for-you?panel=tuning`.
 
 The page draws every column on the first open, after a temperature change, and
 after saved user preferences, and one column, without the other columns'
-works, on its shuffle button. Every draw records its works as shown, so the
-settled draw is kept in server-and-user-scoped session storage, with memory
-as the fallback, and opening For you again in the same tab shows it without
-drawing; saved user preferences clear it.
+works, on its shuffle button. The settled draw is kept in
+server-and-user-scoped session storage, with memory as the fallback, and
+opening For you again in the same tab shows it without drawing; saved user
+preferences clear it.
+
+A column reports all its works as shown once they are scrolled into view: when
+half of its list is visible, or the list fills half of the usable screen,
+whichever is less, so a column taller than the screen counts too. Only the list
+of works counts, not the heading, and neither does what the fixed bars cover:
+the list's scroll margin holds the bars at the top, and the page's scroll
+padding the navigation and player at the bottom. A column its tab hides is
+never in view. A new draw is reported at once where its column is in view, and
+otherwise when it is scrolled to. The report is claimed by draw and column in
+the same session storage before it is sent, so scrolling back, a restored draw,
+a tab switched back to, or a failed report never reports a draw twice. A draw
+without a `drawId` is not reported; see
+[Recommendation Catalog And Generations](../data-model/recommendations.md).
