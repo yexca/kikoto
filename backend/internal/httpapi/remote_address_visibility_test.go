@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,11 +54,14 @@ func TestRemoteImageTokensAreBoundToTheirSource(t *testing.T) {
 	if _, ok := sealer.open(8, token); ok {
 		t.Fatal("a token opened for another source")
 	}
-	modifiedToken := token[:len(token)-2] + "AA"
-	if modifiedToken == token {
-		modifiedToken = token[:len(token)-2] + "AB"
+	// The last characters of a token can differ and still decode to the same
+	// bytes, so the change is made to the bytes.
+	sealed, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, ok := sealer.open(7, modifiedToken); ok {
+	sealed[len(sealed)-1] ^= 1
+	if _, ok := sealer.open(7, base64.RawURLEncoding.EncodeToString(sealed)); ok {
 		t.Fatal("a modified token opened")
 	}
 }
