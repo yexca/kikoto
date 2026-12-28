@@ -114,7 +114,7 @@ export function WorkManagementPage({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [reason, setReason] = useState(reasonFromLocation);
+  const [reason, setReason] = useState<string>(reasonFromLocation);
   const [runId, setRunId] = useState<number | null>(metadataIssueRunFromLocation);
   const [view, setView] = useState<MetadataView>(() => availableViewFromLocation(canSyncMetadata));
   const [addingCustomWork, setAddingCustomWork] = useState(() => addCustomWorkFromLocation(canCreateCustomWorks));

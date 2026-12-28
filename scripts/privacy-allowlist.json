@@ -42,6 +42,11 @@
       "reason": "Public upstream funding metadata for enhanced-resolve, resolved by Tailwind's Node integration."
     },
     {
+      "url": "https://www.locize.com/i18next",
+      "files": ["frontend/package-lock.json"],
+      "reason": "Public upstream funding metadata for i18next."
+    },
+    {
       "url": "https://github.com/yexca/kikoto/security/advisories/new",
       "files": [
         ".github/ISSUE_TEMPLATE/bug_report.yml",
