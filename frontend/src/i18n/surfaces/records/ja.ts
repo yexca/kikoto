@@ -51,6 +51,8 @@ export const recordsJapanese = {
     notScannedMessage: "記録ルートをスキャンして、フォルダー、動画、写真を一覧表示します。",
     notScannedNeedsWrite: "ライブラリ権限を持つユーザーが先に記録ルートをスキャンする必要があります。",
     breadcrumb: "フォルダーのパス",
+    pathMenu: "フォルダーのパス: {{name}}",
+    openParent: "1 つ上のフォルダーへ: {{name}}",
     unknownFolder: "フォルダー",
     hiddenFolders_one: "ほかのフォルダー {{count}} 件を表示",
     hiddenFolders_other: "ほかのフォルダー {{count}} 件を表示",

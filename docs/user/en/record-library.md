@@ -48,34 +48,39 @@ record/
 
 ## Browsing
 
-Record shows one folder at a time. The path bar at the top stays on one line,
-with **Continue watching** at the right end: the Record icon
-leads back to the root, and the folders above the open one lead back to
-themselves. A phone shows the folder just above the open one and a wide screen
-the three nearest; the folders between fold into **…**, which lists them, and a
-name too long for the line is shortened. Under the path bar, the open folder's
-name shows in full, on as many lines as it needs, with
-[**Details**](#details) beside it. The
-address keeps the open folder, so browser Back, Forward, and reload return to
-the same place; Backspace also steps up one folder.
+Record shows one folder at a time. On a wide screen, the path bar at the top
+stays on one line: the Record icon leads back to the root, and the three
+folders nearest above the open one lead back to themselves; the folders
+between fold into **…**, which lists them, and a name too long for the line is
+shortened. Under the path bar, the open folder's name shows in full, on as many
+lines as it needs, with [**Details**](#details) beside it.
+
+On a phone, the header names the open folder and stays in view while you
+scroll. Select the name to list the folders above it, each of which opens, with
+**Details** at the end; long names show in full there. The row under the header
+goes up one folder.
+
+The address keeps the open folder, so browser Back, Forward, and reload return
+to the same place; Backspace also steps up one folder.
 
 Items are ordered naturally by name: subfolders first, then videos, then
 photos, then the folder's other files. Group headings appear when a folder
-holds more than one kind of item or a [favorite](#favorites).
-Subfolders appear as wide tiles, two to a row on a phone, that show their
-backdrop, their poster when they have no backdrop, or a folder icon when they
-have neither. Once you have started anything in a folder, including in the
-folders inside it, a bar along the foot of its tile shows its videos and audio
-files in three parts: those you played to the end, those you stopped part way
-through, and those you have not played; hovering it gives the counts. Videos appear as wide
-tiles with a frame from the video, their length, and a bar for how much you
-have watched; photos as square thumbnails. Beside a video's name, **Play as
-audio** plays its sound in the global audio player from where you stopped, with
-the folder's other videos queued after it as sound. Thumbnails are made the first time a
+holds more than one kind of item or a [favorite](#favorites). Subfolders appear
+as wide tiles, two to a row on a phone, that show their backdrop, their poster
+when they have no backdrop, or a folder icon when they have neither. Once you
+have started anything in a folder, including in the folders inside it, a bar
+along the foot of its tile shows its videos and audio files in three parts:
+those you played to the end, those you stopped part way through, and those you
+have not played; hovering it gives the counts. Videos appear as wide tiles with
+a frame from the video, their length, and a bar for how much you have watched;
+photos as square thumbnails, three to a row on a phone. **Play as audio**,
+beside a video's name or, on a phone, in its **More actions** menu, plays its
+sound in the global audio player from where you stopped, with the folder's
+other videos queued after it as sound. Thumbnails are made the first time a
 folder shows them, so a large folder can take a moment the first time. The
 folder's artwork images stay hidden. A tile shows up to two lines of its name.
 
-**List view**, beside **Continue watching**, shows subfolders, videos, and
+**List view**, at the top right, shows subfolders, videos, and
 photos as rows instead: a small picture, then the name on up to three lines
 over the number of items in a folder, a video's length, type, and size, or a
 photo's type, picture size, and file size. A phone shows one column and a wide
@@ -84,23 +89,28 @@ screen several. **Play as audio** is in a video's **More actions** menu there.
 remembers the choice.
 
 **Files** lists everything else in the folder, one row each with its name on up
-to three lines, its type, and its size: audio files with their length and a bar for how much you have heard,
-subtitles, metadata, and any other file. An audio file that carries cover art
-shows it in its row. Selecting an audio file plays it, as described in
+to three lines, its type, and its size: audio files with their length and a bar
+for how much you have heard, subtitles, metadata, and any other file. An audio
+file that carries cover art shows it in its row, and on a phone each audio file
+carries a play icon. Selecting an audio file plays it, as described in
 [Listening to audio](#listening-to-audio).
 
-From any folder, **Continue watching** opens a list of the videos and audio files
-you stopped part way through, most recent first, with the folder each one is in. Selecting
-one plays it from where you stopped. A video opens over its folder, and closing
-the player returns to the folder where you opened it; an audio file opens its
-folder and plays in the global audio player.
+**Continue watching**, at the top right, opens a list of the videos and audio
+files you stopped part way through, most recent first, with the folder each one
+is in. On a phone, Record's first page shows them itself, as a row of tiles
+that scrolls sideways, while there are any. Selecting one plays it from where
+you stopped. A video opens over its folder, and closing the player returns to
+the folder where you opened it; an audio file opens its folder and plays in the
+global audio player.
 
 ## Favorites
 
 **Add favorite**, in the [**More actions** menu](#details) of a file or folder,
 marks it with a heart. The photo viewer, and on a computer the video player,
 has a heart button for it at the top. The open folder lists what you marked in
-it under **Favorites**, above its other groups. Each favorite also stays in its
+it under **Favorites**, above its other groups. On a phone, its folders,
+videos, and photos share one row of tiles that scrolls sideways, in the list
+view too, with other files listed under it. Each favorite also stays in its
 usual place below, and playback keeps its order: a favorite plays among the
 folder's other files, ordered by name. **Remove favorite**, in the same places,
 takes the mark away.
@@ -116,7 +126,7 @@ A scan runs as the **Record scan** workflow: from its card on
 a schedule. Before the first scan, the empty Record page offers **Scan** too. Each
 needs library write access, and a scan coalesces with one already queued or
 running. While a
-scan runs, the status beside **Continue watching** shows whether it is queued,
+scan runs, the status at the top right of the page shows whether it is queued,
 running and how many files it has found, or finished; with access to
 Workflows, selecting it opens the run.
 
@@ -220,7 +230,8 @@ folder at its top, on up to three lines, with a video's length and size. Its
 **Details** shows the whole name and the path inside the record root, each with
 a copy button, and what Record knows about the item: a file's type, size,
 length, picture size, and subtitle file, or how many subfolders and files a
-folder holds. Photos have no menu in the grid view; open one to reach it.
+folder holds. Photos have no menu in the grid view, except under **Favorites**
+on a phone; open one to reach it.
 
 The video player and the photo viewer show the name on one line at the top;
 select it to show the whole name, and again to fold it back.

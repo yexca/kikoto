@@ -28,6 +28,11 @@
 - In Favorites, **Filters** holds the listening status along with the resource
   and names what is set, in place of the row of status chips. Selecting works
   is in **View**.
+- Record's header names the open folder and stays while you scroll. Select the
+  name for the folders above it and **Details**, or the row below to go up one.
+  **Continue watching** shows on Record's first page, favorites take a single
+  row, and photos are three to a row. A video's **Play as audio** is in its
+  **More actions** menu.
 
 </details>
 

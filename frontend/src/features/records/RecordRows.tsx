@@ -68,6 +68,25 @@ function factLine(facts: readonly (string | null)[]) {
     .join(" · ");
 }
 
+/** A video's length, type, and size on one line. */
+export function videoFacts(video: RecordAsset, progress?: RecordProgress) {
+  const duration = video.durationSeconds ?? progress?.durationSeconds;
+  return factLine([
+    duration ? formatPlaybackTime(duration) : null,
+    fileTypeLabel(video.name),
+    video.sizeBytes !== undefined ? formatFileSize(video.sizeBytes) : null,
+  ]);
+}
+
+/** A photo's type, picture size, and file size on one line. */
+export function photoFacts(photo: RecordAsset) {
+  return factLine([
+    fileTypeLabel(photo.name),
+    photo.width && photo.height ? `${photo.width} × ${photo.height}` : null,
+    photo.sizeBytes !== undefined ? formatFileSize(photo.sizeBytes) : null,
+  ]);
+}
+
 export const FolderRow = memo(function FolderRow({
   folder,
   favorite,
@@ -134,12 +153,7 @@ export const VideoRow = memo(function VideoRow({
 }) {
   const { t } = useTranslation();
   const fraction = watchedFraction(progress);
-  const duration = video.durationSeconds ?? progress?.durationSeconds;
-  const details = factLine([
-    duration ? formatPlaybackTime(duration) : null,
-    fileTypeLabel(video.name),
-    video.sizeBytes !== undefined ? formatFileSize(video.sizeBytes) : null,
-  ]);
+  const details = videoFacts(video, progress);
   const icon = <Video className="h-6 w-6 text-muted-foreground/70" strokeWidth={1.5} aria-hidden="true" />;
   return (
     <RecordRow
@@ -196,11 +210,7 @@ export const PhotoRow = memo(function PhotoRow({
   onInfo: (photo: RecordAsset) => void;
   onDelete?: (photo: RecordAsset) => void;
 }) {
-  const details = factLine([
-    fileTypeLabel(photo.name),
-    photo.width && photo.height ? `${photo.width} × ${photo.height}` : null,
-    photo.sizeBytes !== undefined ? formatFileSize(photo.sizeBytes) : null,
-  ]);
+  const details = photoFacts(photo);
   // A photo shows whole, whichever way it was taken, and in full when it has no thumbnail.
   const picture = (className?: string) => (
     <RecordPicture

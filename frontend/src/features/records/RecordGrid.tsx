@@ -26,7 +26,7 @@ import { recordItemActions } from "./recordItemActions";
 import { folderProgressCounts, watchedFraction, type FolderProgressCounts } from "./recordProgress";
 import { baseName, fileTypeLabel, formatFileSize, formatPlaybackTime } from "./recordsModel";
 
-const tileFocus =
+export const tileFocus =
   "rounded-lg text-left outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[var(--press-scale)] motion-reduce:active:scale-100";
 
 /**
@@ -72,29 +72,41 @@ export function RecordSectionMore({
   );
 }
 
-/** A group of a folder's items; its heading comes and goes without drawing the items again. */
+/**
+ * A group of a folder's items; its heading comes and goes without drawing the
+ * items again. A phone names the group and its count alone, without the
+ * badge and the rule of wide layouts.
+ */
 export function RecordSection({
   title,
   count,
   heading = true,
+  phone,
   children,
 }: {
   title: string;
   count: number;
   heading?: boolean;
+  phone: boolean;
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="space-y-3">
-      {heading && (
-        <div className="flex items-center gap-3">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <Badge variant="secondary" className="tabular-nums">
-            {count}
-          </Badge>
-          <span className="h-px flex-1 bg-border" aria-hidden="true" />
-        </div>
-      )}
+    <section aria-label={title} className={phone ? "space-y-2" : "space-y-3"}>
+      {heading &&
+        (phone ? (
+          <div className="flex items-baseline gap-2">
+            <h3 className="text-sm font-semibold">{title}</h3>
+            <span className="text-sm tabular-nums text-muted-foreground">{count}</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <h3 className="text-sm font-semibold">{title}</h3>
+            <Badge variant="secondary" className="tabular-nums">
+              {count}
+            </Badge>
+            <span className="h-px flex-1 bg-border" aria-hidden="true" />
+          </div>
+        ))}
       {children}
     </section>
   );
@@ -145,6 +157,7 @@ export function WatchedBar({ fraction }: { fraction: number }) {
 export const RecordFolderTile = memo(function RecordFolderTile({
   folder,
   favorite,
+  phone,
   onOpen,
   onFavorite,
   onInfo,
@@ -152,6 +165,8 @@ export const RecordFolderTile = memo(function RecordFolderTile({
 }: {
   folder: RecordFolder;
   favorite: boolean;
+  /** A phone's narrow tile keeps its menu as small as a video tile's. */
+  phone: boolean;
   onOpen: (folder: RecordFolder) => void;
   /** Marks the folder as a favorite or takes the mark away; absent for a viewer who may not. */
   onFavorite?: (folder: RecordFolder) => void;
@@ -188,7 +203,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
         )}
         {counts && <FolderProgressBar counts={counts} />}
       </span>
-      <span className="min-w-0 px-0.5 pr-9">
+      <span className={cn("min-w-0 px-0.5", phone ? "pr-7" : "pr-9")}>
         <span className="line-clamp-2 break-words text-sm font-medium group-hover:text-primary">
           {favorite && <FavoriteMark />}
           {folder.name}
@@ -215,6 +230,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
           onFavorite={onFavorite && (() => onFavorite(folder))}
           onInfo={() => onInfo(folder)}
           onDelete={onDelete && (() => onDelete(folder))}
+          triggerClassName={phone ? plainTileAction : undefined}
         />
       </div>
     </div>
@@ -222,7 +238,7 @@ export const RecordFolderTile = memo(function RecordFolderTile({
 });
 
 // A bare icon beside a video tile's name: only its color answers hover and an open menu.
-const plainTileAction =
+export const plainTileAction =
   "h-6 w-6 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground";
 
 /**
@@ -319,7 +335,7 @@ export const RecordVideoTile = memo(function RecordVideoTile({
   video,
   progress,
   favorite,
-  caption,
+  phone,
   onOpen,
   onListen,
   onFavorite,
@@ -329,11 +345,11 @@ export const RecordVideoTile = memo(function RecordVideoTile({
   video: RecordAsset;
   progress?: RecordProgress;
   favorite: boolean;
-  /** A muted line under the name, such as the folder a Continue watching tile comes from. */
-  caption?: string;
+  /** A phone's narrow tile leaves the width to the name and holds Play as audio in its menu. */
+  phone: boolean;
   onOpen: (id: number) => void;
   /** Plays the video's sound in the global player from where it was left. */
-  onListen?: (id: number) => void;
+  onListen: (id: number) => void;
   /** Marks the video as a favorite or takes the mark away; absent for a viewer who may not. */
   onFavorite?: (video: RecordAsset) => void;
   /** Shows the video's details, its whole name among them. */
@@ -389,12 +405,11 @@ export const RecordVideoTile = memo(function RecordVideoTile({
         ) : null}
         {fraction !== null && <WatchedBar fraction={fraction} />}
       </span>
-      <span className={cn("min-w-0 px-0.5", onListen ? "pr-14" : "pr-7")}>
+      <span className={cn("min-w-0 px-0.5", phone ? "pr-7" : "pr-14")}>
         <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">
           {favorite && <FavoriteMark />}
           {title}
         </span>
-        {caption && <span className="block truncate text-xs text-muted-foreground">{caption}</span>}
       </span>
     </button>
   );
@@ -405,7 +420,7 @@ export const RecordVideoTile = memo(function RecordVideoTile({
       {tile}
       <div className="pointer-events-none absolute inset-x-0 top-0 aspect-video">
         <div className="pointer-events-auto absolute right-0 top-full mt-1.5 flex items-center gap-1">
-          {onListen && (
+          {!phone && (
             <Button
               variant="ghost"
               size="icon"
@@ -435,6 +450,7 @@ export const RecordVideoTile = memo(function RecordVideoTile({
               ),
             }}
             favorite={favorite}
+            onListen={phone ? () => onListen(id) : undefined}
             onFavorite={onFavorite && (() => onFavorite(video))}
             onInfo={() => onInfo(video)}
             onDelete={onDelete && (() => onDelete(video))}
@@ -495,31 +511,47 @@ function recordAssetIcon(kind: RecordAsset["kind"]) {
   }
 }
 
-/** A file row's picture: an audio file's embedded cover art, or the icon of its kind. */
-function FileThumbnail({ file }: { file: RecordAsset }) {
+/**
+ * A file row's picture: an audio file's embedded cover art, or the icon of its
+ * kind. With `playable` it carries a play mark, which tells the row apart
+ * from a file that does not open where no pointer can hover over it.
+ */
+function FileThumbnail({ file, playable = false }: { file: RecordAsset; playable?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (file.thumbnailUrl && !failed) {
     return (
-      <img
-        src={assetURL(file.thumbnailUrl)}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        onError={() => setFailed(true)}
-        className="h-full w-full rounded-md object-cover"
-      />
+      <>
+        <img
+          src={assetURL(file.thumbnailUrl)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="h-full w-full rounded-md object-cover"
+        />
+        {playable && (
+          <span className="absolute inset-0 grid place-items-center" aria-hidden="true">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-background/85 text-foreground">
+              <Play className="h-2.5 w-2.5 translate-x-px fill-current" />
+            </span>
+          </span>
+        )}
+      </>
     );
   }
+  if (playable) return <Play className="h-4 w-4 translate-x-px fill-current text-primary" aria-hidden="true" />;
   const Icon = recordAssetIcon(file.kind);
   return <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
 }
 
 /**
  * A folder's files that are not tiles, one row each with its type and size.
- * Audio rows play in the global player and show how much was heard. A long
- * name wraps over up to three lines. Each row ends with a More menu.
+ * Audio rows play in the global player and show how much was heard; their play
+ * mark answers hover, and stays in view on a phone. A long name wraps over up
+ * to three lines. Each row ends with a More menu.
  */
 export const RecordFileList = memo(function RecordFileList({
+  phone,
   files,
   progress,
   favorites,
@@ -528,6 +560,7 @@ export const RecordFileList = memo(function RecordFileList({
   onInfo,
   onDelete,
 }: {
+  phone: boolean;
   files: readonly RecordAsset[];
   progress: ReadonlyMap<number, RecordProgress>;
   /** The ids of the files marked as favorites. */
@@ -555,8 +588,8 @@ export const RecordFileList = memo(function RecordFileList({
         const body = (
           <>
             <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted">
-              <FileThumbnail file={file} />
-              {playable && (
+              <FileThumbnail file={file} playable={phone && playable} />
+              {playable && !phone && (
                 <span className="absolute inset-0 grid place-items-center rounded-md bg-primary text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   <Play className="h-4 w-4 translate-x-px fill-current" aria-hidden="true" />
                 </span>

@@ -25,24 +25,25 @@ import type { RecordViewMode } from "./recordViewMode";
 import type { RecordScanState } from "./useRecordScan";
 
 const crumbButton =
-  "flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:min-h-9";
+  "flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted";
+
+/** How many of the folders above the open one the path names; the ones before them fold into a menu. */
+const shownFolders = 3;
 
 const separator = <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />;
 
 /**
  * The folders above the open one, from the root, on one line; each opens it.
  * At the root it names the root. Below the root, which shows only its icon,
- * a phone keeps the parent and a wide layout the last three folders; the
- * folders between fold into a menu. Names truncate instead of scrolling: the
- * open folder is named in full by the heading under it.
+ * it keeps the last three folders; the folders between fold into a menu.
+ * Names truncate instead of scrolling: the open folder is named in full by
+ * the heading under it.
  */
-export function RecordBreadcrumb({
+function RecordBreadcrumb({
   trail,
-  phone,
   onOpenCrumb,
 }: {
   trail: readonly RecordCrumb[];
-  phone: boolean;
   /** The index of the trail step to open; -1 opens the root. */
   onOpenCrumb: (index: number) => void;
 }) {
@@ -50,15 +51,14 @@ export function RecordBreadcrumb({
   const rootName = t("nav.record");
   // The open folder is the heading, so the path ends with its parent.
   const above = trail.slice(0, -1);
-  const shown = phone ? 1 : 3;
-  const hiddenCount = Math.max(0, above.length - shown);
+  const hiddenCount = Math.max(0, above.length - shownFolders);
   const name = (step: RecordCrumb) => step.name || t("records.unknownFolder");
   return (
     <nav aria-label={t("records.breadcrumb")} className="min-w-0 flex-1">
       <ol className="flex min-w-0 items-center gap-0.5 text-sm">
         <li className="flex shrink-0 items-center">
           {trail.length === 0 ? (
-            <span aria-current="page" className="flex min-h-11 items-center gap-1.5 px-1.5 font-semibold sm:min-h-9">
+            <span aria-current="page" className="flex min-h-9 items-center gap-1.5 px-1.5 font-semibold">
               <Clapperboard className="h-4 w-4 text-primary" aria-hidden="true" />
               {rootName}
             </span>
@@ -78,7 +78,6 @@ export function RecordBreadcrumb({
           <li className="flex shrink-0 items-center gap-0.5">
             {separator}
             <ActionMenu
-              sheet={phone}
               quiet
               label={t("records.hiddenFolders", { count: hiddenCount })}
               buttonLabel={t("records.hiddenFolders", { count: hiddenCount })}
@@ -135,7 +134,7 @@ function scanStatusText(t: TFunction, scan: RecordScanState) {
  * queued, running, or just ended. It opens that run on Workflows for an
  * account that may see the run; phones show only its icon.
  */
-function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; canOpenRun: boolean }) {
+export function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; canOpenRun: boolean }) {
   const { t } = useTranslation();
   if (scan.status === "idle") return null;
   const text = scanStatusText(t, scan);
@@ -168,7 +167,7 @@ function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; canOpen
           href={path}
           title={text}
           aria-label={text}
-          className={`flex min-h-[var(--control-icon-size)] min-w-[var(--control-icon-size)] items-center justify-center gap-1.5 rounded-md px-1.5 text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted ${tone}`}
+          className={`touch-target flex min-h-[var(--control-icon-size)] min-w-[var(--control-icon-size)] items-center justify-center gap-1.5 rounded-md px-1.5 text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted max-lg:min-h-10 max-lg:min-w-10 ${tone}`}
           onClick={openRun}
         >
           {content}
@@ -181,7 +180,7 @@ function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; canOpen
       role="status"
       title={text}
       aria-label={text}
-      className={`flex min-h-[var(--control-icon-size)] items-center gap-1.5 px-1.5 text-xs ${tone}`}
+      className={`flex min-h-[var(--control-icon-size)] items-center gap-1.5 px-1.5 text-xs max-lg:min-h-10 max-lg:min-w-10 max-lg:justify-center ${tone}`}
     >
       {content}
     </p>
@@ -196,9 +195,7 @@ function RecordFolderHeading({ name, onInfo }: { name: string; onInfo?: () => vo
   const { t } = useTranslation();
   return (
     <div className="flex items-start gap-2">
-      <h2 className="min-w-0 flex-1 break-words text-lg font-semibold leading-snug [overflow-wrap:anywhere] sm:text-xl">
-        {name}
-      </h2>
+      <h2 className="min-w-0 flex-1 break-words text-xl font-semibold leading-snug [overflow-wrap:anywhere]">{name}</h2>
       {onInfo && (
         <Button
           variant="ghost"
@@ -216,11 +213,14 @@ function RecordFolderHeading({ name, onInfo }: { name: string; onInfo?: () => vo
 }
 
 /** Switches between the grid and the list view; it shows and names the view it switches to. */
-function RecordViewButton({
+export function RecordViewButton({
   viewMode,
+  quiet = false,
   onChange,
 }: {
   viewMode: RecordViewMode;
+  /** Draws the button without its frame, as phones do. */
+  quiet?: boolean;
   onChange: (viewMode: RecordViewMode) => void;
 }) {
   const { t } = useTranslation();
@@ -228,21 +228,28 @@ function RecordViewButton({
   const label = t(other === "list" ? "collection.listView" : "collection.gridView");
   const Icon = other === "list" ? ListIcon : LayoutGrid;
   return (
-    <Button variant="toolbar" size="icon" aria-label={label} title={label} onClick={() => onChange(other)}>
+    <Button
+      variant={quiet ? "quiet" : "toolbar"}
+      size="icon"
+      className={cn(quiet && "h-10 w-10")}
+      aria-label={label}
+      title={label}
+      onClick={() => onChange(other)}
+    >
       <Icon className="h-4 w-4" aria-hidden="true" />
     </Button>
   );
 }
 
 /**
- * The header: one row with the breadcrumb on the left and scan status, the
- * view, and Continue watching on the right, and below the root the open
- * folder's heading.
+ * The header of wide layouts: one row with the breadcrumb on the left and scan
+ * status, the view, and Continue watching on the right, and below the root the
+ * open folder's heading. Phones name the folder in the app header instead
+ * (`RecordPhoneTitle`, `RecordPhoneToolbar`).
  */
 export function RecordsToolbar({
   trail,
   continueAssets,
-  phone,
   canOpenRun,
   scan,
   viewMode,
@@ -253,7 +260,6 @@ export function RecordsToolbar({
 }: {
   trail: readonly RecordCrumb[];
   continueAssets: readonly RecordAsset[];
-  phone: boolean;
   /** Whether the account may open a workflow run on Workflows. */
   canOpenRun: boolean;
   scan: RecordScanState;
@@ -269,11 +275,11 @@ export function RecordsToolbar({
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
-        <RecordBreadcrumb trail={trail} phone={phone} onOpenCrumb={onOpenCrumb} />
+        <RecordBreadcrumb trail={trail} onOpenCrumb={onOpenCrumb} />
         <div className="flex shrink-0 items-center gap-2">
           <RecordScanStatus scan={scan} canOpenRun={canOpenRun} />
           <RecordViewButton viewMode={viewMode} onChange={onViewModeChange} />
-          <RecordContinuePicker assets={continueAssets} phone={phone} onOpen={onOpenContinue} />
+          <RecordContinuePicker assets={continueAssets} onOpen={onOpenContinue} />
         </div>
       </div>
       {open && <RecordFolderHeading name={open.name || t("records.unknownFolder")} onInfo={onFolderInfo} />}

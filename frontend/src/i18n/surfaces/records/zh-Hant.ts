@@ -45,6 +45,8 @@ export const recordsHant = {
     notScannedMessage: "掃描記錄根目錄以列出其中的資料夾、影片與照片。",
     notScannedNeedsWrite: "需要具有資料庫權限的使用者先掃描記錄根目錄。",
     breadcrumb: "資料夾路徑",
+    pathMenu: "資料夾路徑：{{name}}",
+    openParent: "返回上一層：{{name}}",
     unknownFolder: "資料夾",
     hiddenFolders_one: "顯示另外 {{count}} 層資料夾",
     hiddenFolders_other: "顯示另外 {{count}} 層資料夾",

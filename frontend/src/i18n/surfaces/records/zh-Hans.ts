@@ -45,6 +45,8 @@ export const recordsHans = {
     notScannedMessage: "扫描记录根目录以列出其中的文件夹、视频和照片。",
     notScannedNeedsWrite: "需要有资料库权限的用户先扫描记录根目录。",
     breadcrumb: "文件夹路径",
+    pathMenu: "文件夹路径：{{name}}",
+    openParent: "返回上一级：{{name}}",
     unknownFolder: "文件夹",
     hiddenFolders_one: "显示另外 {{count}} 层文件夹",
     hiddenFolders_other: "显示另外 {{count}} 层文件夹",

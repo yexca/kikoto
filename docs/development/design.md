@@ -593,22 +593,22 @@ Mobile:
   row, with protocol and port below. Controls remain inside a 320px viewport
   without horizontal scrolling and retain at least 44px touch targets.
 - Viewport-bounded popovers or sheets for filters and source picking.
-- Phone browse pages keep search behind a Search icon, since it is used
-  less than the order and filters: Library, Favorites, Circles, Voice Actors,
-  and the works of a circle or voice actor. The icon opens the field and
-  focuses it; the field stays open while it holds a query, including one
+- The phone browse pages with a search keep it behind a Search icon, since it
+  is used less than the order and filters: Library, Favorites, Circles, Voice
+  Actors, and the works of a circle or voice actor. The icon opens the field
+  and focuses it; the field stays open while it holds a query, including one
   restored from history or set by a link, and closing it clears the query so a
-  hidden field never narrows the results. The four browse pages hold the icon
-  in the header, which turns into the field, ended by Cancel, while the
-  shell's actions step aside; the works of a circle or voice actor open the
-  field above the controls.
+  hidden field never narrows the results. The first four hold the icon in the
+  header, which turns into the field, ended by Cancel, while the shell's
+  actions step aside; the works of a circle or voice actor open the field above
+  the controls.
 - The header of a phone browse page reads as the page's title: beside the app
   icon, the page name in the heading font, or the menu of what is open there
-  (the Library source, the Favorites shelf), then the result count as a bare
-  number, and Search before the shell's actions. The current page shows in the
-  bottom pagination alone. At the top of the page the header has no surface of
-  its own, so it and the toolbar read as one block; an opaque surface returns
-  once results scroll under it.
+  (the Library source, the Favorites shelf, the Record folder), then the
+  result count as a bare number, and Search before the shell's actions. The
+  current page shows in the bottom pagination alone. At the top of the page the
+  header has no surface of its own, so it and the toolbar read as one block; an
+  opaque surface returns once results scroll under it.
 - The phone Library toolbar is one frameless row: the labeled order with its
   direction or reshuffle and the Quick mark filter as text, then Recently
   played and View as icons. The order's name truncates before the row
@@ -628,6 +628,18 @@ Mobile:
   display options and selection. Filters opens one panel for the listening
   status, with counts, and the resource, and names what is set in its place.
   A search moves the shelf menu and count to the start of the row.
+- The phone Record header names the open folder and opens the path to it, from
+  the root down, with Details at the end; names show in full there. In a folder
+  the toolbar is one frameless row: the parent folder as the step up, then
+  Continue watching and the view as icons. The root draws no toolbar: its view
+  icon sits in the header, and Continue watching is a strip on the page.
+- On a phone, what a page repeats from elsewhere, such as Record's Continue
+  watching and Favorites, takes one line that scrolls sideways: small tiles
+  with one-line names, the next one cut at the screen's edge. A group heading
+  is its name and a bare count.
+- What only a pointer's hover reveals needs a resting form on a phone: a Record
+  audio row keeps its play mark in view, so it differs from a file that does
+  not open.
 - Text inputs, textareas, and selects use at least 16px text on coarse
   pointers so iOS WebKit never zooms into a focused control. The viewport keeps
   pinch zoom; fine-pointer layouts keep their compact control text.

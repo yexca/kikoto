@@ -29,7 +29,8 @@ const none: readonly never[] = [];
 /**
  * Record items of one or several kinds in the view the viewer chose, folders
  * first: tiles, with photos in a grid of their own, or rows. The other files
- * are a list under them in both.
+ * are a list under them in both. A phone's tiles are two to a line and its
+ * photos three.
  */
 export function RecordItems({
   folders = none,
@@ -37,6 +38,7 @@ export function RecordItems({
   photos = none,
   files = none,
   viewMode,
+  phone,
   progress,
   favorites,
   on,
@@ -46,37 +48,45 @@ export function RecordItems({
   photos?: readonly RecordAsset[];
   files?: readonly RecordAsset[];
   viewMode: RecordViewMode;
+  phone: boolean;
   progress: ReadonlyMap<number, RecordProgress>;
   favorites: RecordFavoriteIds;
   on: RecordItemHandlers;
 }) {
-  const FolderItem = viewMode === "list" ? FolderRow : RecordFolderTile;
-  const VideoItem = viewMode === "list" ? VideoRow : RecordVideoTile;
   const wide = [
-    ...folders.map((folder) => (
-      <FolderItem
-        key={`folder-${folder.id}`}
-        folder={folder}
-        favorite={favorites.folders.has(folder.id)}
-        onOpen={on.openFolder}
-        onFavorite={on.toggleFolderFavorite}
-        onInfo={on.folderInfo}
-        onDelete={on.deleteFolder}
-      />
-    )),
-    ...videos.map((video) => (
-      <VideoItem
-        key={video.id}
-        video={video}
-        progress={progress.get(video.id)}
-        favorite={favorites.files.has(video.id)}
-        onOpen={on.openVideo}
-        onListen={on.listenToVideo}
-        onFavorite={on.toggleFileFavorite}
-        onInfo={on.fileInfo}
-        onDelete={on.deleteFile}
-      />
-    )),
+    ...folders.map((folder) => {
+      const key = `folder-${folder.id}`;
+      const props = {
+        folder,
+        favorite: favorites.folders.has(folder.id),
+        onOpen: on.openFolder,
+        onFavorite: on.toggleFolderFavorite,
+        onInfo: on.folderInfo,
+        onDelete: on.deleteFolder,
+      };
+      return viewMode === "list" ? (
+        <FolderRow key={key} {...props} />
+      ) : (
+        <RecordFolderTile key={key} phone={phone} {...props} />
+      );
+    }),
+    ...videos.map((video) => {
+      const props = {
+        video,
+        progress: progress.get(video.id),
+        favorite: favorites.files.has(video.id),
+        onOpen: on.openVideo,
+        onListen: on.listenToVideo,
+        onFavorite: on.toggleFileFavorite,
+        onInfo: on.fileInfo,
+        onDelete: on.deleteFile,
+      };
+      return viewMode === "list" ? (
+        <VideoRow key={video.id} {...props} />
+      ) : (
+        <RecordVideoTile key={video.id} phone={phone} {...props} />
+      );
+    }),
   ];
   return (
     <div className="space-y-4">
@@ -103,7 +113,7 @@ export function RecordItems({
             <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-4">{wide}</div>
           )}
           {photos.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {photos.map((photo) => (
                 <RecordPhotoTile
                   key={photo.id}
@@ -118,6 +128,7 @@ export function RecordItems({
       )}
       {files.length > 0 && (
         <RecordFileList
+          phone={phone}
           files={files}
           progress={progress}
           favorites={favorites.files}

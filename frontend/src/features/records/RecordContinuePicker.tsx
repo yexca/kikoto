@@ -6,6 +6,7 @@ import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { MobileSheet, MobileSheetBody, MobileSheetHeader } from "@/components/ui/mobile-sheet";
 import { assetURL, type RecordAsset } from "@/lib/api";
+import { cn } from "@/lib/tailwindClassNames";
 
 import { watchedFraction } from "./recordProgress";
 import { baseName, formatPlaybackTime } from "./recordsModel";
@@ -96,11 +97,14 @@ function ContinueList({
  */
 export function RecordContinuePicker({
   assets,
-  phone,
+  phone = false,
+  quiet = false,
   onOpen,
 }: {
   assets: readonly RecordAsset[];
-  phone: boolean;
+  phone?: boolean;
+  /** Draws the button without its frame. */
+  quiet?: boolean;
   onOpen: (video: RecordAsset) => void;
 }) {
   const { t } = useTranslation();
@@ -116,8 +120,9 @@ export function RecordContinuePicker({
     <div className="relative shrink-0" ref={anchorRef}>
       <Button
         type="button"
-        variant="toolbar"
+        variant={quiet ? "quiet" : "toolbar"}
         size="icon"
+        className={cn(quiet && "h-10 w-10")}
         aria-label={title}
         title={title}
         aria-haspopup="dialog"
@@ -126,7 +131,13 @@ export function RecordContinuePicker({
       >
         <History className="h-4 w-4" aria-hidden="true" />
         {assets.length > 0 && (
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+          <span
+            className={cn(
+              "absolute h-1.5 w-1.5 rounded-full bg-primary",
+              quiet ? "right-2 top-2" : "right-1.5 top-1.5",
+            )}
+            aria-hidden="true"
+          />
         )}
       </Button>
       {phone ? (

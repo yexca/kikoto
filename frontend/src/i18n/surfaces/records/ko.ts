@@ -50,6 +50,8 @@ export const recordsKorean = {
     notScannedMessage: "기록 루트를 스캔하여 폴더, 동영상, 사진을 표시하세요.",
     notScannedNeedsWrite: "라이브러리 권한이 있는 사용자가 먼저 기록 루트를 스캔해야 합니다.",
     breadcrumb: "폴더 경로",
+    pathMenu: "폴더 경로: {{name}}",
+    openParent: "상위 폴더로: {{name}}",
     unknownFolder: "폴더",
     hiddenFolders_one: "폴더 {{count}}개 더 보기",
     hiddenFolders_other: "폴더 {{count}}개 더 보기",

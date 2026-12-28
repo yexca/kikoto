@@ -50,6 +50,8 @@ export const recordsEnglish = {
     notScannedMessage: "Scan the record root to list its folders, videos, and photos.",
     notScannedNeedsWrite: "Someone with library access must scan the record root first.",
     breadcrumb: "Folder path",
+    pathMenu: "Folder path: {{name}}",
+    openParent: "Up to {{name}}",
     unknownFolder: "Folder",
     hiddenFolders_one: "Show {{count}} more folder",
     hiddenFolders_other: "Show {{count}} more folders",

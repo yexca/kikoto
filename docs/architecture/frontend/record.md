@@ -30,12 +30,17 @@ Demo browses and plays its generated sample library as usual, with a notice
 above it saying the files are samples. It saves no progress, and its delete
 review ends in the read-only warning instead of the trash.
 
-The header row places the breadcrumb of the folders above the open one on the
-left and the inline workflow status, the view button, and the Continue
-watching picker on the right; below the root, the open folder's name follows
-under it as a wrapping heading, with a Details button once the folder's listing
-arrives. It has no Scan or Refresh: a scan starts from Workflows or a trigger,
-or from the never-scanned empty page.
+On wide layouts the header row (`RecordsToolbar`) places the breadcrumb of the
+folders above the open one on the left and the inline workflow status, the view
+button, and the Continue watching picker on the right; below the root, the open
+folder's name follows under it as a wrapping heading, with a Details button
+once the folder's listing arrives. Phones (`RecordPhoneHeader`) name the open
+folder in the app header instead, as a menu of the whole path followed by
+Details, over one row with the step up to the parent on the left and the
+status, the picker, and the view button on the right. The phone root draws no
+row: its status and view button render in the app header. Neither layout has
+Scan or Refresh: a scan starts from Workflows or a trigger, or from the
+never-scanned empty page.
 The page follows the record workflows through the root's `activity`: while a
 scan or a media details run is queued or running, including one started
 elsewhere or before the page opened, it reads the root again, and the inline
@@ -64,12 +69,15 @@ row is a small picture, the name, a muted line of facts, and the item's menu,
 in as many columns as fit, one on a phone. Rows show the same thumbnails,
 fallbacks, and progress bars as tiles, but fit a photo whole in its frame and
 give it a menu, and hold a video's **Play as audio** in the menu instead of a
-button of its own. The other files are rows in both views.
+button of its own, as a phone's tiles do too. The other files are rows in both
+views; an audio row's play mark answers hover, and stays in view on a phone.
 
 A Favorites section above the others repeats the folder's favorite children,
-in the same view and through the same components (`RecordItems`); their own
-sections, the overlays' siblings, and the playback queue keep the folder's
-order. The hearts on tiles and rows follow the listing's `favorites` alone
+in the same view and through the same components (`RecordItems`). On a phone
+it is one strip of small tiles that scrolls sideways in either view
+(`RecordFavoritesStrip`), with a favorite audio or other file listed under it.
+Their own sections, the overlays' siblings, and the playback queue keep the
+folder's order. The hearts on tiles and rows follow the listing's `favorites` alone
 (`useRecordFavorites`), which the answer to a change replaces; changes are sent
 one at a time, and a listing that began before one keeps the newer favorites.
 When an item leaves the section with its menu button in focus, focus moves to
@@ -77,7 +85,9 @@ the next control. A server that sends no `favorites` gets no favorite actions, a
 Demo or an account without `favorites:write`.
 
 The Continue watching picker lists the viewer's unfinished videos and audio
-files in a popover on wide screens or a sheet on phones. It opens a video over
+files in a popover on wide screens or a sheet on phones. The phone root shows
+them on the page as a strip (`RecordContinueStrip`) in the picker's place, and
+nothing when there are none. Either opens a video over
 its own folder in a new entry, resuming without asking, so closing it returns
 to the folder where it was opened; an audio file opens its folder and plays
 once that listing arrives.
@@ -144,7 +154,8 @@ for every viewer, the favorite action where no button offers it, and Delete for
 an account with `downloads:manage` (`recordItemActions`); the phone
 sheet names the item on up to three lines. Details is a dialog with the whole
 name and the path inside the record root, each copyable, and the listing's
-facts about the item; the open folder's heading opens it for that folder.
+facts about the item; the open folder's heading, or a phone's title menu, opens
+it for that folder.
 
 ## Deleting
 

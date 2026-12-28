@@ -16,7 +16,9 @@ import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordItems, type RecordItemHandlers } from "./RecordItems";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
+import { RecordPhoneTitle, RecordPhoneToolbar } from "./RecordPhoneHeader";
 import { RecordEmptyNotice, RecordLoading, RecordRetryNotice, RecordSetupNotice } from "./RecordStates";
+import { RecordContinueStrip, RecordFavoritesStrip } from "./RecordStrip";
 import { RecordsToolbar } from "./RecordsToolbar";
 import {
   closeOverlayNavigation,
@@ -334,28 +336,51 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [location.overlay, online, openCrumb, trail.length]);
 
-  if (rootState.status === "loading") return <RecordLoading label={t("records.loading")} />;
+  const inspectOpenFolder = listedFolder ? () => inspectFolder(listedFolder) : undefined;
+  const phoneTitle = phone ? (
+    <RecordPhoneTitle trail={trail} onOpenCrumb={openCrumb} onFolderInfo={inspectOpenFolder} />
+  ) : null;
+
+  if (rootState.status === "loading") {
+    return (
+      <>
+        {phoneTitle}
+        <RecordLoading label={t("records.loading")} />
+      </>
+    );
+  }
   if (rootState.status === "error" || !root) {
     return (
-      <FailureNotice
-        title={t("records.rootErrorTitle")}
-        error={rootState.status === "error" ? rootState.error : undefined}
-        onRetry={() => void reloadRoot()}
-      />
+      <>
+        {phoneTitle}
+        <FailureNotice
+          title={t("records.rootErrorTitle")}
+          error={rootState.status === "error" ? rootState.error : undefined}
+          onRetry={() => void reloadRoot()}
+        />
+      </>
     );
   }
   if (root.state === "unconfigured") {
     const administrator = auth.user?.role === "admin" || auth.user?.role === "super_admin";
-    return <RecordSetupNotice settingsPath={administrator ? librarySettingsPath : null} />;
+    return (
+      <>
+        {phoneTitle}
+        <RecordSetupNotice settingsPath={administrator ? librarySettingsPath : null} />
+      </>
+    );
   }
   if (root.state !== "online" && root.state !== "marker_missing") {
     const offline = root.state === "offline";
     return (
-      <RecordRetryNotice
-        title={offline ? t("records.offlineTitle") : t("records.unreadableTitle")}
-        message={offline ? t("records.offlineMessage") : t("records.unreadableMessage")}
-        onRetry={() => void reloadRoot()}
-      />
+      <>
+        {phoneTitle}
+        <RecordRetryNotice
+          title={offline ? t("records.offlineTitle") : t("records.unreadableTitle")}
+          message={offline ? t("records.offlineMessage") : t("records.unreadableMessage")}
+          onRetry={() => void reloadRoot()}
+        />
+      </>
     );
   }
 
@@ -377,6 +402,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
 
   const items = {
     viewMode,
+    phone,
     progress,
     favorites: favoriteIds,
     on: {
@@ -394,8 +420,20 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     } satisfies RecordItemHandlers,
   };
 
+  const toolbar = {
+    trail,
+    continueAssets,
+    canOpenRun,
+    scan: scan.state,
+    viewMode,
+    onViewModeChange: setViewMode,
+    onOpenCrumb: openCrumb,
+    onOpenContinue: openContinue,
+  };
+
   return (
     <div className="space-y-4">
+      {phoneTitle}
       {demo && <DemoRecordNotice />}
       {root.state === "marker_missing" && (
         <p
@@ -405,18 +443,23 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           {t("records.markerMissingNotice")}
         </p>
       )}
-      <RecordsToolbar
-        trail={trail}
-        continueAssets={continueAssets}
-        phone={phone}
-        canOpenRun={canOpenRun}
-        scan={scan.state}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        onOpenCrumb={openCrumb}
-        onOpenContinue={openContinue}
-        onFolderInfo={listedFolder ? () => inspectFolder(listedFolder) : undefined}
-      />
+      {/* The phone header names the open folder, so a phone draws no heading. */}
+      {phone && trail.length > 0 && <h2 className="sr-only">{folderName || t("records.unknownFolder")}</h2>}
+      {phone ? (
+        <RecordPhoneToolbar
+          {...toolbar}
+          atRoot={location.folderId === 0}
+          joinsHeader={!demo && root.state === "online"}
+        />
+      ) : (
+        <RecordsToolbar {...toolbar} onFolderInfo={inspectOpenFolder} />
+      )}
+      {phone && location.folderId === 0 && continueAssets.length > 0 && (
+        // As far from the sections below as they are from each other.
+        <div className="mb-6">
+          <RecordContinueStrip assets={continueAssets} onOpen={openContinue} />
+        </div>
+      )}
 
       {tree.status === "ready" && tree.refreshError !== undefined && (
         <FailureNotice
@@ -438,15 +481,26 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           onScan={startScan}
         />
       ) : (
-        <div className="space-y-8">
-          {favorites && favoriteCount > 0 && (
-            <RecordSection title={t("records.sections.favorites")} count={favoriteCount}>
-              <RecordItems {...favorites} {...items} />
-            </RecordSection>
-          )}
+        <div className={phone ? "space-y-6" : "space-y-8"}>
+          {favorites &&
+            favoriteCount > 0 &&
+            (phone ? (
+              <RecordFavoritesStrip
+                favorites={favorites}
+                count={favoriteCount}
+                ids={favoriteIds}
+                progress={progress}
+                on={items.on}
+              />
+            ) : (
+              <RecordSection phone={phone} title={t("records.sections.favorites")} count={favoriteCount}>
+                <RecordItems {...favorites} {...items} />
+              </RecordSection>
+            ))}
           {shownSections.map((name) => (
             <RecordSection
               key={name}
+              phone={phone}
               title={t(`records.sections.${name}`)}
               count={sections[name].total}
               heading={showSectionHeadings}

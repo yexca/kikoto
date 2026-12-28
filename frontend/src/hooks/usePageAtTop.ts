@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-function subscribe(listener: () => void) {
+function subscribeToScroll(listener: () => void) {
   window.addEventListener("scroll", listener, { passive: true });
   return () => window.removeEventListener("scroll", listener);
 }
@@ -8,7 +8,7 @@ function subscribe(listener: () => void) {
 /** Whether the page rests at its top, with nothing scrolled under the app header. */
 export function usePageAtTop() {
   return useSyncExternalStore(
-    subscribe,
+    subscribeToScroll,
     () => window.scrollY <= 0,
     () => true,
   );
