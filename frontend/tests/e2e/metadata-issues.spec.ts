@@ -952,11 +952,14 @@ for (const viewport of ["mobile", "@desktop"]) {
     await page.goto("/metadata?reason=all");
     const tabs = page.getByRole("tablist", { name: "Metadata views" });
     // Filter options read their counts; the view tabs describe theirs without changing their names.
-    await page.getByRole("combobox", { name: "Filter DLsite works", exact: true }).click();
+    const filter = page.getByRole("combobox", { name: "Filter DLsite works", exact: true });
+    await filter.click();
     await expect(
       page.getByRole("listbox", { name: "Filter DLsite works" }).getByRole("option", { name: /^Needs attention/ }),
     ).toHaveAccessibleName(/3 works/);
     await page.keyboard.press("Escape");
+    // The closed list hands the focus back a moment later, which would take it from the row below.
+    await expect(filter).toBeFocused();
     await expect(tabs.getByRole("tab", { name: "Custom works", exact: true })).toHaveAccessibleDescription(/0 works/);
 
     const list = page.getByRole("region", { name: "Metadata records", exact: true });

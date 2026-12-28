@@ -794,14 +794,17 @@ test("an untouched editor closes outside, and one with typed text stays open and
   });
   await metadataWorkEditor(page);
   await page.goto("/metadata");
-  const open = () => page.getByRole("button", { name: `Edit metadata for ${work.primaryCode}` }).click();
   const dialog = page.getByRole("dialog", { name: "Edit metadata", exact: true });
+  // The editor opens once the work has loaded; a key pressed before that reaches no dialog.
+  const open = async () => {
+    await page.getByRole("button", { name: `Edit metadata for ${work.primaryCode}` }).click();
+    await expect(dialog).toBeVisible();
+  };
   const pulses = () => page.evaluate(() => Number(document.documentElement.dataset.dialogPulses ?? 0));
   await open();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await open();
-  await expect(dialog).toBeVisible();
   await page.mouse.click(2, 2);
   await expect(dialog).toHaveCount(0);
   expect(await pulses()).toBe(0);
