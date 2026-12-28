@@ -37,6 +37,27 @@
 </details>
 
 <details>
+<summary><strong>Video player</strong></summary>
+
+- Work and Record videos share one player. On a phone held upright, the
+  picture is at the top with its name, actions, and the folder's videos below.
+  Held sideways, in fullscreen, and on a computer, the picture takes the whole
+  player and the title and buttons lie over it.
+- The previous and next buttons are beside Play, and moving to another video
+  keeps fullscreen. **Videos in this folder** jumps to any of them.
+- **Play as audio** works for a work's videos too, and continues from the
+  moment the video reached.
+- The audio track, speed, playback mode, and background playback are in the
+  player's **Settings**.
+- Subtitles stay on the picture. On a phone held upright they were far below
+  it.
+- In Record, the favorite button shows on phones.
+- A video you stopped part way through continues from there without asking. A
+  line at the bottom of the player says so, with **Start over**.
+
+</details>
+
+<details>
 <summary><strong>Work detail</strong></summary>
 
 - Tags show in your preferred metadata language, as they do on cards, whatever

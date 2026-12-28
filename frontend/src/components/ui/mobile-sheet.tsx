@@ -37,6 +37,7 @@ export function MobileSheet({
   ariaLabelledby,
   children,
   className,
+  container,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -44,6 +45,8 @@ export function MobileSheet({
   ariaLabelledby?: string;
   children: ReactNode;
   className?: string;
+  /** The element the sheet renders into, `document.body` by default; a fullscreen element shows only what it holds. */
+  container?: Element | null;
 }) {
   const [mounted, setMounted] = useState(open);
   const [entered, setEntered] = useState(false);
@@ -197,6 +200,6 @@ export function MobileSheet({
         {children}
       </div>
     </div>,
-    document.body,
+    container ?? document.body,
   );
 }

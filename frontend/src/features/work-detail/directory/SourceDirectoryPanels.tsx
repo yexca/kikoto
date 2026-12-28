@@ -129,7 +129,7 @@ function SourceDirectoryContent({
   currentLocationId: number | null;
   currentPlaybackKey: string | null;
   emptyLabel: string;
-  onPlayFolder?: (tracks: TreeTrack[], locationId: number) => void;
+  onPlayFolder?: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
   onPlayNext?: (track: TreeTrack) => void;
   onAppendQueue?: (track: TreeTrack) => void;
   onPreview?: (request: FilePreviewRequest) => void;
@@ -268,7 +268,7 @@ export function SourceDirectoryPanel({
   selectionModal?: ReactNode;
   loadingMessage?: string;
   emptyState?: ReactNode;
-  onPlayFolder?: (tracks: TreeTrack[], locationId: number) => void;
+  onPlayFolder?: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
   onPlayNext?: (track: TreeTrack) => void;
   onAppendQueue?: (track: TreeTrack) => void;
   onPreview?: (request: FilePreviewRequest) => void;

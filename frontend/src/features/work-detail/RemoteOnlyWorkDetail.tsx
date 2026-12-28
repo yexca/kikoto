@@ -306,11 +306,12 @@ export function RemoteOnlyWorkDetailController({
     }
   };
 
-  const playRemoteTracks = (tracks: TreeTrack[], locationId: number) => {
+  const playRemoteTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
     if (!detail || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => toRemotePreviewPlayerTrack(track, detail)),
       locationId,
+      startPositionSeconds,
     );
   };
 
@@ -319,11 +320,12 @@ export function RemoteOnlyWorkDetailController({
     queuePlayerTrack(player, toast, toRemotePreviewPlayerTrack(track, detail), next);
   };
 
-  const playMaterializedTracks = (tracks: TreeTrack[], locationId: number) => {
+  const playMaterializedTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
     if (!trackedWork || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => toPlayerTrack(track, trackedWork)),
       locationId,
+      startPositionSeconds,
     );
   };
 

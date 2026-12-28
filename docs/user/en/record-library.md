@@ -106,8 +106,8 @@ global audio player.
 ## Favorites
 
 **Add favorite**, in the [**More actions** menu](#details) of a file or folder,
-marks it with a heart. The photo viewer, and on a computer the video player,
-has a heart button for it at the top. The open folder lists what you marked in
+marks it with a heart. The photo viewer and the video player each have a heart
+button for it. The open folder lists what you marked in
 it under **Favorites**, above its other groups. On a phone, its folders,
 videos, and photos share one row of tiles that scrolls sideways, in the list
 view too, with other files listed under it. Each favorite also stays in its
@@ -160,33 +160,26 @@ extensions include `.jpg`, `.jpeg`, `.png`, `.webp`, and `.avif`.
 
 ## Watching videos and photos
 
-Select a video to open it in a full-screen player that fits the picture and
-its controls to the screen. It has the on-screen controls, touch gestures,
-Subtitles menu, and keyboard shortcuts of
-[a work's video player](work-detail.md#current-behavior); on a
-computer, the keyboard button at the top lists the shortcuts. On a phone,
-the video plays inside the player until you choose **Full screen**, where a
-video wider than it is tall turns the screen to landscape until fullscreen
-ends; on iPhone and iPad,
-**Full screen** opens the system player. When you stopped part way through, Kikoto asks
-whether to continue from that time or start over. A video your browser cannot
+Select a video to open it in a full-screen player with the layout, on-screen
+controls, touch gestures, menus, and keyboard shortcuts of [a work's video
+player](work-detail.md#current-behavior). When you stopped part way through,
+the video continues from that time. A line at the bottom of the player says so
+for a few seconds, with **Start over** beside it. A video your browser cannot
 play as it is, such as an MPEG-TS (`.ts`) recording or HEVC on a browser
 without it, plays the way the Library's videos do: the server repackages it
 without re-encoding when the browser decodes its picture, and converts it
 otherwise. A `.vtt` or `.srt` file with the same name as the video shows as
-its subtitles; `.srt` files must be UTF-8. Text subtitles inside the video
-are offered too. The previous and next buttons step through the folder's
-videos, and Back or Esc closes the player.
+its subtitles; `.srt` files must be UTF-8. Text subtitles inside the video are
+offered too.
 
-At the top right of the video player, **Play as audio** closes the player and
-continues the video's sound in the global audio player from the same moment,
-with the folder's other videos queued after it as sound. On a computer, the heart
-beside it marks the video as a [favorite](#favorites); on a phone, **More
-actions** does. **More actions** also holds [**Details**](#details) and
-**Delete**.
+**Play as audio** closes the player and continues the video's sound in the
+global audio player from the same moment, with the folder's other videos queued
+after it as sound. The heart beside it marks the video as a
+[favorite](#favorites). **More actions**, at the top right, holds
+[**Details**](#details) and **Delete**.
 
-On Android and on iPhone or iPad, **Background playback** along the bottom of
-the video is on unless you turn it off, and the choice is kept for your
+On Android and on iPhone or iPad, **Background playback** in the player's
+**Settings** is on unless you turn it off, and the choice is kept for your
 account on this device. While it is on, turning the screen off or switching
 to another app continues the video's sound in the global audio player from
 the same moment, with the folder's other videos queued after it; coming back
@@ -233,8 +226,8 @@ length, picture size, and subtitle file, or how many subfolders and files a
 folder holds. Photos have no menu in the grid view, except under **Favorites**
 on a phone; open one to reach it.
 
-The video player and the photo viewer show the name on one line at the top;
-select it to show the whole name, and again to fold it back.
+The video player and the photo viewer shorten a long name; select it to show
+the whole name, and again to fold it back.
 
 ## Deleting files and folders
 

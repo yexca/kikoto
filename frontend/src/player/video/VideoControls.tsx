@@ -1,37 +1,31 @@
 import {
   Airplay,
-  AudioLines,
   Captions,
-  Check,
-  Loader2,
   Maximize,
   Minimize,
   PictureInPicture2,
-  RefreshCw,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import type { VideoPlaybackInfo } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { GlyphButton, PlayPauseGlyph, SeekBar, SeekIcon } from "@/player/mediaControls";
-import { isPlaybackMode } from "@/player/playerPersistence";
 import type { RenderedSubtitleTrack } from "@/player/video/useVideoSubtitleTracks";
 import { useVideoElementState } from "@/player/video/useVideoElementState";
-import { type VideoCompatibilityControl, videoCompatibilityOptions } from "@/player/video/videoCompatibility";
+import type { VideoCompatibilityControl } from "@/player/video/videoCompatibility";
 import {
   CONTROLS_HIDE_MS,
   controlsStayVisible,
@@ -48,12 +42,21 @@ import {
   videoDuration,
 } from "@/player/video/videoControlsModel";
 import { videoFullscreenMode } from "@/player/video/videoFullscreen";
-import { VIDEO_PLAYBACK_RATES } from "@/player/video/videoShortcuts";
+import { VideoMenuButton, VideoMenuOptions } from "@/player/video/VideoMenu";
+import { useVideoPlayerFrame } from "@/player/video/VideoPlayerFrame";
+import { type VideoAudioTrackControl, VideoSettingsMenu } from "@/player/video/VideoSettingsMenu";
 
 type VideoControlsProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
-  fullscreen: boolean;
+  /** Whether there is something to control: without it only the header and the steps show, and stay. */
+  playable: boolean;
+  /** Fades with the controls over the top of the picture. */
+  header: ReactNode;
+  /** Previous and next, for a video in a list; null at either end of it. */
+  steps?: { onPrevious: (() => void) | null; onNext: (() => void) | null };
+  /** A line at the bottom, which stays while the controls fade. */
+  notice?: ReactNode;
   /** The playback info's duration, shown until the element reports its own. */
   fallbackDuration: number;
   /** The video has a source to play. */
@@ -62,16 +65,19 @@ type VideoControlsProps = {
   seekSteps: { backward: number; forward: number };
   /** The background playback switch; absent where the player cannot continue the sound. */
   backgroundPlayback?: { enabled: boolean; onChange: (enabled: boolean) => void };
+  audioTrack?: VideoAudioTrackControl;
   /** The compatibility playback choice and the source it chose; absent where the server cannot convert the video. */
   compatibility?: VideoCompatibilityControl & { playback: VideoPlaybackInfo };
   onToggleFullscreen: () => void;
   onRateChange: (rate: number) => void;
 };
 
-type Menu = "subtitles" | "rate" | "compatibility";
+type Menu = "subtitles" | "settings";
 type SeekHint = { zone: "back" | "forward"; total: number };
 
 const trackSelector = "track[data-subtitle-key]";
+// The button of a menu or panel that is open, the header's and the details' among them.
+const openMenuSelector = '[aria-haspopup][aria-expanded="true"]';
 const interactive = "pointer-events-none group-data-[visible]/controls:pointer-events-auto";
 
 function isFocusVisible(target: EventTarget) {
@@ -86,29 +92,34 @@ type WebKitVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => v
 type VTTCueLike = TextTrackCue & { line: number | "auto"; snapToLines: boolean };
 
 /**
- * The on-screen controls over the video: back, play, and forward in the
- * middle, and the seek bar, time, subtitle and speed menus, compatibility
- * playback where the server can convert the video, mute, background
- * playback where the player offers it, picture in picture, AirPlay, and
- * fullscreen along the bottom. A touch tap
- * shows or hides them, and a double tap on either side seeks; a mouse click
- * plays or pauses, and a double click toggles fullscreen. While the video
- * plays they fade out a few seconds after the last interaction.
+ * The on-screen controls over the video: the player's header at the top,
+ * where the layout has it there; back, play, and forward in the middle, with
+ * previous and next around them; and the seek bar, time, subtitle and
+ * settings menus, mute, picture in picture, AirPlay, and fullscreen along the
+ * bottom. A touch tap shows or hides them, and a double tap on either side
+ * seeks; a mouse click plays or pauses, and a double click toggles fullscreen.
+ * While the video plays they fade out a few seconds after the last
+ * interaction, unless a menu of the player is open.
  */
 export function VideoControls({
   videoRef,
   stageRef,
-  fullscreen,
+  playable,
+  header,
+  steps,
+  notice,
   fallbackDuration,
   hasSource,
   subtitles,
   seekSteps,
   backgroundPlayback,
+  audioTrack,
   compatibility,
   onToggleFullscreen,
   onRateChange,
 }: VideoControlsProps) {
   const { t } = useTranslation();
+  const { root, fullscreen } = useVideoPlayerFrame();
   const state = useVideoElementState(videoRef);
   const [shown, setShown] = useState(true);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -120,21 +131,30 @@ export function VideoControls({
   const hideTimerRef = useRef<number | undefined>(undefined);
   const tapRef = useRef(initialTapState);
   const pointerRef = useRef<{ type: string; menuOpen: boolean } | null>(null);
+  const pressClosesMenuRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const noticed = Boolean(notice);
   const movedCuesRef = useRef(new WeakSet<TextTrackCue>());
 
   const playing = !state.paused;
   const busy = playing && (state.waiting || !state.ready);
   const pinned = controlsStayVisible({ playing, busy, menuOpen: menu !== null, keyboardFocus, hovering });
-  const visible = shown || pinned;
+  const visible = !playable || shown || pinned;
   const duration = videoDuration(state.duration, fallbackDuration);
   const canSeek = hasSource && state.ready;
 
   const reveal = useCallback(() => {
     setShown(true);
-    window.clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = window.setTimeout(() => setShown(false), CONTROLS_HIDE_MS);
-  }, []);
+    const hideLater = () => {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = window.setTimeout(() => {
+        if (stageRef.current?.querySelector(openMenuSelector)) hideLater();
+        else setShown(false);
+      }, CONTROLS_HIDE_MS);
+    };
+    hideLater();
+  }, [stageRef]);
   const conceal = useCallback(() => {
     window.clearTimeout(hideTimerRef.current);
     setShown(false);
@@ -150,8 +170,8 @@ export function VideoControls({
   useEffect(() => {
     const stage = stageRef.current;
     const video = videoRef.current;
-    if (!stage || !video) return;
-    setFullscreenAvailable(videoFullscreenMode(stage, video) !== null);
+    if (!root || !stage || !video) return;
+    setFullscreenAvailable(videoFullscreenMode(root, video) !== null);
     setPictureInPictureAvailable(
       document.pictureInPictureEnabled === true &&
         typeof video.requestPictureInPicture === "function" &&
@@ -163,15 +183,21 @@ export function VideoControls({
     const handlePointerLeave = (event: PointerEvent) => {
       if (event.pointerType === "mouse") setHovering(false);
     };
+    // A press outside an open menu closes it before the picture sees the press, which then does nothing else.
+    const handlePress = () => {
+      pressClosesMenuRef.current = root.querySelector(openMenuSelector) !== null;
+    };
     stage.addEventListener("pointermove", handlePointerMove);
     stage.addEventListener("pointerleave", handlePointerLeave);
-    stage.addEventListener("keydown", reveal);
+    root.addEventListener("keydown", reveal);
+    window.addEventListener("pointerdown", handlePress, true);
     return () => {
       stage.removeEventListener("pointermove", handlePointerMove);
       stage.removeEventListener("pointerleave", handlePointerLeave);
-      stage.removeEventListener("keydown", reveal);
+      root.removeEventListener("keydown", reveal);
+      window.removeEventListener("pointerdown", handlePress, true);
     };
-  }, [reveal, stageRef, videoRef]);
+  }, [reveal, root, stageRef, videoRef]);
 
   useEffect(() => {
     if (!seekHint) return;
@@ -179,13 +205,17 @@ export function VideoControls({
     return () => window.clearTimeout(timer);
   }, [seekHint]);
 
-  // Automatically placed subtitles move up above the bottom bar while it shows.
+  // Automatically placed subtitles move up above the bottom bar and the notice while they show.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     const moved = movedCuesRef.current;
     const place = () => {
-      const line = visible ? cueLineAboveControls(video.clientHeight, bottomRef.current?.offsetHeight ?? 0) : null;
+      const picture = video.getBoundingClientRect();
+      const covering = noticeRef.current ?? (visible ? bottomRef.current : null);
+      const line = covering
+        ? cueLineAboveControls(picture, picture.bottom - covering.getBoundingClientRect().top)
+        : null;
       for (const track of Array.from(video.textTracks)) {
         if (track.mode !== "showing") continue;
         for (const cue of Array.from(track.activeCues ?? []) as VTTCueLike[]) {
@@ -208,11 +238,13 @@ export function VideoControls({
     video.addEventListener("cuechange", place, true);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     observer?.observe(video);
+    if (bottomRef.current) observer?.observe(bottomRef.current);
+    if (noticeRef.current) observer?.observe(noticeRef.current);
     return () => {
       video.removeEventListener("cuechange", place, true);
       observer?.disconnect();
     };
-  }, [videoRef, visible]);
+  }, [noticed, playable, videoRef, visible]);
 
   const seekBy = (seconds: number) => {
     const video = videoRef.current;
@@ -220,7 +252,7 @@ export function VideoControls({
   };
 
   const handleSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    pointerRef.current = { type: event.pointerType, menuOpen: menu !== null };
+    pointerRef.current = { type: event.pointerType, menuOpen: pressClosesMenuRef.current };
   };
 
   const handleSurfacePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -255,22 +287,40 @@ export function VideoControls({
     if (video) showVideoSubtitle(video.querySelectorAll<HTMLTrackElement>(trackSelector), key);
   };
 
+  const hoverHandlers = {
+    onPointerEnter: (event: ReactPointerEvent) => event.pointerType === "mouse" && setHovering(true),
+    onPointerLeave: (event: ReactPointerEvent) => event.pointerType === "mouse" && setHovering(false),
+  };
+  const stepButton = (label: string, icon: ReactNode, onStep: (() => void) | null) => (
+    <GlyphButton
+      className="h-11 w-11 bg-scrim/30"
+      aria-label={label}
+      title={label}
+      disabled={!onStep}
+      onClick={() => onStep?.()}
+    >
+      {icon}
+    </GlyphButton>
+  );
+
   return (
     <>
       {/* The gesture surface lies under the controls, so a press on a control never reaches it. */}
-      <div
-        className="absolute inset-0 touch-manipulation select-none"
-        aria-hidden="true"
-        onPointerDown={handleSurfacePointerDown}
-        onPointerUp={handleSurfacePointerUp}
-        onClick={() => {
-          const video = videoRef.current;
-          if (video && hasSource && mouseGesture()) toggleVideoPlayback(video);
-        }}
-        onDoubleClick={() => {
-          if (mouseGesture()) onToggleFullscreen();
-        }}
-      />
+      {playable && (
+        <div
+          className="absolute inset-0 touch-manipulation select-none"
+          aria-hidden="true"
+          onPointerDown={handleSurfacePointerDown}
+          onPointerUp={handleSurfacePointerUp}
+          onClick={() => {
+            const video = videoRef.current;
+            if (video && hasSource && mouseGesture()) toggleVideoPlayback(video);
+          }}
+          onDoubleClick={() => {
+            if (mouseGesture()) onToggleFullscreen();
+          }}
+        />
+      )}
       {seekHint && (
         <div
           className={cn(
@@ -297,346 +347,215 @@ export function VideoControls({
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setKeyboardFocus(false);
         }}
       >
-        <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-scrim/50 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-scrim/80 via-scrim/40 to-transparent" />
-        {/* The middle keeps clear of the bottom bar, so a short frame never stacks them. */}
+        <div
+          className={cn(
+            "absolute inset-x-0 top-0 bg-gradient-to-b to-transparent",
+            header ? "h-28 from-scrim/80 via-scrim/40" : "h-16 from-scrim/50",
+          )}
+        />
+        {playable && (
+          <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-scrim/80 via-scrim/40 to-transparent" />
+        )}
+        {header && (
+          <div className={cn("relative", interactive)} {...hoverHandlers}>
+            {header}
+          </div>
+        )}
+        {/* The middle keeps clear of the bars, so a short frame never stacks them. */}
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
           <div
-            className={cn("flex items-center gap-5 sm:gap-10", interactive)}
-            onPointerEnter={(event) => event.pointerType === "mouse" && setHovering(true)}
-            onPointerLeave={(event) => event.pointerType === "mouse" && setHovering(false)}
+            className={cn(
+              "flex items-center",
+              playable ? "gap-3 @lg/video:gap-6 @3xl/video:gap-9" : "pointer-events-none w-full justify-between px-3",
+              playable && interactive,
+            )}
+            {...hoverHandlers}
           >
-            <GlyphButton
-              className="h-11 w-11 bg-scrim/30 sm:h-12 sm:w-12"
-              aria-label={t("player.backward", { seconds: seekSteps.backward })}
-              disabled={!canSeek}
-              onClick={() => seekBy(-seekSteps.backward)}
-            >
-              <SeekIcon direction="back" seconds={seekSteps.backward} />
-            </GlyphButton>
-            <GlyphButton
-              className="h-14 w-14 bg-scrim/40 sm:h-16 sm:w-16"
-              aria-label={playing ? t("player.pause") : t("player.play")}
-              disabled={!hasSource}
-              onClick={() => {
-                const video = videoRef.current;
-                if (video) toggleVideoPlayback(video);
-              }}
-            >
-              <PlayPauseGlyph playing={playing} buffering={busy} className="h-7 w-7 sm:h-8 sm:w-8" />
-            </GlyphButton>
-            <GlyphButton
-              className="h-11 w-11 bg-scrim/30 sm:h-12 sm:w-12"
-              aria-label={t("player.forward", { seconds: seekSteps.forward })}
-              disabled={!canSeek}
-              onClick={() => seekBy(seekSteps.forward)}
-            >
-              <SeekIcon direction="forward" seconds={seekSteps.forward} />
-            </GlyphButton>
-          </div>
-        </div>
-        <div
-          ref={bottomRef}
-          className="relative pb-[max(0.25rem,var(--safe-area-bottom))] pl-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))]"
-        >
-          <div
-            className={interactive}
-            onPointerEnter={(event) => event.pointerType === "mouse" && setHovering(true)}
-            onPointerLeave={(event) => event.pointerType === "mouse" && setHovering(false)}
-          >
-            <SeekBar
-              currentTime={state.currentTime}
-              duration={duration}
-              buffered={state.buffered}
-              disabled={!canSeek}
-              onSeek={(seconds) => {
-                const video = videoRef.current;
-                if (video && canSeek) seekVideoTo(video, seconds, fallbackDuration);
-              }}
-            />
-            <div className="flex items-center gap-0.5">
-              <span className="min-w-0 truncate px-1 text-xs tabular-nums text-foreground">
-                {formatVideoDuration(state.currentTime)} / {formatVideoDuration(duration)}
-              </span>
-              <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                {subtitles.length > 0 && (
-                  <ControlMenu
-                    label={t("videoPlayback.subtitles")}
-                    trigger={<Captions className={cn("h-5 w-5", !shownSubtitle && "opacity-60")} />}
-                    selected={shownSubtitle !== null}
-                    open={menu === "subtitles"}
-                    onOpenChange={(open) => setMenu(open ? "subtitles" : null)}
-                    container={fullscreen ? stageRef.current : null}
-                    options={[
-                      { key: "", label: t("videoPlayback.subtitlesOff"), checked: shownSubtitle === null },
-                      ...subtitles.map((track) => ({
-                        key: track.key,
-                        label: track.label,
-                        checked: track.key === shownSubtitle?.key,
-                        loading: track.status === "loading",
-                        hint:
-                          track.status === "loading"
-                            ? t("videoPlayback.subtitleLoading")
-                            : track.status === "failed"
-                              ? t("videoPlayback.subtitleFailed")
-                              : undefined,
-                      })),
-                    ]}
-                    onSelect={(key) => chooseSubtitle(key || null)}
-                  />
-                )}
-                <ControlMenu
-                  label={t("player.playbackSpeed")}
-                  trigger={<span className="text-xs font-semibold tabular-nums">{`${state.rate}×`}</span>}
-                  selected={state.rate !== 1}
-                  open={menu === "rate"}
-                  onOpenChange={(open) => setMenu(open ? "rate" : null)}
-                  container={fullscreen ? stageRef.current : null}
-                  options={VIDEO_PLAYBACK_RATES.map((rate) => ({
-                    key: String(rate),
-                    label: `${rate}×`,
-                    checked: Math.abs(rate - state.rate) < 0.001,
-                  }))}
-                  onSelect={(key) => onRateChange(Number(key))}
-                />
-                {compatibility && (
-                  <ControlMenu
-                    label={t("player.playbackMode")}
-                    trigger={<RefreshCw className="h-5 w-5" />}
-                    selected={compatibility.mode !== "auto"}
-                    open={menu === "compatibility"}
-                    onOpenChange={(open) => setMenu(open ? "compatibility" : null)}
-                    container={fullscreen ? stageRef.current : null}
-                    options={videoCompatibilityOptions(compatibility, compatibility.playback).map((option) => ({
-                      key: option.key,
-                      label: t(`player.playbackModes.${option.key}`),
-                      checked: option.checked,
-                      disabled: option.disabled,
-                      hint: option.hint ? t(compatibilityHints[option.hint]) : undefined,
-                    }))}
-                    onSelect={(key) => {
-                      if (isPlaybackMode(key)) compatibility.onChange(key);
-                    }}
-                  />
-                )}
+            {steps && (
+              <div className={interactive}>
+                {stepButton(t("videoPlayback.previousVideo"), <SkipBack className="h-5 w-5" />, steps.onPrevious)}
+              </div>
+            )}
+            {playable && (
+              <>
                 <GlyphButton
-                  className="h-10 w-10"
-                  aria-label={state.muted ? t("videoPlayback.unmute") : t("videoPlayback.mute")}
+                  className="h-11 w-11 bg-scrim/30 @lg/video:h-12 @lg/video:w-12"
+                  aria-label={t("player.backward", { seconds: seekSteps.backward })}
+                  disabled={!canSeek}
+                  onClick={() => seekBy(-seekSteps.backward)}
+                >
+                  <SeekIcon direction="back" seconds={seekSteps.backward} />
+                </GlyphButton>
+                <GlyphButton
+                  className="h-14 w-14 bg-scrim/40 @lg/video:h-16 @lg/video:w-16"
+                  aria-label={playing ? t("player.pause") : t("player.play")}
+                  disabled={!hasSource}
                   onClick={() => {
                     const video = videoRef.current;
-                    if (video) video.muted = !video.muted;
+                    if (video) toggleVideoPlayback(video);
                   }}
                 >
-                  {state.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                  <PlayPauseGlyph playing={playing} buffering={busy} className="h-7 w-7 @lg/video:h-8 @lg/video:w-8" />
                 </GlyphButton>
-                {backgroundPlayback && (
+                <GlyphButton
+                  className="h-11 w-11 bg-scrim/30 @lg/video:h-12 @lg/video:w-12"
+                  aria-label={t("player.forward", { seconds: seekSteps.forward })}
+                  disabled={!canSeek}
+                  onClick={() => seekBy(seekSteps.forward)}
+                >
+                  <SeekIcon direction="forward" seconds={seekSteps.forward} />
+                </GlyphButton>
+              </>
+            )}
+            {steps && (
+              <div className={interactive}>
+                {stepButton(t("videoPlayback.nextVideo"), <SkipForward className="h-5 w-5" />, steps.onNext)}
+              </div>
+            )}
+          </div>
+        </div>
+        {playable && (
+          <div
+            ref={bottomRef}
+            className={cn(
+              "relative px-3 pb-1",
+              // Outside fullscreen the overlay keeps clear of the screen's cutouts itself.
+              fullscreen &&
+                "pb-[max(0.25rem,var(--safe-area-bottom))] pl-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))]",
+            )}
+          >
+            <div className={interactive} {...hoverHandlers}>
+              <SeekBar
+                currentTime={state.currentTime}
+                duration={duration}
+                buffered={state.buffered}
+                disabled={!canSeek}
+                onSeek={(seconds) => {
+                  const video = videoRef.current;
+                  if (video && canSeek) seekVideoTo(video, seconds, fallbackDuration);
+                }}
+              />
+              <div className="flex items-center gap-0.5">
+                <span className="min-w-0 truncate px-1 text-xs tabular-nums text-foreground">
+                  {formatVideoDuration(state.currentTime)} / {formatVideoDuration(duration)}
+                </span>
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                  {subtitles.length > 0 && (
+                    <VideoMenuButton
+                      label={t("videoPlayback.subtitles")}
+                      trigger={<Captions className={cn("h-5 w-5", !shownSubtitle && "opacity-60")} />}
+                      selected={shownSubtitle !== null}
+                      open={menu === "subtitles"}
+                      onOpenChange={(open) => setMenu(open ? "subtitles" : null)}
+                      container={root}
+                    >
+                      {(close) => (
+                        <VideoMenuOptions
+                          options={[
+                            { key: "", label: t("videoPlayback.subtitlesOff"), checked: shownSubtitle === null },
+                            ...subtitles.map((track) => ({
+                              key: track.key,
+                              label: track.label,
+                              checked: track.key === shownSubtitle?.key,
+                              loading: track.status === "loading",
+                              hint:
+                                track.status === "loading"
+                                  ? t("videoPlayback.subtitleLoading")
+                                  : track.status === "failed"
+                                    ? t("videoPlayback.subtitleFailed")
+                                    : undefined,
+                            })),
+                          ]}
+                          onSelect={(key) => {
+                            chooseSubtitle(key || null);
+                            close();
+                          }}
+                        />
+                      )}
+                    </VideoMenuButton>
+                  )}
+                  <VideoSettingsMenu
+                    rate={state.rate}
+                    onRateChange={onRateChange}
+                    audioTrack={audioTrack}
+                    compatibility={compatibility}
+                    backgroundPlayback={backgroundPlayback}
+                    open={menu === "settings"}
+                    onOpenChange={(open) => setMenu(open ? "settings" : null)}
+                    container={root}
+                  />
                   <GlyphButton
                     className="h-10 w-10"
-                    aria-label={t("videoPlayback.backgroundPlayback")}
-                    title={t("videoPlayback.backgroundPlayback")}
-                    aria-pressed={backgroundPlayback.enabled}
-                    selected={backgroundPlayback.enabled}
-                    onClick={() => backgroundPlayback.onChange(!backgroundPlayback.enabled)}
-                  >
-                    <AudioLines className="h-5 w-5" />
-                  </GlyphButton>
-                )}
-                {pictureInPictureAvailable && (
-                  <GlyphButton
-                    className="hidden h-10 w-10 @md/video:inline-flex"
-                    aria-label={
-                      state.pictureInPicture
-                        ? t("videoPlayback.exitPictureInPicture")
-                        : t("videoPlayback.pictureInPicture")
-                    }
-                    selected={state.pictureInPicture}
-                    disabled={!canSeek}
+                    aria-label={state.muted ? t("videoPlayback.unmute") : t("videoPlayback.mute")}
                     onClick={() => {
                       const video = videoRef.current;
-                      if (!video) return;
-                      if (document.pictureInPictureElement === video) {
-                        void document.exitPictureInPicture().catch(() => undefined);
-                      } else {
-                        void video.requestPictureInPicture().catch(() => undefined);
-                      }
+                      if (video) video.muted = !video.muted;
                     }}
                   >
-                    <PictureInPicture2 className="h-5 w-5" />
+                    {state.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                   </GlyphButton>
-                )}
-                {state.airPlayAvailable && (
-                  <GlyphButton
-                    className="hidden h-10 w-10 @md/video:inline-flex"
-                    aria-label={t("videoPlayback.airPlay")}
-                    onClick={() => (videoRef.current as WebKitVideo | null)?.webkitShowPlaybackTargetPicker?.()}
-                  >
-                    <Airplay className="h-5 w-5" />
-                  </GlyphButton>
-                )}
-                {fullscreenAvailable && (
-                  <GlyphButton
-                    className="h-10 w-10"
-                    aria-label={fullscreen ? t("videoPlayback.exitFullscreen") : t("videoPlayback.fullscreen")}
-                    onClick={onToggleFullscreen}
-                  >
-                    {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
-                  </GlyphButton>
-                )}
+                  {pictureInPictureAvailable && (
+                    <GlyphButton
+                      className="hidden h-10 w-10 @md/video:inline-flex"
+                      aria-label={
+                        state.pictureInPicture
+                          ? t("videoPlayback.exitPictureInPicture")
+                          : t("videoPlayback.pictureInPicture")
+                      }
+                      selected={state.pictureInPicture}
+                      disabled={!canSeek}
+                      onClick={() => {
+                        const video = videoRef.current;
+                        if (!video) return;
+                        if (document.pictureInPictureElement === video) {
+                          void document.exitPictureInPicture().catch(() => undefined);
+                        } else {
+                          void video.requestPictureInPicture().catch(() => undefined);
+                        }
+                      }}
+                    >
+                      <PictureInPicture2 className="h-5 w-5" />
+                    </GlyphButton>
+                  )}
+                  {state.airPlayAvailable && (
+                    <GlyphButton
+                      className="hidden h-10 w-10 @md/video:inline-flex"
+                      aria-label={t("videoPlayback.airPlay")}
+                      onClick={() => (videoRef.current as WebKitVideo | null)?.webkitShowPlaybackTargetPicker?.()}
+                    >
+                      <Airplay className="h-5 w-5" />
+                    </GlyphButton>
+                  )}
+                  {fullscreenAvailable && (
+                    <GlyphButton
+                      className="h-10 w-10"
+                      aria-label={fullscreen ? t("videoPlayback.exitFullscreen") : t("videoPlayback.fullscreen")}
+                      onClick={onToggleFullscreen}
+                    >
+                      {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
+                    </GlyphButton>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
-    </>
-  );
-}
-
-type MenuOption = {
-  key: string;
-  label: string;
-  checked: boolean;
-  loading?: boolean;
-  /** Shown but not chosen; it stays in the arrow-key order. */
-  disabled?: boolean;
-  hint?: string;
-};
-
-const compatibilityHints = {
-  direct: "player.playbackDelivery.file",
-  remux: "player.playbackDelivery.remux",
-  transcode: "player.playbackDelivery.converted",
-  afterFailure: "player.playbackModeAfterFailure",
-} as const;
-
-/** A control that opens a single-choice menu above it, rendered into `container` while that is fullscreen. */
-function ControlMenu({
-  label,
-  trigger,
-  selected,
-  open,
-  onOpenChange,
-  container,
-  options,
-  onSelect,
-}: {
-  label: string;
-  trigger: ReactNode;
-  selected: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  container: Element | null;
-  options: MenuOption[];
-  onSelect: (key: string) => void;
-}) {
-  const menuId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => {
-      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
-      const checked = menuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]');
-      (checked ?? items?.[0])?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [open]);
-
-  const close = (restoreFocus: boolean) => {
-    onOpenChange(false);
-    if (restoreFocus) buttonRef.current?.focus();
-  };
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-      return;
-    }
-    if (event.key === "Tab") {
-      close(true);
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
-    if (items.length === 0) return;
-    event.preventDefault();
-    const current = items.indexOf(document.activeElement as HTMLElement);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? items.length - 1
-          : event.key === "ArrowDown"
-            ? (current + 1) % items.length
-            : (current - 1 + items.length) % items.length;
-    items[next]?.focus();
-  };
-
-  return (
-    <>
-      <GlyphButton
-        ref={buttonRef}
-        className="h-10 min-w-10 px-1"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        selected={selected}
-        onClick={() => onOpenChange(!open)}
-      >
-        {trigger}
-      </GlyphButton>
-      <AnchoredPopover
-        open={open}
-        anchorRef={buttonRef}
-        onOpenChange={(next) => {
-          // The popover closes on Escape before the menu sees the key, so focus returns here.
-          if (!next && menuRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
-          onOpenChange(next);
-        }}
-        container={container}
-        floatingLayer
-        // The menus share the video area's dark scope, inline and fullscreen alike.
-        className="dark w-max min-w-32 max-w-[min(16rem,calc(100vw-1.5rem))] p-1 text-sm"
-        zIndex={70}
-      >
-        <div id={menuId} ref={menuRef} role="menu" aria-label={label} onKeyDown={handleKeyDown}>
-          {options.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.checked}
-              aria-busy={option.loading || undefined}
-              aria-disabled={option.disabled || undefined}
-              tabIndex={-1}
-              className={cn(
-                "flex min-h-11 w-full items-start gap-2 rounded px-2 py-2 text-left hover:bg-muted focus:bg-muted focus:outline-none sm:min-h-9",
-                option.disabled && "cursor-default text-muted-foreground hover:bg-transparent",
-              )}
-              onClick={() => {
-                if (option.disabled) return;
-                onSelect(option.key);
-                close(true);
-              }}
-            >
-              <span className="mt-0.5 h-4 w-4 shrink-0 text-primary">
-                {option.loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                ) : (
-                  option.checked && <Check className="h-4 w-4" />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{option.label}</span>
-                {option.hint && <span className="block text-xs text-muted-foreground">{option.hint}</span>}
-              </span>
-            </button>
-          ))}
+      {notice && (
+        <div
+          ref={noticeRef}
+          className={cn(
+            "pointer-events-none absolute inset-x-3 flex",
+            fullscreen
+              ? "bottom-[calc(4.75rem+var(--safe-area-bottom))] left-[max(0.75rem,var(--safe-area-left))]"
+              : "bottom-[4.75rem]",
+            // Without the bar under it, the line rests at the foot of the picture.
+            !(visible && playable) && "translate-y-14",
+          )}
+        >
+          <div className="pointer-events-auto max-w-full">{notice}</div>
         </div>
-      </AnchoredPopover>
+      )}
     </>
   );
 }

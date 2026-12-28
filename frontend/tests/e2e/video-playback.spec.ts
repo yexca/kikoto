@@ -75,16 +75,15 @@ async function openVideo(page: Page) {
   return page.getByLabel("Video preview, duration 3:00", { exact: true });
 }
 
-/** On the phone layout a video enters fullscreen when it starts, over the player's header. */
-async function leaveFullscreen(page: Page) {
-  await page.evaluate(async () => {
-    if (document.fullscreenElement) await document.exitFullscreen();
-  });
+async function closePlayer(page: Page) {
+  await page.getByRole("button", { name: "Close player", exact: true }).click();
 }
 
-async function closePlayer(page: Page) {
-  await leaveFullscreen(page);
-  await page.getByRole("button", { name: "Close player", exact: true }).click();
+/** Opens one of the choices in the player's Settings, by the row that names it. */
+async function openSetting(page: Page, name: string) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("menu", { name: "Settings", exact: true }).getByRole("menuitem", { name }).click();
+  return page.getByRole("menu", { name, exact: true });
 }
 
 /** Opens the video, which starts playing, and holds it paused at the start so positions are exact. */
@@ -98,7 +97,6 @@ async function openPausedVideo(page: Page) {
   await expect
     .poll(() => video.evaluate((element: HTMLVideoElement) => element.paused && element.currentTime === 0))
     .toBe(true);
-  await leaveFullscreen(page);
   return video;
 }
 
@@ -205,14 +203,14 @@ test("busy local video preparation stops automatic retries and keeps manual reco
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("a reopened video offers to continue where it stopped, or to start over", async ({ page }) => {
+test("a reopened video continues where it stopped, until Start over forgets the position", async ({ page }) => {
   await mockLocalVideo(page);
   await mockDirectPlayback(page);
-  const prompt = page.getByRole("group", { name: "Continue from 0:42?", exact: true });
+  const startOver = page.getByRole("button", { name: "Start over", exact: true });
 
-  // A video without a stored position starts playing at once.
   let video = await openVideo(page);
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+  await expect(video).toHaveJSProperty("paused", false);
+  await expect(startOver).toHaveCount(0);
   await video.evaluate((element: HTMLVideoElement) => {
     element.pause();
     element.currentTime = 42;
@@ -221,28 +219,21 @@ test("a reopened video offers to continue where it stopped, or to start over", a
   await closePlayer(page);
 
   video = await openVideo(page);
-  await prompt.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Continued from 0:42", exact: true })).toBeVisible();
   await expect.poll(() => video.evaluate(currentTime)).toBeGreaterThanOrEqual(42);
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
-  await video.evaluate((element: HTMLVideoElement) => {
-    element.pause();
-    element.currentTime = 42;
-  });
-  await expect.poll(() => video.evaluate(currentTime)).toBe(42);
+  await expect(video).toHaveJSProperty("paused", false);
+  await startOver.click();
+  await expect(startOver).toHaveCount(0);
+  await expect.poll(() => video.evaluate(currentTime)).toBeLessThan(10);
   await closePlayer(page);
 
   video = await openVideo(page);
-  await prompt.getByRole("button", { name: "Start over", exact: true }).click();
-  await expect(prompt).toHaveCount(0);
-  await expect.poll(() => video.evaluate(currentTime)).toBeLessThan(5);
-  await closePlayer(page);
-
-  video = await openVideo(page);
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThan(0);
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect.poll(() => video.evaluate(currentTime)).toBeGreaterThan(0);
+  expect(await video.evaluate(currentTime)).toBeLessThan(10);
+  await expect(startOver).toHaveCount(0);
 });
 
-test("video stage shortcuts control the video, and the header steps through the folder's videos", async ({ page }) => {
+test("video stage shortcuts control the video, and the controls step through the folder's videos", async ({ page }) => {
   await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
   await mockDirectPlayback(page);
   const video = await openPausedVideo(page);
@@ -256,7 +247,7 @@ test("video stage shortcuts control the video, and the header steps through the 
   await page.keyboard.press("j");
   await page.keyboard.press("ArrowLeft");
   await expect.poll(() => video.evaluate(currentTime)).toBe(0);
-  await expect(page.getByRole("heading", { name: "example.avi", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "example", exact: true })).toBeVisible();
 
   await page.keyboard.press("k");
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
@@ -280,12 +271,63 @@ test("video stage shortcuts control the video, and the header steps through the 
   await page.keyboard.press("k");
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
 
-  // The arrow keys seek, so the header's buttons step through the folder's videos.
+  // The arrow keys seek, so buttons beside Play step through the folder's videos.
   await expect(page.getByRole("button", { name: "Previous video", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Next video", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "second.avi", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "second", exact: true })).toBeVisible();
   await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next video", exact: true })).toBeDisabled();
+});
+
+test("a phone held upright lists the folder's videos under the picture, and turning it keeps the video", async ({
+  page,
+}) => {
+  await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
+  await mockDirectPlayback(page);
+  const video = await openPausedVideo(page);
+  const list = page.getByRole("list", { name: "Videos in this folder", exact: true });
+  const picture = await video.boundingBox();
+  const title = await page.getByRole("heading", { name: "example", exact: true }).boundingBox();
+  const rows = await list.boundingBox();
+  if (!picture || !title || !rows) throw new Error("The player has no layout.");
+  expect(picture.y + picture.height).toBeLessThanOrEqual(title.y);
+  expect(title.y + title.height).toBeLessThanOrEqual(rows.y);
+
+  await list.getByRole("button", { name: "second" }).click();
+  await expect(page.getByRole("heading", { name: "second", exact: true })).toBeVisible();
+  await expect(list.getByRole("button", { name: "second" })).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThan(0);
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.pause();
+    element.currentTime = 42;
+  });
+  await expect.poll(() => video.evaluate(currentTime)).toBe(42);
+
+  // Turned, the picture takes the whole player and the list waits behind a button, with the video where it was.
+  await page.setViewportSize({ width: 839, height: 412 });
+  await expect(list).toHaveCount(0);
+  await expect.poll(() => video.boundingBox().then((box) => box?.y)).toBe(0);
+  expect(await video.evaluate(currentTime)).toBe(42);
+  await page.getByRole("button", { name: "Videos in this folder", exact: true }).click();
+  await list.getByRole("button", { name: "example" }).click();
+  await expect(page.getByRole("heading", { name: "example", exact: true })).toBeVisible();
+});
+
+test("a work video hands its sound to the global player from the moment it reached", async ({ page }) => {
+  await mockLocalVideo(page);
+  await mockDirectPlayback(page);
+  const video = await openPausedVideo(page);
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.currentTime = 42;
+  });
+  await expect.poll(() => video.evaluate(currentTime)).toBe(42);
+
+  await page.getByRole("button", { name: "Play as audio", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Video player: example" })).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+  await expect
+    .poll(() => page.locator("audio").evaluate((element: HTMLAudioElement) => element.currentTime))
+    .toBeGreaterThan(42);
 });
 
 test("same-name WebVTT and SRT files load as subtitle tracks", async ({ page }) => {
@@ -361,15 +403,27 @@ test("choosing another audio track keeps the position and the paused or playing 
     });
   });
   const video = await openPausedVideo(page);
-  const menu = page.getByRole("combobox", { name: "Audio track", exact: true });
-  await expect(menu).toHaveValue("1");
-  await expect(menu.getByRole("option")).toHaveText(["Track 1 · Japanese · Stereo", "Track 2 · Commentary · 5.1"]);
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const expectTrack = async (name: string) => {
+    await settings.click();
+    await expect(page.getByRole("menuitem", { name: `Audio track ${name}`, exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  };
+  const chooseTrack = async (name: string) => {
+    const menu = await openSetting(page, "Audio track");
+    await expect(menu.getByRole("menuitemradio")).toHaveText([
+      "Track 1 · Japanese · Stereo",
+      "Track 2 · Commentary · 5.1",
+    ]);
+    await menu.getByRole("menuitemradio", { name, exact: true }).click();
+  };
+  await expectTrack("Track 1 · Japanese · Stereo");
   await video.evaluate((element: HTMLVideoElement) => {
     element.currentTime = 42;
   });
   await expect.poll(() => video.evaluate(currentTime)).toBe(42);
 
-  await menu.selectOption("2");
+  await chooseTrack("Track 2 · Commentary · 5.1");
   await expect.poll(() => requested.at(-1)).toBe("2");
   await expect
     .poll(() =>
@@ -380,13 +434,13 @@ test("choosing another audio track keeps the position and the paused or playing 
       })),
     )
     .toEqual({ source: "native-hls.wav", paused: true, position: 42 });
-  await expect(menu).toHaveValue("2");
+  await expectTrack("Track 2 · Commentary · 5.1");
 
   await video.evaluate(async (element: HTMLVideoElement) => {
     element.currentTime = 84;
     await element.play();
   });
-  await menu.selectOption("1");
+  await chooseTrack("Track 1 · Japanese · Stereo");
   await expect.poll(() => requested.at(-1)).toBe("1");
   await expect
     .poll(() =>
@@ -404,8 +458,8 @@ test("choosing another audio track keeps the position and the paused or playing 
   await page.getByText("example.avi", { exact: true }).click();
   await expect.poll(() => requested.length).toBeGreaterThan(before);
   expect(new Set(requested.slice(before))).toEqual(new Set(["1"]));
-  await expect(menu).toHaveValue("1");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expectTrack("Track 1 · Japanese · Stereo");
 });
 
 test("ASS files and embedded subtitle streams load as subtitle tracks", async ({ page }) => {
@@ -543,14 +597,13 @@ test("double taps on either side of the video seek and add up", async ({ page })
   await expect(page.getByRole("status").filter({ hasText: "−10 seconds" })).toBeVisible();
 });
 
-test("the speed menu sets the playback rate and shows the speed notice", async ({ page }) => {
+test("Settings sets the playback rate and shows the speed notice", async ({ page }) => {
   await mockLocalVideo(page);
   await mockDirectPlayback(page);
   const video = await openVideo(page);
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Playback speed", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Playback speed", exact: true });
+  const menu = await openSetting(page, "Playback speed");
   await expect(menu.getByRole("menuitemradio", { name: "1×", exact: true })).toHaveAttribute("aria-checked", "true");
   await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).click();
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.playbackRate)).toBe(1.5);
@@ -630,16 +683,15 @@ test("the subtitle menu shows one track and extracts an embedded stream only onc
   await expect.poll(modes).toEqual(["example.srt:disabled", "English:disabled"]);
 });
 
-test("fullscreen holds the video stage, and its menus show inside it @desktop", async ({ page }) => {
-  await mockLocalVideo(page);
+test("fullscreen holds the player with its menus, and stays from one video to the next @desktop", async ({ page }) => {
+  await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
   await mockDirectPlayback(page);
   const video = await openPausedVideo(page);
   const fullscreenLabel = () => page.evaluate(() => document.fullscreenElement?.getAttribute("aria-label") ?? null);
 
   await page.getByRole("button", { name: "Full screen", exact: true }).click();
   await expect.poll(fullscreenLabel).toBe("Video player");
-  await page.getByRole("button", { name: "Playback speed", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Playback speed", exact: true });
+  const menu = await openSetting(page, "Playback speed");
   await expect(menu).toBeVisible();
   expect(await menu.evaluate((element) => document.fullscreenElement?.contains(element) ?? false)).toBe(true);
   await menu.getByRole("menuitemradio", { name: "2×", exact: true }).click();
@@ -661,6 +713,13 @@ test("fullscreen holds the video stage, and its menus show inside it @desktop", 
   await expect.poll(fullscreenLabel).toBe("Video player");
   // The fullscreen layout settles when the browser reports the change, which the controls then show.
   await expect(page.getByRole("button", { name: "Exit full screen", exact: true })).toHaveCount(1);
-  await page.mouse.dblclick(x, y);
+
+  await page.getByRole("button", { name: "Next video", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "second", exact: true })).toBeVisible();
+  expect(await fullscreenLabel()).toBe("Video player");
+  await expect(page.getByRole("button", { name: "Exit full screen", exact: true })).toBeVisible();
+  // The shortcuts work in the next video without a click on it.
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThan(0);
+  await page.keyboard.press("f");
   await expect.poll(fullscreenLabel).toBeNull();
 });

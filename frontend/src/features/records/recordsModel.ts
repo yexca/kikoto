@@ -7,6 +7,11 @@ export function baseName(name: string) {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/** The folders above a file, as its path has them; empty for one beside no folder. */
+export function parentPath(relativePath: string) {
+  return relativePath.slice(0, Math.max(0, relativePath.lastIndexOf("/")));
+}
+
 function extension(name: string) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";

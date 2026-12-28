@@ -657,6 +657,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* The gutter shows the page's color, which would stand beside a full-screen dark overlay. */
+  html[data-media-overlay] {
+    background-color: black;
+  }
+
   /* A retained browse workspace restarts this when its hidden attribute is removed.
      Opacity only: a transform would re-anchor inline fixed dialogs and indicators. */
   [data-browse-page]:not([hidden]) {

@@ -174,21 +174,22 @@ export function shownVideoSubtitle(elements: Iterable<SubtitleTrackElement>) {
   return null;
 }
 
-// Browsers size caption text at about 5% of the video height, with a minimum, so a caption
-// line box is about 6% of the frame and never much under 14px. Overestimating keeps the line
-// in the frame; a line past the top makes the browser put the cue back at the bottom.
+// Browsers size caption text at about 5% of the video's shorter side, with a minimum, so a
+// caption line box is about 6% of it and never much under 14px.
 const cueLineHeightRatio = 0.06;
 const cueLineMinHeight = 14;
 
 /**
  * The snap-to-lines line, counted up from the bottom as a negative number, for
  * an automatically placed cue to stay above `reservedHeight` pixels of
- * controls; null leaves cues where the browser puts them. A multi-line cue
- * grows upward from that line, and cues never move above the middle.
+ * controls that cover the frame's foot; null leaves cues where the browser
+ * puts them. A multi-line cue grows upward from that line, and cues never move
+ * above the middle, since a line past the top puts the cue back at the bottom.
  */
-export function cueLineAboveControls(frameHeight: number, reservedHeight: number) {
-  if (!(frameHeight > 0) || !(reservedHeight > 0)) return null;
-  const lineHeight = Math.max(frameHeight * cueLineHeightRatio, cueLineMinHeight);
+export function cueLineAboveControls(frame: { width: number; height: number }, reservedHeight: number) {
+  const { width, height: frameHeight } = frame;
+  if (!(width > 0) || !(frameHeight > 0) || !(reservedHeight > 0)) return null;
+  const lineHeight = Math.max(Math.min(width, frameHeight) * cueLineHeightRatio, cueLineMinHeight);
   // Line -1 is the bottom line itself, so clearing the controls takes one more.
   const lines = Math.ceil(reservedHeight / lineHeight) + 1;
   return -Math.min(lines, Math.floor(frameHeight / 2 / lineHeight));

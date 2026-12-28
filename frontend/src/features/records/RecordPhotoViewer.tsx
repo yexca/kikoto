@@ -52,6 +52,8 @@ export function RecordPhotoViewer({
   const [zoomState, setZoomState] = useState<{ id: number; zoom: ImageZoom }>({ id: photo.id, zoom: "fit" });
   const zoom = zoomState.id === photo.id ? zoomState.zoom : "fit";
   const title = baseName(photo.name);
+  // The menu renders here, inside the overlay's dark theme.
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
 
   // Warm the neighbours so stepping shows them without a blank frame.
   useEffect(() => {
@@ -77,7 +79,7 @@ export function RecordPhotoViewer({
         }
       }}
     >
-      <div className="flex shrink-0 items-center gap-1 px-2 py-2 sm:gap-2 sm:px-4">
+      <div ref={setHeader} className="flex shrink-0 items-center gap-1 px-2 py-2 sm:gap-2 sm:px-4">
         <Button
           variant="ghost"
           size="icon"
@@ -101,6 +103,7 @@ export function RecordPhotoViewer({
           triggerClassName="h-11 w-11"
           align="end"
           subject={{ title: photo.name }}
+          container={header}
           items={recordItemActions(t, { onInfo, onDelete })}
         />
       </div>

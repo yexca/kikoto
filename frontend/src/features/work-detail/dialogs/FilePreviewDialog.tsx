@@ -48,6 +48,9 @@ export type FilePreviewState =
     })
   | (FilePreviewBase & {
       kind: "video";
+      /** The file's name without its extension, and the folder it is in. */
+      name: string;
+      folder: string;
       url: string;
       durationSeconds: number | null;
       canTranscode: boolean;
@@ -56,8 +59,15 @@ export type FilePreviewState =
     })
   | (FilePreviewBase & { kind: "text"; url?: string });
 
+/** Plays the sound of the videos among a request's files, in the global player with the folder as its queue. */
+export type VideoListening = {
+  /** The videos that have a sound to play. */
+  locationIds: ReadonlySet<number>;
+  play: (locationId: number, startPositionSeconds: number) => void;
+};
+
 /** A file to show and the sibling files the viewer can step through. */
-export type FilePreviewRequest = { items: FilePreviewState[]; index: number };
+export type FilePreviewRequest = { items: FilePreviewState[]; index: number; listening?: VideoListening };
 
 function samePreview(left: FilePreviewState, right: FilePreviewState) {
   return left.kind === right.kind && left.locationId === right.locationId && left.title === right.title;
@@ -180,20 +190,20 @@ export function FilePreviewDialog({
   if (!preview) return null;
   if (preview.kind === "video") {
     const videos = items.filter((item) => item.kind === "video");
-    const position = Math.max(
-      videos.findIndex((item) => samePreview(item, preview)),
-      0,
-    );
-    const stepTo = (target: FilePreviewState | undefined) =>
-      target ? () => setIndex(items.findIndex((item) => samePreview(item, target))) : null;
+    const { listening } = request;
     return (
       <WorkVideoPlayer
-        key={`${preview.locationId}:${preview.url}`}
-        video={preview}
-        index={position}
-        total={Math.max(videos.length, 1)}
-        onPrevious={stepTo(videos[position - 1])}
-        onNext={stepTo(videos[position + 1])}
+        videos={videos}
+        index={videos.findIndex((item) => samePreview(item, preview))}
+        onSelect={(position) => setIndex(items.findIndex((item) => samePreview(item, videos[position])))}
+        onListen={
+          listening?.locationIds.has(preview.locationId)
+            ? (position) => {
+                onClose();
+                listening.play(preview.locationId, position);
+              }
+            : undefined
+        }
         onClose={onClose}
       />
     );

@@ -101,9 +101,10 @@ Playback is handled by a global browser audio player.
   natively, which keeps native fullscreen and AirPlay; other browsers, the
   Android app included, use hls.js, and a browser without it plays the
   playlist natively when it can.
-- A video with two or more audio tracks shows an **Audio track** menu at the
-  top of the player, which names each track by number and by the title, language, and
-  channel layout the file gives. Without a choice the viewer plays the track
+- A video with two or more audio tracks shows an **Audio track** menu in the
+  player's **Settings**, and under the picture on a phone held upright, which
+  names each track by number and by the title, language, and channel layout
+  the file gives. Without a choice the viewer plays the track
   the file flags as default, or the first track when none is flagged. Only
   the first track plays directly, because a browser playing a file itself
   chooses its audio; any other track, including a default track that is not

@@ -45,6 +45,7 @@ export function ActionMenu({
   quiet = false,
   sheet = false,
   subject,
+  container,
 }: {
   label: string;
   /** Visible on wide layouts; phones show the icon only. */
@@ -63,6 +64,8 @@ export function ActionMenu({
   /** Opens as a bottom sheet instead of a popover; callers pass their phone layout. */
   sheet?: boolean;
   subject?: ActionMenuSubject;
+  /** The element the menu renders into, for one opened inside a fullscreen or always dark surface. */
+  container?: Element | null;
 }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -208,7 +211,12 @@ export function ActionMenu({
         <span className={buttonLabelClassName}>{buttonLabel}</span>
       </Button>
       {sheet ? (
-        <MobileSheet open={open} onOpenChange={(next) => (next ? setOpen(true) : close(true))} ariaLabel={label}>
+        <MobileSheet
+          open={open}
+          onOpenChange={(next) => (next ? setOpen(true) : close(true))}
+          ariaLabel={label}
+          container={container}
+        >
           {subject && (
             <div className="flex min-w-0 items-center gap-3 border-b px-4 pb-3 pt-1">
               {subject.media}
@@ -229,6 +237,7 @@ export function ActionMenu({
           anchorRef={anchorRef}
           onOpenChange={setOpen}
           align={align}
+          container={container}
           floatingLayer
           // The menu fits its longest item; a long label truncates and a hint wraps at the cap.
           className="w-max min-w-40 max-w-[min(16rem,calc(100vw-1.5rem))] p-1 text-sm"

@@ -70,8 +70,8 @@ export type PersistedDirectoryPanelProps = {
   onRetry: () => void;
   onSelectRemote: (remote: RemoteSourceAvailability) => void;
   onOpenCleanupRun: () => void;
-  onPlayLocal: (tracks: TreeTrack[], locationId: number) => void;
-  onPlayRemote: (tracks: TreeTrack[], locationId: number) => void;
+  onPlayLocal: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+  onPlayRemote: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
   onQueue: (track: TreeTrack, next: boolean) => void;
   onPreview: (request: FilePreviewRequest) => void;
 };

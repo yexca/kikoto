@@ -48,21 +48,33 @@ type FullscreenDocument = Pick<Document, "addEventListener" | "removeEventListen
   readonly fullscreenElement: Element | null;
 };
 
+type VideoSize = Pick<HTMLVideoElement, "videoWidth" | "videoHeight">;
+
 /**
- * Locks the screen to landscape while `video` is fullscreen and wider than it
- * is tall, whether the video controls, a shortcut, or the page entered
- * fullscreen, and releases it when fullscreen ends. A video whose size is not
- * known yet is checked again once its metadata arrives. Returns the cleanup.
+ * Locks the screen to landscape while the video in `player` is fullscreen and
+ * wider than it is tall, whether the video controls, a shortcut, or the page
+ * entered fullscreen, and releases it when fullscreen ends. A video whose size
+ * is not known yet keeps the screen as it is until its metadata arrives, so
+ * the screen stays still between two videos of one fullscreen session.
+ * Returns the cleanup.
  */
 export function watchVideoFullscreenOrientation(
-  video: HTMLVideoElement,
+  player: Pick<HTMLElement, "contains" | "addEventListener" | "removeEventListener">,
+  findVideo: () => VideoSize | null,
   doc: FullscreenDocument,
   landscape: LandscapeLock,
 ) {
   let locked = false;
-  const update = () => {
+  const wantsLandscape = () => {
     const fullscreen = doc.fullscreenElement;
-    const wanted = fullscreen !== null && fullscreen.contains(video) && video.videoWidth > video.videoHeight;
+    // The player itself goes fullscreen, or in some browsers only the video inside it.
+    if (!fullscreen || !player.contains(fullscreen)) return false;
+    const video = findVideo();
+    if (!video || !video.videoWidth) return locked;
+    return video.videoWidth > video.videoHeight;
+  };
+  const update = () => {
+    const wanted = wantsLandscape();
     if (wanted && !locked) {
       locked = true;
       landscape.lock().catch(() => {
@@ -74,10 +86,11 @@ export function watchVideoFullscreenOrientation(
     }
   };
   doc.addEventListener("fullscreenchange", update);
-  video.addEventListener("resize", update);
+  // A video's resize event does not bubble, so the player listens in the capture phase.
+  player.addEventListener("resize", update, true);
   return () => {
     doc.removeEventListener("fullscreenchange", update);
-    video.removeEventListener("resize", update);
+    player.removeEventListener("resize", update, true);
     if (locked) {
       locked = false;
       landscape.unlock();

@@ -4,15 +4,17 @@ import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
+import { useVideoPlayerFrame } from "./VideoPlayerFrame";
 import { VideoShortcutList } from "./VideoShortcutList";
 
 /**
  * The player header's keyboard button, which lists the video shortcuts and
- * Esc. The list renders inside the player dialog, so it takes the dialog's
- * dark theme and stays above it.
+ * Esc. The list renders inside the player, so it takes the player's dark theme
+ * and shows in fullscreen.
  */
 export function VideoShortcutsButton() {
   const { t } = useTranslation();
+  const { root } = useVideoPlayerFrame();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const title = t("videoPlayback.shortcuts.title");
@@ -36,7 +38,7 @@ export function VideoShortcutsButton() {
         anchorRef={buttonRef}
         ariaLabel={title}
         onOpenChange={setOpen}
-        container={open ? buttonRef.current?.closest("[aria-modal='true']") : null}
+        container={root}
         className="w-[min(22rem,calc(100vw-1.5rem))] p-4"
       >
         <p className="mb-3 text-sm font-semibold">{title}</p>

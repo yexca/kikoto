@@ -212,10 +212,15 @@ describe("subtitle choice", () => {
 
 describe("subtitle placement", () => {
   it("keeps automatically placed cues above the controls, never above the middle", () => {
-    expect(cueLineAboveControls(720, 72)).toBe(-3);
-    expect(cueLineAboveControls(160, 72)).toBe(-5);
-    expect(cueLineAboveControls(400, 0)).toBeNull();
-    expect(cueLineAboveControls(0, 80)).toBeNull();
+    expect(cueLineAboveControls({ width: 1280, height: 720 }, 72)).toBe(-3);
+    expect(cueLineAboveControls({ width: 284, height: 160 }, 72)).toBe(-5);
+    expect(cueLineAboveControls({ width: 711, height: 400 }, 0)).toBeNull();
+    expect(cueLineAboveControls({ width: 0, height: 0 }, 80)).toBeNull();
+  });
+
+  it("clears the controls of a frame taller than it is wide, whose captions follow its width", () => {
+    // The lines are about 23px here; lines of 6% of the height would stop two lines short.
+    expect(cueLineAboveControls({ width: 390, height: 784 }, 72)).toBe(-5);
   });
 });
 

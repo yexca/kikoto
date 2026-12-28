@@ -43,12 +43,13 @@ export function usePersistedWorkPlayback({
   const [isResuming, setIsResuming] = useState(false);
   const titled = <T extends object>(track: T) => (displayTitle ? { ...track, workTitle: displayTitle } : track);
 
-  const playTracks = (tracks: TreeTrack[], locationId: number) => {
+  const playTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
     if (!localDirectoryWork || tracks.length === 0) return;
     onPlay();
     player.playQueue(
       tracks.map((track) => titled(toPlayerTrack(track, localDirectoryWork, coverUrl))),
       locationId,
+      startPositionSeconds,
     );
   };
 
@@ -73,11 +74,12 @@ export function usePersistedWorkPlayback({
     }
   };
 
-  const playRemoteTracks = (tracks: TreeTrack[], locationId: number) => {
+  const playRemoteTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
     if (!selectedRemoteDetail || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => titled(toRemotePreviewPlayerTrack(track, selectedRemoteDetail))),
       locationId,
+      startPositionSeconds,
     );
   };
 

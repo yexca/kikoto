@@ -197,13 +197,43 @@ test("quick clicks on Record audio queue the folder's later pages once @desktop"
   await expect(queue.getByText("Episode 3.wav")).toHaveCount(1);
 });
 
+test("a Record video says it continued from where it was left, and Start over plays the beginning @desktop", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mockRecordLibrary(page);
+  await page.goto("/records");
+  await page.getByRole("button", { name: /Example clip$/ }).click();
+
+  const player = page.getByRole("dialog", { name: "Video player: Example clip" });
+  const notice = player.getByRole("group", { name: "Continued from 1:00", exact: true });
+  const video = player.getByLabel("Video preview, duration 3:00", { exact: true });
+  const position = () => video.evaluate((element: HTMLVideoElement) => element.currentTime);
+  await expect.poll(position).toBeGreaterThan(60);
+  await notice.getByRole("button", { name: "Start over", exact: true }).click();
+  await expect(notice).toHaveCount(0);
+  await expect.poll(position).toBeLessThan(30);
+  await expect(video).toHaveJSProperty("paused", false);
+  // The button took the focus with it, and the shortcuts work without a click on the video.
+  await page.keyboard.press("k");
+  await expect(video).toHaveJSProperty("paused", true);
+
+  // Left alone, the notice goes once the video has played for a while.
+  await player.getByRole("button", { name: "Close player", exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Example clip$/ }).click();
+  await expect.poll(position).toBeGreaterThan(60);
+  await expect(notice).toBeVisible();
+  await page.clock.fastForward(10_000);
+  await expect(notice).toHaveCount(0);
+});
+
 test("a Record video hands its sound to the global player from the moment it reached @desktop", async ({ page }) => {
   await mockRecordLibrary(page);
   await page.goto("/records");
   await page.getByRole("button", { name: /Example clip$/ }).click();
 
   const player = page.getByRole("dialog", { name: "Video player: Example clip" });
-  await player.getByRole("button", { name: "Continue", exact: true }).click();
   const video = player.getByLabel("Video preview, duration 3:00", { exact: true });
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(61);
 
@@ -343,6 +373,45 @@ test("a Record favorite past the listed page opens before the server places it @
   await expect(viewer.getByRole("button", { name: "Remove favorite", exact: true })).toBeVisible();
 });
 
+test("a Record video past the listed page follows in fullscreen before the server places it @desktop", async ({
+  page,
+}) => {
+  const clips = [1, 2, 3].map((number): RecordAsset => ({
+    ...clip,
+    id: number,
+    name: `Clip ${number}.mp4`,
+    relativePath: `Clip ${number}.mp4`,
+    streamUrl: `/api/records/assets/${number}/stream`,
+    progress: undefined,
+  }));
+  await mockRecordLibrary(page, clips, 2);
+  await page.route(/\/api\/records\/assets\/\d+\/playback/, (route) =>
+    route.fulfill({
+      json: {
+        delivery: "direct",
+        url: "/api/records/assets/1/stream",
+        durationSeconds: 180,
+        seekable: true,
+      } satisfies VideoPlaybackInfo,
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/records/tree" && url.searchParams.get("section") === "videos",
+    (route) => route.fulfill({ status: 503, json: {} }),
+  );
+  await page.goto("/records");
+  await page.getByRole("button", { name: /Clip 2$/ }).click();
+  const next = page.getByRole("button", { name: "Next video", exact: true });
+  await expect(next).toBeEnabled();
+  await page.getByRole("button", { name: "Full screen", exact: true }).click();
+
+  // The player keeps its place on screen while the server has not placed the next video.
+  await page.route("**/api/records/assets/3/siblings", (route) => route.fulfill({ status: 503, json: {} }));
+  await next.click();
+  await expect(page.getByRole("dialog", { name: "Video player: Clip 3" })).toBeVisible();
+  expect(await page.evaluate(() => document.fullscreenElement?.getAttribute("aria-label"))).toBe("Video player");
+});
+
 test("a Record video continues from its saved position, retries as a conversion, and saves where it stopped @desktop", async ({
   page,
 }) => {
@@ -351,7 +420,6 @@ test("a Record video continues from its saved position, retries as a conversion,
   await page.getByRole("button", { name: /Example clip$/ }).click();
 
   const player = page.getByRole("dialog", { name: "Video player: Example clip" });
-  await player.getByRole("button", { name: "Continue", exact: true }).click();
 
   // The original file fails, so the same moment plays from the conversion.
   await expect.poll(() => playbackRequests.some((url) => url.searchParams.get("forceTranscode") === "1")).toBe(true);

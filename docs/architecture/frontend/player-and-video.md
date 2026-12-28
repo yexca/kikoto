@@ -122,19 +122,40 @@ lock screen, Control Center, and media key controls cannot bypass it.
 The work detail file viewer shows images and text, and opens a video in the
 work video player (`features/work-detail/media`), which steps through the
 folder's videos. It and Record's video player play outside the global player
-with one layout: the media overlay (`components/media-overlay`), the
-full-screen dark modal that Record's photo viewer also uses; a header with
-close, the title (`MediaOverlayTitle`, one line until selected) and the item's
-place in its list, previous and next, the caller's own actions (Record's audio
-and item menu, the work's audio track menu), and
-outside the phone layout a shortcuts button that lists the shortcuts; a status
-area for the failure with Retry, the preparing spinner, and the question
-whether to continue from a saved position; and the video stage
-(`player/video`). The overlay passes key presses to the stage, so its
-shortcuts work while focus rests on the player. A video starts playing once
-its start is chosen, and on the phone layout the stage requests fullscreen
-then, within the tap that opened or started it, while a wide video turns to
-landscape.
+through one view, `VideoPlayerView` in `player/video`. Each caller gives it a
+title, the line under it, its place in the list, its own actions, and the
+folder's videos, and keeps to itself how it asks for playback info and where it
+stores the position.
+
+`VideoPlayerFrame` stays mounted while the videos in it change. It is the
+media overlay (`components/media-overlay`), the full-screen dark modal that
+Record's photo viewer also uses, around the element that goes fullscreen, so
+stepping to another video keeps fullscreen and the landscape lock. The frame
+passes key presses to the stage of the current video, and gets the focus when
+the control that held it leaves with its video or notice, so the shortcuts
+work without a click. Every menu, sheet, and list of the player renders inside
+that element: a popover in `document.body` is not shown over a fullscreen
+element, and would take the page's theme instead of the player's dark one. A dialog opens over the page, so an action that opens one leaves
+fullscreen first. While an overlay is open, `html` carries
+`data-media-overlay`, which paints the page's scrollbar gutter black.
+
+`VideoPlayerView` has two arrangements. On a phone held upright outside
+fullscreen, the picture keeps its own shape: the size the caller knows, or
+16:9 until the video reports its own. A bar with close, the place in the list,
+and the item menu stands above it, and `VideoPlayerDetails` below it: the
+title, the actions with their names, the audio tracks, and the folder's
+videos, which scroll on their own. Everywhere else the picture takes the whole
+player, and `VideoPlayerHeader` lies over it with the title, the actions as
+icons, and a button for the folder's videos, and fades with the controls. The
+stage keeps its place in the tree in both, so turning the phone never restarts
+the video. Previous and next are controls of the stage, and stay usable while
+a video is preparing or failed. `VideoPlayerStatus` shows the failure with
+Retry and the preparing spinner. A video starts playing once its start is
+known, and enters fullscreen only from its controls. One with a saved position
+continues from it, and `VideoResumedNotice` says so and offers the beginning:
+a line at the foot of the player, over the details on a phone held upright and
+above the bottom controls elsewhere, that leaves some seconds after playback
+starts.
 
 The stage owns the `<video>` element, its controls, shortcuts, subtitle
 tracks, playback rate, and fullscreen, and the source that playback info
@@ -152,11 +173,15 @@ The `<video>` element has no native controls; the stage lays its own over it,
 keeping tap zones, double-tap streaks, the hide rule, and seeking in a pure
 controls model, and reuses the player's control primitives and seek steps
 through `player/mediaControls`. Keyboard shortcuts, buttons, and double taps
-all seek through one seek function. The stage element itself goes fullscreen,
-so the controls stay, except on iOS and iPadOS, whose fullscreen is the system
-player; the stage leaves fullscreen when it unmounts. Its menus pass the stage
-to `AnchoredPopover` as `container` while it is fullscreen, because a popover
-in `document.body` is not shown over a fullscreen element.
+all seek through one seek function. The controls stay in fullscreen, except on
+iOS and iPadOS, whose fullscreen is the system player. Subtitles have their own
+menu; the audio track, the speed, the playback mode, and background playback
+share `VideoSettingsMenu`, which shows a row only for what the video offers.
+
+The `<video>` element is the size of its picture, so subtitles lie on the
+picture instead of the bars around it. While the controls or the notice show,
+a cue line moves up only by the part of the picture they cover
+(`cueLineAboveControls`).
 
 Subtitle menu choices set each `<track>` element's `track.mode`. Same-name
 WebVTT, SRT, ASS, and SSA files from the video's lyrics matches load at once

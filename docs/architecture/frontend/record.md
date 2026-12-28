@@ -87,26 +87,27 @@ Demo or an account without `favorites:write`.
 The Continue watching picker lists the viewer's unfinished videos and audio
 files in a popover on wide screens or a sheet on phones. The phone root shows
 them on the page as a strip (`RecordContinueStrip`) in the picker's place, and
-nothing when there are none. Either opens a video over
-its own folder in a new entry, resuming without asking, so closing it returns
-to the folder where it was opened; an audio file opens its folder and plays
-once that listing arrives.
+nothing when there are none. Either opens a video over its own folder in a new
+entry, so closing it returns to the folder where it was opened; an audio file
+opens its folder and plays once that listing arrives.
 
 ## Video and Photo Overlays
 
 The full-screen Record video player plays videos in the shared full-screen
-layout of the [work video player](player-and-video.md#video-player): it asks
-whether to continue from a saved position, reads Record playback info while it
-asks, plays the chosen source, and asks for a transcode after a direct file or
-a remux fails to decode. It saves progress every ten seconds, on pause, at the
-end, and when it closes. A same-name subtitle sidecar the server serves as
-WebVTT is the video's sidecar track, a WebVTT file before a SubRip one, and
-embedded text subtitles from playback info follow it.
+layout of the [work video player](player-and-video.md#video-player): it plays
+the source Record playback info chooses, from the position saved on the
+server, and asks for a transcode after a direct file or a remux fails to
+decode. It saves progress
+every ten seconds, on pause, at the end, and when it closes. A same-name
+subtitle sidecar the server serves as WebVTT is the video's sidecar track, a
+WebVTT file before a SubRip one, and embedded text subtitles from playback
+info follow it.
 
 Both overlays place their file in its whole section through the siblings
 route, so the position, count, and previous and next files cover pages the
-folder has not read yet; until it answers, the listed files stand in, and a
-favorite past the pages read opens without a position. A file outside the
+folder has not read yet; until it answers, the listed files stand in, a file
+stepped to past them shows from the entry that named it, and a favorite past
+the pages read opens without a position. A file outside the
 listed folder, which only an edited address opens, offers no favorite action. The
 photo viewer steps through photos by button, arrow key, or touch swipe and
 shows each photo in the shared zoomable stage of the work file viewer. Both
@@ -144,12 +145,11 @@ of a work.
 ## Item Menus and Details
 
 Tiles clamp names to two lines, and rows to three, the file rows narrowed to a
-readable width; the overlays' header titles fold to one line and expand when
-selected. The full name lives in Details. The Record video player keeps its
-actions in its header: **Play as audio**, a favorite button except on a phone,
-where the name needs the room, and an action menu. That
-menu, one at the top of the photo viewer beside its favorite button, one at the
-end of each row, and one beside each video and folder tile's name hold Details
+readable width; the overlays' titles fold and expand when selected. The full
+name lives in Details. The Record video player offers **Play as audio** and a
+favorite button as its [actions](player-and-video.md#video-player), beside an
+action menu. That menu, one at the top of the photo viewer beside its favorite
+button, one at the end of each row, and one beside each video and folder tile's name hold Details
 for every viewer, the favorite action where no button offers it, and Delete for
 an account with `downloads:manage` (`recordItemActions`); the phone
 sheet names the item on up to three lines. Details is a dialog with the whole

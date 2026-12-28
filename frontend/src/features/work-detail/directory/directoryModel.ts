@@ -489,6 +489,9 @@ export function previewForFile(file: TreeTrack): FilePreviewState | null {
     return {
       ...base,
       kind: "video",
+      // A name whose last part has no letters, such as "Part 1.5", has no extension to leave out.
+      name: file.title.replace(/\.(?=\d*[a-z])[a-z\d]{2,4}$/i, ""),
+      folder: file.folderPath,
       url: file.streamUrl,
       durationSeconds: file.durationSeconds,
       canTranscode: file.locationType === "local" || file.locationType === "cache",

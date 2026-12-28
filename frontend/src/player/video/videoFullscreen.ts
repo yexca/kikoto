@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { appleMobileWebKit } from "@/player/mediaPlayback";
 
@@ -74,10 +74,9 @@ export function exitStageFullscreen(stage: FullscreenStage, doc: FullscreenDocum
  * Whether the stage itself is fullscreen, kept current as fullscreen starts
  * and ends. Unmounting the stage, such as closing the viewer, leaves it.
  */
-export function useStageFullscreen(stageRef: RefObject<HTMLElement | null>) {
+export function useStageFullscreen(stage: HTMLElement | null) {
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    const stage = stageRef.current;
     if (!stage) return;
     const update = () => setFullscreen(document.fullscreenElement === stage);
     update();
@@ -86,6 +85,6 @@ export function useStageFullscreen(stageRef: RefObject<HTMLElement | null>) {
       document.removeEventListener("fullscreenchange", update);
       exitStageFullscreen(stage);
     };
-  }, [stageRef]);
+  }, [stage]);
   return fullscreen;
 }

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { type LandscapeLock, watchVideoFullscreenOrientation } from "@/player/video/videoFullscreenOrientation";
 
 function fixture(size: { width: number; height: number }, lockResult: "resolve" | "reject" = "resolve") {
-  const video = Object.assign(new EventTarget(), { videoWidth: size.width, videoHeight: size.height });
-  const container = { contains: (node: unknown) => node === video };
+  const video = { videoWidth: size.width, videoHeight: size.height };
+  const player: EventTarget & { contains: (node: unknown) => boolean } = Object.assign(new EventTarget(), {
+    contains: (node: unknown) => node === player,
+  });
   const doc = Object.assign(new EventTarget(), { fullscreenElement: null as unknown });
   const calls: string[] = [];
   const landscape: LandscapeLock = {
@@ -15,11 +17,12 @@ function fixture(size: { width: number; height: number }, lockResult: "resolve" 
     unlock: () => calls.push("unlock"),
   };
   const stop = watchVideoFullscreenOrientation(
-    video as unknown as HTMLVideoElement,
-    doc as unknown as Parameters<typeof watchVideoFullscreenOrientation>[1],
+    player as unknown as HTMLElement,
+    () => video,
+    doc as unknown as Parameters<typeof watchVideoFullscreenOrientation>[2],
     landscape,
   );
-  const enter = (element: unknown = container) => {
+  const enter = (element: unknown = player) => {
     doc.fullscreenElement = element;
     doc.dispatchEvent(new Event("fullscreenchange"));
   };
@@ -27,7 +30,11 @@ function fixture(size: { width: number; height: number }, lockResult: "resolve" 
     doc.fullscreenElement = null;
     doc.dispatchEvent(new Event("fullscreenchange"));
   };
-  return { video, calls, enter, exit, stop };
+  const show = (width: number, height: number) => {
+    Object.assign(video, { videoWidth: width, videoHeight: height });
+    player.dispatchEvent(new Event("resize"));
+  };
+  return { calls, enter, exit, show, stop };
 }
 
 describe("video fullscreen orientation", () => {
@@ -51,12 +58,22 @@ describe("video fullscreen orientation", () => {
   });
 
   it("locks once the size of a video that entered fullscreen before its metadata is known", () => {
-    const { video, calls, enter } = fixture({ width: 0, height: 0 });
+    const { calls, enter, show } = fixture({ width: 0, height: 0 });
     enter();
     expect(calls).toEqual([]);
-    Object.assign(video, { videoWidth: 1280, videoHeight: 720 });
-    video.dispatchEvent(new Event("resize"));
+    show(1280, 720);
     expect(calls).toEqual(["lock"]);
+  });
+
+  it("keeps the lock while the next video of the same fullscreen session loads, until its size says otherwise", () => {
+    const { calls, enter, show } = fixture({ width: 1920, height: 1080 });
+    enter();
+    show(0, 0);
+    show(1280, 720);
+    expect(calls).toEqual(["lock"]);
+    show(0, 0);
+    show(1080, 1920);
+    expect(calls).toEqual(["lock", "unlock"]);
   });
 
   it("releases a held lock when the viewer closes during fullscreen", () => {

@@ -2,7 +2,7 @@ import type { RecordFolderProgress, RecordProgress } from "@/lib/api";
 
 /** How often a playing video saves its position. */
 export const RECORD_PROGRESS_SAVE_INTERVAL_MS = 10_000;
-/** A saved position closer than this to the start or the end does not offer to continue. */
+/** A saved position closer than this to the start or the end is not continued from. */
 const resumeMarginSeconds = 5;
 /** Saves skip a position that moved less than this since the last save. */
 const minimumPositionChangeSeconds = 1;
@@ -71,7 +71,7 @@ export class RecordProgressTracker {
   }
 }
 
-/** The position a "Continue from" prompt offers, or null when the video should start over. */
+/** The position a file continues from, or null when it starts from the beginning. */
 export function resumePosition(progress: RecordProgress | undefined): number | null {
   if (!progress || progress.completed) return null;
   const position = progress.positionSeconds;

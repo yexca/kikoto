@@ -46,7 +46,7 @@ import { type LyricsChoice, lyricsChoiceDisplayLabel } from "@/player/lyricsMatc
 import { lyricsLanguageLabelKey } from "@/lib/lyricsLanguage";
 import { preferredLyricsMediaItemID, useLibraryPlayer } from "@/player/PlayerProvider";
 
-export type DirectoryPlayFolder = (tracks: TreeTrack[], locationId: number) => void;
+export type DirectoryPlayFolder = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
 
 export type DirectoryFileHandlers = {
   onPlayFolder?: DirectoryPlayFolder;
@@ -116,7 +116,14 @@ function openFile(
   previewSiblings: FilePreviewState[],
 ) {
   if (state.preview && file.kind === "video") {
-    handlers.onPreview?.(filePreviewRequest(state.preview, previewSiblings));
+    const { onPlayFolder } = handlers;
+    handlers.onPreview?.({
+      ...filePreviewRequest(state.preview, previewSiblings),
+      listening: onPlayFolder && {
+        locationIds: new Set(tracks.map((track) => track.locationId)),
+        play: (locationId, position) => onPlayFolder(tracks, locationId, position),
+      },
+    });
     return;
   }
   if (state.canPlay) {

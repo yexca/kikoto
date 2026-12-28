@@ -12,6 +12,7 @@ import { RECORD_PROGRESS_SAVED_EVENT, type RecordProgressSavedDetail } from "@/p
 
 import { RecordDeleteDialog, type RecordDeleteTarget } from "./RecordDeleteDialog";
 import { RecordSection, RecordSectionMore } from "./RecordGrid";
+import { recordPlaylistItem } from "./recordPlaylist";
 import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordItems, type RecordItemHandlers } from "./RecordItems";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
@@ -91,7 +92,6 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     reloadRoot,
     onFinished: reloadTree,
   });
-  const [autoResumeId, setAutoResumeId] = useState<number | null>(null);
   // An audio file the Continue list asked for, played once its folder's listing arrives.
   const [pendingAudio, setPendingAudio] = useState<RecordAsset | null>(null);
   const player = useLibraryPlayer();
@@ -142,15 +142,16 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     navigate((at) => openCrumbNavigation(at, trail, index));
     window.scrollTo({ top: 0 });
   });
-  const openVideo = useStableCallback((id: number) => {
-    setAutoResumeId(null);
-    navigate((at, state) => openOverlayNavigation(at, state, { kind: "video", assetId: id }));
-  });
+  const openVideo = useStableCallback((id: number) =>
+    navigate((at, state) => openOverlayNavigation(at, state, { kind: "video", assetId: id })),
+  );
   const openPhoto = useStableCallback((id: number) =>
     navigate((at, state) => openOverlayNavigation(at, state, { kind: "photo", assetId: id })),
   );
+  // The file stepped to, which the viewer shows at once even where the listing has not read it.
+  const [steppedTo, setSteppedTo] = useState<RecordAsset | null>(null);
   const stepOverlay = (id: number) => {
-    setAutoResumeId(null);
+    setSteppedTo([overlaySiblings?.previous, overlaySiblings?.next].find((asset) => asset?.id === id) ?? null);
     navigate((at, state) => stepOverlayNavigation(at, state, id));
   };
   const closeOverlay = () => navigate((at, state) => closeOverlayNavigation(at, state));
@@ -230,7 +231,6 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
       if (asset.folderId !== location.folderId) navigate((at) => openContinueFolderNavigation(at, asset.folderId));
       return;
     }
-    setAutoResumeId(asset.id);
     navigate((at) => openFolderVideoNavigation(at, asset.folderId, asset.id));
   };
   useEffect(() => {
@@ -267,7 +267,10 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const overlayFavorites = overlay && favorites ? (overlay.kind === "video" ? favorites.videos : favorites.photos) : [];
   const overlayListed = overlaySection?.items.find((item) => item.id === overlay?.assetId);
   const overlayAsset =
-    placed?.asset ?? overlayListed ?? overlayFavorites.find((item) => item.id === overlay?.assetId) ?? null;
+    placed?.asset ??
+    overlayListed ??
+    [...overlayFavorites, steppedTo].find((item) => item && item.id === overlay?.assetId) ??
+    null;
   // The marks of the listing say nothing of a file in another folder, which an edited address can open.
   const favoriteOverlay =
     canFavorite && overlayAsset && overlaySection?.items[0]?.folderId === overlayAsset.folderId
@@ -514,17 +517,28 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
 
       {overlayVideo && overlaySiblings && (
         <RecordMediaPlayer
-          key={overlayVideo.id}
           asset={overlayVideo}
           subtitle={overlayVideo.subtitle}
           index={overlaySiblings.index}
           total={overlaySiblings.total}
           previousId={overlaySiblings.previousId}
           nextId={overlaySiblings.nextId}
+          playlist={
+            overlaySection &&
+            overlaySection.items.length > 1 &&
+            overlaySection.items[0].folderId === overlayVideo.folderId
+              ? {
+                  items: overlaySection.items.map((item) =>
+                    recordPlaylistItem(item, progress.get(item.id) ?? item.progress, t),
+                  ),
+                  current: String(overlayVideo.id),
+                  onSelect: (key) => stepOverlay(Number(key)),
+                  more: more("videos"),
+                }
+              : undefined
+          }
           knownProgress={progress.get(overlayVideo.id) ?? overlayVideo.progress}
-          autoResume={autoResumeId === overlayVideo.id}
           canSaveProgress={canSaveProgress}
-          phone={phone}
           favorite={favoriteIds.files.has(overlayVideo.id)}
           onFavorite={favoriteOverlay}
           onStep={stepOverlay}
@@ -545,7 +559,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           next={overlaySiblings.next}
           favorite={favoriteIds.files.has(overlayPhoto.id)}
           onFavorite={favoriteOverlay}
-          onStep={(id) => navigate((at, state) => stepOverlayNavigation(at, state, id))}
+          onStep={stepOverlay}
           onInfo={() => inspectAsset(overlayPhoto)}
           onDelete={canDelete ? () => reviewDelete(overlayPhoto) : undefined}
           onClose={closeOverlay}
