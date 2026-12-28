@@ -16,7 +16,7 @@
   "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1413,
   "frontend/src/features/work-detail/workflows/RemoteFetchWorkspaceDialog.tsx": 1064,
   "frontend/src/pages/circle/CircleDetailPage.tsx": 968,
-  "frontend/src/pages/LibraryPage.tsx": 919,
+  "frontend/src/pages/LibraryPage.tsx": 905,
   "frontend/src/pages/MaintenancePage.tsx": 924,
   "frontend/src/pages/voice/VoiceDetailPage.tsx": 974
 }

@@ -24,11 +24,12 @@ Voice pages present persisted person and credit data.
 - Keeps search, one-tap view chips, and the page-size action on one wrapping
   toolbar row. The chips are `All voices`, `Favorite`, `Tagged`,
   `Available`, `Local`, `Remote`, and `Missing`, and the pressed chip names
-  the current view. On a phone the chips scroll sideways with **Search** and
-  page size at the row's end; **Search** opens the search field above the
-  row, and closing it clears the search. On a phone the app header follows the page
-  name with how many voice actors the view lists. User tags remain
-  visible and searchable, but the list does not expose a tag filter.
+  the current view. On a phone the chips scroll sideways with page size at
+  the row's end. The app header there follows the page name with how many voice
+  actors the view lists and **Search**, which turns the header into the search
+  field and moves the name and count to the start of the row; **Cancel** clears
+  the search and closes it. User tags remain visible and searchable, but the
+  list does not expose a tag filter.
 - Shows favorite and user tag state.
 - Shows confirmed aliases under the detail title. Alias review, duplicate
   merge, and merge undo live in the Metadata page's **Voice actors** view;

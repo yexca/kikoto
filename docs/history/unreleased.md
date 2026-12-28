@@ -18,6 +18,20 @@
 </details>
 
 <details>
+<summary><strong>Phone layout</strong></summary>
+
+- Library, Favorites, Circles, and Voice Actors share one layout on phones: the
+  page title with its count and Search in the header, and a single row of plain
+  controls below it. In Favorites, works start much higher on the screen.
+- Search opens in the header and ends with **Cancel**. The source or list you
+  are in stays in the row below, so you can take a query to another one.
+- In Favorites, **Filters** holds the listening status along with the resource
+  and names what is set, in place of the row of status chips. Selecting works
+  is in **View**.
+
+</details>
+
+<details>
 <summary><strong>Work detail</strong></summary>
 
 - Tags show in your preferred metadata language, as they do on cards, whatever

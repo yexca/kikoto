@@ -35,6 +35,7 @@ const libraryKorean = {
   recommendationScores: "추천 점수",
   view: "보기",
   markFilterToggle: "표시 필터",
+  markFilterShort: "표시",
   markFilterValue: "표시 필터: {{status}}",
   sourceMenu: "소스",
   sourceMenuLabel: "소스: {{source}}",

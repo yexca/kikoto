@@ -13,9 +13,10 @@ Circles represent makers, circles, and related party catalog state.
   toolbar row. The chips are `All circles`, `Favorite`, `Tagged`,
   `Available`, `Local`, `Remote`, `Missing`, and `Attention`, and the
   pressed chip names the current view. On a phone the chips scroll sideways
-  with **Search** and page size at the row's end; **Search** opens the search
-  field above the row, and closing it clears the search. On a phone the app header
-  follows the page name with how many circles the view lists.
+  with page size at the row's end. The app header there follows the page name
+  with how many circles the view lists and **Search**, which turns the header
+  into the search field and moves the name and count to the start of the row;
+  **Cancel** clears the search and closes it.
 - Shows each circle as a cover tile: the circle's cover with a `No cover`
   fallback, the favorite control on the cover, the name, the latest release
   date, and personal tags. Tiles fill the row on wide layouts and form two

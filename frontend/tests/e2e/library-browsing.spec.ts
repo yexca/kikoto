@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { worksPageFixture, type ApiErrorBody } from "./fixtures/api";
 import { work, type MockWork, mockApplication, mediaFixture, selectLibrarySource } from "./fixtures/player-library";
 import {
@@ -174,14 +174,15 @@ test("library keeps its page across a reload", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.getByText("Mobile work 2", { exact: true })).toBeVisible();
-  // The phone header states the page as page/total after the result count.
-  const headerPage = page.locator("header").getByText("2/2", { exact: true });
+  const secondPage = page
+    .getByRole("navigation", { name: "Pages", exact: true })
+    .getByRole("button", { name: "Page 2", exact: true });
   await page.getByRole("button", { name: "Next page" }).last().click();
-  await expect(headerPage).toBeVisible();
+  await expect(secondPage).toHaveAttribute("aria-current", "page");
 
   requestedPages.length = 0;
   await page.reload();
-  await expect(headerPage).toBeVisible();
+  await expect(secondPage).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Mobile work 2", { exact: true })).toBeVisible();
   expect(requestedPages).toEqual(["2"]);
 });
@@ -279,24 +280,25 @@ test("toolbar popovers stay anchored below their trigger and inside the mobile v
   await expect(popover.getByRole("button")).toHaveCount(0);
 });
 
-test("the phone header holds the source menu and the toolbar fits one row inside a 360px screen", async ({ page }) => {
+test("the phone header holds the source menu and Search and the toolbar fits one row inside a 360px screen", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await mockApplication(page);
   await page.goto("/");
   await expect(page.getByTestId("work-card").first()).toBeVisible();
 
-  // The source menu and the result count sit in the app header; the order,
-  // Mark filter, Search, Recently played, and View share one row below.
+  // The source menu, the result count, and Search sit in the app header; the
+  // order, Mark filter, Recently played, and View share one row below.
   const header = page.locator("header").first();
   const source = header.getByRole("button", { name: /^Source:/ });
-  const count = header.getByText(/ works$/);
+  const count = header.getByRole("paragraph").filter({ hasText: / works$/ });
   const rows = [
-    [header.getByAltText("Kikoto"), source, count],
+    [header.getByAltText("Kikoto"), source, count, header.getByRole("button", { name: "Search", exact: true })],
     [
       librarySortButton(page),
       page.getByRole("button", { name: "Descending", exact: true }),
       page.getByRole("button", { name: "Mark filter", exact: true }),
-      page.getByRole("button", { name: "Search", exact: true }),
       page.getByRole("button", { name: "Recently played", exact: true }),
       libraryViewButton(page),
     ],
@@ -847,9 +849,10 @@ test("library search follows the user across scopes and survives navigation", as
   // A query restored from the address keeps the field open.
   await page.reload();
   await expect(search).toHaveValue("tracked term");
-  // Closing search clears the query, so a hidden field never narrows the results.
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  // Cancel clears the query, so a hidden field never narrows the results, and returns to Search.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(search).toBeHidden();
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeFocused();
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
 });
 
@@ -859,15 +862,17 @@ test("touch text controls use 16px text so focusing them does not zoom the page"
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("searchbox", { name: "Search library" });
   await expect(search).toBeVisible();
+  // iOS WebKit zooms into a focused control whose text is under 16px and stays zoomed.
+  const textSize = (control: Locator) => control.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(await textSize(search)).toBeGreaterThanOrEqual(16);
+
+  // The open search field holds the phone header, so its other actions return with Cancel.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("dialog", { name: "Account" }).getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Kikoto" })).toBeVisible();
-
-  // iOS WebKit zooms into a focused control whose text is under 16px and stays zoomed.
-  for (const control of [search, page.getByLabel("Username"), page.getByLabel("Password")]) {
-    expect(await control.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(
-      16,
-    );
+  for (const control of [page.getByLabel("Username"), page.getByLabel("Password")]) {
+    expect(await textSize(control)).toBeGreaterThanOrEqual(16);
   }
 });
 
@@ -886,13 +891,12 @@ test("library search conditions use accessible select menus", async ({ page }) =
   const clauseType = clauseDialog.getByRole("combobox", { name: "Search clause type" });
   await expect(clauseType).toHaveText("Text");
   await expect(clauseDialog.getByPlaceholder("Value")).toBeFocused();
-  const toolbar = page.locator("[data-toast-avoid]").filter({ has: searchBox });
-  const view = toolbar.getByRole("button", { name: "View", exact: true });
+  const view = libraryViewButton(page);
   await expect(view).toBeVisible();
   const [viewBounds, searchBoxBounds] = await Promise.all([view.boundingBox(), searchBox.boundingBox()]);
   expect(viewBounds).not.toBeNull();
   expect(searchBoxBounds).not.toBeNull();
-  // Search leads the phone toolbar; View, which holds every other browse control, sits below it.
+  // Search holds the phone header; the toolbar row, which ends in View, sits below it.
   expect(searchBoxBounds!.y + searchBoxBounds!.height).toBeLessThanOrEqual(viewBounds!.y);
   // The editor floats below the search field instead of inserting a page row.
   expect(searchBoxBounds).toEqual(searchBoundsBeforeEditor);

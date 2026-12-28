@@ -15,6 +15,7 @@ import {
   workCardLayout,
   type WorkCollectionDisplayOptionsProps,
 } from "@/components/work-collection/WorkCollectionLayout";
+import { WorkCollectionViewMenu } from "@/components/work-collection/WorkCollectionViewMenu";
 import { preloadWorkDetail } from "@/features/work-detail/lazyWorkDetail";
 import type { DetailSourceIntent } from "@/features/work-detail/source/sourceContextModel";
 import { openWorkCodeRoute, sourcePresenceActionCode } from "@/features/work-detail/workDetailShared";
@@ -83,7 +84,6 @@ import { LibraryDesktopToolbar } from "@/pages/library/LibraryDesktopToolbar";
 import { LibraryPrimaryTabs } from "@/pages/library/LibraryPrimaryTabs";
 import { LibraryMarkFilter } from "@/pages/library/LibraryMarkFilter";
 import { LibrarySortButton } from "@/pages/library/LibrarySortButton";
-import { LibraryViewMenu } from "@/pages/library/LibraryViewMenu";
 import { RecentlyPlayedPicker } from "@/pages/library/RecentlyPlayedPicker";
 import {
   knownLibraryRoute,
@@ -727,14 +727,14 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
   };
   const phone = mobileNavigationLayout;
   const controlSize = phone ? "sm" : "md";
-  const sortControl = <LibrarySortButton {...sort} size={controlSize} phone={phone} />;
+  const sortControl = <LibrarySortButton {...sort} size={controlSize} phone={phone} quiet={phone} />;
   // Remote sources cannot filter by the viewer's quick marks.
   const markFilter = remoteSelected ? null : (
     <LibraryMarkFilter value={statusFilter} onChange={changeStatusFilter} size={controlSize} phone={phone} />
   );
   const recentlyPlayed = <RecentlyPlayedPicker phone={phone} size={controlSize} onOpen={openRecentWork} />;
   const viewMenu = (
-    <LibraryViewMenu
+    <WorkCollectionViewMenu
       phone={phone}
       display={displayOptions}
       // The recommended order scores every work, so it has no score switch.
@@ -770,29 +770,14 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
           onAddClause={clauseEditor.openAdd}
           addClauseOpen={clauseEditor.editor?.mode === "add"}
           resultCount={activeTab.kind === "source" ? (remoteWorks.result?.total ?? null) : localWorks.total}
-          resultPage={
-            activeTab.kind === "source"
-              ? {
-                  page: activeRemoteSourceState.page,
-                  totalPages: Math.max(
-                    1,
-                    Math.ceil((remoteWorks.result?.total ?? 0) / activeRemoteSourceState.pageSize),
-                  ),
-                }
-              : { page: currentWorkPage, totalPages: totalWorkPages }
-          }
           resultControls={
             <>
               {sortControl}
               {markFilter}
             </>
           }
-          viewControls={
-            <>
-              {recentlyPlayed}
-              {viewMenu}
-            </>
-          }
+          recentlyPlayed={recentlyPlayed}
+          viewMenu={viewMenu}
         />
       ) : (
         <LibraryDesktopToolbar
@@ -818,7 +803,8 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
         onRemove={clauseEditor.remove}
       />
       <SearchClausePopover open={active && showBrowse} control={clauseEditor} />
-      <div ref={resultsScroll.anchorRef} className="scroll-mt-24" />
+      {/* The phone toolbar's controls carry their own padding, so the results follow it closely. */}
+      <div ref={resultsScroll.anchorRef} className={phone ? "mb-1 scroll-mt-24" : "scroll-mt-24"} />
 
       {activeTab.kind === "source" ? (
         <div className="space-y-3">

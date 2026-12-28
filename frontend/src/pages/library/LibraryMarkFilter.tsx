@@ -1,4 +1,4 @@
-import { ListFilter } from "lucide-react";
+import { ChevronDown, ListFilter } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,8 +14,9 @@ import { LibraryDownloadedFilter } from "./LibraryDownloadedFilter";
 /**
  * The Library's Quick mark filter: one toolbar button and a popover listing
  * every mark. The button is the only place the filter shows: while one is
- * set, it turns primary and carries that mark's icon, and a wide layout also
- * names the mark. Choosing **All** clears it.
+ * set, it turns primary, carries that mark's icon, and names the mark. At
+ * rest a wide layout shows a filter icon and the phone row, which draws no
+ * frame, a short name. Choosing **All** clears it.
  */
 function MarkFilter({
   value,
@@ -27,7 +28,7 @@ function MarkFilter({
   onChange: (value: ListeningStatus | "all") => void;
   /** Matches the button to an 8 or 10 unit toolbar row; the 10 unit row has room for the mark's name. */
   size?: "sm" | "md";
-  /** Keeps the popover clear of the bottom navigation and player. */
+  /** Draws the phone row's frameless button and keeps the popover clear of the bottom navigation and player. */
   phone?: boolean;
 }) {
   const { t } = useTranslation();
@@ -48,26 +49,46 @@ function MarkFilter({
     if (next !== value) onChange(next);
   };
 
+  const trigger = {
+    type: "button",
+    "aria-haspopup": "dialog",
+    "aria-expanded": open,
+    "aria-label": label,
+    title: label,
+    onClick: () => setOpen((current) => !current),
+  } as const;
+
   return (
     <div className="relative shrink-0" ref={anchorRef}>
-      <Button
-        type="button"
-        variant="toolbar"
-        size={named ? "sm" : "icon-sm"}
-        className={cn(
-          size === "md" && (named ? "h-10 gap-1.5 px-3 text-sm" : "h-10 w-10"),
-          active &&
-            "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/15 aria-expanded:text-primary",
-        )}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />
-        {named && <span className="max-w-32 truncate">{statusLabel(value)}</span>}
-      </Button>
+      {phone ? (
+        <Button
+          {...trigger}
+          variant="quiet"
+          size="sm"
+          className={cn(
+            "h-10 gap-1 px-2 text-sm",
+            active && "text-primary hover:text-primary aria-expanded:text-primary",
+          )}
+        >
+          {active && <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />}
+          <span className="max-w-24 truncate">{active ? statusLabel(value) : t("library.markFilterShort")}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </Button>
+      ) : (
+        <Button
+          {...trigger}
+          variant="toolbar"
+          size={named ? "sm" : "icon-sm"}
+          className={cn(
+            size === "md" && (named ? "h-10 gap-1.5 px-3 text-sm" : "h-10 w-10"),
+            active &&
+              "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/15 aria-expanded:text-primary",
+          )}
+        >
+          <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />
+          {named && <span className="max-w-32 truncate">{statusLabel(value)}</span>}
+        </Button>
+      )}
       <AnchoredPopover
         open={open}
         anchorRef={anchorRef}
@@ -139,7 +160,7 @@ export function LibraryMarkFilter(props: Parameters<typeof MarkFilter>[0]) {
   return (
     <>
       <MarkFilter {...props} />
-      <LibraryDownloadedFilter size={props.size ?? "sm"} />
+      <LibraryDownloadedFilter size={props.size ?? "sm"} phone={props.phone ?? false} />
     </>
   );
 }

@@ -138,10 +138,12 @@ The Library is the main browsing surface for works.
   sets whether each source's tab shows automatically, always, or never.
 - On phones the header holds, beside the app icon, a source button that names
   the current source and opens every source in a menu, followed by the result
-  count and page. One toolbar row holds the sort button, **Mark filter**, **Search**,
+  count and **Search**. One toolbar row holds the sort button, **Mark filter**,
   **Recently played**, and **View**, which opens its panel as a sheet.
-  **Search** opens the search field above the row; the field stays open while
-  it holds a query or a search condition, and closing it clears the search.
+  **Search** turns the header into the search field and moves the source button
+  and count to the start of the row, in place of **Recently played**. The field
+  stays open while it holds a query or a search condition; **Cancel** clears
+  the search and closes it.
 - Display options start with **Cards**, a choice of **Full**, **Simple**,
   **Compact**, and **Mini** that is stored with the column settings,
   separately for phones and wide screens. **Full** is the default. Automatic
@@ -171,9 +173,9 @@ The Library is the main browsing surface for works.
   panel's display options. Local, Tracked, and remote sources all offer 24,
   48, or 96 works per page. Wide screens show a compact top pagination with
   result context and page navigation when the results span more than one
-  page, and only the result count when they fit one page. Phones show the result count and the current
-  page after the source button in the header and change pages from the bottom
-  pagination. The bottom pagination lists the first, last, current, and
+  page, and only the result count when they fit one page. Phones show the
+  result count after the source button in the header and change pages from the
+  bottom pagination. The bottom pagination lists the first, last, current, and
   neighboring pages; an ellipsis between them opens a field that goes to a
   typed page number.
 - Keeps database cleanup out of Library. Metadata -> DLsite works -> Needs
@@ -259,13 +261,15 @@ the Filters, sort, display, and selection buttons sit beside the header, or
 below it on a narrower page. **Hide shelves** at the start of the header row
 hides the shelf list so the works fill the width, and **Show shelves** brings it
 back; this device remembers the choice. On phones the app header names the open
-shelf in place of the page name, followed by its works count; the shelf opens a
-menu of every shelf with its count, then **Add list** and **Edit lists**. Below
-the header come one row with the named sort and the Search, Filters,
-display, and selection buttons, and the Quick mark statuses with their counts as
-a scrollable chip row. Search opens a field above that row, which stays open
-while it holds a query; on phones Filters holds only the resource. Display options switch works
-between cards and a denser list with each work's resume point.
+shelf (the page name stands for All), followed by its works count and
+**Search**; the name opens a menu of every shelf with its count, then **Add
+list** and **Edit lists**. The row below the header holds the named sort,
+**Filters**, and **View**, which opens a sheet with the display options and
+**Select works**. **Search** turns the header into the search field and moves
+the shelf's name and count to the start of that row; the field stays open while
+it holds a query, and **Cancel** clears the search and closes it. Display
+options switch works between cards and a denser list with each work's resume
+point.
 
 **Add list** in the shelves or the phone shelf menu and **Edit list** on a list's shelf open one list's
 editor: its name with the icon beside it, an optional description, the rule of a

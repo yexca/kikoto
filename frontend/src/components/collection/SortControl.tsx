@@ -25,6 +25,7 @@ export function SortControl<Value extends string>({
   disabled = false,
   size = "sm",
   phone = false,
+  quiet = false,
   align = "start",
 }: {
   options: readonly SortControlOption<Value>[];
@@ -39,6 +40,8 @@ export function SortControl<Value extends string>({
   size?: "sm" | "md";
   /** Keeps the menu clear of the bottom navigation and player. */
   phone?: boolean;
+  /** Rests on the page as text and an icon in a 10 unit row, without the split frame. */
+  quiet?: boolean;
   align?: "start" | "end";
 }) {
   const { t } = useTranslation();
@@ -49,8 +52,8 @@ export function SortControl<Value extends string>({
   const directionLabel = direction === "asc" ? t("library.ascending") : t("library.descending");
   const DirectionIcon = direction === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow;
   const actionClassName = cn(
-    "touch-target grid h-full shrink-0 place-items-center rounded-r-[var(--control-radius)] border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-    medium ? "w-10" : "w-8",
+    "touch-target grid h-full shrink-0 place-items-center rounded-r-[var(--control-radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+    quiet ? "w-9" : medium ? "w-10 border-l" : "w-8 border-l",
   );
 
   return (
@@ -58,15 +61,16 @@ export function SortControl<Value extends string>({
     <div className="relative min-w-0" ref={anchorRef}>
       <div
         className={cn(
-          "inline-flex min-w-0 max-w-full items-center rounded-[var(--control-radius)] border bg-background",
-          medium ? "h-10" : "h-8",
+          "inline-flex min-w-0 max-w-full items-center rounded-[var(--control-radius)]",
+          !quiet && "border bg-background",
+          quiet || medium ? "h-10" : "h-8",
         )}
       >
         <button
           type="button"
           className={cn(
             "touch-target inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-[var(--control-radius)] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-muted",
-            medium ? "max-w-56 px-3 text-sm" : "max-w-44 px-2.5 text-xs",
+            quiet ? "max-w-44 pl-2 pr-1 text-sm" : medium ? "max-w-56 px-3 text-sm" : "max-w-44 px-2.5 text-xs",
           )}
           disabled={disabled}
           aria-haspopup="menu"

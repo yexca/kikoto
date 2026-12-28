@@ -11,14 +11,13 @@ import {
   creatorCollectionClassName,
 } from "@/components/creator/CreatorCard";
 import { CreatorListToolbar } from "@/components/creator/CreatorListToolbar";
+import { PhoneCreatorListToolbar } from "@/components/creator/PhoneCreatorListToolbar";
 import { FailureNotice } from "@/components/failure/FailureNotice";
-import { PageHeaderTitle } from "@/components/pageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { useBrowseHistoryState } from "@/hooks/useBrowseHistoryState";
-import { numberFormat } from "@/i18n/format";
-import { useLocale } from "@/i18n/LocaleProvider";
+import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { currentInternalLocation } from "@/lib/browserHistory";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { startLoad } from "@/lib/effectScope";
@@ -86,7 +85,7 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
   };
 }) {
   const { t } = useTranslation();
-  const { resolvedLocale } = useLocale();
+  const phone = useMobileNavigationLayout();
   const auth = useAuth();
   const toast = useToast();
   const storageScope = currentClientStorageScope(auth.user?.id ?? null);
@@ -207,6 +206,18 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
     resultsScroll.queue();
     setPage(value);
   };
+  const toolbarProps = {
+    filtersLabel: t("collection.filters", { label: copy.label }),
+    query,
+    placeholder: copy.searchPlaceholder,
+    filter,
+    filterOptions,
+    pageSize,
+    pageSizeOptions,
+    onQueryChange: setQuery,
+    onFilterChange: changeFilter,
+    onPageSizeChange: changePageSize,
+  };
   // A failed first load leaves nothing to count.
   const countsKnown = hasLoaded || loadError === null;
   const paginationProps = {
@@ -247,30 +258,17 @@ export function CreatorListPage<Item extends CreatorListItem, Filter extends str
 
   return (
     <div ref={resultsScroll.anchorRef} className="relative scroll-mt-24 space-y-5">
-      {hasLoaded && (
-        // The phone header follows the page name with the count; the pagination row reads it out.
-        <PageHeaderTitle>
-          <span aria-hidden="true" className="shrink-0 text-sm tabular-nums text-muted-foreground">
-            {numberFormat(resolvedLocale).format(total)}
-          </span>
-        </PageHeaderTitle>
-      )}
       {message && <div className="rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground">{message}</div>}
 
-      <section className="space-y-3">
-        <CreatorListToolbar
-          label={copy.label}
-          query={query}
-          placeholder={copy.searchPlaceholder}
-          filter={filter}
-          filterOptions={filterOptions}
-          pageSize={pageSize}
-          pageSizeOptions={pageSizeOptions}
-          onQueryChange={setQuery}
-          onFilterChange={changeFilter}
-          onPageSizeChange={changePageSize}
-        />
-        {countsKnown && <CollectionPagination {...paginationProps} placement="top" />}
+      {/* A phone's toolbar joins the header above it. */}
+      <section className="space-y-3 max-lg:first:-mt-[var(--page-padding-y)]">
+        {phone ? (
+          <PhoneCreatorListToolbar {...toolbarProps} label={copy.label} resultCount={hasLoaded ? total : null} />
+        ) : (
+          <CreatorListToolbar {...toolbarProps} />
+        )}
+        {/* A phone names the count in the header and the page in the bottom pagination. */}
+        {countsKnown && !phone && <CollectionPagination {...paginationProps} placement="top" />}
 
         {loadError !== null && (
           <FailureNotice

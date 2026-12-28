@@ -375,8 +375,9 @@ test("circle list uses cover tiles, one-tap filters, and shared pagination", asy
   await expect(page.getByText("2 unavailable", { exact: true })).toHaveCount(0);
   await expect(page.getByText("5 works", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Circle totals" })).toHaveCount(0);
-  await expect(page.getByText("Page 1 · 30 Circles", { exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Circle pages controls" })).toBeVisible();
+  const header = page.locator("header");
+  await expect(header.getByRole("heading", { name: "Circles", exact: true })).toBeVisible();
+  await expect(header.getByRole("paragraph")).toHaveText("3030 Circles");
   await expect(page.getByRole("navigation", { name: "Circle pages" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
@@ -387,10 +388,21 @@ test("circle list uses cover tiles, one-tap filters, and shared pagination", asy
   await expect(filters.getByRole("button", { name: "Missing" })).toHaveAttribute("aria-pressed", "true");
   await expect(filters.getByRole("button", { name: "All circles" })).toHaveAttribute("aria-pressed", "false");
 
-  // A phone opens the search field from its icon at the end of the chip row.
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByPlaceholder("Search circles").fill("Example");
+  // A phone's search takes the header over, and Cancel clears it and gives the header back.
+  const openSearch = header.getByRole("button", { name: "Search", exact: true });
+  await openSearch.click();
+  const searchField = header.getByPlaceholder("Search circles");
+  await expect(searchField).toBeFocused();
+  await expect(header.getByRole("button", { name: "Notifications" })).toBeHidden();
+  await searchField.fill("Example");
   await expect(page).toHaveURL(/q=Example/);
+  await header.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(openSearch).toBeFocused();
+  await expect(page).not.toHaveURL(/q=Example/);
+
+  // The last view sits past the row's edge and comes into view when a link opens it.
+  await page.goto("/circles?filter=attention&pageSize=24");
+  await expect(filters.getByRole("button", { name: "Attention" })).toBeInViewport({ ratio: 1 });
 
   await page.getByRole("button", { name: "Items per page: 24" }).click();
   await expect(page.getByRole("menu", { name: "Items per page" })).toBeVisible();
@@ -413,8 +425,7 @@ test("voice list keeps latest work, tags, and availability visible on mobile", a
   await expect(page.getByText("Synced", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("+1", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Soft", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Page 1 · 30 Voice actors", { exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Voice actor pages controls" })).toBeVisible();
+  await expect(page.locator("header").getByRole("paragraph")).toHaveText("3030 Voice actors");
   await expect(page.getByRole("navigation", { name: "Voice actor pages" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole("button", { name: "All voices" })).toBeVisible();
@@ -1345,6 +1356,18 @@ test("mobile circle detail returns to the circle list entry that opened it", asy
 
   await page.getByRole("button", { name: "Back to circles", exact: true }).click();
   await expect(page).toHaveURL(/\/circles\?q=Example&page=2&pageSize=24$/);
+  const header = page.locator("header");
+  await expect(header.getByRole("searchbox", { name: "Search circles" })).toHaveValue("Example");
+
+  // The list stays mounted behind a detail page and keeps its search out of that page's header.
+  const openSearch = header.getByRole("button", { name: "Search", exact: true });
+  await header.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(openSearch).toBeVisible();
+  await page.getByRole("button", { name: "Open Example Circle" }).click();
+  await expect(header.getByRole("button", { name: "Back to circles", exact: true })).toBeVisible();
+  await expect(openSearch).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to circles", exact: true }).click();
+  await expect(openSearch).toBeVisible();
   await expect(page.locator("footer").getByRole("button", { name: "Circles", exact: true })).toBeVisible();
 });
 

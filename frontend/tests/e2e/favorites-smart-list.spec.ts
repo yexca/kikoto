@@ -219,6 +219,6 @@ test("the phone shelf menu names a smart list's new works and keeps the page and
   await expect(rule.getByRole("button", { name: "Edit rule" })).toBeInViewport({ ratio: 1 });
   await expect.poll(fitsViewport).toBe(true);
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: /^Search/ })).toBeFocused();
+  await expect(page.locator("header").getByRole("searchbox")).toBeFocused();
   await expect(navigation).toBeInViewport({ ratio: 1 });
 });

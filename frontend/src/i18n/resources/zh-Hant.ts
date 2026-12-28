@@ -36,6 +36,7 @@ const libraryHant = {
   recommendationScores: "推薦分數",
   view: "檢視",
   markFilterToggle: "標記篩選",
+  markFilterShort: "標記",
   markFilterValue: "標記篩選：{{status}}",
   sourceMenu: "來源",
   sourceMenuLabel: "來源：{{source}}",

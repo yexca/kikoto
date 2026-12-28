@@ -31,6 +31,7 @@ type HeaderSlotContextValue = {
 };
 const PageHeaderTitleSlotContext = createContext<HeaderSlotContextValue | null>(null);
 const PageHeaderDetailSlotContext = createContext<HeaderSlotContextValue | null>(null);
+const PageHeaderActionsSlotContext = createContext<HeaderSlotContextValue | null>(null);
 
 export const PageActiveProvider = PageActiveContext.Provider;
 
@@ -38,8 +39,10 @@ export function PageHeaderProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<readonly PageHeaderEntry[]>([]);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [detailSlot, setDetailSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const titleSlotValue = useMemo(() => ({ slot: titleSlot, setSlot: setTitleSlot }), [titleSlot]);
   const detailSlotValue = useMemo(() => ({ slot: detailSlot, setSlot: setDetailSlot }), [detailSlot]);
+  const actionsSlotValue = useMemo(() => ({ slot: actionsSlot, setSlot: setActionsSlot }), [actionsSlot]);
   const registry = useMemo<PageHeaderRegistry>(
     () => ({
       set: (entry) =>
@@ -60,7 +63,9 @@ export function PageHeaderProvider({ children }: { children: ReactNode }) {
       <PageHeaderBackContext.Provider value={back}>
         <PageHeaderTitleSlotContext.Provider value={titleSlotValue}>
           <PageHeaderDetailSlotContext.Provider value={detailSlotValue}>
-            {children}
+            <PageHeaderActionsSlotContext.Provider value={actionsSlotValue}>
+              {children}
+            </PageHeaderActionsSlotContext.Provider>
           </PageHeaderDetailSlotContext.Provider>
         </PageHeaderTitleSlotContext.Provider>
       </PageHeaderBackContext.Provider>
@@ -81,21 +86,56 @@ export function PageHeaderTitleSlot({ className }: { className?: string }) {
 /**
  * Renders its children in the header title slot, after the page name, while
  * the calling page is the visible one. With `replacesTitle` the children are
- * the page's own title control and the page name gives way to them. The
- * children keep the page's own state and context; nothing renders while a
- * detail page holds the header's back button.
+ * the page's own title control and the page name gives way to them. With
+ * `fillsHeader` they take the whole phone header after the app icon, such as
+ * an open search field, and its actions step aside. A page that passes `flush`
+ * draws the phone header's surface itself: none while true, so the header joins
+ * the page below it, and an opaque one while false. The children keep the
+ * page's own state and context; nothing renders while a detail page holds the
+ * header's back button.
  */
-export function PageHeaderTitle({ children, replacesTitle = false }: { children: ReactNode; replacesTitle?: boolean }) {
+export function PageHeaderTitle({
+  children,
+  replacesTitle = false,
+  fillsHeader = false,
+  flush,
+}: {
+  children: ReactNode;
+  replacesTitle?: boolean;
+  fillsHeader?: boolean;
+  flush?: boolean;
+}) {
   const context = useContext(PageHeaderTitleSlotContext);
   const active = useContext(PageActiveContext);
   if (!active || !context?.slot) return null;
   return createPortal(
     <>
       {replacesTitle && <span data-replaces-page-title hidden />}
+      {fillsHeader && <span data-fills-page-header hidden />}
+      {flush !== undefined && <span data-page-header-flush={flush} hidden />}
       {children}
     </>,
     context.slot,
   );
+}
+
+/** Where a browse page's own phone header action, such as Search, renders before the shell's. */
+export function PageHeaderActionsSlot({ className }: { className?: string }) {
+  const context = useContext(PageHeaderActionsSlotContext);
+  return <div ref={context?.setSlot} className={className} />;
+}
+
+/**
+ * Renders its children in the header actions slot while the calling page is
+ * the visible one. As with PageHeaderTitle, nothing renders while a detail
+ * page, which can cover its own list, holds the header's back button.
+ */
+export function PageHeaderActions({ children }: { children: ReactNode }) {
+  const context = useContext(PageHeaderActionsSlotContext);
+  const active = useContext(PageActiveContext);
+  const back = useContext(PageHeaderBackContext);
+  if (!active || back || !context?.slot) return null;
+  return createPortal(children, context.slot);
 }
 
 /**

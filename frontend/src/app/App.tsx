@@ -29,6 +29,7 @@ import { NotFoundPage } from "@/components/NotFoundPage";
 import { RouteErrorBoundary } from "@/app/RouteErrorBoundary";
 import { ServerUnavailablePage } from "@/app/ServerUnavailablePage";
 import {
+  PageHeaderActionsSlot,
   PageHeaderDetailSlot,
   PageHeaderProvider,
   PageHeaderTitleSlot,
@@ -427,7 +428,7 @@ function AuthenticatedApp() {
             className="theme-shell-surface sticky top-0 z-40 border-b bg-card/95 pt-[var(--safe-area-top)] backdrop-blur lg:pt-0"
             data-toast-avoid
           >
-            <div className="flex h-[var(--header-height)] min-w-0 items-center justify-between gap-2 pl-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))] lg:h-auto lg:min-h-[var(--header-height)] lg:gap-3 lg:px-6 lg:py-2">
+            <div className="flex h-[var(--header-height)] min-w-0 items-center justify-between gap-2 pl-[max(0.75rem,var(--safe-area-left))] pr-[max(0.75rem,var(--safe-area-right))] max-lg:[&:has([data-fills-page-header])>:last-child]:hidden lg:h-auto lg:min-h-[var(--header-height)] lg:gap-3 lg:px-6 lg:py-2">
               <AppHeaderTitle
                 title={
                   page === "not-found"
@@ -437,17 +438,20 @@ function AuthenticatedApp() {
                       : t("nav.library")
                 }
               />
-              <HeaderActions
-                user={auth.user}
-                canView={navigationHasPermission}
-                accountDestinations={accountDestinations}
-                currentPage={page}
-                onLogout={() => void auth.logout()}
-                onOpenLogin={() => setLoginOpen(true)}
-                onOpenPage={openPage}
-                onOpenPath={openPath}
-                onLocaleChange={updateLocale}
-              />
+              <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
+                <PageHeaderActionsSlot className="-ml-2 flex items-center empty:hidden lg:hidden" />
+                <HeaderActions
+                  user={auth.user}
+                  canView={navigationHasPermission}
+                  accountDestinations={accountDestinations}
+                  currentPage={page}
+                  onLogout={() => void auth.logout()}
+                  onOpenLogin={() => setLoginOpen(true)}
+                  onOpenPage={openPage}
+                  onOpenPath={openPath}
+                  onLocaleChange={updateLocale}
+                />
+              </div>
             </div>
           </header>
           <ConnectionBanner offline={offlineMode.offline} manual={offlineMode.manual} />
@@ -663,12 +667,15 @@ function AppHeaderTitle({ title }: { title: string }) {
   }
   // A phone shows the Kikoto mark and the page name, followed by what the page
   // adds, such as a count; a page whose own title control names it, such as
-  // the Library source menu, takes the name's place.
+  // the Library source menu, takes the name's place, and one that fills the
+  // header, such as its open search field, takes the rest of the row. On a
+  // page that draws the header's surface the name reads as the page's title,
+  // set where the Library source menu's name is.
   return (
-    <div className="flex min-w-0 items-center gap-1.5 max-lg:[&:has([data-replaces-page-title])>h1]:hidden">
+    <div className="flex min-w-0 items-center gap-1.5 max-lg:[&:has([data-fills-page-header])]:flex-1 max-lg:[&:has([data-page-header-flush])>h1]:pl-2 max-lg:[&:has([data-page-header-flush])>h1]:text-xl max-lg:[&:has([data-replaces-page-title])>h1]:hidden">
       <img src="/kikoto-icon-64.png" alt="Kikoto" className="mr-0.5 h-7 w-7 shrink-0 lg:hidden" />
       <h1 className="min-w-0 truncate text-base font-semibold lg:text-2xl">{title}</h1>
-      <PageHeaderTitleSlot className="flex min-w-0 items-center gap-1.5 empty:hidden lg:hidden" />
+      <PageHeaderTitleSlot className="flex min-w-0 items-center gap-1.5 empty:hidden max-lg:[&:has([data-fills-page-header])]:flex-1 lg:hidden" />
     </div>
   );
 }

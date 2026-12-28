@@ -1,7 +1,12 @@
-import { Check, ChevronDown, Cloud, GitBranchPlus, HardDrive } from "lucide-react";
+import { Check, Cloud, GitBranchPlus, HardDrive } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  PhoneTitleMenuButton,
+  phoneTitleMenuClassName,
+  type PhoneTitleMenuPlacement,
+} from "@/components/collection/PhoneTitleMenuButton";
 import { SourceVisibilityPicker } from "@/components/source-visibility/SourceVisibilityPicker";
 import { remoteSourceVisibilityKey } from "@/components/source-visibility/sourceVisibility";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
@@ -75,11 +80,20 @@ export function LibraryPrimaryTabs({
 }
 
 /**
- * The phone source switcher, shown in the app header beside the app icon: one
- * button that names the current source and opens every source in a menu, so
- * switching takes no toolbar row and needs no visibility settings.
+ * The phone source switcher: one button that names the current source and
+ * opens every source in a menu, so switching takes no toolbar row and needs no
+ * visibility settings. It is the page's title in the app header, beside the
+ * app icon, and a plain control in the toolbar row while search holds the
+ * header.
  */
-export function LibrarySourceMenu({ active, activeSourceId, sources, onChange, onSourceChange }: LibrarySourceProps) {
+export function LibrarySourceMenu({
+  active,
+  activeSourceId,
+  sources,
+  onChange,
+  onSourceChange,
+  placement,
+}: LibrarySourceProps & { placement: PhoneTitleMenuPlacement }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
@@ -118,19 +132,16 @@ export function LibrarySourceMenu({ active, activeSourceId, sources, onChange, o
   const current = entries.find((entry) => entry.selected) ?? entries[0];
 
   return (
-    <div className="relative min-w-0 max-w-[9rem]" ref={anchorRef}>
-      <button
-        type="button"
-        className="inline-flex h-9 max-w-full min-w-0 items-center gap-1 rounded-[var(--control-radius)] px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted [&>svg]:shrink-0"
-        aria-haspopup="menu"
-        aria-expanded={open}
+    <div className={phoneTitleMenuClassName(placement)} ref={anchorRef}>
+      {/* The title names the source without its icon, which the menu entries keep. */}
+      <PhoneTitleMenuButton
+        placement={placement}
+        open={open}
         aria-label={t("library.sourceMenuLabel", { source: current.label })}
         onClick={() => setOpen((value) => !value)}
       >
-        {/* The header names the source without its icon, which the menu entries keep. */}
-        <span className="min-w-0 truncate">{current.label}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-      </button>
+        {current.label}
+      </PhoneTitleMenuButton>
       <AnchoredPopover
         open={open}
         anchorRef={anchorRef}

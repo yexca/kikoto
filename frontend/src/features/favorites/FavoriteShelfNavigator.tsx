@@ -1,26 +1,18 @@
-import {
-  Check,
-  ChevronDown,
-  Heart,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Pencil,
-  Plus,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, Heart, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Zap, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  PhoneTitleMenuButton,
+  phoneTitleMenuClassName,
+  type PhoneTitleMenuPlacement,
+} from "@/components/collection/PhoneTitleMenuButton";
 import { favoriteListIcon } from "@/components/favorite-list/favoriteListIcons";
-import { PageHeaderTitle } from "@/components/pageHeader";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubNavActiveMark, SubNavColumn, SubNavHeading, subNavItemClassName } from "@/components/ui/sub-nav";
 import type { FavoriteList } from "@/lib/api";
-import { numberFormat } from "@/i18n/format";
-import { useLocale } from "@/i18n/LocaleProvider";
 import { cn } from "@/lib/tailwindClassNames";
 
 export type FavoriteShelfNavigation = {
@@ -291,20 +283,18 @@ const shelfMenuItemClassName =
   "flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
- * The phone shelf picker in the app header, in place of the page name: the
- * open shelf with its works count, opening a menu of every shelf followed by
- * Add list and Edit lists.
+ * The phone shelf menu, which reads as the page's title: it names the open
+ * shelf, or the page itself for the shelf of every favorite, and opens a menu
+ * of every shelf followed by Add list and Edit lists.
  */
-export function FavoriteShelfHeaderMenu({
+export function FavoriteShelfMenu({
   navigation,
-  worksTotal,
+  placement,
 }: {
   navigation: FavoriteShelfNavigation;
-  /** The open shelf's works count, once it is known. */
-  worksTotal: number | null;
+  placement: PhoneTitleMenuPlacement;
 }) {
   const { t } = useTranslation();
-  const { resolvedLocale } = useLocale();
   const { all, lists } = useShelfItems(navigation);
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
@@ -316,91 +306,74 @@ export function FavoriteShelfHeaderMenu({
   };
 
   return (
-    <PageHeaderTitle replacesTitle>
-      <div className="relative min-w-0 max-w-[11rem]" ref={anchorRef}>
-        <button
-          type="button"
-          className="inline-flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-[var(--control-radius)] px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={t("favorites.shelfMenuLabel", { list: current?.label ?? t("favorites.lists") })}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {current ? (
-            <>
-              <current.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 truncate">{current.label}</span>
-            </>
-          ) : (
-            <Skeleton className="h-4 w-20" />
-          )}
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
-        <AnchoredPopover
-          open={open}
-          anchorRef={anchorRef}
-          onOpenChange={setOpen}
-          bottomCollisionPadding={168}
-          className="w-max min-w-48 max-w-[min(18rem,calc(100vw-1.5rem))] p-1 text-sm"
-        >
-          <div role="menu" aria-label={t("favorites.lists")}>
-            {items.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={item.active}
-                title={item.title}
-                className={cn(shelfMenuItemClassName, item.active && "bg-primary/10 font-medium text-primary")}
-                onClick={() => choose(item.onSelect)}
-              >
-                <span
-                  className={cn(
-                    "relative grid h-5 w-5 shrink-0 place-items-center",
-                    !item.active && "text-muted-foreground",
-                  )}
-                >
-                  <item.icon className="h-4 w-4" aria-hidden="true" />
-                  {item.smart && <SmartListMark />}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {Boolean(item.newCount) && <SmartListNewCount count={item.newCount ?? 0} />}
-                {item.count !== null && (
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.count}</span>
+    <div className={phoneTitleMenuClassName(placement)} ref={anchorRef}>
+      <PhoneTitleMenuButton
+        placement={placement}
+        open={open}
+        aria-label={t("favorites.shelfMenuLabel", { list: current?.label ?? t("favorites.lists") })}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {current === all ? t("nav.favorites") : (current?.label ?? <Skeleton className="h-4 w-20" />)}
+      </PhoneTitleMenuButton>
+      <AnchoredPopover
+        open={open}
+        anchorRef={anchorRef}
+        onOpenChange={setOpen}
+        bottomCollisionPadding={168}
+        className="w-max min-w-48 max-w-[min(18rem,calc(100vw-1.5rem))] p-1 text-sm"
+      >
+        <div role="menu" aria-label={t("favorites.lists")}>
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={item.active}
+              title={item.title}
+              className={cn(shelfMenuItemClassName, item.active && "bg-primary/10 font-medium text-primary")}
+              onClick={() => choose(item.onSelect)}
+            >
+              <span
+                className={cn(
+                  "relative grid h-5 w-5 shrink-0 place-items-center",
+                  !item.active && "text-muted-foreground",
                 )}
-                {item.active && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-              </button>
-            ))}
-            {navigation.listsLoading && <ShelfSkeletonRows />}
-            <div role="separator" className="mx-2 my-1 h-px bg-border" />
-            <button
-              type="button"
-              role="menuitem"
-              className={shelfMenuItemClassName}
-              disabled={navigation.listsLoading}
-              onClick={() => choose(navigation.onAddList)}
-            >
-              <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {t("favorites.addList")}
+              >
+                <item.icon className="h-4 w-4" aria-hidden="true" />
+                {item.smart && <SmartListMark />}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {Boolean(item.newCount) && <SmartListNewCount count={item.newCount ?? 0} />}
+              {item.count !== null && (
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.count}</span>
+              )}
+              {item.active && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={shelfMenuItemClassName}
-              disabled={navigation.listsLoading}
-              onClick={() => choose(navigation.onEditLists)}
-            >
-              <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {t("favorites.editLists")}
-            </button>
-          </div>
-        </AnchoredPopover>
-      </div>
-      {worksTotal !== null && (
-        <p className="min-w-0 shrink-0 truncate text-xs text-muted-foreground">
-          {t("library.resultCount", { value: numberFormat(resolvedLocale).format(worksTotal) })}
-        </p>
-      )}
-    </PageHeaderTitle>
+          ))}
+          {navigation.listsLoading && <ShelfSkeletonRows />}
+          <div role="separator" className="mx-2 my-1 h-px bg-border" />
+          <button
+            type="button"
+            role="menuitem"
+            className={shelfMenuItemClassName}
+            disabled={navigation.listsLoading}
+            onClick={() => choose(navigation.onAddList)}
+          >
+            <Plus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("favorites.addList")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={shelfMenuItemClassName}
+            disabled={navigation.listsLoading}
+            onClick={() => choose(navigation.onEditLists)}
+          >
+            <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("favorites.editLists")}
+          </button>
+        </div>
+      </AnchoredPopover>
+    </div>
   );
 }

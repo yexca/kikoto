@@ -11,10 +11,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import {
   WorkCollectionDisplayPicker,
+  type WorkCollectionDisplayOptionsProps,
   useWorkCollectionLayout,
 } from "@/components/work-collection/WorkCollectionLayout";
 import { WorkCollectionLoadingState } from "@/components/work-collection/WorkCollectionLoadingState";
 import { WorkCollectionPagination } from "@/components/work-collection/WorkCollectionPagination";
+import { WorkCollectionViewMenu } from "@/components/work-collection/WorkCollectionViewMenu";
 import { numberFormat } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { favoriteListIcon } from "@/components/favorite-list/favoriteListIcons";
@@ -26,7 +28,6 @@ import { FavoriteShelfHeader } from "@/features/favorites/FavoriteShelfHeader";
 import {
   FavoriteShelfListToggle,
   FavoriteShelfSidebar,
-  FavoriteShelfHeaderMenu,
   type FavoriteShelfNavigation,
 } from "@/features/favorites/FavoriteShelfNavigator";
 import { EmptyFavorites } from "@/features/favorites/FavoriteStates";
@@ -574,7 +575,7 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
       status={statusFilter}
       statusOptions={statusOptions}
       availability={availabilityFilter}
-      compact={mobileNavigationLayout}
+      phone={mobileNavigationLayout}
       onStatusChange={changeStatusFilter}
       onAvailabilityChange={changeAvailabilityFilter}
       onClear={clearWorkFilters}
@@ -585,25 +586,23 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
       value={sort}
       direction={sortDirection}
       disabled={isLoading}
+      phone={mobileNavigationLayout}
       onChange={changeFavoriteSort}
       onDirectionChange={changeFavoriteSortDirection}
       onReshuffle={reshuffleFavorites}
     />
   );
-  const displayPicker = (
-    <WorkCollectionDisplayPicker
-      mobileColumns={mobileColumns}
-      desktopColumns={desktopColumns}
-      onMobileColumnsChange={setMobileColumns}
-      onDesktopColumnsChange={setDesktopColumns}
-      showColumns={viewMode === "grid"}
-      view={{ mode: viewMode, onChange: setViewMode }}
-      pageSize={pageSize}
-      pageSizeOptions={favoritePageSizeOptions}
-      onPageSizeChange={(value) => changePageSize(value as FavoritePageSize)}
-    />
-  );
-  const selectionToggle = <FavoriteSelectionToggle active={selectionMode} onToggle={toggleSelectionMode} />;
+  const displayOptions: WorkCollectionDisplayOptionsProps = {
+    mobileColumns,
+    desktopColumns,
+    onMobileColumnsChange: setMobileColumns,
+    onDesktopColumnsChange: setDesktopColumns,
+    showColumns: viewMode === "grid",
+    view: { mode: viewMode, onChange: setViewMode },
+    pageSize,
+    pageSizeOptions: favoritePageSizeOptions,
+    onPageSizeChange: (value) => changePageSize(value as FavoritePageSize),
+  };
 
   return (
     <section className="relative">
@@ -618,26 +617,25 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
         )}
 
         <div ref={resultsScroll.anchorRef} className="@container min-w-0 flex-1 scroll-mt-24 space-y-5">
+          {/* The phone header names the open shelf, so a phone draws no header line. */}
+          {mobileNavigationLayout && <h2 className="sr-only">{shelfTitle}</h2>}
           {mobileNavigationLayout ? (
-            <div className="space-y-3">
-              <FavoriteShelfHeaderMenu navigation={navigation} worksTotal={hasWorksSnapshot ? totalWorks : null} />
-              {/* The header menu names the open shelf, so a phone draws no header line. */}
-              <h2 className="sr-only">{shelfTitle}</h2>
-              <FavoriteMobileControls
-                query={query}
-                placeholder={searchPlaceholder}
-                onQueryChange={changeFavoriteQuery}
-                sort={sortControls}
-                actions={
-                  <>
-                    {filterMenu}
-                    {displayPicker}
-                    {selectionToggle}
-                  </>
-                }
-                status={{ options: statusOptions, value: statusFilter, onChange: changeStatusFilter }}
-              />
-            </div>
+            <FavoriteMobileControls
+              navigation={navigation}
+              worksTotal={hasWorksSnapshot ? totalWorks : null}
+              query={query}
+              onQueryChange={changeFavoriteQuery}
+              sort={sortControls}
+              filter={filterMenu}
+              viewMenu={
+                <WorkCollectionViewMenu
+                  phone
+                  display={displayOptions}
+                  selection={{ active: selectionMode, onToggle: toggleSelectionMode }}
+                />
+              }
+              joinsHeader={!auth.demoMode}
+            />
           ) : (
             // A wide shelf puts its one-line header and every control in one row, so works start right below.
             <div className="flex flex-col gap-3 @min-[60rem]:flex-row @min-[60rem]:items-center @min-[60rem]:gap-6">
@@ -658,8 +656,8 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {filterMenu}
                   {sortControls}
-                  {displayPicker}
-                  {selectionToggle}
+                  <WorkCollectionDisplayPicker {...displayOptions} />
+                  <FavoriteSelectionToggle active={selectionMode} onToggle={toggleSelectionMode} />
                 </div>
               </div>
             </div>

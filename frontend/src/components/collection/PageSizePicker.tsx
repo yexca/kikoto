@@ -10,10 +10,13 @@ export function PageSizePicker({
   value,
   options,
   onChange,
+  quiet = false,
 }: {
   value: number;
   options: readonly number[];
   onChange: (value: number) => void;
+  /** For a phone toolbar without control frames. */
+  quiet?: boolean;
 }) {
   const { t } = useTranslation("translation", { i18n });
   const [open, setOpen] = useState(false);
@@ -23,10 +26,10 @@ export function PageSizePicker({
     <div className="relative" ref={anchorRef}>
       <Button
         type="button"
-        variant="toolbar"
-        size="icon-sm"
+        variant={quiet ? "quiet" : "toolbar"}
+        size={quiet ? "icon" : "icon-sm"}
         aria-expanded={open}
-        className="relative"
+        className={quiet ? "relative h-10 w-10" : "relative"}
         title={t("collection.pageSize", { value })}
         aria-label={t("collection.pageSize", { value })}
         onClick={() => setOpen((current) => !current)}

@@ -1,4 +1,4 @@
-import { BookmarkCheck, Check, FilterX, Layers, ListChecks, ListFilter, Search, X } from "lucide-react";
+import { BookmarkCheck, Check, ChevronDown, FilterX, Layers, ListChecks, ListFilter, Search, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -61,16 +61,16 @@ const favoriteResourceOptions: FavoriteAvailability[] = ["all", "available", "lo
 /**
  * The one filter button of a works shelf: listening status, with each status's
  * count on the shelf, and resource availability. While either is set, the
- * button turns primary, carries the status's quick mark icon, and a wide
- * layout names the filters. The popover stays open so both can be set together.
- * Phones show the status as a chip row of their own, so their popover holds
- * only the resource.
+ * button turns primary, carries the status's quick mark icon, and names the
+ * filters. The popover stays open so both can be set together. Phones draw the
+ * button as frameless text; wide layouts draw a framed icon until a filter is
+ * set.
  */
 export function FavoriteFilterMenu({
   status,
   statusOptions,
   availability,
-  compact = false,
+  phone = false,
   onStatusChange,
   onAvailabilityChange,
   onClear,
@@ -78,8 +78,8 @@ export function FavoriteFilterMenu({
   status: FavoriteStatusFilter;
   statusOptions: FavoriteStatusFilterOption[];
   availability: FavoriteAvailability;
-  /** Phones draw only the icon, leave the status to its chips, and keep the popover clear of the bottom navigation. */
-  compact?: boolean;
+  /** Draws the frameless text button and keeps the popover clear of the bottom navigation. */
+  phone?: boolean;
   onStatusChange: (value: FavoriteStatusFilter) => void;
   onAvailabilityChange: (value: FavoriteAvailability) => void;
   onClear: () => void;
@@ -107,68 +107,78 @@ export function FavoriteFilterMenu({
         return t("favorites.allResources");
     }
   };
-  const shownStatus = compact ? "all" : status;
-  const active = shownStatus !== "all" || availability !== "all";
-  const meta = shownStatus === "all" || shownStatus === "marked" ? null : quickMarkMeta(shownStatus);
-  const Icon = meta?.icon ?? (shownStatus === "marked" ? BookmarkCheck : ListFilter);
-  const value = [
-    shownStatus !== "all" ? statusLabel(shownStatus) : "",
-    availability !== "all" ? resourceLabel(availability) : "",
-  ]
+  const active = status !== "all" || availability !== "all";
+  const meta = status === "all" || status === "marked" ? null : quickMarkMeta(status);
+  const Icon = meta?.icon ?? (status === "marked" ? BookmarkCheck : ListFilter);
+  const value = [status !== "all" ? statusLabel(status) : "", availability !== "all" ? resourceLabel(availability) : ""]
     .filter(Boolean)
     .join(" · ");
   const label = active ? t("favorites.filtersValue", { value }) : t("favorites.filters");
-  const named = active && !compact;
+  const trigger = {
+    type: "button",
+    "aria-haspopup": "dialog",
+    "aria-expanded": open,
+    "aria-label": label,
+    title: label,
+    onClick: () => setOpen((current) => !current),
+  } as const;
 
   return (
     <div className="relative shrink-0" ref={anchorRef}>
-      <Button
-        type="button"
-        variant="toolbar"
-        size={named ? "sm" : "icon-sm"}
-        className={cn(
-          named && "h-8 max-w-48 gap-1.5",
-          active &&
-            "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/15 aria-expanded:text-primary",
-        )}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />
-        {named && <span className="truncate">{value}</span>}
-      </Button>
+      {phone ? (
+        <Button
+          {...trigger}
+          variant="quiet"
+          size="sm"
+          className={cn(
+            "h-10 gap-1 px-2 text-sm",
+            active && "text-primary hover:text-primary aria-expanded:text-primary",
+          )}
+        >
+          {active && <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />}
+          <span className="max-w-24 truncate">{active ? value : t("favorites.filters")}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </Button>
+      ) : (
+        <Button
+          {...trigger}
+          variant="toolbar"
+          size={active ? "sm" : "icon-sm"}
+          className={cn(
+            active &&
+              "h-8 max-w-48 gap-1.5 border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/15 aria-expanded:text-primary",
+          )}
+        >
+          <Icon className={cn("h-4 w-4 shrink-0", meta?.className)} aria-hidden="true" />
+          {active && <span className="truncate">{value}</span>}
+        </Button>
+      )}
       <AnchoredPopover
         open={open}
         anchorRef={anchorRef}
         onOpenChange={setOpen}
         ariaLabel={t("favorites.filters")}
-        bottomCollisionPadding={compact ? 168 : undefined}
+        bottomCollisionPadding={phone ? 168 : undefined}
         className="w-[min(16rem,calc(100vw-1.5rem))] p-1.5 text-sm"
       >
-        {!compact && (
-          <FilterSection label={t("favorites.statusFilters")} heading={t("favorites.status")}>
-            {statusOptions.map((option) => {
-              const optionMeta =
-                option.value === "all" || option.value === "marked" ? null : quickMarkMeta(option.value);
-              const OptionIcon = optionMeta?.icon ?? (option.value === "marked" ? BookmarkCheck : Layers);
-              return (
-                <FilterOption
-                  key={option.value}
-                  selected={option.value === status}
-                  muted={option.count === 0}
-                  icon={<OptionIcon className={cn("h-4 w-4", optionMeta?.className)} />}
-                  count={option.count}
-                  onSelect={() => onStatusChange(option.value)}
-                >
-                  {statusLabel(option.value)}
-                </FilterOption>
-              );
-            })}
-          </FilterSection>
-        )}
+        <FilterSection label={t("favorites.statusFilters")} heading={t("favorites.status")}>
+          {statusOptions.map((option) => {
+            const optionMeta = option.value === "all" || option.value === "marked" ? null : quickMarkMeta(option.value);
+            const OptionIcon = optionMeta?.icon ?? (option.value === "marked" ? BookmarkCheck : Layers);
+            return (
+              <FilterOption
+                key={option.value}
+                selected={option.value === status}
+                muted={option.count === 0}
+                icon={<OptionIcon className={cn("h-4 w-4", optionMeta?.className)} />}
+                count={option.count}
+                onSelect={() => onStatusChange(option.value)}
+              >
+                {statusLabel(option.value)}
+              </FilterOption>
+            );
+          })}
+        </FilterSection>
         {/* Short names fit as wrapping chips, which keeps the popover within a phone screen. */}
         <FilterSection label={t("favorites.resourceFilters")} heading={t("favorites.resource")} chips>
           {favoriteResourceOptions.map((option) => {
@@ -197,7 +207,7 @@ export function FavoriteFilterMenu({
             <button
               type="button"
               className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={compact ? () => onAvailabilityChange("all") : onClear}
+              onClick={onClear}
             >
               <FilterX className="h-4 w-4 shrink-0" aria-hidden="true" />
               {t("favorites.clearFilters")}
@@ -290,6 +300,7 @@ export function FavoriteSortControls({
   value,
   direction,
   disabled,
+  phone = false,
   onChange,
   onDirectionChange,
   onReshuffle,
@@ -297,6 +308,8 @@ export function FavoriteSortControls({
   value: FavoriteSort;
   direction: SortDirection;
   disabled: boolean;
+  /** Draws the control without its frame and keeps its menu clear of the bottom navigation. */
+  phone?: boolean;
   onChange: (value: FavoriteSort) => void;
   onDirectionChange: (value: SortDirection) => void;
   onReshuffle: () => void;
@@ -314,6 +327,8 @@ export function FavoriteSortControls({
       value={value}
       direction={direction}
       disabled={disabled}
+      phone={phone}
+      quiet={phone}
       onChange={onChange}
       onDirectionChange={onDirectionChange}
       reshuffle={value === "random" ? { label: t("library.reshuffle"), onReshuffle } : undefined}

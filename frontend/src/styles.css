@@ -1284,6 +1284,23 @@ svg.lucide {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+
+  /* A page at its top can join the header to itself; an opaque surface returns
+     once content scrolls under it. */
+  header.theme-shell-surface {
+    transition:
+      background-color calc(150ms * var(--motion-scale)) ease,
+      border-color calc(150ms * var(--motion-scale)) ease;
+  }
+
+  header.theme-shell-surface:has([data-page-header-flush="true"]) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  header.theme-shell-surface:has([data-page-header-flush="false"]) {
+    background-color: hsl(var(--card));
+  }
 }
 
 html[data-native-app="true"] .backdrop-blur,

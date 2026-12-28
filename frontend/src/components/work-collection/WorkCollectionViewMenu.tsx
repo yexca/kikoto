@@ -13,23 +13,23 @@ import {
 import { cn } from "@/lib/tailwindClassNames";
 
 /**
- * The Library's View entry: a button at the end of the toolbar and the panel
- * it opens, which holds how the results are drawn (the display options and
- * the recommendation score switch) and selecting remote works. The order, the
- * Quick mark filter, and recently played have their own toolbar controls.
- * Wide layouts open the panel as a popover, phones as a sheet. A choice leaves
+ * The View entry of a browse page's works: a button at the end of the toolbar
+ * and the panel it opens, which holds how the results are drawn (the display
+ * options and the recommendation score switch) and selecting works for bulk
+ * actions. The order and the filters have their own toolbar controls. Wide
+ * layouts open the panel as a popover, phones as a sheet. A choice leaves
  * the panel open so several can be adjusted.
  */
-export function LibraryViewMenu({
+export function WorkCollectionViewMenu({
   phone,
   display,
-  recommendationScores,
+  recommendationScores = null,
   selection,
 }: {
   phone: boolean;
   display: WorkCollectionDisplayOptionsProps;
-  /** Null when the order already scores every work. */
-  recommendationScores: { enabled: boolean; onToggle: () => void } | null;
+  /** Null or omitted where works carry no optional score. */
+  recommendationScores?: { enabled: boolean; onToggle: () => void } | null;
   /** Set when the active view selects works for bulk actions. */
   selection: { active: boolean; onToggle: () => void } | null;
 }) {
@@ -83,10 +83,10 @@ export function LibraryViewMenu({
     <div className="relative shrink-0" ref={anchorRef}>
       <Button
         type="button"
-        variant="toolbar"
+        variant={phone ? "quiet" : "toolbar"}
         size={phone ? "icon-sm" : "sm"}
         // A phone row has room for the icon alone.
-        className={cn(!phone && "h-10 gap-1.5 px-3 text-sm")}
+        className={phone ? "h-10 w-10" : "h-10 gap-1.5 px-3 text-sm"}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={title}

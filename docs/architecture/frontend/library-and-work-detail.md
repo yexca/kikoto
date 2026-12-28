@@ -25,13 +25,18 @@ whose one action beside the order flips its direction or reshuffles a seeded
 order (Recommended always requests descending), the mark
 filter on local and tracked works, the recently played picker, and View. The
 wide source tabs lead with the shared source visibility picker; the phone
-source menu, which the phone toolbar renders with the result caption in the
-app header title slot from `components/pageHeader`, lists every source. View is a popover on wide layouts and a sheet
-on phones, holding the shared work collection display options, the
-recommendation score switch, and Select works on a remote source. The sort
-button and the mark filter button each name their own setting, so no other
-surface restates it. Each result panel shows its top page bar only when the
-results span more than one page and the result count otherwise.
+source menu, which the phone toolbar renders with the result count in the
+app header title slot from `components/pageHeader`, lists every source.
+Favorites and the creator lists build their phone header from the same pieces
+in `components/collection`: `PhoneHeaderSearch`, whose field takes the header
+while a search is open, and `PhoneTitleMenuButton`. View
+(`components/work-collection/WorkCollectionViewMenu`) is a popover on wide
+layouts and a sheet on phones, holding the shared work collection display
+options, the recommendation score switch, and Select works on a remote source.
+The sort button and the mark filter button each name their own setting, so no
+other surface restates it. On wide layouts each result panel shows its top page
+bar only when the results span more than one page and the result count
+otherwise.
 
 ## Work Detail
 

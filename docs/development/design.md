@@ -244,8 +244,8 @@ panel holds how the results are drawn: the display options, the
 recommendation score switch, and selecting remote works. A wide layout opens
 it as a popover and a phone as a sheet, and a choice leaves it open so several
 can be adjusted. Each setting shows in one place: the sort button names the
-order, and the filter button turns primary with the mark's icon (and on a wide
-layout its name) while a filter is set, so no chip restates either. A new
+order, and the filter button turns primary with the mark's icon and name while a
+filter is set, so no chip restates either. A new
 display setting joins the View panel instead of the toolbar. Favorites and
 the circle and voice actor works toolbars use the same sort control, so an
 order behaves the same on every collection.
@@ -453,9 +453,10 @@ destinations and no administration controls:
   bottom sheet.
 - The header shows the page title without a description. Its tray holds
   Notifications and Appearance, and the avatar carries no role text.
-- A phone header holds two actions, Notifications and the avatar, so a page
-  title such as the Library source menu keeps its width; Appearance opens from
-  the account panel.
+- A phone header holds two shell actions, Notifications and the avatar, so a
+  page title such as the Library source menu keeps its width; a browse page may
+  put its Search before them, as Library, Favorites, Circles, and Voice Actors
+  do. Appearance opens from the account panel.
 - A new destination or shell action joins an existing container (a sidebar
   group or the account panel) rather than adding a persistent button. A
   maintenance action belongs on the page whose state it repairs, such as
@@ -592,24 +593,41 @@ Mobile:
   row, with protocol and port below. Controls remain inside a 320px viewport
   without horizontal scrolling and retain at least 44px touch targets.
 - Viewport-bounded popovers or sheets for filters and source picking.
-- Phone browse toolbars keep search behind a Search icon, since it is used
+- Phone browse pages keep search behind a Search icon, since it is used
   less than the order and filters: Library, Favorites, Circles, Voice Actors,
-  and the works of a circle or voice actor. The icon opens the field above the
-  controls and focuses it; the field stays open while it holds a query,
-  including one restored from history or set by a link, and closing it clears
-  the query so a hidden field never narrows the results.
-- The phone Library puts its source menu and, after it, the result count and
-  page in the app header beside the app icon, so the toolbar is one row: the
-  labeled order with its reshuffle and the Quick mark filter, then Search,
-  Recently played, and View as icons. The order's name truncates
-  before the row overflows a 360px screen. Search conditions are part of the
-  query, so the field stays open while any is set.
-- The phone Circles and Voice Actors lists put the sideways-scrolling view
-  chips and, at the row's end, Search and page size on one row.
-- The phone Favorites shelf puts, below its shelf row, whose selected chip
-  names the open shelf in place of a header: the labeled sort with Search,
-  Filters, and the view utilities at the row's end, then the Quick mark chips
-  in a horizontally scrollable row.
+  and the works of a circle or voice actor. The icon opens the field and
+  focuses it; the field stays open while it holds a query, including one
+  restored from history or set by a link, and closing it clears the query so a
+  hidden field never narrows the results. The four browse pages hold the icon
+  in the header, which turns into the field, ended by Cancel, while the
+  shell's actions step aside; the works of a circle or voice actor open the
+  field above the controls.
+- The header of a phone browse page reads as the page's title: beside the app
+  icon, the page name in the heading font, or the menu of what is open there
+  (the Library source, the Favorites shelf), then the result count as a bare
+  number, and Search before the shell's actions. The current page shows in the
+  bottom pagination alone. At the top of the page the header has no surface of
+  its own, so it and the toolbar read as one block; an opaque surface returns
+  once results scroll under it.
+- The phone Library toolbar is one frameless row: the labeled order with its
+  direction or reshuffle and the Quick mark filter as text, then Recently
+  played and View as icons. The order's name truncates before the row
+  overflows a 360px screen.
+- While Library's Search holds the header, the source menu and count move to
+  the start of the toolbar row in place of Recently played, so a query can
+  follow the viewer to another source. Search conditions are part of the query,
+  so the field stays open while any is set.
+- The phone Circles and Voice Actors toolbar is one frameless row: the view
+  chips as text, with a fill on the pressed one alone, and page size as an icon
+  at the row's end. The chips scroll sideways, fade at the row's end, and keep
+  the pressed one in view. A search moves the page name and count to the start
+  of the row.
+- The phone Favorites header names the open shelf, or the page for the shelf
+  of every favorite, and opens the shelf menu. The toolbar is one frameless
+  row: the labeled order and Filters as text, then View, whose sheet holds the
+  display options and selection. Filters opens one panel for the listening
+  status, with counts, and the resource, and names what is set in its place.
+  A search moves the shelf menu and count to the start of the row.
 - Text inputs, textareas, and selects use at least 16px text on coarse
   pointers so iOS WebKit never zooms into a focused control. The viewport keeps
   pinch zoom; fine-pointer layouts keep their compact control text.

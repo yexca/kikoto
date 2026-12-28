@@ -35,6 +35,7 @@ export const libraryHans = {
   recommendationScores: "推荐分数",
   view: "视图",
   markFilterToggle: "标记筛选",
+  markFilterShort: "标记",
   markFilterValue: "标记筛选：{{status}}",
   sourceMenu: "来源",
   sourceMenuLabel: "来源：{{source}}",

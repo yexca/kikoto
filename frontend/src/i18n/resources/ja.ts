@@ -35,6 +35,7 @@ const libraryJapanese = {
   recommendationScores: "おすすめスコア",
   view: "表示",
   markFilterToggle: "マークフィルター",
+  markFilterShort: "マーク",
   markFilterValue: "マークフィルター：{{status}}",
   sourceMenu: "ソース",
   sourceMenuLabel: "ソース：{{source}}",

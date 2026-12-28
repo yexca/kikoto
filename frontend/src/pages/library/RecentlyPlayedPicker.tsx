@@ -42,9 +42,9 @@ export function RecentlyPlayedPicker({
     <div className="relative shrink-0" ref={anchorRef}>
       <Button
         type="button"
-        variant="toolbar"
+        variant={phone ? "quiet" : "toolbar"}
         size="icon-sm"
-        className={cn(size === "md" && "h-10 w-10")}
+        className={cn((phone || size === "md") && "h-10 w-10")}
         title={title}
         aria-label={title}
         aria-haspopup="dialog"

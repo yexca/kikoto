@@ -34,6 +34,7 @@ export const libraryEnglish = {
   recommendationScores: "Recommendation scores",
   view: "View",
   markFilterToggle: "Mark filter",
+  markFilterShort: "Mark",
   markFilterValue: "Mark filter: {{status}}",
   sourceMenu: "Source",
   sourceMenuLabel: "Source: {{source}}",

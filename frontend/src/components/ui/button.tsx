@@ -16,6 +16,9 @@ const buttonVariants = cva(
         outline: "border border-input bg-card hover:bg-muted",
         toolbar:
           "border bg-background text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+        // A toolbar control that rests on the page without a frame.
+        quiet:
+          "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
       },
       size: {
         default: "h-[var(--control-height)] px-[var(--control-padding-x)] py-2",

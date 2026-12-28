@@ -33,19 +33,19 @@ export function useLibraryDownloadedOnly() {
   return { available, active: available && selected };
 }
 
-/** The Library toolbar's Downloaded only switch. */
-export function LibraryDownloadedFilter({ size }: { size: "sm" | "md" }) {
+/** The Library toolbar's Downloaded only switch; the phone row shows it without a frame. */
+export function LibraryDownloadedFilter({ size, phone }: { size: "sm" | "md"; phone: boolean }) {
   const { t } = useTranslation();
   const { available, active } = useLibraryDownloadedOnly();
   if (!available) return null;
   return (
     <Button
       type="button"
-      variant="toolbar"
+      variant={phone ? "quiet" : "toolbar"}
       size="icon-sm"
       className={cn(
         "shrink-0",
-        size === "md" && "h-10 w-10",
+        (phone || size === "md") && "h-10 w-10",
         active && "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
       )}
       aria-pressed={active}

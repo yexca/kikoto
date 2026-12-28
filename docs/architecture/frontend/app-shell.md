@@ -26,7 +26,8 @@ rail that the sidebar collapses to keeps the same structure.
 
 On phones, the app header holds Notifications (when authenticated) and the
 account avatar, or Sign in for anonymous visitors; Appearance is an entry of
-the account panel there (`HeaderActions` passes the controls in). Wider
+the account panel there (`HeaderActions` passes the controls in). A browse
+page's Search sits before them through `PageHeaderActions`. Wider
 screens group Notifications and Appearance in one header tray before the
 avatar, which shows the display name on extra-wide screens but never the role.
 Notifications, Appearance, and the account panel are anchored popovers, except
@@ -126,11 +127,11 @@ Library, Favorites, Circles, and Voice Actors, with Record as the second of
 five tabs while the instance offers it.
 
 The header owns the desktop page title and carries no description, so page
-content owns any additional context it needs. The browse tabs the bottom
-navigation carries, Record among them while it is a tab, use it as their
-location cue and show a compact Kikoto mark instead; other destinations
-retain a single-line title, including a page such as About that only fills a
-slot when an account cannot open every browse tab.
+content owns any additional context it needs. On phones a page
+outside a detail shows the Kikoto mark, its title on one line, and what it adds
+after that, such as a count. A control that names the page itself, such as the
+Library source menu, takes the title's place, and an open search takes the row
+beside the mark.
 
 ## Sheets and Safe Areas
 

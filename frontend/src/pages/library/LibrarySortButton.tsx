@@ -18,8 +18,8 @@ export type LibrarySortProps = {
  * The Library and creator works order: the shared sort control with the
  * Library's order names. Random and Recommended draw from a seed, so their
  * action is a reshuffle; every other order flips its direction. `size` matches
- * it to an 8 or 10 unit row, and `phone` keeps its menu clear of the bottom
- * navigation and player.
+ * it to an 8 or 10 unit row, `phone` keeps its menu clear of the bottom
+ * navigation and player, and `quiet` drops its frame.
  */
 export function LibrarySortButton({
   options,
@@ -31,7 +31,8 @@ export function LibrarySortButton({
   reshuffling = false,
   size = "sm",
   phone = false,
-}: LibrarySortProps & { size?: "sm" | "md"; phone?: boolean }) {
+  quiet = false,
+}: LibrarySortProps & { size?: "sm" | "md"; phone?: boolean; quiet?: boolean }) {
   const { t } = useTranslation();
   const seeded = value === "random" || value === "recommend";
   return (
@@ -55,6 +56,7 @@ export function LibrarySortButton({
       }
       size={size}
       phone={phone}
+      quiet={quiet}
     />
   );
 }

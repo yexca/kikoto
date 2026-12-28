@@ -73,9 +73,9 @@ tab snapshots, opening the playing work, remote track events, circle and voice
 route helpers, Library browse state, and Library search clauses.
 `app/navigation` adds each page's label, icon, audience, and sidebar group,
 and a unit test keeps its entries matching `lib/appPages`. The app header's
-back action and title slots (`components/pageHeader`) and the not-found page
-(`components/NotFoundPage`) are shared components that the shell renders and
-detail pages fill.
+back action, title, and page action slots (`components/pageHeader`) and the
+not-found page (`components/NotFoundPage`) are shared components that the shell
+renders and pages fill.
 
 Work detail metadata editing exposes its public entry from
 `features/work-detail/metadata`. Its modal owns interaction and save actions,
