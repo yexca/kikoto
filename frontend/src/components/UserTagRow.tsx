@@ -125,10 +125,15 @@ export function UserTagRow({
     void flush();
   };
 
-  const toggle = (name: string) => apply(toggleUserTag(optimisticRef.current ?? savedNames, name));
+  // An edit builds on the newest queued set, else on the set this render shows.
+  // Between a save settling and the next render that is still the optimistic
+  // set, while `savedNames` predates the save and would drop its tags.
+  const currentNames = () => optimisticRef.current ?? selected;
+
+  const toggle = (name: string) => apply(toggleUserTag(currentNames(), name));
 
   const add = (names: string[]) => {
-    const current = optimisticRef.current ?? savedNames;
+    const current = currentNames();
     const next = addUserTags(current, names);
     if (next !== current) apply(next);
   };

@@ -68,5 +68,7 @@
   tags in detail. None were listed.
 - A remote-only work shows no metadata language menu, because its source gives
   one title for every language.
+- Personal tags added quickly one after another are all kept. The one before
+  the last could be lost, also on Circles and Voice Actors.
 
 </details>

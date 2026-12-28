@@ -694,6 +694,65 @@ test("favorites detail Back and mobile tab switches preserve filters, selection,
   );
 });
 
+test("a personal tag typed before the last save is on screen keeps the tag that save stored", async ({ page }) => {
+  // React renders loaded data from a MessageChannel task. Holding those tasks keeps the row on the
+  // render from before the save settled, which otherwise lasts too briefly to type into on purpose.
+  await page.addInitScript(() => {
+    const postMessage = MessagePort.prototype.postMessage;
+    const held: (() => void)[] = [];
+    let holding = false;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+      if (holding) held.push(() => postMessage.call(this, message));
+      else postMessage.call(this, message);
+    };
+    Object.assign(window, {
+      heldRenders: held,
+      holdRenders: () => {
+        holding = true;
+      },
+      releaseRenders: () => {
+        holding = false;
+        for (const post of held.splice(0)) post();
+      },
+    });
+  });
+  await mockFavorites(page);
+  const saves: string[][] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/works/18/tags") {
+      saves.push((request.postDataJSON() as { tags: string[] }).tags);
+    }
+  });
+  await page.goto("/favorites");
+  await page.getByText("Favorite work 18", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit tags" }).click();
+  const tagEditor = page.getByRole("dialog", { name: "Edit tags" });
+  const tagSearch = tagEditor.getByRole("combobox", { name: "Search or create a tag" });
+  await expect(tagEditor.getByRole("option", { name: /Focus/ })).toBeVisible();
+
+  await page.evaluate("holdRenders()");
+  const reloaded = page.waitForResponse(
+    (response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/works/18",
+  );
+  await tagSearch.fill("Night");
+  await tagSearch.press("Enter");
+  await (await reloaded).finished();
+  // The saved work has arrived and only waits to be rendered.
+  await expect.poll(() => page.evaluate("heldRenders.length")).toBeGreaterThan(0);
+  await tagSearch.fill("Rain,");
+  await page.evaluate("releaseRenders()");
+
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      ["Quiet", "Night"],
+      ["Quiet", "Night", "Rain"],
+    ]);
+  for (const name of [/Quiet/, /Night/, /Rain/]) {
+    await expect(tagEditor.getByRole("option", { name })).toHaveAttribute("aria-selected", "true");
+  }
+});
+
 test("switching favorite lists keeps the controls and works in place while works load", async ({ page }) => {
   let releaseListRequest: () => void = () => undefined;
   const listRequestGate = new Promise<void>((resolve) => {
