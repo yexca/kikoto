@@ -477,7 +477,7 @@ Selecting works replaces the upper pagination with a selection bar holding **Ret
 
 **Open metadata issues** on a run in Workflows opens **Needs attention** in **DLsite works**, narrowed to that run's unresolved metadata issues; **Show all pending works** removes the run filter. First-sync failures and pending metadata results open Metadata issues; operators without workflow permission see the unscoped issue list. Run diagnostics are in Workflows. Recovery never changes another user's review of a run. Metadata recovery requires `metadata:sync`, while source checks, deletion, and source/language settings require `sources:write`. This page does not duplicate the sync workflow's configuration or run controls.
 
-Shared tag names try each preferred language in order: that language’s manual name, the all-language manual name, then the provider name. Detail language switching follows the same precedence.
+Shared tag names try each preferred language in order: that language’s manual name, the all-language manual name, then the provider name. Switching a work's metadata language in detail does not change them.
 
 Hide, merge and undo save their state immediately. Related works update continuously in the background; the tag manager shows the remaining instance-wide work count, including works waiting for retry. Refresh the list to check progress. A failed work retries automatically without delaying others, and updates resume after restart.
 

@@ -106,7 +106,7 @@ The work's tags form a table below the Add tag field, one row per tag. **All lan
 
 New custom names remain drafts until Save creates or reuses the shared tag and attaches it to this work in one transaction. Cancel leaves no shared entry. A name matching any known language after trimming and ignoring case reuses that tag, so repeated clicks and duplicate names do not create duplicate concepts.
 
-Switching metadata language uses that version’s manual or dictionary tag names when available, then falls back to your preferred language. Every version shows the same tags, taken from the original edition, so switching renames tags without adding or dropping any. Additions, removals, final-target hiding, and merge mappings still apply. Snapshot-only tags stay visible until their own projection completes; removing every tag produces an intentionally empty display.
+Tag names follow your [preferred metadata language](settings.md#language-and-appearance), as they do on cards, whatever language the work or its title is in. Switching metadata language changes the title and introduction only: every version shows the same tags, taken from the original edition, under the same names. Additions, removals, final-target hiding, and merge mappings still apply. Snapshot-only tags stay visible until their own projection completes; removing every tag produces an intentionally empty display.
 
 A Japanese-only work shows its tags in a preferred language once the background **Learn tag names** workflow has learned those names; until then a tag falls back to its Japanese name. Its title stays Japanese.
 
@@ -153,11 +153,10 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   Simplified Chinese, `TC` for Traditional Chinese, `KO`), and the metadata
   chip leaves out the original-language marker. The lists keep full language
   names.
-  Metadata defaults to your preferred metadata language for local works; for
-  remote-only works it defaults to the first of your languages the source
-  describes, then to the source's fallback language. A temporary switch
-  changes the displayed title and tag names without being persisted. The
-  Origin variant is always listed first while the configured default remains
+  Metadata defaults to your preferred metadata language. A temporary switch
+  changes the displayed title and introduction without being persisted. A
+  remote-only work has one title in every language, so it shows no metadata
+  chip. The Origin variant is always listed first while the configured default remains
   selected.
 - Treats directory editions as file availability, not metadata availability.
   In a persisted local context, the collapsed selector shows only editions with

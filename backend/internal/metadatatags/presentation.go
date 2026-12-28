@@ -14,17 +14,10 @@ import (
 
 // Presentation applies the work's overrides to an edition's genres without
 // rewriting provider tags_json. Unknown legacy names remain readable while
-// startup converts old rows into concepts. A named language uses that
-// language's own name and otherwise the stored priority-selected name.
-func Presentation(ctx context.Context, q Querier, workID, sourceID int64, legacy []string, languages ...string) ([]string, error) {
-	return PresentationFor(ctx, q, workID, sourceID, legacy, nil, languages...)
-}
-
-// PresentationFor is Presentation for a viewer whose metadata language
-// priority may differ from the instance default: the viewer's
-// priority-selected name replaces the stored one. Nil priorities keep the
-// stored names.
-func PresentationFor(ctx context.Context, q Querier, workID, sourceID int64, legacy []string, priorities []string, languages ...string) ([]string, error) {
+// startup converts old rows into concepts. Names follow the viewer's metadata
+// language priorities, never the language of the edition; nil priorities keep
+// the stored names.
+func Presentation(ctx context.Context, q Querier, workID, sourceID int64, legacy, priorities []string) ([]string, error) {
 	var genreCount int
 	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_dlsite_genre WHERE work_id=?", sourceID).Scan(&genreCount); err != nil {
 		return nil, err
@@ -51,28 +44,21 @@ func PresentationFor(ctx context.Context, q Querier, workID, sourceID int64, leg
 	if err != nil {
 		return nil, err
 	}
-	language := ""
-	if len(languages) > 0 {
-		language = languages[0]
-	}
-	ids := make([]int64, 0, len(tags))
-	for _, tag := range tags {
-		ids = append(ids, tag.ID)
-	}
-	names, err := loadNamesBatch(ctx, q, ids)
-	if err != nil {
-		return nil, err
+	names := map[int64]string{}
+	if priorities != nil {
+		ids := make([]int64, 0, len(tags))
+		for _, tag := range tags {
+			ids = append(ids, tag.ID)
+		}
+		if names, err = LocalizedNames(ctx, q, ids, priorities); err != nil {
+			return nil, err
+		}
 	}
 	result := []string{}
 	for _, tag := range tags {
 		name := tag.DisplayName
-		if priorities != nil {
-			name = displayName(names[tag.ID], priorities, name)
-		}
-		if language != "" {
-			if localized := languageName(names[tag.ID], language); localized != "" {
-				name = localized
-			}
+		if localized, ok := names[tag.ID]; ok {
+			name = localized
 		}
 		result = append(result, name)
 	}

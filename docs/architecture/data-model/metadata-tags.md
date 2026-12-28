@@ -53,19 +53,19 @@ Dictionary learning and concept creation refresh only the changed concepts in
 the writing transaction. A normal sync never recalculates the entire dictionary
 and never publishes a generated genre placeholder. A viewer with an own
 preferred language gets the same chain over its own priority at
-read time; the stored name is used unchanged otherwise. Detail language
-variants use that variant's requested locale's manual name, then the universal
-manual name, then its dictionary name, then the viewer's priority-selected name.
+read time; the stored name is used unchanged otherwise. The language of an
+edition or of a selected title never names a tag, so cards and every detail
+language variant show the same names.
 
 `work_tag_override` records per-work additions and removals. Projection takes
 the original edition's genres for the canonical work, never the edition a
 language priority selects (otherwise the first edition with a title in the
 fixed supported-language order), and each other edition's own genres, follows
 merge mappings, adds manual concepts, and applies removals and hiding. Every
-language therefore shows the same tag set; detail language variants rename
-those tags but never swap them for another edition's genres. Removal wins when
+language therefore shows the same tag set; detail language variants never swap
+it for another edition's genres. Removal wins when
 an addition and a removal resolve to the same concept. Effective `work_tag`
-rows drive cards, detail language chips, creator lists, search, workflow
+rows drive cards, detail tags, creator lists, search, workflow
 predicates, and recommendation similarity. `tags_json` retains the provider's
 original names for provenance.
 

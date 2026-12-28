@@ -99,7 +99,7 @@ func TestLegacySnapshotTagsCanBeRemovedAndRestoredThroughSharedDictionaryIdentit
 		}
 		return metadatatags.ProjectWorkTx(ctx, tx, workID, workID, legacy)
 	})
-	chips, err := metadatatags.Presentation(ctx, db, workID, workID, legacy)
+	chips, err := metadatatags.Presentation(ctx, db, workID, workID, legacy, nil)
 	if err != nil || len(chips) != 0 {
 		t.Fatalf("removed snapshot tags = %v, error = %v", chips, err)
 	}

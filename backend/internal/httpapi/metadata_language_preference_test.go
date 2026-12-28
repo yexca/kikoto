@@ -243,9 +243,8 @@ func TestViewerLanguageSelectsTitlesTagsAndEditionWithoutChangingStoredValues(t 
 			t.Fatalf("%s default edition = %s, want %s", viewer.name, view.DefaultVariantKey, viewer.edition)
 		}
 		for _, variant := range view.Variants {
-			want := map[string]string{"ja-jp": "合成日本語タグ", "zh-cn": "合成中文标签"}[variant.Language]
-			if !reflect.DeepEqual(variant.Tags, []string{want}) {
-				t.Fatalf("%s %s version tags = %v, want %s", viewer.name, variant.Language, variant.Tags, want)
+			if !reflect.DeepEqual(variant.Tags, []string{viewer.tag}) {
+				t.Fatalf("%s %s version tags = %v, want %s", viewer.name, variant.Language, variant.Tags, viewer.tag)
 			}
 		}
 	}

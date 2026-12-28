@@ -16,3 +16,17 @@
   been seen.
 
 </details>
+
+<details>
+<summary><strong>Work detail</strong></summary>
+
+- Tags show in your preferred metadata language, as they do on cards, whatever
+  language the work is in. A Japanese-only work showed Japanese tags in detail,
+  even under a translated title. Switching metadata language changes the title
+  and introduction and leaves the tags as they are.
+- A work whose metadata and language titles came from a remote source shows its
+  tags in detail. None were listed.
+- A remote-only work shows no metadata language menu, because its source gives
+  one title for every language.
+
+</details>

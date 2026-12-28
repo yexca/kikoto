@@ -44,9 +44,9 @@ func TestLanguageManualNameWinsOverUniversalForCustomAndProviderTags(t *testing.
 			if language == "zh-cn" {
 				want = "Example manual Chinese"
 			}
-			names, err := metadatatags.Presentation(ctx, db, work, work, nil, language)
+			names, err := metadatatags.Presentation(ctx, db, work, work, nil, []string{language, "origin"})
 			if err != nil || len(names) != 1 || names[0] != want {
-				t.Fatalf("custom=%v locale=%s names=%v %v", custom, language, names, err)
+				t.Fatalf("custom=%v viewer=%s names=%v %v", custom, language, names, err)
 			}
 		}
 	}

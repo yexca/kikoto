@@ -32,9 +32,9 @@ func (s *Server) loadWorkMetadataPresentation(ctx context.Context, workID int64)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return result, err
 	}
-	// Every language edition presents the same tag set: the canonical work's
-	// fixed tag source, or a non-canonical edition's own genres. Switching
-	// language only renames those tags.
+	// Every language edition presents the same tags under the viewer's names:
+	// the canonical work's fixed tag source, or a non-canonical edition's own
+	// genres. Switching language changes the title and introduction only.
 	tagSource, tagSourceOK, err := metasync.SelectDLsiteTagSourceVariant(ctx, s.db, workID)
 	if err != nil {
 		return result, err
@@ -47,9 +47,9 @@ func (s *Server) loadWorkMetadataPresentation(ctx context.Context, workID int64)
 			}
 		}
 	}
-	var tagSourceLegacy []string
+	var sharedTags []string
 	if tagSourceOK {
-		if err := json.Unmarshal([]byte(tagSource.TagsJSON), &tagSourceLegacy); err != nil {
+		if sharedTags, err = s.presentEditionTags(ctx, workID, tagSource, tagLanguages); err != nil {
 			return result, err
 		}
 	}
@@ -70,26 +70,18 @@ func (s *Server) loadWorkMetadataPresentation(ctx context.Context, workID int64)
 		if seen[key] || strings.TrimSpace(variant.Title) == "" {
 			continue
 		}
-		sourceID, legacy := variant.WorkID, []string{}
-		if tagSourceOK {
-			sourceID, legacy = tagSource.WorkID, tagSourceLegacy
-		} else if err := json.Unmarshal([]byte(variant.TagsJSON), &legacy); err != nil {
-			return result, err
-		}
-		locale := strings.ToLower(variant.RequestLocale)
-		if locale == "" {
-			locale = dlsite.LocaleForMetadataLanguage(dlsite.EditionMetadataLanguage(variant.EditionLanguage))
-		}
-		tags, err := metadatatags.PresentationFor(ctx, s.db, workID, sourceID, legacy, tagLanguages, locale)
-		if err != nil {
-			return result, err
+		tags := sharedTags
+		if !tagSourceOK {
+			if tags, err = s.presentEditionTags(ctx, workID, variant, tagLanguages); err != nil {
+				return result, err
+			}
 		}
 		language := metadatatitles.EditionLanguage(variant.EditionLanguage)
 		seen[key] = true
 		choice := metadatatitles.ForEdition(metadatatitles.Variant{Code: key, Language: language, Title: variant.Title, Description: variant.Description, Origin: variant.IsCanonical}, overrides.Titles)
 		result.Variants = append(result.Variants, workMetadataVariant{
 			Key: key, Language: language, Title: choice.Title, Description: variant.Description, TitleSource: choice.Source,
-			Tags: cleanProjectedTags(tags), Origin: variant.IsCanonical,
+			Tags: tags, Origin: variant.IsCanonical,
 		})
 		if selectedOK && selected.ID == variant.ID {
 			result.DefaultVariantKey = key
@@ -189,6 +181,16 @@ func (s *Server) loadWorkMetadataPresentation(ctx context.Context, workID int64)
 	return result, nil
 }
 
+// presentEditionTags names one edition's tags for the viewer.
+func (s *Server) presentEditionTags(ctx context.Context, workID int64, edition metasync.DLsiteMetadataVariant, tagLanguages []string) ([]string, error) {
+	var legacy []string
+	if err := json.Unmarshal([]byte(edition.TagsJSON), &legacy); err != nil {
+		return nil, err
+	}
+	tags, err := metadatatags.Presentation(ctx, s.db, workID, edition.WorkID, legacy, tagLanguages)
+	return cleanProjectedTags(tags), err
+}
+
 // hasLanguageDescription reports a manual description saved for one language,
 // which, like a language's manual title, gives the work a choice in it.
 func hasLanguageDescription(overrides workManualOverrides) bool {
@@ -243,12 +245,8 @@ func (s *Server) loadProjectedDLsiteTags(ctx context.Context, workID int64) ([]s
 		return nil, false, err
 	}
 	if ok {
-		var legacy []string
-		if err := json.Unmarshal([]byte(selected.TagsJSON), &legacy); err != nil {
-			return nil, false, err
-		}
-		tags, err := metadatatags.PresentationFor(ctx, s.db, workID, selected.WorkID, legacy, tagLanguages)
-		return cleanProjectedTags(tags), true, err
+		tags, err := s.presentEditionTags(ctx, workID, selected, tagLanguages)
+		return tags, true, err
 	}
 	tags, err := metadatatags.Read(ctx, s.db, workID)
 	if err != nil {

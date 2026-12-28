@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 
-	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/metadatatitles"
 )
 
@@ -25,14 +24,15 @@ func (s *Server) remoteTitlePresentation(ctx context.Context, workID int64, over
 	if !hasLanguage {
 		return result, nil
 	}
+	shared, _, err := s.loadProjectedDLsiteTags(ctx, workID)
+	if err != nil {
+		return nil, err
+	}
+	tags := cleanProjectedTags(shared)
 	seen := map[string]bool{}
 	for _, variant := range inputs[workID].Variants {
 		if variant.RemoteSource == "" {
 			continue
-		}
-		tags, err := metadatatags.PresentationFor(ctx, s.db, workID, workID, nil, s.viewerTagLanguages(ctx), variant.Language)
-		if err != nil {
-			return nil, err
 		}
 		choice := metadatatitles.ForEdition(variant, overrides.Titles)
 		key := variant.Code
@@ -42,7 +42,7 @@ func (s *Server) remoteTitlePresentation(ctx context.Context, workID int64, over
 		seen[key] = true
 		result = append(result, workMetadataVariant{
 			PresentationOnly: true, MetadataCode: variant.Code, Key: key, Language: variant.Language, Title: choice.Title,
-			Description: choice.Description, TitleSource: choice.Source, Origin: variant.Origin, Tags: cleanProjectedTags(tags),
+			Description: choice.Description, TitleSource: choice.Source, Origin: variant.Origin, Tags: tags,
 		})
 	}
 	return result, nil

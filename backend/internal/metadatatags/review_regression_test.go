@@ -126,7 +126,7 @@ func TestMergedTagVisibilitySearchNamesAndUndo(t *testing.T) {
 	search("Synthetic target alias", 1)
 }
 
-func TestEditionTagPresentationUsesOwnLanguageAndPriorityFallback(t *testing.T) {
+func TestTagPresentationFollowsViewerPriority(t *testing.T) {
 	db := openTagDB(t)
 	ctx := context.Background()
 	work := execTag(t, db, "INSERT INTO work(primary_code,title) VALUES (?,'Synthetic localized work')", testfixture.WorkCode(testfixture.PrefixRJ, 0))
@@ -162,32 +162,30 @@ func TestEditionTagPresentationUsesOwnLanguageAndPriorityFallback(t *testing.T) 
 		return metadatatags.SetOverridesTx(ctx, tx, work, []metadatatags.Override{{TagID: removed, Action: "remove"}, {TagID: custom, Action: "add"}}, 0)
 	})
 	// The stored display name is the original-language name; a viewer's
-	// priority and an edition's own language only change the presentation.
+	// priority only changes the presentation.
 	// Tags keep the stored-name order, where the genre sorts first.
-	viewer := []string{"zh-cn", "origin"}
-	assert := func(language string, priorities []string, want string) {
+	assert := func(priorities []string, want string) {
 		t.Helper()
-		names, err := metadatatags.PresentationFor(ctx, db, work, work, nil, priorities, language)
+		names, err := metadatatags.Presentation(ctx, db, work, work, nil, priorities)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(names, []string{want, "Synthetic custom"}) {
-			t.Fatalf("%s/%v tags = %v", language, priorities, names)
+			t.Fatalf("%v tags = %v", priorities, names)
 		}
 	}
-	assert("", nil, "Synthetic Japanese")
-	assert("ja-jp", viewer, "Synthetic Japanese")
-	assert("en-us", viewer, "Synthetic manual English")
-	assert("ko-kr", viewer, "合成中文")
-	assert("", viewer, "合成中文")
-	assert("ko-kr", nil, "Synthetic Japanese")
+	assert(nil, "Synthetic Japanese")
+	assert([]string{"zh-cn", "origin"}, "合成中文")
+	assert([]string{"en-us", "origin"}, "Synthetic manual English")
+	assert([]string{"ko-kr", "zh-cn", "origin"}, "合成中文")
+	assert([]string{"ko-kr", "origin"}, "Synthetic Japanese")
 	tagTx(t, db, func(tx *sql.Tx) error {
 		if err := metadatatags.MergeTx(ctx, tx, removed, genre); err != nil {
 			return err
 		}
 		return nil
 	})
-	names, err := metadatatags.Presentation(ctx, db, work, work, nil, "en-us")
+	names, err := metadatatags.Presentation(ctx, db, work, work, nil, []string{"en-us", "origin"})
 	if err != nil || !reflect.DeepEqual(names, []string{"Synthetic custom"}) {
 		t.Fatalf("merged removal = %v, %v", names, err)
 	}

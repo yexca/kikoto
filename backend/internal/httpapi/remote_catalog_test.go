@@ -20,14 +20,14 @@ func TestRemoteDefaultMetadataKeepsCardTagLanguageFallback(t *testing.T) {
 		t.Fatalf("card tags=%v, want normalized language aliases and per-tag fallback", card.Tags)
 	}
 	view := remoteWorkMetadataPresentation(work, languages)
-	for _, variant := range view.Variants {
-		if variant.Key == view.DefaultVariantKey && !reflect.DeepEqual(variant.Tags, card.Tags) {
-			t.Fatalf("default detail tags=%v card tags=%v", variant.Tags, card.Tags)
-		}
+	if len(view.Variants) != 1 || !reflect.DeepEqual(view.Variants[0].Tags, card.Tags) {
+		t.Fatalf("detail=%+v card tags=%v", view, card.Tags)
 	}
 }
 
-func TestRemoteWorkMetadataPresentationUsesRequestDefaultAndActualI18nVariants(t *testing.T) {
+// A remote-only work has one title in every language and tags in the viewer's
+// language, so its presentation offers no other language to switch to.
+func TestRemoteWorkMetadataPresentationOffersOnlyItsDefaultLanguage(t *testing.T) {
 	t.Parallel()
 	work := kikoeru.Work{
 		SourceID: "RJ00000040",
@@ -43,22 +43,21 @@ func TestRemoteWorkMetadataPresentationUsesRequestDefaultAndActualI18nVariants(t
 			},
 		}},
 	}
-	presentation := remoteWorkMetadataPresentation(work, []string{"zh-TW"})
-	if presentation.DefaultVariantKey != "zh-tw" || len(presentation.Variants) != 3 {
-		t.Fatalf("presentation = %+v", presentation)
-	}
-	if !presentation.Variants[0].Origin || presentation.Variants[0].Language != "ja-jp" {
-		t.Fatalf("variant order = %+v, want Origin first", presentation.Variants)
-	}
-	variants := map[string]workMetadataVariant{}
-	for _, variant := range presentation.Variants {
-		variants[variant.Key] = variant
-	}
-	if got := variants["zh-tw"].Tags; len(got) != 1 || got[0] != "Base tag" {
-		t.Fatalf("request fallback tags = %v", got)
-	}
-	if got := variants["ja-jp"].Tags; len(got) != 1 || got[0] != "Japanese tag" {
-		t.Fatalf("Japanese tags = %v", got)
+	for _, tc := range []struct {
+		languages     []string
+		language, tag string
+		origin        bool
+	}{
+		{[]string{"zh-TW"}, "zh-tw", "Base tag", false},
+		{[]string{"en-us", "ja-jp"}, "en-us", "English tag", false},
+		{[]string{"zh-tw", "ja-jp"}, "ja-jp", "Japanese tag", true},
+	} {
+		want := workMetadataPresentation{DefaultVariantKey: tc.language, Variants: []workMetadataVariant{
+			{Key: tc.language, Language: tc.language, Title: "Source title", Tags: []string{tc.tag}, Origin: tc.origin},
+		}}
+		if got := remoteWorkMetadataPresentation(work, tc.languages); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%v presentation = %+v, want %+v", tc.languages, got, want)
+		}
 	}
 }
 

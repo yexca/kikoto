@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
@@ -29,6 +31,8 @@ func TestRemoteFallbackLanguageTitlesReachDetailAndPersonalPreferences(t *testin
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"source_id": f.code, "title": "Example Japanese",
+			"tags": []any{map[string]any{"id": 9, "name": "Example Tag", "i18n": map[string]any{
+				"ja-jp": map[string]any{"name": "Example Tag JA"}, "zh-cn": map[string]any{"name": "Example Tag ZH"}}}},
 			"language_editions":             []map[string]any{{"workno": f.code, "lang": "JPN"}, {"workno": translated, "lang": "CHI_HANS"}},
 			"other_language_editions_in_db": []map[string]any{{"source_id": translated, "lang": "简体中文", "title": "Example Chinese"}},
 		})
@@ -38,20 +42,28 @@ func TestRemoteFallbackLanguageTitlesReachDetailAndPersonalPreferences(t *testin
 	if _, err := f.runJob(t); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := metasync.ProcessMetadataTagQueue(context.Background(), f.db, 64, nil); err != nil {
+		t.Fatal(err)
+	}
 	userID, viewer := metadataLanguageUser(t, f.db, "synthetic-language-remote")
 	if response := patchMetadataLanguages(t, f.server, userID, `{"metadataLanguages":["zh-cn"]}`); response.Code != http.StatusOK {
 		t.Fatalf("personal priority status=%d", response.Code)
 	}
 	for _, tc := range []struct {
-		ctx        context.Context
-		title, key string
-	}{{context.Background(), "Example Japanese", f.code}, {viewer, "Example Chinese", translated}} {
+		ctx             context.Context
+		title, key, tag string
+	}{{context.Background(), "Example Japanese", f.code, "Example Tag JA"}, {viewer, "Example Chinese", translated, "Example Tag ZH"}} {
 		detail, err := f.server.loadWorkDetail(tc.ctx, userID, f.workID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if detail.Title != tc.title || detail.MetadataView.DefaultVariantKey != tc.key || len(detail.MetadataView.Variants) != 2 {
 			t.Fatalf("detail lost language choices: title=%q view=%+v", detail.Title, detail.MetadataView)
+		}
+		for _, variant := range detail.MetadataView.Variants {
+			if !reflect.DeepEqual(variant.Tags, []string{tc.tag}) {
+				t.Fatalf("%s tags=%v, want the viewer's name %s", variant.Language, variant.Tags, tc.tag)
+			}
 		}
 		if detail.MetadataSync.Status != workMetadataSyncStatusRemoteFallback {
 			t.Fatalf("remote language title fabricated DLsite success: %+v", detail.MetadataSync)
