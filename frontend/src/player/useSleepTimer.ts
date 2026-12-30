@@ -71,6 +71,7 @@ export function useSleepTimer({
     invalidatePlaybackRequests,
     clearPendingSeek,
     commitCurrentTime,
+    setEndedQueueItemId,
   } = engine;
   const [sleepTimer, setSleepTimer] = useState<SleepTimerState>(initialSleepTimer);
   const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState(0);
@@ -128,13 +129,22 @@ export function useSleepTimer({
         checkpointProgress(false);
       } else if (ended) {
         refs.completedPlaybackInstanceRef.current = instanceKey;
+        setEndedQueueItemId(refs.currentTrackRef.current?.queueItemId ?? null);
         checkpointProgress(true);
       } else {
         checkpointProgress(false);
       }
       setSleepTimer(null);
     },
-    [checkpointProgress, clearPendingSeek, commitCurrentTime, invalidatePlaybackRequests, refs, updatePlayingState],
+    [
+      checkpointProgress,
+      clearPendingSeek,
+      commitCurrentTime,
+      invalidatePlaybackRequests,
+      refs,
+      setEndedQueueItemId,
+      updatePlayingState,
+    ],
   );
 
   useEffect(() => {

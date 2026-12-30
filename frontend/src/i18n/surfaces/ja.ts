@@ -2645,6 +2645,8 @@ export const surfaceJapanese = {
     resumeSavedPlayback: "保存した再生位置から再開",
     play: "再生",
     playWork: "この作品を再生",
+    resumeWork: "この作品を再開",
+    pauseWork: "この作品を一時停止",
     metadata: "メタデータ",
     noPlayableNoSource: "この作品にはファイルがありません",
     noPlayableOffline: "ファイルのあるディスクがマウントされていません",

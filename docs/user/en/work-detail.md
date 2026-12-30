@@ -242,7 +242,12 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   the work details and leaves the title on one line, any metadata notice, and
   the actions. The choice is remembered on that device and holds for every
   work opened there.
-- Leads the Hero actions with one primary action. **Resume** continues the
+- Leads the Hero actions with one primary action, which follows the player.
+  While the player's current track belongs to the work, in any edition and from
+  any source, the action is **Pause** as it plays and **Resume** once it is
+  paused, also for a queue restored after a reload. Resume then continues in
+  place and leaves the queue as it is. When the player holds another work or
+  nothing, or has played this one to its end, **Resume** continues the
   work's saved playback; without it, **Play** plays the folder the Directory
   opens on, from its first track, from the shown source.
   When nothing can play, the place of the action says why: no files are
@@ -672,9 +677,10 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
 
 ## Actions
 
-- Lead with one primary action: Resume with a positive unfinished work
-  cursor, otherwise Play for the folder the Directory opens on. Direct file
-  activation starts from the beginning.
+- Lead with one primary action: Pause or Resume in place while the player
+  holds the work, otherwise Resume with a positive unfinished work cursor, or
+  Play for the folder the Directory opens on. Direct file activation starts
+  from the beginning.
 - Update quick listening status.
 - Manage favorite-list membership. While the work is in no list, the List
   button shows a list icon with a plus. Otherwise it

@@ -86,7 +86,7 @@ export function seekMediaElement(
  * which lets the new position replace the Resume cursor.
  */
 export function usePlayerSeeking(engine: PlaybackEngine, seekPreferences: PlaybackSeekPreferences) {
-  const { refs, duration, clearPendingSeek, commitCurrentTime } = engine;
+  const { refs, duration, clearPendingSeek, commitCurrentTime, setEndedQueueItemId } = engine;
   // Seek steps are read when used so the step controls keep a stable identity.
   const seekPreferencesRef = useRef(seekPreferences);
   seekPreferencesRef.current = seekPreferences;
@@ -100,8 +100,9 @@ export function usePlayerSeeking(engine: PlaybackEngine, seekPreferences: Playba
       const nextTime = Math.max(0, Math.min(seconds, mediaDuration));
       if (!seekMediaElement({ refs, clearPendingSeek, commitCurrentTime }, nextTime)) return;
       refs.listenerIntentInstanceRef.current = refs.currentPlaybackInstanceKeyRef.current;
+      setEndedQueueItemId(null);
     },
-    [clearPendingSeek, commitCurrentTime, duration, refs],
+    [clearPendingSeek, commitCurrentTime, duration, refs, setEndedQueueItemId],
   );
 
   const seekBy = useCallback(

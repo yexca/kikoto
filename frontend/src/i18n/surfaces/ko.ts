@@ -2628,6 +2628,8 @@ export const surfaceKorean = {
     resumeSavedPlayback: "저장된 재생 위치에서 재개",
     play: "재생",
     playWork: "이 작품 재생",
+    resumeWork: "이 작품 재개",
+    pauseWork: "이 작품 일시정지",
     metadata: "메타데이터",
     noPlayableNoSource: "이 작품에 연결된 파일이 없습니다",
     noPlayableOffline: "파일이 있는 디스크가 마운트되지 않았습니다",

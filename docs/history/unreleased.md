@@ -83,6 +83,9 @@
 <details>
 <summary><strong>Work detail</strong></summary>
 
+- The main button follows the player. It pauses the work while it plays and
+  continues it in place, also after a reload. It went back to the last saved
+  position and replaced the queue.
 - Tags show in your preferred metadata language, as they do on cards, whatever
   language the work is in. A Japanese-only work showed Japanese tags in detail,
   even under a translated title. Switching metadata language changes the title

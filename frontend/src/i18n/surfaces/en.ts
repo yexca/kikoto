@@ -2637,6 +2637,8 @@ export const surfaceEnglish = {
     resumeSavedPlayback: "Resume saved playback",
     play: "Play",
     playWork: "Play this work",
+    resumeWork: "Resume this work",
+    pauseWork: "Pause this work",
     metadata: "Metadata",
     noPlayableNoSource: "No files linked to this work",
     noPlayableOffline: "Its files are on a disk that is not mounted",

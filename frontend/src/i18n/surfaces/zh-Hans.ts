@@ -2513,6 +2513,8 @@ export const surfaceHans = {
     resumeSavedPlayback: "继续已保存的播放进度",
     play: "播放",
     playWork: "播放此作品",
+    resumeWork: "继续播放此作品",
+    pauseWork: "暂停此作品",
     metadata: "元数据",
     noPlayableNoSource: "此作品没有关联的文件",
     noPlayableOffline: "文件所在的磁盘未挂载",

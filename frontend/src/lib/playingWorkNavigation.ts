@@ -95,7 +95,8 @@ function ownedState(state: Record<string, unknown>, owner: PageID | undefined) {
   return owner ? historyStateWithWorkDetailOwner(state, owner, true) : state;
 }
 
-function workCodeAt(location: string) {
+/** The code of the work a detail location shows, upper-cased, or null for any other location. */
+export function workCodeAt(location: string) {
   try {
     const parsed = new URL(location, "https://kikoto.invalid");
     return workDetailCodeFromLocation(parsed.pathname, parsed.search)?.toUpperCase() ?? null;

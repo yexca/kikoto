@@ -65,6 +65,8 @@ type PlayerContextValue = {
   playQueue: (tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => void;
   selectTrack: (index: number) => void;
   togglePlay: () => void;
+  /** Plays the current track from where it stands. */
+  play: () => void;
   pause: () => void;
   next: () => void;
   previous: () => void;
@@ -129,6 +131,10 @@ const PlayerTimeContext = createContext<PlayerTimeContextValue | null>(null);
 type LibraryPlayerContextValue = {
   currentTrack: PlayerTrack | null;
   isPlaying: boolean;
+  /** Playback stopped at the end of the current track, so the track has nothing left to continue. */
+  playbackEnded: boolean;
+  /** The queue saved in this browser is still refreshing, and its current track has no saved position yet. */
+  isRestoringQueue: boolean;
   currentLocationId: number | null;
   currentPlaybackKey: string | null;
   playQueue: (tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => void;
@@ -165,6 +171,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     currentPlaybackKey,
     isPlaying,
     isBuffering,
+    playbackEnded,
     currentTime,
     duration,
     durationLocationId,
@@ -200,7 +207,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     rewindMinutes: sleepRewindMinutes,
     checkpointProgress,
   });
-  useRestoredQueueRevalidation(restoredQueue, engine, setQueue, setCurrentIndex, auth.offline, principalID);
+  const isRestoringQueue = useRestoredQueueRevalidation(
+    restoredQueue,
+    engine,
+    setQueue,
+    setCurrentIndex,
+    auth.offline,
+    principalID,
+  );
   useQueueDisplayNameRefresh(engine.refs.queueRef, setQueue);
   usePersistPlayerQueue({
     storageKey: playerQueueStorageKey,
@@ -350,6 +364,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playQueue,
       selectTrack,
       togglePlay,
+      play,
       pause,
       next,
       previous,
@@ -402,6 +417,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playQueue,
       selectTrack,
       togglePlay,
+      play,
       pause,
       next,
       previous,
@@ -443,6 +459,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     () => ({
       currentTrack,
       isPlaying,
+      playbackEnded,
+      isRestoringQueue,
       currentLocationId: currentTrack?.locationId ?? null,
       currentPlaybackKey,
       playQueue,
@@ -455,6 +473,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       currentPlaybackKey,
       currentTrack,
       isPlaying,
+      playbackEnded,
+      isRestoringQueue,
       playQueue,
       playNext,
       appendQueue,

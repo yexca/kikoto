@@ -168,9 +168,10 @@ Playback is handled by a global browser audio player.
   make both binaries available on the backend process `PATH`.
 - Clicking a playable file queues naturally sorted playable files in the same
   folder and starts the selected file at zero.
-- Work detail leads with Resume when the work has a positive unfinished
-  cursor, and otherwise with Play, which queues the playable files of the
-  folder the Directory opens on and starts the first at zero.
+- Work detail leads with Pause or Resume for the player's own track while the
+  player holds the work. Otherwise it leads with Resume when the work has a
+  positive unfinished cursor, or with Play, which queues the playable files of
+  the folder the Directory opens on and starts the first at zero.
 - Playback continues across navigation.
 - Entering Work detail while a matching work is actively playing selects the
   current playback source and opens that track's folder. A paused queue, an
@@ -350,7 +351,8 @@ lyrics file is no longer available is skipped without being deleted.
 ## Cursor Boundary
 
 Explicit Resume applies persisted position. It targets the cursor's edition and
-media item, tries the saved location, and then uses current source priority. A
+media item, tries the saved location, and then uses current source priority. The
+work the player already holds continues from the player's own position instead. A
 reloaded queue also continues the cursor for its restored current track when
 that track is the cursor's media item, unless you have already played or sought
 in it. Direct track selection starts at zero. Switching or falling back to

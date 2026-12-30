@@ -67,6 +67,7 @@ export function audioElementEventProps(
     clearPendingSeek,
     requestAudioPlay,
     updatePlayingState,
+    setEndedQueueItemId,
   } = engine;
 
   const handleEnded = () => {
@@ -99,6 +100,7 @@ export function audioElementEventProps(
       return;
     }
     updatePlayingState(false);
+    setEndedQueueItemId(refs.currentTrackRef.current?.queueItemId ?? null);
   };
 
   const handlers = {

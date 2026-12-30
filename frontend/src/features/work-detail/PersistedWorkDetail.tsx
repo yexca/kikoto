@@ -417,7 +417,6 @@ export function PersistedWorkDetailController({
     work,
     localDirectoryWork,
     selectedRemoteDetail,
-    playbackCursor,
     hasResumableCursor,
     displayTitle: playbackDisplayTitle,
     coverUrl: playbackCoverUrl,
@@ -585,6 +584,7 @@ export function PersistedWorkDetailController({
     fallbackDurationSeconds: hero.durationSeconds,
   });
   const heroPlayback = heroPlaybackFor({
+    player: { ...player, matchesWork: playbackRouting.matchesWork },
     root: tree,
     routingRules: directoryRoutingRules,
     loading: playbackCursorLoading || showDirectorySkeleton,

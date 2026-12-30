@@ -91,12 +91,15 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
   const [duration, setDuration] = useState(0);
   const [durationLocationId, setDurationLocationId] = useState<number | null>(null);
   const [startPositionRequest, setStartPositionRequest] = useState(0);
+  // The queue item playback stopped at the end of. A new play request or a seek clears it.
+  const [endedQueueItemId, setEndedQueueItemId] = useState<string | null>(null);
   // Changes when the player element is replaced; element-bound effects depend on it.
   const [audioElementKey, setAudioElementKey] = useState(0);
 
   const currentTrack = queue[currentIndex] ?? null;
   const currentPlaybackKey = trackPlaybackKey(currentTrack);
   const currentPlaybackInstanceKey = playbackInstanceKey(currentTrack, playbackReloadToken);
+  const playbackEnded = !isPlaying && endedQueueItemId !== null && currentTrack?.queueItemId === endedQueueItemId;
   refs.isPlayingRef.current = isPlaying;
   refs.queueRef.current = queue;
   refs.currentIndexRef.current = currentIndex;
@@ -113,7 +116,10 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
     (next: PlayingStateUpdate) => {
       const previous = refs.isPlayingRef.current;
       const resolved = typeof next === "function" ? next(previous) : next;
-      if (resolved) cancelPlaybackErrorCheck();
+      if (resolved) {
+        cancelPlaybackErrorCheck();
+        setEndedQueueItemId(null);
+      }
       refs.isPlayingRef.current = resolved;
       setIsPlaying(resolved);
       if (resolved && !previous) refs.playRequestRef.current();
@@ -226,6 +232,8 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
     isPlaying,
     isBuffering,
     setIsBuffering,
+    playbackEnded,
+    setEndedQueueItemId,
     currentTime,
     setCurrentTime,
     commitCurrentTime,

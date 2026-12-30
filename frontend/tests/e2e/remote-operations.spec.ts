@@ -29,6 +29,7 @@ import {
   mockApplication,
   mockRemoteSource,
   selectLibrarySource,
+  silentWav,
 } from "./fixtures/player-library";
 import {
   closeDetailSources,
@@ -1369,6 +1370,32 @@ test("remote-only work uses the shared mobile detail shell without becoming pers
   await page.getByRole("button", { name: "Directory", exact: true }).click();
   await expect(page.getByText("english.mp3", { exact: true })).toBeVisible();
   expect(trackRequests).toEqual([]);
+});
+
+test("a remote-only work pauses and resumes from its detail in any edition the source has", async ({ page }) => {
+  await mockRemoteSource(page, () => undefined);
+  await page.route("**/api/remote-sources/1/works/*/media?*", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(60) }),
+  );
+  await page.goto("/RJ00000051?source=1");
+  const hero = page.getByTestId("hero-actions");
+  const audio = page.locator("audio");
+  const position = () => audio.evaluate((element: HTMLAudioElement) => element.currentTime);
+  const versionMenu = await openDirectoryEditions(page);
+  await versionMenu
+    .getByRole("menu", { name: "English DLsite codes", exact: true })
+    .getByRole("menuitemradio", { name: "RJ00000053 Official Available", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Directory", exact: true }).click();
+  await expect(page.getByText("english.mp3", { exact: true })).toBeVisible();
+
+  await hero.getByRole("button", { name: "Play this work", exact: true }).click();
+  await expect.poll(position).toBeGreaterThan(0);
+  await hero.getByRole("button", { name: "Pause this work", exact: true }).click();
+  await expect(audio).toHaveJSProperty("paused", true);
+  const pausedAt = await position();
+  await hero.getByRole("button", { name: "Resume this work", exact: true }).click();
+  await expect.poll(position).toBeGreaterThan(pausedAt);
 });
 
 test("remote detail Track completes in place and makes the forked Tracked source available", async ({ page }) => {

@@ -67,14 +67,19 @@ Hero, the Directory, and the Source info panel, which lists the selected
 source's actions at every width. The phone Hero renders its work code into
 the app header's detail slot from `components/pageHeader`, beside the back action.
 The Hero's one primary action
-(`heroPlaybackModel`) follows from the shown directory, the folder routing
+(`heroPlaybackModel`) follows the player first. While the player's current
+track plays the work, matched by work identity across editions and sources
+(`playbackDirectoryRouting`), it is the player's own Pause or Resume and
+requests nothing; it shows loading until a restored queue has its saved
+position. A track that has played to its end does not count. Otherwise the
+action follows from the shown directory, the folder routing
 rules, and the saved playback cursor: Resume, Play for the folder the
 Directory opens on (the tracks that folder queues when played from its first
 track), loading, or the reason nothing can play. The Directory, a folder's
 file list, Manage files, Manage lyrics, and Delete folder place a local file in
 the work folder its location's `folderId` names and show it by its
 `relativePath`; they never match folders by path prefix or work code. A work
-with files in several folders shows one labeled branch per folder. Resume plays the queue the
+with files in several folders shows one labeled branch per folder. Resuming saved playback plays the queue the
 server builds for the cursor and then loads and shows the cursor's edition
 when it is another one. Beside it sit the quiet Mark,
 rating, and List controls and the Metadata button. The source action list ends

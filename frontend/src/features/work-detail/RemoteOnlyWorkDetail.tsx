@@ -19,7 +19,10 @@ import {
   treeStats,
   type TreeTrack,
 } from "@/features/work-detail/media/mediaTreeModel";
-import { playbackTrackMatchesRemoteWork } from "@/features/work-detail/media/playbackDirectoryRouting";
+import {
+  playbackTrackMatchesRemoteWork,
+  playbackTrackPlaysRemoteWork,
+} from "@/features/work-detail/media/playbackDirectoryRouting";
 import { queuePlayerTrack } from "@/features/work-detail/media/queuePlayerTrack";
 import { usePlaybackAutoRouting, usePlaybackRoutePath } from "@/features/work-detail/media/usePlaybackAutoRouting";
 import {
@@ -364,6 +367,10 @@ export function RemoteOnlyWorkDetailController({
     setActiveRemoteTab(key);
   };
   const heroPlayback = heroPlaybackFor({
+    player: {
+      ...player,
+      matchesWork: playbackTrackPlaysRemoteWork(player.currentTrack, detail, code, source.id, materializedWorkID),
+    },
     root: visibleTree,
     routingRules: directoryRoutingRules,
     loading: isDetailLoading || treeLoading,

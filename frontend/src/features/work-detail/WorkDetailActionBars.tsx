@@ -13,6 +13,7 @@ import {
   HardDriveDownload,
   Languages,
   Loader2,
+  Pause,
   Play,
   RotateCcw,
   Sparkles,
@@ -27,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import type { HeroPlayback, HeroPlaybackUnavailableReason } from "@/features/work-detail/heroPlaybackModel";
 import type { RemoteSourceAvailability } from "@/features/work-detail/source/sourceContextModel";
 import type { FavoriteList, ListeningStatus } from "@/lib/api";
+import { usePlayer } from "@/player/PlayerProvider";
 import { useTranslation } from "react-i18next";
 
 export type DetailActionMode = "local" | "tracked_unforked" | "tracked_forked" | "remote_source";
@@ -45,10 +47,30 @@ const unavailableLabels: Record<HeroPlaybackUnavailableReason, string> = {
   no_media: "detailActions.noPlayableMedia",
 };
 
+type HeroButtonKind = Exclude<HeroPlayback["kind"], "unavailable">;
+
+/** Each state's visible word, and the name that tells it from the player's own control while keeping the word. */
+const heroButtonLabels: Record<HeroButtonKind, { label: string; name: string }> = {
+  pause: { label: "player.pause", name: "detailActions.pauseWork" },
+  continue: { label: "detailActions.resume", name: "detailActions.resumeWork" },
+  resume: { label: "detailActions.resume", name: "detailActions.resumeSavedPlayback" },
+  play: { label: "detailActions.play", name: "detailActions.playWork" },
+  loading: { label: "detailActions.play", name: "detailActions.playWork" },
+};
+
+function HeroButtonIcon({ kind, spinning }: { kind: HeroButtonKind; spinning: boolean }) {
+  if (spinning) return <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />;
+  if (kind === "pause") return <Pause className="h-4 w-4 fill-current" aria-hidden="true" />;
+  // Turning back is for a saved position; the player's own track goes on from where it stands.
+  if (kind === "resume") return <RotateCcw className="h-4 w-4" aria-hidden="true" />;
+  return <Play className="h-4 w-4 fill-current" aria-hidden="true" />;
+}
+
 /**
- * The Hero's one primary action: Resume when the work has saved playback,
- * otherwise Play for the folder the Directory opens on. When nothing can
- * play, its place says why instead of showing a disabled button.
+ * The Hero's one primary action. While the player holds the work it is the
+ * player's Pause or Resume; otherwise it resumes the work's saved playback or
+ * plays the folder the Directory opens on. When nothing can play, its place
+ * says why instead of showing a disabled button.
  */
 export function HeroPrimaryAction({
   playback,
@@ -63,6 +85,7 @@ export function HeroPrimaryAction({
   onPlay: (playback: Extract<HeroPlayback, { kind: "play" }>) => void;
 }) {
   const { t } = useTranslation();
+  const player = usePlayer();
   if (playback.kind === "unavailable") {
     const Icon = unavailableIcons[playback.reason];
     return (
@@ -75,32 +98,42 @@ export function HeroPrimaryAction({
       </p>
     );
   }
-  const resume = playback.kind === "resume";
-  const label = resume ? t("detailActions.resume") : t("detailActions.play");
   const pending = busy || playback.kind === "loading";
-  // The name tells this Play from the player's own while keeping the visible word.
-  const name = resume ? t("detailActions.resumeSavedPlayback") : t("detailActions.playWork");
+  // A buffering player can still be paused, so the button only shows that it waits.
+  const buffering = playback.kind === "pause" && player.isBuffering;
+  const label = t(heroButtonLabels[playback.kind].label);
+  const name = t(heroButtonLabels[playback.kind].name);
+  const words = [...new Set(Object.values(heroButtonLabels).map((labels) => t(labels.label)))];
   return (
     <Button
-      // A phone sizes it to its label so it leads the row without outweighing it.
-      className="gap-2 px-4 max-sm:h-10 max-sm:gap-1.5 max-sm:px-3.5 sm:min-w-[6.5rem]"
+      // A phone sizes it to its words so it leads the row without outweighing it.
+      className="px-4 max-sm:h-10 max-sm:px-3.5 sm:min-w-[6.5rem]"
       disabled={pending}
-      aria-busy={pending || undefined}
+      aria-busy={pending || buffering || undefined}
       aria-label={name}
       title={name}
       onClick={() => {
-        if (playback.kind === "resume") onResume?.();
+        if (playback.kind === "pause") player.pause();
+        else if (playback.kind === "continue") player.play();
+        else if (playback.kind === "resume") onResume?.();
         else if (playback.kind === "play") onPlay(playback);
       }}
     >
-      {pending ? (
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      ) : resume ? (
-        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-      ) : (
-        <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-      )}
-      {label}
+      {/* Every word takes the same place, so the button is as wide as the longest and never moves the row. The
+          hidden words are generated content, which adds no text to the page. */}
+      <span className="grid justify-items-center [&>*]:[grid-area:1/1]">
+        {words.map((word) => (
+          <span
+            key={word}
+            data-label={word}
+            className="invisible pl-6 after:content-[attr(data-label)] max-sm:pl-[1.375rem]"
+          />
+        ))}
+        <span className="inline-flex items-center gap-2 max-sm:gap-1.5">
+          <HeroButtonIcon kind={playback.kind} spinning={pending || buffering} />
+          {label}
+        </span>
+      </span>
     </Button>
   );
 }

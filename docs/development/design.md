@@ -534,9 +534,12 @@ Desktop:
   Only a folder whose first track is a video, which opens in the viewer
   instead, shows a quiet Play folder control in its contents toolbar; the
   Hero's action stays the page's one primary button.
-- The work detail Hero has one primary action: Resume when the work has saved
-  playback, otherwise Play for the folder the Directory opens on. When nothing
-  can play, its place says why instead of showing a disabled button. Mark,
+- The work detail Hero has one primary action: Pause or Resume while the
+  player holds the work, otherwise Resume when the work has saved
+  playback, or Play for the folder the Directory opens on. It is as wide as
+  its longest word in every state, so a change never moves the row, and while
+  the player buffers it turns its icon into a spinner and stays pressable. When
+  nothing can play, its place says why instead of showing a disabled button. Mark,
   your rating, and List are quiet controls beside it, without a border or a
   fill of their own. List keeps that look in and out of a list: beside its
   icon it names the list the work was added to most recently, with `+N` for
@@ -585,7 +588,7 @@ Mobile:
   none. The stat strip follows close below it, without the desktop hairline.
 - Work detail closes the Hero with its actions, on one horizontally
   scrollable row right above the Info and Directory row, after the credits,
-  tags, and stat strip: the primary action, sized to its label, then
+  tags, and stat strip: the primary action, sized to its words, then
   Mark, your rating, List, Download in the Android and iOS apps, and Manage
   as icons, with List naming its list as on desktop. Each icon keeps a 44px
   touch area beyond its smaller face. The Info and Directory switch is one

@@ -1,4 +1,6 @@
 import type { RemoteWorkDetail } from "@/lib/api";
+import { workCodeAt } from "@/lib/playingWorkNavigation";
+import { isWorkCode } from "@/lib/workCode";
 import type { PlayerTrack } from "@/player/playerTypes";
 import {
   remoteSourceTabKey,
@@ -22,6 +24,16 @@ type RemoteWorkIdentity = Pick<RemoteWorkDetail, "workId" | "remoteCode" | "prim
 
 function normalizedPlaybackCode(value: string | null | undefined) {
   return value?.trim().toUpperCase() ?? "";
+}
+
+/**
+ * The codes that name a track's work: its own, and the work detail it was
+ * queued from, which also names the work of an edition only a source knows.
+ */
+function playbackTrackCodes(track: PlayerTrack) {
+  return [track.workCode, track.remoteWorkCode, workCodeAt(track.originWorkLocation ?? "")]
+    .map(normalizedPlaybackCode)
+    .filter(Boolean);
 }
 
 export function playbackTrackMatchesPersistedWork(
@@ -48,12 +60,10 @@ export function playbackTrackMatchesPersistedWork(
   const workCodes = [routeCode, ...(currentWork ? persistedCodes : []), ...(currentPreview ? [previewCode] : [])]
     .map(normalizedPlaybackCode)
     .filter(Boolean);
-  return [track.workCode, track.remoteWorkCode]
-    .map(normalizedPlaybackCode)
-    .filter(Boolean)
-    .some((trackCode) => workCodes.includes(trackCode));
+  return playbackTrackCodes(track).some((trackCode) => workCodes.includes(trackCode));
 }
 
+/** Whether the track plays the shown remote source's own copy of its work, which the Directory can show. */
 export function playbackTrackMatchesRemoteWork(
   track: PlayerTrack | null,
   detail: RemoteWorkIdentity | null,
@@ -72,6 +82,36 @@ export function playbackTrackMatchesRemoteWork(
     .map(normalizedPlaybackCode)
     .filter(Boolean)
     .some((trackCode) => workCodes.includes(trackCode));
+}
+
+/**
+ * Whether the track plays the work a remote-only detail shows, in any edition
+ * and from any source or library copy. A code that is not a work code is the
+ * source's own, so it names the same work only within that source.
+ */
+export function playbackTrackPlaysRemoteWork(
+  track: PlayerTrack | null,
+  detail: (RemoteWorkIdentity & Pick<RemoteWorkDetail, "languageEditions">) | null,
+  code: string,
+  sourceID: number,
+  materializedWorkID: number | null,
+) {
+  if (!track) return false;
+  const routeCode = normalizedPlaybackCode(code);
+  const detailCodes = [
+    detail?.remoteCode,
+    detail?.primaryCode,
+    detail?.remoteId,
+    ...(detail?.languageEditions ?? []).map((edition) => edition.remoteCode),
+  ]
+    .map(normalizedPlaybackCode)
+    .filter(Boolean);
+  const currentDetail = detail && detailCodes.includes(routeCode) ? detail : null;
+  if (track.workId > 0 && [currentDetail?.workId, materializedWorkID].includes(track.workId)) return true;
+  const workCodes = [routeCode, ...(currentDetail ? detailCodes : [])].filter(
+    (workCode) => isWorkCode(workCode) || track.remoteSourceId === sourceID,
+  );
+  return playbackTrackCodes(track).some((trackCode) => workCodes.includes(trackCode));
 }
 
 export type PlaybackRouteSnapshot = {

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import type { WorkPlaybackCursorResponse, WorkProgressSummary, WorkResumeQueue } from "../../src/lib/api";
 import type { PlaybackReport } from "../../src/lib/playbackReportApi";
 import { playbackReportResultFixture } from "./fixtures/playback-reports";
 import {
@@ -14,8 +15,25 @@ import {
   queuedTrackFixture,
   seedPlayerQueue,
   seedPlaybackSourcePreferences,
+  work,
 } from "./fixtures/player-library";
 import { runtimeSettingsFixture } from "./fixtures/api";
+
+function savedCursorFixture(positionSeconds: number): WorkProgressSummary {
+  return {
+    workId: 1,
+    mediaWorkId: 1,
+    mediaItemId: 1,
+    fileSourceId: 1,
+    locationId: 1,
+    locationType: "local",
+    title: "01.wav",
+    positionSeconds,
+    durationSeconds: 180,
+    lastPlayedAt: "2026-01-01 00:00:00",
+    completed: false,
+  };
+}
 
 function serveSeekableAudio(route: Route, media: Buffer, headers: Record<string, string> = {}) {
   const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
@@ -1071,6 +1089,141 @@ test("a restored queue resumes its cursor without overwriting it before the list
 
   await expect.poll(() => saves.some((save) => save.mediaItemId === 2)).toBe(true);
   expect(saves.filter((save) => save.mediaItemId === 1)).toEqual([]);
+});
+
+test("a work detail pauses and resumes the playing work in place, also after a reload", async ({ page }) => {
+  const mediaItems = [1, 2].map((id) => mediaFixture(id, `0${id}.wav`, `RJ00000000/0${id}.wav`, "audio"));
+  await mockApplication(page, undefined, false, 1, 0, mediaItems, undefined, { authenticated: true });
+  const media = silentWav(180);
+  await page.route(/\/api\/media\/[12]\/stream(?:\?.*)?$/, (route) => serveSeekableAudio(route, media));
+  // The server keeps an older position than the player's, as it does between two reports.
+  let saved = false;
+  await page.route("**/api/works/1/playback-cursor", (route) =>
+    route.fulfill({ json: { cursor: saved ? savedCursorFixture(1) : null } satisfies WorkPlaybackCursorResponse }),
+  );
+  let resumeRequests = 0;
+  await page.route("**/api/works/1/resume-queue", (route) => {
+    resumeRequests += 1;
+    return route.fulfill({ json: { resume: null } });
+  });
+  let releaseQueue = () => {};
+  const queueHeld = new Promise<void>((resolve) => (releaseQueue = resolve));
+  let holdQueue = false;
+  await page.route("**/api/playback/queue/resolve", async (route) => {
+    if (holdQueue) await queueHeld;
+    await route.fallback();
+  });
+  const audio = page.locator("audio");
+  const position = () => audio.evaluate((element: HTMLAudioElement) => element.currentTime);
+  const queuedIds = async () =>
+    (await readScopedPlayerState(page, playerQueueStorageBaseKey, 1)).queue.map(
+      (track: { queueItemId: string }) => track.queueItemId,
+    );
+  const hero = page.getByTestId("hero-actions");
+  const pause = hero.getByRole("button", { name: "Pause this work", exact: true });
+  const resume = hero.getByRole("button", { name: "Resume this work", exact: true });
+  const play = hero.getByRole("button", { name: "Play this work", exact: true });
+
+  await page.goto("/RJ00000000");
+  const width = (await play.boundingBox())!.width;
+  await play.click();
+  await expect.poll(position).toBeGreaterThan(0);
+  expect((await pause.boundingBox())!.width).toBe(width);
+  saved = true;
+  await audio.evaluate((element: HTMLAudioElement) => (element.currentTime = 12.7));
+  await pause.click();
+  await expect(audio).toHaveJSProperty("paused", true);
+  expect((await resume.boundingBox())!.width).toBe(width);
+
+  const queued = await queuedIds();
+  expect(queued).toHaveLength(2);
+  const pausedAt = await position();
+  expect(pausedAt).toBeGreaterThanOrEqual(12.7);
+  await resume.click();
+  await expect(audio).toHaveJSProperty("paused", false);
+  await expect.poll(position).toBeGreaterThan(pausedAt);
+  expect(await queuedIds()).toEqual(queued);
+
+  // A reload restores the queue first and its position with the server's answer.
+  mediaItems[0].progress = { positionSeconds: 42, durationSeconds: 180, completed: false, lastPlayedAt: null };
+  holdQueue = true;
+  await page.reload();
+  await expect(play).toHaveAttribute("aria-busy", "true");
+  await expect(play).toBeDisabled();
+  releaseQueue();
+  await resume.click();
+  await expect(audio).toHaveJSProperty("paused", false);
+  await expect(pause).toBeVisible();
+  await expect.poll(position).toBeGreaterThan(42);
+  expect(await queuedIds()).toEqual(queued);
+  expect(resumeRequests).toBe(0);
+});
+
+test("a work detail resumes its saved playback over another work that plays", async ({ page }) => {
+  await mockApplication(page, undefined, false, 2, 0, [], undefined, { authenticated: true });
+  const other = { ...queuedTrackFixture(1, "Other work.wav"), workId: 2, workCode: "RJ00000001" };
+  await seedPlayerQueue(page, [other], 1);
+  const media = silentWav(180);
+  await page.route(/\/api\/media\/[12]\/stream(?:\?.*)?$/, (route) => serveSeekableAudio(route, media));
+  await page.route("**/api/works/1/playback-cursor", (route) =>
+    route.fulfill({ json: { cursor: savedCursorFixture(30) } satisfies WorkPlaybackCursorResponse }),
+  );
+  const { queueItemId: _queueItemId, ...savedTrack } = queuedTrackFixture(0, "Saved track.wav");
+  await page.route("**/api/works/1/resume-queue", (route) =>
+    route.fulfill({
+      json: {
+        resume: {
+          mediaWorkId: 1,
+          startIndex: 0,
+          positionSeconds: 30,
+          work: {
+            id: 1,
+            primaryCode: "RJ00000000",
+            title: work.title,
+            coverUrl: "",
+            circle: work.circle,
+            voiceActors: [],
+          },
+          tracks: [
+            {
+              ...savedTrack,
+              kind: "audio",
+              durationSeconds: 180,
+              lyricsChoices: [],
+              preferredLyricsMediaItemId: null,
+              lyricsOffsetMs: 0,
+              lyricsPreferencePersistable: true,
+            },
+          ],
+        } satisfies WorkResumeQueue,
+      },
+    }),
+  );
+  await page.goto("/RJ00000000");
+  const audio = page.locator("audio");
+  await expect(page.getByText("Other work.wav", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(audio).toHaveJSProperty("paused", false);
+
+  const hero = page.getByTestId("hero-actions");
+  await hero.getByRole("button", { name: "Resume saved playback", exact: true }).click();
+  await expect(page.getByText("Saved track.wav", { exact: true })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Pause this work", exact: true })).toBeVisible();
+  await expect
+    .poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime))
+    .toBeGreaterThanOrEqual(30);
+});
+
+test("a work detail offers Play again once the work has played to its end", async ({ page }) => {
+  const mediaItems = [mediaFixture(1, "track.wav", "RJ00000000/track.wav", "audio")];
+  await mockApplication(page, undefined, false, 1, 0, mediaItems, undefined, { authenticated: true });
+  const media = silentWav(1);
+  await page.route(/\/api\/media\/1\/stream(?:\?.*)?$/, (route) => serveSeekableAudio(route, media));
+  await page.goto("/RJ00000000");
+  const play = page.getByTestId("hero-actions").getByRole("button", { name: "Play this work", exact: true });
+  await play.click();
+  await expect(page.locator("audio")).toHaveJSProperty("ended", true);
+  await expect(play).toBeEnabled();
 });
 
 test("@desktop queue rows reorder by dragging the handle or with the arrow keys", async ({ page }) => {

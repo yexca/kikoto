@@ -2516,6 +2516,8 @@ export const surfaceHant = {
     resumeSavedPlayback: "繼續已儲存的播放進度",
     play: "播放",
     playWork: "播放此作品",
+    resumeWork: "繼續播放此作品",
+    pauseWork: "暫停此作品",
     metadata: "中繼資料",
     noPlayableNoSource: "此作品沒有關聯的檔案",
     noPlayableOffline: "檔案所在的磁碟未掛載",

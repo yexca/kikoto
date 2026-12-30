@@ -35,6 +35,7 @@ export function usePlaybackAutoRouting({
     routeKey,
     enabled,
     track,
+    matchesWork,
     routeStateKey: `${routeKey}:${enabled ? "automatic" : "manual"}`,
     disable: () => setManualRouteKey(routeKey),
   };

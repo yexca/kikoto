@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { api } from "@/lib/api";
 import type { StorageKey } from "@/lib/clientStorage";
@@ -39,6 +39,8 @@ export function useRestoredPlayerQueue(queueStorageKey: StorageKey, obsoleteProg
  * is dropped if the listener already changed the queue, and the restored item
  * continues its Resume cursor unless the listener has already acted on it.
  * Offline, the downloads on this device decide what can play instead.
+ * Returns whether the refresh is still running: until it ends, the restored
+ * item does not have its saved position yet.
  */
 export function useRestoredQueueRevalidation(
   restored: RestoredPlayerQueue,
@@ -49,7 +51,8 @@ export function useRestoredQueueRevalidation(
   principalID: ClientPrincipalID,
 ) {
   const offlineAtStart = useRef(offline ? currentClientStorageScope(principalID) : null);
-  const { refs, invalidatePlaybackRequests, requestStartPosition } = engine;
+  const [isRestoring, setIsRestoring] = useState(restored.queue.length > 0);
+  const { refs, invalidatePlaybackRequests, requestStartPosition, setEndedQueueItemId } = engine;
 
   // Every dependency is fixed for the provider's lifetime, so this runs once after startup.
   useEffect(() => {
@@ -94,13 +97,25 @@ export function useRestoredQueueRevalidation(
             refs.restoredMediaItemRef.current = null;
             requestStartPosition();
           }
+          if (resume && validated[validatedIndex]?.progress?.completed) setEndedQueueItemId(resume.queueItemId);
           invalidatePlaybackRequests();
           setQueue(validated);
           setCurrentIndex(validatedIndex);
         },
+        onSettled: () => setIsRestoring(false),
       },
+      { reloadAfterOutage: true },
     );
-  }, [invalidatePlaybackRequests, refs, requestStartPosition, restored, setCurrentIndex, setQueue]);
+  }, [
+    invalidatePlaybackRequests,
+    refs,
+    requestStartPosition,
+    restored,
+    setCurrentIndex,
+    setEndedQueueItemId,
+    setQueue,
+  ]);
+  return isRestoring;
 }
 
 /** Persists the recordable part of the queue and the listener's playback choices. */
