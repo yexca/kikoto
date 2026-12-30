@@ -10,6 +10,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/personal"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -29,13 +30,17 @@ func (s *Server) circleCatalogLogicalPage(ctx context.Context, partyID int64, wo
 	if s.cfg.IsDemo() {
 		demoCatalogWhere = " AND " + contentpolicy.DemoEligibleWorkSQL("catalog_work")
 	}
+	searchText := `''`
+	if worksQuery.Query != "" {
+		searchText = searchtext.SQLFoldFunction + `(COALESCE(catalog.primary_code, '') || ' ' || COALESCE(catalog.title, '') || ' ' ||
+				COALESCE(catalog.release_date, '') || ' ' || COALESCE(catalog.catalog_status, '') || ' ' ||
+				COALESCE(catalog_work.title, '') || ' ' || COALESCE(canonical_work.title, ''))`
+	}
 	query := `WITH projected_codes AS (
 		SELECT DISTINCT
 			UPPER(COALESCE(catalog_logical.canonical_code, catalog.primary_code)) AS logical_code,
 			COALESCE(catalog.release_date, '') AS release_date,
-			LOWER(COALESCE(catalog.primary_code, '') || ' ' || COALESCE(catalog.title, '') || ' ' ||
-				COALESCE(catalog.release_date, '') || ' ' || COALESCE(catalog.catalog_status, '') || ' ' ||
-				COALESCE(catalog_work.title, '') || ' ' || COALESCE(canonical_work.title, '')) AS search_text,
+			` + searchText + ` AS search_text,
 			COALESCE(canonical_work.title, catalog_work.title, catalog.title, '') AS sort_title,
 			COALESCE(canonical_work.rating_average, catalog_work.rating_average) AS rating,
 			COALESCE(canonical_work.sales_count, catalog_work.sales_count) AS sales
@@ -112,7 +117,7 @@ func (s *Server) circleCatalogLogicalPage(ctx context.Context, partyID int64, wo
 	where := []string{}
 	if worksQuery.Query != "" {
 		where = append(where, "candidates.search_text LIKE ? ESCAPE '\\'")
-		needle := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(worksQuery.Query))
+		needle := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(searchtext.Fold(worksQuery.Query))
 		args = append(args, "%"+needle+"%")
 	}
 	if worksQuery.Series != "" {

@@ -39,6 +39,13 @@ takes its text and artwork from `systemMediaDetails` with the device's
 media controls choice at all times. A browser Media Session shows
 everything.
 
+Text the system shows for the app follows the system language, since the
+interface language is chosen inside the web view: the Android notification
+buttons and channel names are string resources under `res/values*`, and the
+iOS local network request is in `<locale>.lproj/InfoPlist.strings`. A new
+text of this kind needs all five interface languages. An Android channel takes
+its name again when playback or a download starts.
+
 ## Credentials and Assets
 
 Native shells attach the session credential to media and image requests on

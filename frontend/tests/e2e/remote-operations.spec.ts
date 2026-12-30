@@ -343,7 +343,7 @@ test("mobile Fetch preserves reviewed choices after an unconfirmed submission an
   await selectLibrarySource(page, "Example Remote");
   await page.getByTitle("Fetch").click();
   await page.getByRole("button", { name: "After Fetch", exact: true }).click();
-  await expect(page.getByText("target exists with a different size", { exact: true })).toBeVisible();
+  await expect(page.getByText("A file of a different size is already at this path.", { exact: true })).toBeVisible();
   await page.getByLabel("Remote source").selectOption("2");
   await page.getByLabel("Conflict action").selectOption("keep_both");
   await expect(page.getByText("track (mirror).mp3", { exact: true })).toBeVisible();
@@ -821,6 +821,7 @@ test("@desktop Manage lyrics resolves a lyrics conflict in place of deleting the
             targetExists: true,
             targetConflict: !replace,
             targetConflictReason: replace ? "" : "a different file with this name is already there",
+            targetConflictCode: replace ? undefined : "different_file",
             targetSizeBytes: 12,
             originalTargetPath: target,
             resolution: replace ? "replace" : "auto",

@@ -17,6 +17,7 @@ import type {
 } from "../../../lib/api";
 import { buildRemoteTree, flattenTreeFiles } from "../media/mediaTreeModel";
 import { isLocalOffline } from "../../../lib/localAvailability";
+import type { TargetConflict } from "../../../lib/remoteFetchPlan";
 import { normalizeRelativePath } from "../workFilePath";
 import { emptyFolderEditLayout, inLyricsFolder, pathIdentity, type FolderEditLayout } from "./folderEditLayout";
 
@@ -101,19 +102,11 @@ export type FolderEditResultState =
   | "pending";
 
 /** What a result row shows of the planned addition behind it. */
-export type FolderEditResultItem = Pick<
-  WorkFolderEditItem,
-  | "itemKey"
-  | "resolution"
-  | "targetConflict"
-  | "targetConflictReason"
-  | "targetBlock"
-  | "targetBlocker"
-  | "sourceKind"
-  | "remoteSourceName"
-  | "localSourcePath"
-  | "remoteCode"
->;
+export type FolderEditResultItem = TargetConflict &
+  Pick<
+    WorkFolderEditItem,
+    "itemKey" | "resolution" | "targetConflict" | "sourceKind" | "remoteSourceName" | "localSourcePath" | "remoteCode"
+  >;
 
 /**
  * The resolutions a conflict offers. A folder or link at the target is never

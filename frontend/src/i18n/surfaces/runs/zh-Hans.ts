@@ -1,6 +1,7 @@
 export const runsHans = {
   runFailure: {
     label: "结果",
+    serverMessage: "服务器信息",
     failed: "运行失败。",
     partial: "没有全部完成。",
     failedStep: "失败的步骤：{{step}}",

@@ -24,8 +24,10 @@ func init() {
 // Fold returns the comparison form of search text. It applies NFKC so
 // full-width Latin letters and digits match their ASCII forms and half-width
 // katakana matches full-width katakana, lowercases with Unicode case mapping,
-// maps katakana to hiragana so either script matches the other, and collapses
-// whitespace and control characters to single spaces.
+// maps katakana to hiragana so either script matches the other, maps the
+// traditional, simplified, and Japanese forms of a Han character to one form,
+// and collapses whitespace and control characters to single spaces. Folding
+// folded text changes nothing.
 func Fold(value string) string {
 	value = norm.NFKC.String(value)
 	var builder strings.Builder
@@ -45,6 +47,12 @@ func Fold(value string) string {
 	return builder.String()
 }
 
+// Contains reports whether value contains the search text needle, which the
+// caller folded once.
+func Contains(value, needle string) bool {
+	return strings.Contains(Fold(value), needle)
+}
+
 func foldRune(r rune) rune {
 	switch {
 	// Katakana ァ..ヶ and the iteration marks ヽ ヾ have hiragana counterparts
@@ -52,6 +60,8 @@ func foldRune(r rune) rune {
 	// scripts and is left unchanged.
 	case r >= 'ァ' && r <= 'ヶ', r == 'ヽ', r == 'ヾ':
 		return r - 0x60
+	case r >= firstHan:
+		return foldHan(r)
 	default:
 		return unicode.ToLower(r)
 	}

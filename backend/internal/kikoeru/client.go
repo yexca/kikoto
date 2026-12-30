@@ -17,6 +17,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/buildinfo"
 	"github.com/yexca/kikoto/backend/internal/languageedition"
 	"github.com/yexca/kikoto/backend/internal/outbound"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/workcode"
 )
 
@@ -663,7 +664,7 @@ func filterWorks(works []Work, keyword string) []Work {
 	if circleName, ok := circleKeyword(keyword); ok {
 		return filterWorksByCircle(works, circleName)
 	}
-	needle := strings.ToLower(keyword)
+	needle := searchtext.Fold(keyword)
 	result := make([]Work, 0, len(works))
 	for _, work := range works {
 		values := []string{WorkCode(work), work.Title, work.Name, work.SourceID, work.OriginalWorkNumber}
@@ -671,7 +672,7 @@ func filterWorks(works []Work, keyword string) []Work {
 			values = append(values, work.Circle.Name)
 		}
 		for _, value := range values {
-			if strings.Contains(strings.ToLower(value), needle) {
+			if searchtext.Contains(value, needle) {
 				result = append(result, work)
 				break
 			}
@@ -690,10 +691,10 @@ func circleKeyword(keyword string) (string, bool) {
 }
 
 func filterWorksByCircle(works []Work, circleName string) []Work {
-	needle := strings.ToLower(strings.TrimSpace(circleName))
+	needle := searchtext.Fold(circleName)
 	result := make([]Work, 0, len(works))
 	for _, work := range works {
-		if work.Circle != nil && strings.Contains(strings.ToLower(work.Circle.Name), needle) {
+		if work.Circle != nil && searchtext.Contains(work.Circle.Name, needle) {
 			result = append(result, work)
 		}
 	}

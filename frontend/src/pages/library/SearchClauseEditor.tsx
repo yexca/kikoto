@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FloatingSelect } from "@/components/ui/floating-select";
 import { Input } from "@/components/ui/input";
 import { ageRatingPresentation, ageRatingValues, normalizeAgeRating } from "@/lib/ageRating";
+import { isEnterKey } from "@/lib/keyboard";
 import {
   editableSearchClauseKinds,
   type SearchClause,
@@ -135,7 +136,7 @@ export function SearchClauseEditor({
             value={value}
             onChange={(event) => onChange({ ...editor.draft, value: event.target.value })}
             onKeyDown={(event) => {
-              if (event.key === "Enter") onSave();
+              if (isEnterKey(event)) onSave();
             }}
             placeholder={t("library.value")}
           />

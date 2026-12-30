@@ -13,6 +13,7 @@ import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "re
 import {
   type ActiveSourceInfoModel,
   detailReturnTarget,
+  formatCount,
   formatDateTime,
   openDetailTagSearch,
 } from "@/features/work-detail/workDetailHelpers";
@@ -557,7 +558,6 @@ function DetailStatStrip({
   | "ageRating"
   | "sourceInfo"
 > & { compact?: boolean }) {
-  const normalizedRatingLabel = ratingLabel.toLowerCase().includes("dl") ? i18n.t("workCard.ratingShort") : ratingLabel;
   const age = ageRatingPresentation(ageRating);
   const hasMeasuredDuration = sourceInfo.stats.knownDurationMedia > 0;
   const durationSeconds = hasMeasuredDuration ? sourceInfo.stats.durationSeconds : sourceInfo.metadataDurationSeconds;
@@ -565,7 +565,7 @@ function DetailStatStrip({
   const stats: { key: string; label: string; value: ReactNode; detail?: string; valueClassName?: string }[] = [
     {
       key: "rating",
-      label: normalizedRatingLabel,
+      label: ratingLabel.toLowerCase().includes("dl") ? i18n.t("workCard.ratingShort") : ratingLabel,
       value:
         rating === null ? (
           "—"
@@ -575,7 +575,7 @@ function DetailStatStrip({
             {rating.toFixed(2)}
           </span>
         ),
-      detail: ratingCount ? ratingCount.toLocaleString() : undefined,
+      detail: ratingCount ? formatCount(ratingCount) : undefined,
     },
     {
       key: "userRating",
@@ -612,7 +612,7 @@ function DetailStatStrip({
     {
       key: "sales",
       label: i18n.t("library.sortOptions.sales"),
-      value: sales === null ? "—" : sales.toLocaleString(),
+      value: sales === null ? "—" : formatCount(sales),
     },
     {
       key: "released",

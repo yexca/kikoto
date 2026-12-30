@@ -287,7 +287,10 @@ export type AvailabilityWatchTarget = {
   nextCheckAt: string;
   lastCheckedAt: string;
   lastStatus: string;
+  /** The server's English reason, for a code this client does not know. */
   lastError: string;
+  /** Why the last check or action failed; `watchTargetError` words it. Absent from a server before API level 3. */
+  lastErrorCode?: string;
   availableSourceId: number | null;
   /** The family edition the source offered. */
   availableCode: string;

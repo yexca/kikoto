@@ -7,6 +7,7 @@ import type { FetchComposeTarget, FolderEditResource } from "@/features/work-det
 import { FolderWorkspaceView } from "@/features/work-detail/folder-edit/FolderWorkspaceView";
 import { useFetchComposeWorkspace } from "@/features/work-detail/folder-edit/useFetchComposeWorkspace";
 import type { RemoteWorkSaveResult } from "@/lib/api";
+import { fetchRootConflictText } from "@/lib/remoteFetchPlan";
 import { openWorkflowRun } from "@/lib/workflowLinks";
 
 /**
@@ -59,7 +60,7 @@ export function FetchComposeDialog({
       <div className="min-w-0 space-y-1">
         <div className="font-medium">{t("remoteFetch.fetchFolderReview")}</div>
         {workspace.fetchRoot.rootPath && <div className="break-all font-mono">{workspace.fetchRoot.rootPath}</div>}
-        <div className="text-warning-foreground/80">{workspace.fetchRoot.message}</div>
+        <div className="text-warning-foreground/80">{fetchRootConflictText(workspace.fetchRoot)}</div>
         <Button variant="outline" size="sm" onClick={onOpenStandardFetch}>
           {t("fetchCompose.openStandardFetch")}
         </Button>

@@ -1,6 +1,7 @@
 export const runsJapanese = {
   runFailure: {
     label: "結果",
+    serverMessage: "サーバーのメッセージ",
     failed: "実行に失敗しました。",
     partial: "一部が完了していません。",
     failedStep: "失敗したステップ：{{step}}",

@@ -39,6 +39,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { api, type FileDisplayNames } from "@/lib/api";
 import { FILE_DISPLAY_NAMES_CHANGED_EVENT } from "@/lib/appEvents";
 import { startLoad } from "@/lib/effectScope";
+import { isEnterKey } from "@/lib/keyboard";
 import { metadataTagNameLanguages } from "@/lib/metadataTagModel";
 import { interfaceLyricsLanguage } from "@/lib/translationTargets";
 import { cn } from "@/lib/tailwindClassNames";
@@ -194,7 +195,7 @@ export function FileDisplayNamesDialog({
 
   // Enter steps to the next name and Shift+Enter back, outside an IME composition.
   const stepField = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (!isEnterKey(event)) return;
     event.preventDefault();
     const fields = Array.from(
       listRef.current?.querySelectorAll<HTMLInputElement>(`[${displayNameFieldAttribute}]`) ?? [],

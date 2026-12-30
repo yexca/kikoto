@@ -41,13 +41,13 @@ func TestKeepBothAllocatesSafeTarget(t *testing.T) {
 	}
 	item := remoteWorkSavePlanItem{
 		Path: "track.mp3", TargetPath: "source/RJ00000000/track.mp3", RemoteSourceCode: "remote_two",
-		TargetConflict: true, TargetConflictReason: "different size", Action: "conflict",
+		TargetConflict: true, TargetConflictCode: targetConflictDifferentSize, TargetConflictReason: "different size", Action: "conflict",
 	}
 	seen := map[string]string{item.TargetPath: item.Path}
 	if err := server.applyRemoteFetchConflictDecision(&item, remoteFetchFileDecision{Resolution: "keep_both"}, "source/RJ00000000", seen); err != nil {
 		t.Fatal(err)
 	}
-	if item.TargetConflict || item.Action != "" || item.TargetPath != "source/RJ00000000/track (remote_two).mp3" {
+	if item.TargetConflict || item.TargetConflictCode != "" || item.Action != "" || item.TargetPath != "source/RJ00000000/track (remote_two).mp3" {
 		t.Fatalf("resolved item = %+v", item)
 	}
 }

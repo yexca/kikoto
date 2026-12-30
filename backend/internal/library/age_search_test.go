@@ -16,7 +16,7 @@ func TestAgeSearchMatchesDisplayAndProviderAliasesAcrossFamilies(t *testing.T) {
 	for _, query := range []string{"age:R18", "age:adult", "age:18"} {
 		assertSearchCodes(t, store, 0, query, 0, 5)
 	}
-	for _, query := range []string{"age:general", "age:all", "age:全年齢", "age:全年龄", "age:全年齡", `age:"all ages"`} {
+	for _, query := range []string{"age:general", "age:all", "age:全年齢", "age:全年龄", "age:全年齡", `age:"all ages"`, `age:"전체 연령"`} {
 		assertSearchCodes(t, store, 0, query, 2, 3)
 	}
 	assertSearchCodes(t, store, 0, "age:R-15", 4)

@@ -15,8 +15,14 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { fileIcon } from "@/features/work-detail/dialogs/mediaFilePresentation";
 import { formatBytes, remoteSelectablePaths, type TreeNode } from "@/features/work-detail/media/mediaTreeModel";
-import { type RemoteFetchFileDecision, type RemoteFetchResolution, type RemoteWorkSavePlan } from "@/lib/api";
+import {
+  type RemoteFetchFileDecision,
+  type RemoteFetchResolution,
+  type RemoteWorkSavePlan,
+  type RemoteWorkSavePlanItem,
+} from "@/lib/api";
 import { naturalNameCompare } from "@/lib/naturalNameOrder";
+import { targetConflictText } from "@/lib/remoteFetchPlan";
 
 type RemoteFetchDecisions = Record<string, RemoteFetchFileDecision>;
 
@@ -186,8 +192,8 @@ function RemoteFetchResultNodeView({
                       />
                     </label>
                   )}
-                  {item.targetConflictReason && (
-                    <div className="text-destructive sm:col-span-2">{item.targetConflictReason}</div>
+                  {targetConflictText(item) && (
+                    <div className="text-destructive sm:col-span-2">{targetConflictText(item)}</div>
                   )}
                 </div>
               )}
@@ -330,7 +336,7 @@ export function RemoteSelectionNode({
   node: TreeNode;
   depth: number;
   selectedPaths: Set<string>;
-  planByPath: Map<string, { status: string; targetConflict: boolean; targetConflictReason: string }>;
+  planByPath: Map<string, RemoteWorkSavePlanItem>;
   disabled: boolean;
   isRoot?: boolean;
   onChange: (paths: Set<string>) => void;
@@ -423,7 +429,7 @@ export function RemoteSelectionNode({
               {plan?.targetConflict && (
                 <span
                   className="max-w-40 shrink-0 truncate text-xs text-error-foreground"
-                  title={plan.targetConflictReason || plan.status}
+                  title={targetConflictText(plan)}
                 >
                   {t("remoteFetch.actionConflict")}
                 </span>

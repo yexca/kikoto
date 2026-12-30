@@ -123,6 +123,7 @@ export const libraryHans = {
   shelfMembership: "收藏架归属",
   included: "包含",
   notIncluded: "不包含",
+  allAges: "全年龄",
   value: "值",
   add: "添加",
   searchClauseKinds: {

@@ -23,6 +23,11 @@
 - On a computer, a search returns to the top of the page, with the search field
   and the first results on screen. The field went behind the header while you
   were typing.
+- Search finds a name whichever way its Chinese characters are written.
+  Simplified Chinese, Traditional Chinese, and Japanese forms find one another
+  in Library, Listed, and the Circles and Voice Actors lists. Right after the
+  update, the library is read into the new index in the background, and a
+  search can miss some works until that is done.
 
 </details>
 
@@ -88,6 +93,18 @@
   apps, the items a workflow run asks you to review, the reasons that hold a
   Fetch back, the back button of a work opened from another page, and the
   sources in the player.
+- The reasons for a file or folder conflict in a Fetch and for a failed check
+  in Availability Watch are translated too. In a run's details, the server's
+  own English text about a step is folded under **Message from the server**.
+- The sign-in page and **Set up Kikoto** have a language picker. The choice
+  stays in the browser, also for an account that has not chosen a language.
+- The age rating for all ages, and numbers and dates in work detail, follow the
+  app's language. The rating always showed in Japanese.
+- In the Android and iOS apps, the playback notification, the notification
+  categories, and the local network request follow the device's language.
+- Enter that confirms a word in a Chinese, Japanese, or Korean input method no
+  longer submits the field, as when you add a search condition or name a
+  folder.
 - The translated user guide has the passages it lacked, such as which exports
   leave out smart lists and when iOS cannot block a screenshot, and no longer
   describes pages and settings that are gone.

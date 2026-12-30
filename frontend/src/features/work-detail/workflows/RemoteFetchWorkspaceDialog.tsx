@@ -43,7 +43,7 @@ import type { RemoteFetchWorkspace } from "@/features/work-detail/workflows/useR
 import { type RemoteFetchFileDecision, type RemoteFetchPreparation, type RemoteWorkSavePlan } from "@/lib/api";
 import { naturalNameCompare } from "@/lib/naturalNameOrder";
 import { cn } from "@/lib/tailwindClassNames";
-import { hasRemoteFetchConflicts } from "@/lib/remoteFetchPlan";
+import { fetchRootConflictText, hasRemoteFetchConflicts } from "@/lib/remoteFetchPlan";
 
 type RemoteFetchDecisions = Record<string, RemoteFetchFileDecision>;
 type FetchPane = "local" | "remote" | "result";
@@ -979,7 +979,7 @@ function RemoteFetchRootConflictAlert({ plan, className }: { plan?: RemoteWorkSa
       <div className="min-w-0">
         <div className="font-medium">{t("remoteFetch.fetchFolderReview")}</div>
         {plan.fetchRoot.rootPath && <div className="mt-0.5 break-all font-mono">{plan.fetchRoot.rootPath}</div>}
-        <div className="mt-1 text-warning-foreground/80">{plan.fetchRoot.message}</div>
+        <div className="mt-1 text-warning-foreground/80">{fetchRootConflictText(plan.fetchRoot)}</div>
       </div>
     </div>
   );

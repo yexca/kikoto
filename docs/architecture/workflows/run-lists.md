@@ -185,10 +185,15 @@ it are **Retry**, **Open metadata issues**, and the settings page the reason
 points to: remote sources, the proxy for a workflow that reads the metadata
 provider, storage, Cache & Fetch, translation and transcription services, or
 Cleanup for a full disk. A button shows only to accounts that can use it. The
-steps that did not succeed follow with their errors, the others fold into one
-line, and times, trigger, and step and job counts come after them. A
+steps that did not succeed follow, the others fold into one line, and times,
+trigger, and step and job counts come after them. A
 succeeded, cancelled, or active run opens with its times and counts and lists
 every step. Every run ends with the diagnostic log.
+
+What the server recorded about a step is its own English text. It is folded
+under **Message from the server**, since the reason above says why in the
+viewer's language; without a known reason the outcome shows it open. A skipped
+or manually cancelled step shows only its status.
 
 Steps of built-in workflows have translated names, keyed by step type; a step
 of a custom definition, or of a type the client does not know, keeps the name

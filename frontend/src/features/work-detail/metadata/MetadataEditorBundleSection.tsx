@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, type WorkBundleCandidates, type WorkBundleMember } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { isEnterKey } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";
 import { MetadataFieldStatusBadge } from "./MetadataEditorFields";
 import { normalizedMetadataLinkCode } from "./metadataEditorModel";
@@ -163,7 +164,7 @@ export function MetadataEditorBundleSection({
             aria-invalid={code.trim() !== "" && !memberCode}
             onChange={(event) => setCode(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              if (!isEnterKey(event)) return;
               event.preventDefault();
               addTyped();
             }}

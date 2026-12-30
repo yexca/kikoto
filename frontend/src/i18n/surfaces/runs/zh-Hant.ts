@@ -1,6 +1,7 @@
 export const runsHant = {
   runFailure: {
     label: "結果",
+    serverMessage: "伺服器訊息",
     failed: "執行失敗。",
     partial: "沒有全部完成。",
     failedStep: "失敗的步驟：{{step}}",

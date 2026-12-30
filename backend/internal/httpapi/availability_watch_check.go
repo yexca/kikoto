@@ -52,11 +52,31 @@ func (unanswered availabilityWatchUnanswered) because(cause workflow.FailureCode
 	return &unanswered
 }
 
+// What a target's last_error can hold.
+const (
+	watchErrorSourceUnavailable = "Remote source is unavailable"
+	watchErrorCheckFailed       = "Availability check failed"
+	watchErrorIndexIncomplete   = "Source index is incomplete"
+	watchErrorTrackFailed       = "Track failed"
+	watchErrorFetchNotQueued    = "Fetch could not be queued"
+)
+
+// availabilityWatchErrorCodes names each stored error for the app to word in
+// its language. The table keeps the text, so targets recorded before the
+// codes have one too.
+var availabilityWatchErrorCodes = map[string]string{
+	watchErrorSourceUnavailable: "source_unavailable",
+	watchErrorCheckFailed:       "check_failed",
+	watchErrorIndexIncomplete:   "index_incomplete",
+	watchErrorTrackFailed:       "track_failed",
+	watchErrorFetchNotQueued:    "fetch_not_queued",
+}
+
 var (
-	availabilityWatchNoHealthySource = availabilityWatchUnanswered{failure: "no healthy remote source", message: "Remote source is unavailable"}
-	availabilityWatchSourceDown      = availabilityWatchUnanswered{failure: "a remote source is unavailable", message: "Remote source is unavailable"}
-	availabilityWatchCheckFailed     = availabilityWatchUnanswered{failure: "availability check failed", message: "Availability check failed"}
-	availabilityWatchIndexIncomplete = availabilityWatchUnanswered{failure: "source index is incomplete", message: "Source index is incomplete"}
+	availabilityWatchNoHealthySource = availabilityWatchUnanswered{failure: "no healthy remote source", message: watchErrorSourceUnavailable}
+	availabilityWatchSourceDown      = availabilityWatchUnanswered{failure: "a remote source is unavailable", message: watchErrorSourceUnavailable}
+	availabilityWatchCheckFailed     = availabilityWatchUnanswered{failure: "availability check failed", message: watchErrorCheckFailed}
+	availabilityWatchIndexIncomplete = availabilityWatchUnanswered{failure: "source index is incomplete", message: watchErrorIndexIncomplete}
 )
 
 func (s *Server) availabilityWatchScope(ctx context.Context, payload availabilityWatchJobPayload) (availabilityWatchScope, error) {

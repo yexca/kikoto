@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/localfs"
@@ -67,7 +66,7 @@ func TestLyricsEditNamesAFileThatBlocksTheLyricsFolder(t *testing.T) {
 	for _, resolution := range []string{"auto", "replace", "keep_both"} {
 		plan := fixture.plan(t, body(resolution))
 		item := plan.Items[0]
-		if plan.Summary.Conflict != 1 || item.TargetBlock != targetBlockBlockedPath || !strings.Contains(item.TargetConflictReason, "lyrics_kikoto/ja") {
+		if plan.Summary.Conflict != 1 || item.TargetBlock != targetBlockBlockedPath || item.TargetConflictCode != targetConflictBlockedPath || item.TargetBlocker != "lyrics_kikoto/ja" {
 			t.Fatalf("%s plan = %+v", resolution, plan.Items)
 		}
 	}

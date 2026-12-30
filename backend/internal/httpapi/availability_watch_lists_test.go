@@ -144,6 +144,9 @@ func (f watchListFixture) describe(t *testing.T, code string) string {
 	parts := []string{target.State}
 	if target.LastError != "" {
 		parts = append(parts, target.LastError)
+		if target.LastErrorCode == "" {
+			t.Errorf("target %s says %q without a code for the app to word", code, target.LastError)
+		}
 	}
 	if target.AvailableSourceID != nil {
 		var name string

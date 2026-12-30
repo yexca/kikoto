@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/auth/AuthProvider";
+import { UiLanguageSelect } from "@/components/UiLanguageSelect";
 import { ApiError } from "@/lib/api";
 
 function setupErrorKey(code: string) {
@@ -71,8 +72,11 @@ export function SetupPage() {
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-5 p-6">
           <div>
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-lg bg-secondary text-secondary-foreground">
-              <KeyRound className="h-5 w-5" />
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <UiLanguageSelect className="w-auto" />
             </div>
             <h1 className="text-xl font-semibold">{t("setup.title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("setup.subtitle")}</p>

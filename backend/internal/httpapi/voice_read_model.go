@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/personal"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"strconv"
 	"strings"
@@ -384,7 +385,7 @@ func scanVoiceSummaryRow(scanner voiceSummaryScanner) (voiceSummary, error) {
 }
 
 func filterVoiceSummaries(items []voiceSummary, query string, filter string, tagFilter string) []voiceSummary {
-	needle := strings.ToLower(strings.TrimSpace(query))
+	needle := searchtext.Fold(query)
 	filter = strings.ToLower(strings.TrimSpace(filter))
 	filtered := make([]voiceSummary, 0, len(items))
 	for _, item := range items {
@@ -421,23 +422,21 @@ func filterVoiceSummariesByUserState(items []voiceSummary, filter string, tagFil
 }
 
 func voiceSummaryMatchesQuery(item voiceSummary, needle string) bool {
-	if needle == "" || strings.Contains(strings.ToLower(item.DisplayName), needle) || strings.Contains(strconv.FormatInt(item.PersonID, 10), needle) {
+	if needle == "" || searchtext.Contains(item.DisplayName, needle) || strings.Contains(strconv.FormatInt(item.PersonID, 10), needle) {
 		return true
 	}
-	for _, alias := range item.Aliases {
-		if strings.Contains(strings.ToLower(alias), needle) {
-			return true
-		}
+	if anyValueContains(item.Aliases, needle) {
+		return true
 	}
 	for _, tag := range item.UserTags {
-		if strings.Contains(strings.ToLower(tag.Name), needle) {
+		if searchtext.Contains(tag.Name, needle) {
 			return true
 		}
 	}
 	if item.LatestWork == nil {
 		return false
 	}
-	return strings.Contains(strings.ToLower(item.LatestWork.PrimaryCode), needle) || strings.Contains(strings.ToLower(item.LatestWork.Title), needle)
+	return strings.Contains(strings.ToLower(item.LatestWork.PrimaryCode), needle) || searchtext.Contains(item.LatestWork.Title, needle)
 }
 
 func voiceSummaryHasTag(item voiceSummary, tagFilter string) bool {

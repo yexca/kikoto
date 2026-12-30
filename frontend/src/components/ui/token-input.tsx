@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { isImeKey } from "@/lib/keyboard";
 
 import { appendTokens, splitTokenDraft, TOKEN_SEPARATORS } from "@/lib/tokenDraft";
 import { cn } from "@/lib/tailwindClassNames";
@@ -118,7 +119,7 @@ export function TokenInput({
   const invalid = isValid ? values.some((value) => !isValid(value)) : false;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "Enter") {
       if (commitDraft()) event.preventDefault();
       return;

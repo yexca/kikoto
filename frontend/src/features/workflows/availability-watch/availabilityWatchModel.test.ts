@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
+import i18n from "@/i18n";
 import type { AvailabilityWatchTarget } from "@/lib/api";
 import { syntheticWorkCode } from "@/test-support/workCode";
 import {
@@ -9,6 +12,7 @@ import {
   parseWatchCodes,
   sortWatchTargets,
   watchTargetAllows,
+  watchTargetError,
   watchTargetGroup,
   watchTargetHasFiles,
   watchTargetKnownCode,
@@ -42,6 +46,30 @@ function target(index: number, patch: Partial<AvailabilityWatchTarget> = {}): Av
 
 const available = (index: number, patch: Partial<AvailabilityWatchTarget> = {}) =>
   target(index, { state: "ready", availableSourceId: 1, availableCode: syntheticWorkCode("RJ", index), ...patch });
+
+describe("watchTargetError", () => {
+  it("words each code of the server in the UI language, and keeps the server's text without one", async () => {
+    const source = readFileSync(
+      new URL("../../../../../backend/internal/httpapi/availability_watch_check.go", import.meta.url),
+      "utf8",
+    );
+    const table = source.match(/availabilityWatchErrorCodes = map\[string\]string\{([\s\S]*?)\n\}/u)?.[1] ?? "";
+    const codes = [...table.matchAll(/: +"([a-z_]+)"/gu)].map((match) => match[1]);
+    expect(codes).toContain("source_unavailable");
+    await i18n.changeLanguage("ja");
+    try {
+      for (const lastErrorCode of codes) {
+        expect(watchTargetError({ lastError: "Example server text", lastErrorCode })).not.toBe("Example server text");
+      }
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+    expect(watchTargetError({ lastError: "Example server text" })).toBe("Example server text");
+    expect(watchTargetError({ lastError: "Example server text", lastErrorCode: "example_new_code" })).toBe(
+      "Example server text",
+    );
+  });
+});
 
 describe("watchTargetGroup", () => {
   it("places each target in one group by availability, its runs, and the library", () => {

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
 const metadataSuggestionDefaultLimit = 20
@@ -50,9 +52,9 @@ func (s *Server) suggestCircles(w http.ResponseWriter, r *http.Request) {
 			AND external.is_primary = 1
 		WHERE party.party_type = 'circle'
 			AND (
-				LOWER(party.display_name) LIKE ?
+				`+searchtext.SQLFoldFunction+`(party.display_name) LIKE ?
 				OR LOWER(COALESCE(external.external_id, '')) LIKE ?
- OR EXISTS(SELECT 1 FROM party_alias WHERE party_id=party.id AND LOWER(alias) LIKE ?)
+				OR EXISTS(SELECT 1 FROM party_alias WHERE party_id=party.id AND `+searchtext.SQLFoldFunction+`(alias) LIKE ?)
 			)
 		ORDER BY party.display_name ASC, party.id ASC
 		LIMIT ?
@@ -90,8 +92,8 @@ func (s *Server) suggestVoices(w http.ResponseWriter, r *http.Request) {
 		SELECT person.id, person.display_name
 		FROM person
 		LEFT JOIN person_alias AS alias ON alias.person_id = person.id
-		WHERE LOWER(person.display_name) LIKE ?
-			OR LOWER(COALESCE(alias.alias, '')) LIKE ?
+		WHERE `+searchtext.SQLFoldFunction+`(person.display_name) LIKE ?
+			OR `+searchtext.SQLFoldFunction+`(COALESCE(alias.alias, '')) LIKE ?
 		GROUP BY person.id
 		ORDER BY person.display_name ASC, person.id ASC
 		LIMIT ?
@@ -127,7 +129,7 @@ func (s *Server) suggestSeries(w http.ResponseWriter, r *http.Request) {
 	}
 	circleID := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("circleId")))
 	args := []any{q, q}
-	where := `WHERE (LOWER(series.name) LIKE ? OR LOWER(series.title_id) LIKE ?)`
+	where := `WHERE (` + searchtext.SQLFoldFunction + `(series.name) LIKE ? OR LOWER(series.title_id) LIKE ?)`
 	if circleID != "" {
 		where += ` AND EXISTS (
 			SELECT 1
@@ -184,7 +186,7 @@ func metadataSuggestionQuery(w http.ResponseWriter, r *http.Request) (string, in
 	if limit > metadataSuggestionMaxLimit {
 		limit = metadataSuggestionMaxLimit
 	}
-	return "%" + strings.ToLower(raw) + "%", limit, true
+	return "%" + searchtext.Fold(raw) + "%", limit, true
 }
 
 func writeSuggestionResponse[T any](w http.ResponseWriter, items []T, limit int) {

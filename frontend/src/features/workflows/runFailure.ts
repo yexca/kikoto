@@ -118,16 +118,23 @@ export function runStepName(
   });
 }
 
+/** The server's own text about a step; empty where the step's status already says it. */
+export function stepServerMessage(node: Pick<WorkflowNodeRun, "status" | "errorMessage">): string {
+  if (node.status === "skipped") return "";
+  return node.status === "cancelled" && node.errorMessage === "cancelled manually" ? "" : node.errorMessage;
+}
+
 /**
  * The steps that did not succeed, in order, apart from the rest. A run that
  * stops records its error on the step it stopped at and on every step it did
  * not reach, so a step that repeats an earlier one's error is not a failure of
- * its own.
+ * its own, and neither is a skipped one.
  */
 export function splitFailedSteps(nodeRuns: WorkflowNodeRun[]) {
   const ordered = [...nodeRuns].sort((left, right) => left.position - right.position || left.id - right.id);
   const errors = new Set<string>();
   const failed = ordered.filter((node) => {
+    if (node.status === "skipped") return false;
     if (!endedWithFailure(node) && !node.errorMessage) return false;
     if (node.errorMessage && errors.has(node.errorMessage)) return false;
     errors.add(node.errorMessage);

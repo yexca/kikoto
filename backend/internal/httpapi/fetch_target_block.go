@@ -41,25 +41,21 @@ func markBlockedPath(item *remoteWorkSavePlanItem, rootAbsolute, relative string
 	if !blocked {
 		return false
 	}
-	item.TargetConflict = true
-	item.Action, item.Status = "conflict", "target_conflict"
+	markTargetConflict(item, targetConflictBlockedPath, "a file named "+blocker+" is where a folder of this path belongs")
 	item.TargetBlock = targetBlockBlockedPath
 	item.TargetBlocker = blocker
-	item.TargetConflictReason = "a file named " + blocker + " is where a folder of this path belongs"
 	return true
 }
 
 // markNotFileTarget marks an item as a conflict with the folder, link, or
 // special file already at its target.
 func markNotFileTarget(item *remoteWorkSavePlanItem, info os.FileInfo) {
-	item.TargetConflict = true
-	item.Action, item.Status = "conflict", "target_conflict"
-	item.TargetBlock = targetBlockNotFile
 	if info.IsDir() && !unsafeFetchStagingEntry(info) {
-		item.TargetConflictReason = "a folder is already at this path"
+		markTargetConflict(item, targetConflictFolder, "a folder is already at this path")
 	} else {
-		item.TargetConflictReason = "a link or special file is already at this path"
+		markTargetConflict(item, targetConflictNotFile, "a link or special file is already at this path")
 	}
+	item.TargetBlock = targetBlockNotFile
 }
 
 // blockedTargetDecision drops a resolution the item's block makes impossible,

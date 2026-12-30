@@ -185,6 +185,19 @@ func TestSearchFoldsWidthCaseAndKana(t *testing.T) {
 	}
 }
 
+func TestSearchMatchesHanFormsAcrossScripts(t *testing.T) {
+	db := openSearchTestDB(t)
+	japanese := insertSearchWork(t, db, 4, "櫻の聲")
+	insertSearchWork(t, db, 5, "Other Work")
+	personID := execSearchFixture(t, db, `INSERT INTO person (display_name) VALUES ('例澤愛')`)
+	execSearchFixture(t, db, `INSERT INTO work_credit (work_id, person_id, role) VALUES (?, ?, 'voice_actor')`, japanese, personID)
+	store := NewStore(db)
+	for _, query := range []string{"櫻の聲", "桜の声", "樱の声", "例澤愛", "例沢愛", "例泽爱", "va:例泽爱", "va:沢愛", "爱"} {
+		assertSearchCodes(t, store, 0, query, 4)
+	}
+	assertSearchCodes(t, store, 0, "-va:例泽爱", 5)
+}
+
 func TestSearchIndexFollowsMetadataChangesAcrossEditionFamily(t *testing.T) {
 	db := openSearchTestDB(t)
 	canonical := insertSearchWork(t, db, 6, "Canonical Example")

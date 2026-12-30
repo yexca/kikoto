@@ -173,9 +173,9 @@ func (s *Server) recordAvailabilityWatchRun(ctx context.Context, targetID int64,
 // whose record states the failure, and shows the reason on the target.
 func (s *Server) recordAvailabilityWatchActionFailure(ctx context.Context, targetID int64, action string, bulkRunID int64) {
 	column := availabilityWatchRunColumn(action)
-	message := "Fetch could not be queued"
+	message := watchErrorFetchNotQueued
 	if action == "track" {
-		message = "Track failed"
+		message = watchErrorTrackFailed
 	}
 	s.execBestEffort(ctx, "record availability watch action failure", `
 		UPDATE availability_watch_target

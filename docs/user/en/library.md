@@ -11,9 +11,11 @@ The Library is the main browsing surface for works.
   voice credits, and staff credits before hydrating the current page. Provider-declared edition
   codes remain searchable without creating extra works or scanning raw metadata
   snapshots during a Library request.
-- Matches search text literally and ignores width, letter case, and kana
-  script: `100%` and `a_b` are not wildcards, full-width `ＡＢＣ` finds `abc`, and
-  katakana finds the same word written in hiragana. Prefix a term with a
+- Matches search text literally and ignores width, letter case, kana script,
+  and the form of a Chinese character: `100%` and `a_b` are not wildcards,
+  full-width `ＡＢＣ` finds `abc`, katakana finds the same word written in
+  hiragana, and Simplified Chinese `声优`, Traditional Chinese `聲優`, and
+  Japanese `声優` find one another. Prefix a term with a
   clause such as `tag: 癒し`, `circle:`, `va:`, or `mytag:` to search one field.
   `staff:` searches every staff credit from DLsite, and `author:`,
   `scenario:`, and `illust:` search one staff role; `creator:` searches voice

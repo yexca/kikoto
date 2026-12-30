@@ -120,6 +120,7 @@ export const libraryEnglish = {
   shelfMembership: "Shelf membership",
   included: "Included",
   notIncluded: "Not included",
+  allAges: "All ages",
   value: "Value",
   add: "Add",
   searchClauseKinds: {

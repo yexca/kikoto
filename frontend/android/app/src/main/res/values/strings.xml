@@ -1,7 +1,19 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Kikoto</string>
-    <string name="title_activity_main">Kikoto</string>
-    <string name="package_name">com.yexca.kikoto</string>
-    <string name="custom_url_scheme">com.yexca.kikoto</string>
+    <string name="app_name" translatable="false">Kikoto</string>
+    <string name="title_activity_main" translatable="false">Kikoto</string>
+    <string name="package_name" translatable="false">com.yexca.kikoto</string>
+    <string name="custom_url_scheme" translatable="false">com.yexca.kikoto</string>
+    <!-- Shown by the system, so in the system's language. The app's own language is chosen in the web interface. -->
+    <string name="media_previous">Previous</string>
+    <string name="media_seek_back">Back %1$ds</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_seek_forward">Forward %1$ds</string>
+    <string name="media_next">Next</string>
+    <string name="playback_channel">Playback</string>
+    <string name="playback_channel_description">Playback controls</string>
+    <string name="downloads_channel">Offline downloads</string>
+    <string name="downloads_channel_description">Progress of offline downloads</string>
+    <string name="lyrics_overlay_close">Close lyrics</string>
 </resources>

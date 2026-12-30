@@ -1720,8 +1720,10 @@ test("a failed run opens with its reason, and a retry shows progress and reports
   await expect(outcome).toContainText("The library folder or a storage pool is offline.");
   await expect(outcome).toContainText("Failed at: Discover files · Failed 3 times in a row");
   await expect(outcome.getByRole("button", { name: "Open storage settings", exact: true })).toBeVisible();
-  // The failed step is open with its own error; the one that succeeded is folded away.
+  // The failed step is listed, with the server's own text folded under a label; the one that succeeded is folded away.
   const steps = activity.getByRole("region", { name: "Steps", exact: true });
+  await expect(steps.getByText("Example step error", { exact: true })).toBeHidden();
+  await steps.getByText("Message from the server", { exact: true }).click();
   await expect(steps.getByText("Example step error", { exact: true })).toBeVisible();
   await expect(steps.getByText("Select local library", { exact: true })).toBeHidden();
   await steps.getByText("1 other step", { exact: true }).click();
@@ -2358,6 +2360,7 @@ test("initial setup creates the first administrator with the setup token", async
 
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Set up Kikoto" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "UI language" })).toHaveValue("en");
   await page.getByLabel("Setup token").fill("wrong-token");
   await page.getByLabel("Administrator username").fill("synthetic-admin");
   await page.getByLabel("Password", { exact: true }).fill("synthetic-password");

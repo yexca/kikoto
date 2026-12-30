@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import type { AvailabilityWatchTarget } from "@/lib/api";
 import { WORD_TOKEN_SEPARATORS } from "@/lib/tokenDraft";
 import { isCustomWorkCode } from "@/lib/workCode";
@@ -54,6 +55,12 @@ function targetRun(target: AvailabilityWatchTarget, kind: WatchRunKind): WatchTa
 }
 
 const activeRun = (run: WatchTargetRun | null) => run?.state === "queued" || run?.state === "running";
+
+/** Why the target's last check, Track, or Fetch failed, in the UI language; empty when it did not. */
+export function watchTargetError(target: Pick<AvailabilityWatchTarget, "lastError" | "lastErrorCode">): string {
+  if (!target.lastErrorCode) return target.lastError;
+  return i18n.t(`workflowPage.watchView.errors.${target.lastErrorCode}`, { defaultValue: target.lastError });
+}
 
 /**
  * The run a card reports: a Track or Fetch in progress first, then the Fetch,

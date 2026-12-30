@@ -4,6 +4,7 @@ import { ExternalLink, Gift, Undo2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { WorkPurchaseBonus } from "@/lib/api";
+import { isEnterKey } from "@/lib/keyboard";
 import { MetadataFieldStatusBadge } from "./MetadataEditorFields";
 import { normalizedMetadataLinkCode } from "./metadataEditorModel";
 
@@ -115,7 +116,7 @@ export function MetadataEditorPurchaseBonusSection({
             aria-invalid={code.trim() !== "" && !parentCode}
             onChange={(event) => setCode(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              if (!isEnterKey(event)) return;
               event.preventDefault();
               stageLink();
             }}

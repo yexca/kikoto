@@ -10,6 +10,7 @@ import { openMetadataIssues } from "@/lib/metadataMaintenance";
 import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowPath } from "@/lib/workflowLinks";
 
+import { RunServerMessage } from "./RunOverview";
 import {
   canRetryRun,
   failureSettings,
@@ -34,7 +35,7 @@ const settingsLabels: Record<FailureSettings, string> = {
 /**
  * The outcome of a run that failed or did not finish everything: why, at which
  * step, what to do about it, and the actions that do it. Without a known
- * reason the step's own error text stands in for it.
+ * reason the server's own text about the step stands in for it.
  */
 export function RunConclusion({
   run,
@@ -99,11 +100,7 @@ export function RunConclusion({
           {reason || t(failed ? "runFailure.failed" : "runFailure.partial")}
         </p>
         {facts.length > 0 && <p className="break-words text-sm">{facts.join(" · ")}</p>}
-        {stepError && (
-          <p className="app-scrollbar max-h-40 overflow-y-auto whitespace-pre-line break-words text-sm [overflow-wrap:anywhere]">
-            {stepError}
-          </p>
-        )}
+        <RunServerMessage text={stepError} open />
         {reason && <p className="text-sm text-muted-foreground">{runFailureAdvice(run, t)}</p>}
       </div>
       {startedRunId !== null && (

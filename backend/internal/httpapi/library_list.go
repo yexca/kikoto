@@ -8,6 +8,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/demopresentation"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/personal"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
 func (s *Server) scanLibraryWorkRows(ctx context.Context, userID int64, rows []library.RawWork, canonicalFiltered bool, includeRecommendation ...bool) ([]libraryWorkSummary, error) {
@@ -245,9 +246,9 @@ func parseListSearchClauses(query string) []listSearchClause {
 	return library.ParseSearchClauses(query)
 }
 
-func stringSliceContainsSubstringFold(values []string, needle string) bool {
+func anyValueContains(values []string, needle string) bool {
 	for _, value := range values {
-		if strings.Contains(strings.ToLower(value), needle) {
+		if searchtext.Contains(value, needle) {
 			return true
 		}
 	}

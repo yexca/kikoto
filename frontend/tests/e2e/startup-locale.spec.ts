@@ -51,6 +51,31 @@ test.describe("with a Chinese browser", () => {
   });
 });
 
+test("a language chosen on the sign-in page stays for an account that has none", async ({ page }) => {
+  await mockApplication(page);
+  const account = authenticatedStateFixture(currentUserFixture({ uiLocale: "auto" }));
+  let signedIn = false;
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: signedIn ? account : anonymousAuthState }));
+  await page.route("**/api/auth/login", (route) => {
+    signedIn = true;
+    return route.fulfill({ json: account });
+  });
+  await page.route("**/api/runtime-settings", (route) =>
+    route.fulfill({ json: runtimeSettingsFixture({ mode: "production", anonymousAccessEnabled: false }) }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "UI language" }).selectOption({ label: "日本語" });
+  await expect(page.getByRole("heading", { name: "Kikoto にログイン" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Kikoto にログイン" })).toBeVisible();
+
+  await page.getByLabel("ユーザー名").fill("synthetic-user");
+  await page.getByLabel("パスワード").fill("synthetic-password");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Kikoto にログイン" })).toBeHidden();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+});
+
 test("the account's saved language arrives without interrupting playback", async ({ page }) => {
   await mockApplication(page, undefined, false, 1, 0, [], undefined, { authenticated: true });
   const account = currentUserFixture({ devMode: true, uiLocale: "ja" });

@@ -124,6 +124,7 @@ const libraryHant = {
   shelfMembership: "收藏架歸屬",
   included: "包含",
   notIncluded: "不包含",
+  allAges: "全年齡",
   value: "值",
   add: "新增",
   searchClauseKinds: {

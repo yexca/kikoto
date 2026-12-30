@@ -1324,6 +1324,7 @@ export async function mockRemoteSource(
               targetExists: unresolvedConflict,
               targetConflict: unresolvedConflict,
               targetConflictReason: unresolvedConflict ? "target exists with a different size" : "",
+              targetConflictCode: unresolvedConflict ? "different_size" : undefined,
               targetSizeBytes: unresolvedConflict ? 8 : null,
             },
           ],

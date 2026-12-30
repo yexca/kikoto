@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Input } from "@/components/ui/input";
 import type { FavoriteList } from "@/lib/api";
+import { isImeKey } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { FavoriteListIconGlyph } from "./FavoriteListIconGlyph";
@@ -123,7 +124,7 @@ export function FavoriteListPicker({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Enter confirms an IME candidate before it ever means "choose this list".
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (rows.length === 0) return;

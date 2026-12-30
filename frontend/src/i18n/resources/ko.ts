@@ -123,6 +123,7 @@ const libraryKorean = {
   shelfMembership: "선반 포함 여부",
   included: "포함",
   notIncluded: "포함하지 않음",
+  allAges: "전체 연령",
   value: "값",
   add: "추가",
   searchClauseKinds: {

@@ -1579,6 +1579,13 @@ export const surfaceJapanese = {
     removeFromWatchAria: "{{workCode}} を監視から削除",
     watchPool: "監視プール",
     watchView: {
+      errors: {
+        source_unavailable: "リモートソースを利用できません。",
+        check_failed: "確認に失敗しました。",
+        index_incomplete: "ソースのファイル索引がまだ完成していません。",
+        track_failed: "追跡に失敗しました。",
+        fetch_not_queued: "取得をキューに追加できませんでした。",
+      },
       actions: "監視の操作",
       actionsButton: "操作",
       checkPool: "今すぐ確認",
@@ -2856,12 +2863,6 @@ export const surfaceJapanese = {
     textMore_other: "{{total}} 項目に対して {{count}} 行です。最後の項目より後の行は無視されます。",
   },
   folderEdit: {
-    targetBlock: {
-      not_a_file:
-        "このパスにはすでにフォルダーかリンクがあり、置き換えることはできません。そのまま残すか、両方残すか、追加するファイルの名前を変えてください。",
-      blocked_path:
-        "{{path}} はファイルですが、このパスではフォルダーが必要です。そのまま残すか、追加するファイルを別のパスに名前変更してください。",
-    },
     pane: { sources: "ソース", select: "選択", result: "最終フォルダー" },
     local: "ローカル",
     remote: "リモート",
@@ -3211,6 +3212,35 @@ export const surfaceJapanese = {
     previewScheduled: "プレビューを予約済み",
     previewRequired: "プレビューが必要",
     fetchFolderReview: "取得先フォルダーの確認が必要です",
+    targetConflict: {
+      duplicate_target: "{{other}} が同じパスを使います。どちらかの名前を変えるか、除外してください。",
+      folder:
+        "このパスにはすでにフォルダーがあり、置き換えることはできません。そのまま残すか、両方残すか、追加するファイルの名前を変えてください。",
+      not_a_file:
+        "このパスにはすでにフォルダーかリンクがあり、置き換えることはできません。そのまま残すか、両方残すか、追加するファイルの名前を変えてください。",
+      blocked_path:
+        "{{path}} はファイルですが、このパスではフォルダーが必要です。そのまま残すか、追加するファイルを別のパスに名前変更してください。",
+      exists: "このパスにはすでにファイルがあります。",
+      different_size: "このパスには、サイズの異なるファイルがすでにあります。",
+      unknown_size: "このパスにはすでにファイルがあり、ソースがサイズを示していないため比較できません。",
+      different_file: "同じ名前で内容の異なるファイルがすでにあります。",
+      unchecked: "このパスを確認できませんでした。権限とストレージを確認してから、もう一度お試しください。",
+    },
+    rootConflict: {
+      unsafe_path: "取得先フォルダーがデータディレクトリ内の安全なパスではありません。別の取得先を選んでください。",
+      linked_path:
+        "取得先フォルダーのパスにリンクが含まれているか、フォルダーの位置にファイルがあります。別の取得先を選んでください。",
+      not_a_folder: "取得先フォルダーのパスに、フォルダー以外のものがすでにあります。別の取得先を選んでください。",
+      invalid_marker:
+        "取得先フォルダーの所有情報ファイルが壊れています。修復するまで、このフォルダーを使わないでください。",
+      other_source: "この取得先フォルダーは別のリモートソースのものなので、このソースでは使えません。",
+      not_managed:
+        "このフォルダーはすでに存在し、Kikoto の管理下にありません。取得の前に、移動するか名前を変えてください。",
+      contents_changed:
+        "取得の準備中に、取得先フォルダーの内容が変わりました。フォルダーを確認してから、もう一度お試しください。",
+      ownership_changed:
+        "取得の準備中に、取得先フォルダーの所有情報が変わりました。フォルダーを確認してから、もう一度お試しください。",
+    },
     planBlocked: "取得プランの確認が必要なため、取得できません。",
     destinationBlocked: "取得先の確認が必要なため、取得できません。{{details}}",
     moreConflicts: "ほか {{count}} 件",

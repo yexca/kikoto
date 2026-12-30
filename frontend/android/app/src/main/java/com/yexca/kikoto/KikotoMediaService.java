@@ -320,11 +320,11 @@ public class KikotoMediaService extends Service {
                 .setMediaSession(mediaSession == null ? null : mediaSession.getSessionToken())
                 .setShowActionsInCompactView(0, 2, 4));
 
-        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_previous, "Previous", controlIntent("previous")).build());
-        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_rew, "Back " + seekBackwardSeconds + "s", controlIntent("seekBackward")).build());
-        builder.addAction(new NotificationCompat.Action.Builder(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, playing ? "Pause" : "Play", controlIntent(playing ? "pause" : "play")).build());
-        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_ff, "Forward " + seekForwardSeconds + "s", controlIntent("seekForward")).build());
-        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_next, "Next", controlIntent("next")).build());
+        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_previous, getString(R.string.media_previous), controlIntent("previous")).build());
+        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_rew, getString(R.string.media_seek_back, seekBackwardSeconds), controlIntent("seekBackward")).build());
+        builder.addAction(new NotificationCompat.Action.Builder(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, getString(playing ? R.string.media_pause : R.string.media_play), controlIntent(playing ? "pause" : "play")).build());
+        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_ff, getString(R.string.media_seek_forward, seekForwardSeconds), controlIntent("seekForward")).build());
+        builder.addAction(new NotificationCompat.Action.Builder(android.R.drawable.ic_media_next, getString(R.string.media_next), controlIntent("next")).build());
         return builder.build();
     }
 
@@ -401,8 +401,8 @@ public class KikotoMediaService extends Service {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Kikoto playback", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Playback controls for Kikoto");
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(getString(R.string.playback_channel_description));
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) manager.createNotificationChannel(channel);
     }

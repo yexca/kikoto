@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="media_previous">上一個</string>
+    <string name="media_seek_back">倒轉 %1$d 秒</string>
+    <string name="media_play">播放</string>
+    <string name="media_pause">暫停</string>
+    <string name="media_seek_forward">快轉 %1$d 秒</string>
+    <string name="media_next">下一個</string>
+    <string name="playback_channel">播放</string>
+    <string name="playback_channel_description">播放控制</string>
+    <string name="downloads_channel">離線下載</string>
+    <string name="downloads_channel_description">離線下載的進度</string>
+    <string name="lyrics_overlay_close">關閉歌詞</string>
+</resources>

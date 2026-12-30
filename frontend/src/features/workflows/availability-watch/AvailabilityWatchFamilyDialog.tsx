@@ -18,6 +18,7 @@ import {
   isAvailableTarget,
   watchTargetActionCode,
   watchTargetAllows,
+  watchTargetError,
   watchTargetGroup,
   watchTargetHasFiles,
   watchTargetKnownCode,
@@ -115,7 +116,7 @@ export function AvailabilityWatchFamilyDialog({
         </div>
         {target.lastError && (
           <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-            {target.lastError}
+            {watchTargetError(target)}
           </p>
         )}
 

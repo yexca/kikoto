@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { isEnterKey } from "@/lib/keyboard";
 import { addModel, ENABLED_MODEL_LIMIT, MODEL_ID_LIMIT, removeModel } from "@/lib/serviceModels";
 
 /**
@@ -96,7 +97,7 @@ export function EnabledModelsField({
           onChange={(event) => setCandidate(event.target.value)}
           onKeyDown={(event) => {
             // Enter adds the typed model instead of submitting the dialog.
-            if (event.key === "Enter") {
+            if (isEnterKey(event)) {
               event.preventDefault();
               add();
             }

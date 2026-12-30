@@ -158,9 +158,13 @@ public class KikotoOfflineDownloadWorker extends Worker {
     static void createChannel(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager == null || manager.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Kikoto downloads", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Progress of offline downloads");
+        if (manager == null) return;
+        // An existing channel takes the name again, so it follows a changed system language.
+        String name = context.getString(R.string.downloads_channel);
+        NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+        if (existing != null && name.contentEquals(existing.getName())) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(context.getString(R.string.downloads_channel_description));
         manager.createNotificationChannel(channel);
     }
 }

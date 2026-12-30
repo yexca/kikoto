@@ -247,7 +247,12 @@ export type RemoteWorkSavePlanItem = {
   localPaths: string[];
   targetExists: boolean;
   targetConflict: boolean;
+  /** The server's English reason, for a code this client does not know. */
   targetConflictReason: string;
+  /** Why the target cannot be taken; `targetConflictText` words it. Absent from a server before API level 3. */
+  targetConflictCode?: string;
+  /** The planned file that takes the same target, for a duplicate one. */
+  targetConflictWith?: string;
   /**
    * Why an existing entry blocks the target: a folder or other entry that is not
    * a file, which is never replaced, or a file where one of its folders belongs.
@@ -293,6 +298,9 @@ export type RemoteFetchRootReview = {
   rootPath: string;
   status: "not_applicable" | "ready" | "managed" | "legacy_managed" | "conflict";
   conflict: boolean;
+  /** Why the folder cannot be used; `fetchRootConflictText` words it. Absent from a server before API level 3. */
+  code?: string;
+  /** The server's English reason, for a code this client does not know. */
   message: string;
 };
 

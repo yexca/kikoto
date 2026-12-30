@@ -13,6 +13,7 @@ import {
   runFailureReason,
   runStepName,
   splitFailedSteps,
+  stepServerMessage,
 } from "./runFailure";
 
 const i18n = createInstance();
@@ -95,5 +96,14 @@ describe("run steps", () => {
     const errorMessage = "Example error";
     const steps = [1, 2, 3].map((id) => step({ id, position: id, status: "failed", errorMessage }));
     expect(splitFailedSteps(steps).failed.map((node) => node.id)).toEqual([1]);
+  });
+
+  it("neither count a skipped step nor repeat what a step's status says", () => {
+    const failed = step({ id: 1, status: "failed", errorMessage: "Example error" });
+    const skipped = step({ id: 2, position: 2, status: "skipped", errorMessage: "Example not executed" });
+    expect(splitFailedSteps([failed, skipped]).failed.map((node) => node.id)).toEqual([1]);
+    expect(stepServerMessage(failed)).toBe("Example error");
+    expect(stepServerMessage(skipped)).toBe("");
+    expect(stepServerMessage(step({ status: "cancelled", errorMessage: "cancelled manually" }))).toBe("");
   });
 });

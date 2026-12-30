@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
 import i18n, {
+  DEFAULT_UI_LOCALE,
   ensureUiLocale,
   normalizeUiLocale,
   readAnonymousUiLocale,
@@ -72,11 +73,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const syncAccountPreference = useCallback((userID: number | null, value: unknown, demoMode = false) => {
     const persistedAccountID = userID !== null && !demoMode ? userID : null;
     setAccountID(persistedAccountID);
-    if (persistedAccountID !== null) {
-      setPreferenceState(normalizeUiLocale(value));
-      return;
-    }
-    setPreferenceState(readAnonymousUiLocale());
+    const chosen = persistedAccountID === null ? DEFAULT_UI_LOCALE : normalizeUiLocale(value);
+    // An account that never chose a language, as a new one, keeps the one chosen before it signed in.
+    setPreferenceState(chosen === DEFAULT_UI_LOCALE ? readAnonymousUiLocale() : chosen);
   }, []);
 
   const context = useMemo<LocaleContextValue>(

@@ -1423,6 +1423,13 @@ export const surfaceEnglish = {
     removeFromWatchAria: "Remove {{workCode}} from watch",
     watchPool: "Watch pool",
     watchView: {
+      errors: {
+        source_unavailable: "The remote source is unavailable.",
+        check_failed: "The check failed.",
+        index_incomplete: "The source's file index is not complete yet.",
+        track_failed: "Track failed.",
+        fetch_not_queued: "Fetch could not be queued.",
+      },
       actions: "Watch actions",
       actionsButton: "Actions",
       checkPool: "Check now",
@@ -2872,12 +2879,6 @@ export const surfaceEnglish = {
     textMore_other: "{{count}} lines for {{total}} entries: the lines after the last entry are ignored.",
   },
   folderEdit: {
-    targetBlock: {
-      not_a_file:
-        "A folder or link is already at this path, and it is never replaced. Keep it, keep both, or rename the incoming file.",
-      blocked_path:
-        "{{path}} is a file where a folder of this path belongs. Keep it, or rename the incoming file to another path.",
-    },
     pane: { sources: "Sources", select: "Select", result: "Final folder" },
     local: "Local",
     remote: "Remote",
@@ -3224,6 +3225,34 @@ export const surfaceEnglish = {
     previewScheduled: "Preview scheduled",
     previewRequired: "Preview required",
     fetchFolderReview: "Fetch folder requires review",
+    targetConflict: {
+      duplicate_target: "{{other}} takes the same path. Rename one of them, or leave one out.",
+      folder:
+        "A folder is already at this path, and it is never replaced. Keep it, keep both, or rename the incoming file.",
+      not_a_file:
+        "A folder or link is already at this path, and it is never replaced. Keep it, keep both, or rename the incoming file.",
+      blocked_path:
+        "{{path}} is a file where a folder of this path belongs. Keep it, or rename the incoming file to another path.",
+      exists: "A file is already at this path.",
+      different_size: "A file of a different size is already at this path.",
+      unknown_size: "A file is already at this path, and the source gives no size to compare it with.",
+      different_file: "A different file with this name is already there.",
+      unchecked: "This path could not be checked. Look at its permissions and storage, then try again.",
+    },
+    rootConflict: {
+      unsafe_path: "The Fetch folder is not a safe path inside the data directory. Choose a different Fetch location.",
+      linked_path:
+        "The path of the Fetch folder contains a link, or a file where a folder belongs. Choose a different Fetch location.",
+      not_a_folder:
+        "Something other than a folder is already at the path of the Fetch folder. Choose a different Fetch location.",
+      invalid_marker: "The Fetch folder's ownership file is damaged. Do not use the folder until it is repaired.",
+      other_source: "The Fetch folder belongs to another remote source, so this source cannot use it.",
+      not_managed: "This folder already exists and Kikoto does not manage it. Move or rename it before you fetch.",
+      contents_changed:
+        "The contents of the Fetch folder changed while Fetch was being prepared. Check the folder, then try again.",
+      ownership_changed:
+        "The Fetch folder was taken over while Fetch was being prepared. Check the folder, then try again.",
+    },
     planBlocked: "Fetch is blocked because its plan requires review.",
     destinationBlocked: "Fetch is blocked because its destination requires review. {{details}}",
     moreConflicts: "+{{count}} more",

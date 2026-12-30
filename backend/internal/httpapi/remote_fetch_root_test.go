@@ -112,7 +112,7 @@ func TestRemoteFetchRootReviewBlocksNonEmptyUnclaimedDirectory(t *testing.T) {
 	if err := server.attachRemoteFetchRootReview(context.Background(), source, &plan); err != nil {
 		t.Fatal(err)
 	}
-	if !plan.FetchRoot.Conflict || plan.Summary.Conflict != 1 || !strings.Contains(plan.FetchRoot.Message, "not managed by Kikoto") {
+	if !plan.FetchRoot.Conflict || plan.Summary.Conflict != 1 || plan.FetchRoot.Code != fetchRootNotManaged {
 		t.Fatalf("plan review = %+v, summary = %+v", plan.FetchRoot, plan.Summary)
 	}
 	if _, err := os.Stat(filepath.Join(root, localfs.FetchRootMarkerName)); !os.IsNotExist(err) {
@@ -327,7 +327,7 @@ func TestLegacyRemoteFetchRootRejectsUnexplainedSibling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !review.Conflict || review.Status != "conflict" || !strings.Contains(review.Message, "not managed by Kikoto") {
+	if !review.Conflict || review.Status != "conflict" || review.Code != fetchRootNotManaged {
 		t.Fatalf("review = %+v", review)
 	}
 	if _, exists, err := readRemoteFetchRootMarker(root); err != nil || exists {

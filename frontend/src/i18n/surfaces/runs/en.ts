@@ -2,6 +2,7 @@
 export const runsEnglish = {
   runFailure: {
     label: "Outcome",
+    serverMessage: "Message from the server",
     failed: "The run failed.",
     partial: "The run did not finish everything.",
     failedStep: "Failed at: {{step}}",

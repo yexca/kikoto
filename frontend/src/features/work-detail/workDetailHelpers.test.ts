@@ -6,7 +6,7 @@ vi.hoisted(() => {
 
 import i18n, { ensureUiLocale } from "@/i18n";
 import type { MediaItem, SourcePresenceItem } from "@/lib/api";
-import { languageLabel, languageShortLabel, workHasNoSource } from "./workDetailHelpers";
+import { formatCount, formatDateTime, languageLabel, languageShortLabel, workHasNoSource } from "./workDetailHelpers";
 
 describe("work without a source", () => {
   const recorded = (type: string, availability: string) =>
@@ -25,6 +25,25 @@ describe("work without a source", () => {
     expect(recorded("tracked", "unavailable")).toBe(true);
     expect(recorded("source", "available")).toBe(false);
     expect(recorded("tracked", "available")).toBe(false);
+  });
+});
+
+describe("work detail times and counts", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  it("follow the UI language and not the browser's", async () => {
+    const time = "2026-01-02 12:00:00";
+    expect(formatDateTime(time)).toContain("Jan 2, 2026");
+    expect(formatCount(12345)).toBe("12,345");
+    await ensureUiLocale("ko");
+    await i18n.changeLanguage("ko");
+    expect(formatDateTime(time)).toContain("2026. 1. 2.");
+  });
+
+  it("keep a value that names no time", () => {
+    expect(formatDateTime("unknown")).toBe("unknown");
   });
 });
 

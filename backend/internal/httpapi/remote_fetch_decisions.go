@@ -188,18 +188,15 @@ func (s *Server) applyRemoteFetchConflictDecision(item *remoteWorkSavePlanItem, 
 	case "exclude":
 		item.Action = "exclude"
 		item.Status = "excluded"
-		item.TargetConflict = false
-		item.TargetConflictReason = ""
+		clearTargetConflict(item)
 	case "keep_local":
 		item.Action = "exclude"
 		item.Status = "kept_local"
-		item.TargetConflict = false
-		item.TargetConflictReason = ""
+		clearTargetConflict(item)
 	case "replace":
 		item.Action = ""
 		item.Status = "replace_target"
-		item.TargetConflict = false
-		item.TargetConflictReason = ""
+		clearTargetConflict(item)
 	case "keep_both":
 		if !item.TargetConflict {
 			return nil
@@ -211,8 +208,7 @@ func (s *Server) applyRemoteFetchConflictDecision(item *remoteWorkSavePlanItem, 
 		item.TargetPath = next
 		item.Action = ""
 		item.Status = "keep_both"
-		item.TargetConflict = false
-		item.TargetConflictReason = ""
+		clearTargetConflict(item)
 		seenTargets[fetchTargetKey(next)] = item.Path
 	case "rename":
 		if _, err := fetchPathRelativeToRoot(saveRoot, item.TargetPath); err != nil {
@@ -278,10 +274,7 @@ func validateResolvedFetchTargets(items []remoteWorkSavePlanItem) {
 			continue
 		}
 		if previous, exists := seen[item.TargetPath]; exists {
-			item.TargetConflict = true
-			item.TargetConflictReason = "multiple resolved files still use the same target path: " + items[previous].ItemKey
-			item.Action = "conflict"
-			item.Status = "duplicate_target"
+			markDuplicateTarget(item, "multiple resolved files still use the same target path: ", items[previous].Path)
 			continue
 		}
 		seen[item.TargetPath] = index

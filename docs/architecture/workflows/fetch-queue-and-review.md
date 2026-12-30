@@ -213,6 +213,13 @@ names as one file. Two selected files whose targets differ only that way are a
 target conflict for the user to resolve. Verification requires every planned
 file to be its own file in staging and refuses to publish otherwise.
 
+A plan names each conflict by code: `targetConflictCode` for a file, with the
+file or path in the way in `targetConflictWith` or `targetBlocker`, and
+`fetchRoot.code` for the Fetch folder. The app words the code in its language
+and shows the server's English `targetConflictReason` or `message` only for a
+code it does not know. An Availability Watch target does the same with
+`lastErrorCode` and `lastError`.
+
 A remote track title is untrusted and is normalized once into the name the file
 is listed, planned, cached, and stored under: path separators and `.` or `..`
 components are dropped, and a title with nothing left is named after its

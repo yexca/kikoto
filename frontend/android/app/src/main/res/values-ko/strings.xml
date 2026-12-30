@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="media_previous">이전</string>
+    <string name="media_seek_back">%1$d초 뒤로</string>
+    <string name="media_play">재생</string>
+    <string name="media_pause">일시정지</string>
+    <string name="media_seek_forward">%1$d초 앞으로</string>
+    <string name="media_next">다음</string>
+    <string name="playback_channel">재생</string>
+    <string name="playback_channel_description">재생 제어</string>
+    <string name="downloads_channel">오프라인 다운로드</string>
+    <string name="downloads_channel_description">오프라인 다운로드 진행 상황</string>
+    <string name="lyrics_overlay_close">가사 닫기</string>
+</resources>

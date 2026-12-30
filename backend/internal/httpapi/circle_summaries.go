@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -240,7 +241,7 @@ func (s *Server) loadCircleSummary(ctx context.Context, userID int64, partyID in
 }
 
 func filterCircleSummaries(items []circleSummary, query string, filter string) []circleSummary {
-	needle := strings.ToLower(strings.TrimSpace(query))
+	needle := searchtext.Fold(query)
 	filter = strings.ToLower(strings.TrimSpace(filter))
 	filtered := make([]circleSummary, 0, len(items))
 	for _, item := range items {
@@ -271,23 +272,23 @@ func filterCircleSummariesByUserState(items []circleSummary, filter string) []ci
 }
 
 func circleSummaryMatchesQuery(item circleSummary, needle string) bool {
-	if needle == "" || strings.Contains(strings.ToLower(item.ExternalID), needle) || strings.Contains(strings.ToLower(item.DisplayName), needle) {
+	if needle == "" || strings.Contains(strings.ToLower(item.ExternalID), needle) || searchtext.Contains(item.DisplayName, needle) {
 		return true
 	}
 	for _, alias := range item.Aliases {
-		if strings.Contains(strings.ToLower(alias), needle) {
+		if searchtext.Contains(alias, needle) {
 			return true
 		}
 	}
 	for _, tag := range item.UserTags {
-		if strings.Contains(strings.ToLower(tag.Name), needle) {
+		if searchtext.Contains(tag.Name, needle) {
 			return true
 		}
 	}
 	if item.LatestWork == nil {
 		return false
 	}
-	return strings.Contains(strings.ToLower(item.LatestWork.PrimaryCode), needle) || strings.Contains(strings.ToLower(item.LatestWork.Title), needle)
+	return strings.Contains(strings.ToLower(item.LatestWork.PrimaryCode), needle) || searchtext.Contains(item.LatestWork.Title, needle)
 }
 
 func circleSummaryMatchesFilter(item circleSummary, filter string) bool {

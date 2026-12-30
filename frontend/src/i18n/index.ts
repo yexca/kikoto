@@ -106,6 +106,12 @@ export function resolveUiLocale(preference: UiLocale, languages = preferredSyste
   return "en";
 }
 
+/** The language on screen, for code outside React that already reads its copy from `i18n`. */
+export function currentUiLocale(): ResolvedUiLocale {
+  const language = i18n.resolvedLanguage;
+  return isUiLocale(language) && language !== "auto" ? language : "en";
+}
+
 export function intlLocaleFor(locale: ResolvedUiLocale): string {
   switch (locale) {
     case "zh-Hans":

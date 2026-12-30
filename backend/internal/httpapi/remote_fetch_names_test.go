@@ -72,7 +72,7 @@ func TestRemoteFetchPlanTreatsCaseOnlyNamesAsOneTarget(t *testing.T) {
 		t.Fatalf("plan = %d items, %d conflicts; want 3 items and 1 conflict", len(plan.Items), plan.Summary.Conflict)
 	}
 	second := plan.Items[1]
-	if second.Path != "track.mp3" || second.Action != "conflict" || second.Status != "duplicate_target" || !second.TargetConflict {
+	if second.Path != "track.mp3" || second.Action != "conflict" || second.Status != "duplicate_target" || !second.TargetConflict || second.TargetConflictCode != targetConflictDuplicate || second.TargetConflictWith == "" {
 		t.Fatalf("case-only duplicate = %+v, want a duplicate-target conflict", second)
 	}
 	if _, err := server.prepareRemoteWorkSaveEnqueue(ctx, 7, code, nil, nil, "", "", nil, 0, 0, workflow.JobPriorityUserInitiated); !errors.As(err, &remoteWorkSaveConflictError{}) {

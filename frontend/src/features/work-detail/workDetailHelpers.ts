@@ -4,8 +4,8 @@ import type { TreeStats } from "@/features/work-detail/media/mediaTreeModel";
 import type { ListeningStatus, MediaItem, RemoteWorkDetail, SourcePresenceItem, WorkDetail } from "@/lib/api";
 import { openLibraryTagSearch, type LibraryTagSearchKind } from "@/lib/libraryTagSearch";
 import { isLocalOffline } from "@/lib/localAvailability";
-import { parseServerTimestamp } from "@/lib/serverTimestamp";
-import i18n from "@/i18n";
+import i18n, { currentUiLocale } from "@/i18n";
+import { formatDateTime as formatLocaleDateTime, formatNumber } from "@/i18n/format";
 import type { TFunction } from "i18next";
 
 export const emptyRemoteWorkPreview: RemoteWorkPreview = {
@@ -74,8 +74,14 @@ export function workHasNoSource(work: {
   );
 }
 
+/** A server time in the UI language, or the value itself when it names no time. */
 export function formatDateTime(value: string) {
-  return parseServerTimestamp(value)?.toLocaleString() ?? value;
+  return formatLocaleDateTime(value, currentUiLocale()) || value;
+}
+
+/** A count in the UI language. */
+export function formatCount(value: number) {
+  return formatNumber(value, currentUiLocale());
 }
 
 type DetailLanguage = {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/agerating"
 	"github.com/yexca/kikoto/backend/internal/codecard"
+	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
 type remoteSourceQueryPlan struct {
@@ -156,13 +157,13 @@ func remoteWorkSummaryMatchesClauses(work remoteWorkSummary, clauses []listSearc
 }
 
 func remoteWorkSummaryMatchesClause(work remoteWorkSummary, clause listSearchClause) bool {
-	needle := strings.ToLower(strings.TrimSpace(clause.Value))
+	needle := searchtext.Fold(clause.Value)
 	if needle == "" {
 		return true
 	}
 	switch clause.Kind {
 	case "age":
-		return agerating.Matches(work.AgeRating, needle)
+		return agerating.Matches(work.AgeRating, clause.Value)
 	case "code", "circle":
 		return remoteWorkSummaryMatchesTextClause(work, clause.Kind, needle)
 	case "exclude_circle":
@@ -186,11 +187,11 @@ func remoteWorkSummaryMatchesClause(work remoteWorkSummary, clause listSearchCla
 func remoteWorkSummaryMatchesTextClause(work remoteWorkSummary, kind, needle string) bool {
 	switch kind {
 	case "code":
-		return stringSliceContainsSubstringFold(remoteWorkSummaryCodes(work), needle)
+		return anyValueContains(remoteWorkSummaryCodes(work), needle)
 	case "circle":
-		return strings.Contains(strings.ToLower(work.Circle), needle)
+		return searchtext.Contains(work.Circle, needle)
 	default:
-		return strings.Contains(strings.ToLower(work.AgeRating), needle)
+		return searchtext.Contains(work.AgeRating, needle)
 	}
 }
 
@@ -204,7 +205,7 @@ func remoteWorkSummaryMatchesTagClause(work remoteWorkSummary, kind, needle stri
 	default:
 		values = work.SearchUserTags
 	}
-	matched := stringSliceContainsSubstringFold(values, needle)
+	matched := anyValueContains(values, needle)
 	if kind == "exclude_tag" || kind == "exclude_voice_actor" || kind == "exclude_user_tag" {
 		return !matched
 	}
@@ -226,17 +227,17 @@ func remoteWorkSummaryMatchesNumericClause(work remoteWorkSummary, kind, needle 
 }
 
 func remoteWorkSummaryMatchesFreeText(work remoteWorkSummary, needle string) bool {
-	if stringSliceContainsSubstringFold(remoteWorkSummaryCodes(work), needle) {
+	if anyValueContains(remoteWorkSummaryCodes(work), needle) {
 		return true
 	}
 	for _, edition := range work.Editions {
-		if strings.Contains(strings.ToLower(edition.Title), needle) {
+		if searchtext.Contains(edition.Title, needle) {
 			return true
 		}
 	}
-	return stringSliceContainsSubstringFold([]string{work.Title, work.Circle, work.ReleaseDate, work.AgeRating}, needle) ||
-		stringSliceContainsSubstringFold(work.Tags, needle) || stringSliceContainsSubstringFold(work.VoiceActors, needle) ||
-		stringSliceContainsSubstringFold(work.SearchUserTags, needle)
+	return anyValueContains([]string{work.Title, work.Circle, work.ReleaseDate, work.AgeRating}, needle) ||
+		anyValueContains(work.Tags, needle) || anyValueContains(work.VoiceActors, needle) ||
+		anyValueContains(work.SearchUserTags, needle)
 }
 
 // remoteWorkSummaryCodes are the codes and ids a card answers to: its family

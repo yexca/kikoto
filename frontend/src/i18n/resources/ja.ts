@@ -123,6 +123,7 @@ const libraryJapanese = {
   shelfMembership: "棚への登録",
   included: "含む",
   notIncluded: "含まない",
+  allAges: "全年齢",
   value: "値",
   add: "追加",
   searchClauseKinds: {

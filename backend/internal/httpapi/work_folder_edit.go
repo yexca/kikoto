@@ -737,15 +737,11 @@ func (s *Server) resolveWorkFolderEditItem(item *remoteWorkSavePlanItem, decisio
 			if item.SizeBytes != nil && size == *item.SizeBytes {
 				item.Action, item.Status = "skip", "local_exists"
 			} else {
-				item.TargetConflict = true
-				item.TargetConflictReason = "target exists with a different size"
-				item.Action, item.Status = "conflict", "target_conflict"
+				markTargetConflict(item, targetConflictDifferentSize, "target exists with a different size")
 			}
 		}
 	case !errors.Is(statErr, os.ErrNotExist):
-		item.TargetConflict = true
-		item.TargetConflictReason = "target could not be checked"
-		item.Action, item.Status = "conflict", "target_conflict"
+		markTargetConflict(item, targetConflictUnchecked, "target could not be checked")
 	}
 	applyRemoteFetchTargetState(item, seenTargets, "multiple selected files resolve to the same target path: ")
 	if err := s.applyRemoteFetchConflictDecision(item, blockedTargetDecision(*item, decision), targetRoot, seenTargets); err != nil {

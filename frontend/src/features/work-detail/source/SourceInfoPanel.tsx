@@ -5,7 +5,7 @@ import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
 import { sourceTabStatusClass } from "@/features/work-detail/source/sourceContextModel";
 import type { WorkListings } from "@/features/work-detail/source/useWorkListings";
 import { WorkListingsRow } from "@/features/work-detail/source/WorkListingsRow";
-import type { ActiveSourceInfoModel } from "@/features/work-detail/workDetailHelpers";
+import { type ActiveSourceInfoModel, formatCount, formatDateTime } from "@/features/work-detail/workDetailHelpers";
 import i18n from "@/i18n";
 
 /** The shown source's facts and actions, then the DLTree sources that list the work and its metadata time. */
@@ -34,7 +34,7 @@ export function SourceInfoPanel({
         <div className="flex items-center gap-2 px-4 py-3 text-2xs text-muted-foreground">
           <Clock3 className="h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 truncate tabular-nums">
-            {i18n.t("libraryDetail.metadataUpdatedAt", { time: dlsiteFetchedAt })}
+            {i18n.t("libraryDetail.metadataUpdatedAt", { time: formatDateTime(dlsiteFetchedAt) })}
           </span>
         </div>
       )}
@@ -76,11 +76,11 @@ function ActiveSourceInfo({ info }: { info: ActiveSourceInfoModel }) {
       <dl className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-2xs leading-4">
         <SourceInfoMetric
           label={i18n.t("libraryDetail.playable")}
-          value={countPending ? "..." : playable.toLocaleString()}
+          value={countPending ? "..." : formatCount(playable)}
         />
         <SourceInfoMetric
           label={i18n.t("libraryDetail.filesLabel")}
-          value={countPending ? "..." : files.toLocaleString()}
+          value={countPending ? "..." : formatCount(files)}
         />
         <SourceInfoMetric
           label={i18n.t("libraryDetail.size")}

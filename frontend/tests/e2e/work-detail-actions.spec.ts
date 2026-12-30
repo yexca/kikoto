@@ -224,7 +224,7 @@ test("a custom work edits its metadata and age rating without provider refreshes
   await dialog.getByRole("tab", { name: /^Age rating/ }).click();
   const rating = dialog.getByRole("radiogroup", { name: "Age rating", exact: true });
   await expect(dialog).toContainText("The provider gives no rating.");
-  await rating.getByRole("radio", { name: "全年齢", exact: true }).click();
+  await rating.getByRole("radio", { name: "All ages", exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => overrides).toEqual([{ ageRating: "general" }]);
   expect(control.postRequests).toBe(0);

@@ -1,6 +1,7 @@
 export const runsKorean = {
   runFailure: {
     label: "결과",
+    serverMessage: "서버 메시지",
     failed: "실행에 실패했습니다.",
     partial: "일부가 완료되지 않았습니다.",
     failedStep: "실패한 단계: {{step}}",

@@ -159,7 +159,7 @@ final class KikotoLyricsOverlay {
         close.setTextColor(Color.argb(200, 255, 255, 255));
         close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         close.setGravity(Gravity.CENTER);
-        close.setContentDescription("Close lyrics");
+        close.setContentDescription(context.getString(R.string.lyrics_overlay_close));
         FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.END | Gravity.TOP);
         root.addView(close, closeParams);
         close.setOnClickListener(view -> {

@@ -21,6 +21,7 @@ import {
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { api, type UserTagScope, type UserTagSuggestion } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { isImeKey } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";
 import { USER_TAGS_CHANGED_EVENT, type UserTagsChangedDetail } from "@/lib/userTagEvents";
 
@@ -338,7 +339,7 @@ function UserTagEditor({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Enter confirms an IME candidate before it ever means "choose this tag".
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (options.length === 0) return;

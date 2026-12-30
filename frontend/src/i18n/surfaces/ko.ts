@@ -1572,6 +1572,13 @@ export const surfaceKorean = {
     removeFromWatchAria: "모니터링에서 {{workCode}} 제거",
     watchPool: "모니터링 풀",
     watchView: {
+      errors: {
+        source_unavailable: "원격 소스를 사용할 수 없습니다.",
+        check_failed: "확인하지 못했습니다.",
+        index_incomplete: "소스의 파일 색인이 아직 완성되지 않았습니다.",
+        track_failed: "추적하지 못했습니다.",
+        fetch_not_queued: "가져오기를 대기열에 추가하지 못했습니다.",
+      },
       actions: "모니터링 작업",
       actionsButton: "작업",
       checkPool: "지금 확인",
@@ -2840,12 +2847,6 @@ export const surfaceKorean = {
     textMore_other: "{{total}}개 항목에 {{count}}줄입니다. 마지막 항목 이후의 줄은 무시됩니다.",
   },
   folderEdit: {
-    targetBlock: {
-      not_a_file:
-        "이 경로에는 이미 폴더나 링크가 있어 대체할 수 없습니다. 그대로 두거나, 둘 다 유지하거나, 추가할 파일의 이름을 바꾸세요.",
-      blocked_path:
-        "{{path}}은(는) 파일이지만 이 경로에는 폴더가 있어야 합니다. 그대로 두거나, 추가할 파일을 다른 경로로 이름을 바꾸세요.",
-    },
     pane: { sources: "소스", select: "선택", result: "최종 폴더" },
     local: "로컬",
     remote: "원격",
@@ -3188,6 +3189,32 @@ export const surfaceKorean = {
     previewScheduled: "미리보기 예약됨",
     previewRequired: "미리보기 필요",
     fetchFolderReview: "대상 폴더를 검토해야 합니다",
+    targetConflict: {
+      duplicate_target: "{{other}}이(가) 같은 경로를 사용합니다. 둘 중 하나의 이름을 바꾸거나 제외하세요.",
+      folder:
+        "이 경로에는 이미 폴더가 있어 대체할 수 없습니다. 그대로 두거나, 둘 다 유지하거나, 추가할 파일의 이름을 바꾸세요.",
+      not_a_file:
+        "이 경로에는 이미 폴더나 링크가 있어 대체할 수 없습니다. 그대로 두거나, 둘 다 유지하거나, 추가할 파일의 이름을 바꾸세요.",
+      blocked_path:
+        "{{path}}은(는) 파일이지만 이 경로에는 폴더가 있어야 합니다. 그대로 두거나, 추가할 파일을 다른 경로로 이름을 바꾸세요.",
+      exists: "이 경로에 이미 파일이 있습니다.",
+      different_size: "이 경로에 크기가 다른 파일이 이미 있습니다.",
+      unknown_size: "이 경로에 이미 파일이 있으며, 소스가 크기를 알려 주지 않아 비교할 수 없습니다.",
+      different_file: "같은 이름의 다른 파일이 이미 있습니다.",
+      unchecked: "이 경로를 확인하지 못했습니다. 권한과 스토리지를 확인한 뒤 다시 시도하세요.",
+    },
+    rootConflict: {
+      unsafe_path: "대상 폴더가 데이터 디렉터리 안의 안전한 경로가 아닙니다. 다른 가져오기 위치를 선택하세요.",
+      linked_path:
+        "대상 폴더의 경로에 링크가 있거나 폴더가 있어야 할 곳에 파일이 있습니다. 다른 가져오기 위치를 선택하세요.",
+      not_a_folder: "대상 폴더의 경로에 폴더가 아닌 항목이 이미 있습니다. 다른 가져오기 위치를 선택하세요.",
+      invalid_marker: "대상 폴더의 소유 정보 파일이 손상되었습니다. 복구할 때까지 이 폴더를 사용하지 마세요.",
+      other_source: "이 대상 폴더는 다른 원격 소스의 것이므로 이 소스에서 사용할 수 없습니다.",
+      not_managed: "이 폴더는 이미 있으며 Kikoto가 관리하지 않습니다. 가져오기 전에 옮기거나 이름을 바꾸세요.",
+      contents_changed: "가져오기를 준비하는 동안 대상 폴더의 내용이 바뀌었습니다. 폴더를 확인한 뒤 다시 시도하세요.",
+      ownership_changed:
+        "가져오기를 준비하는 동안 대상 폴더의 소유 정보가 바뀌었습니다. 폴더를 확인한 뒤 다시 시도하세요.",
+    },
     planBlocked: "가져오기 계획을 검토해야 하므로 가져올 수 없습니다.",
     destinationBlocked: "대상 위치를 검토해야 하므로 가져올 수 없습니다. {{details}}",
     moreConflicts: "외 {{count}}개",

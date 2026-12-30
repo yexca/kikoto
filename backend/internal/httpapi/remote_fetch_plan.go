@@ -179,10 +179,7 @@ var fetchTargetFold = cases.Fold()
 func applyRemoteFetchTargetState(item *remoteWorkSavePlanItem, seenTargets map[string]string, duplicateMessage string) {
 	key := fetchTargetKey(item.TargetPath)
 	if previous, exists := seenTargets[key]; exists && !item.TargetConflict {
-		item.TargetConflict = true
-		item.TargetConflictReason = duplicateMessage + previous
-		item.Action = "conflict"
-		item.Status = "duplicate_target"
+		markDuplicateTarget(item, duplicateMessage, previous)
 		return
 	}
 	seenTargets[key] = item.Path
@@ -200,9 +197,7 @@ func applyRemoteFetchRemoteTargetState(root string, item *remoteWorkSavePlanItem
 	if info, err := os.Stat(absolute); err == nil {
 		item.TargetExists = true
 		if info.IsDir() {
-			item.TargetConflict = true
-			item.TargetConflictReason = "target is a directory"
-			item.Action, item.Status = "conflict", "target_conflict"
+			markTargetConflict(item, targetConflictFolder, "target is a directory")
 		} else {
 			size := info.Size()
 			item.TargetSizeBytes = &size
@@ -212,22 +207,16 @@ func applyRemoteFetchRemoteTargetState(root string, item *remoteWorkSavePlanItem
 				} else {
 					// Nothing confirms the file is the remote one, so the
 					// user decides rather than the Fetch replacing it.
-					item.TargetConflict = true
-					item.TargetConflictReason = "target exists and its size cannot be confirmed"
-					item.Action, item.Status = "conflict", "target_conflict"
+					markTargetConflict(item, targetConflictUnknownSize, "target exists and its size cannot be confirmed")
 				}
 			} else if size == *item.SizeBytes {
 				item.Action, item.Status = "skip", "local_exists"
 			} else {
-				item.TargetConflict = true
-				item.TargetConflictReason = "target exists with a different size"
-				item.Action, item.Status = "conflict", "target_conflict"
+				markTargetConflict(item, targetConflictDifferentSize, "target exists with a different size")
 			}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		item.TargetConflict = true
-		item.TargetConflictReason = err.Error()
-		item.Action, item.Status = "conflict", "target_conflict"
+		markTargetConflict(item, targetConflictUnchecked, err.Error())
 	}
 	applyRemoteFetchTargetState(item, seenTargets, "multiple remote files resolve to the same target path: ")
 	return nil
@@ -302,24 +291,18 @@ func applyLocalFetchTargetState(root string, item *remoteWorkSavePlanItem, local
 	if info, err := os.Stat(absolute); err == nil {
 		item.TargetExists = true
 		if info.IsDir() {
-			item.TargetConflict = true
-			item.TargetConflictReason = "target is a directory"
-			item.Action, item.Status = "conflict", "target_conflict"
+			markTargetConflict(item, targetConflictFolder, "target is a directory")
 		} else {
 			size := info.Size()
 			item.TargetSizeBytes = &size
 			if filepath.ToSlash(localPath) == item.TargetPath {
 				item.Action, item.Status = "skip", "local_source_already_target"
 			} else {
-				item.TargetConflict = true
-				item.TargetConflictReason = "target exists"
-				item.Action, item.Status = "conflict", "target_conflict"
+				markTargetConflict(item, targetConflictExists, "target exists")
 			}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		item.TargetConflict = true
-		item.TargetConflictReason = err.Error()
-		item.Action, item.Status = "conflict", "target_conflict"
+		markTargetConflict(item, targetConflictUnchecked, err.Error())
 	}
 	applyRemoteFetchTargetState(item, seenTargets, "multiple selected files resolve to the same target path: ")
 	return nil
@@ -370,32 +353,36 @@ type remoteWorkSaveLocalFile struct {
 }
 
 type remoteWorkSavePlanItem struct {
-	ItemKey              string                    `json:"itemKey"`
-	Path                 string                    `json:"path"`
-	Kind                 string                    `json:"kind"`
-	SizeBytes            *int64                    `json:"sizeBytes"`
-	SourceKind           string                    `json:"sourceKind"`
-	Action               string                    `json:"action"`
-	Status               string                    `json:"status"`
-	SourcePath           string                    `json:"sourcePath"`
-	LocalSourcePath      string                    `json:"localSourcePath"`
-	CachePath            string                    `json:"cachePath"`
-	TargetPath           string                    `json:"targetPath"`
-	MediaItemID          int64                     `json:"mediaItemId"`
-	LocalPaths           []string                  `json:"localPaths"`
-	TargetExists         bool                      `json:"targetExists"`
-	TargetConflict       bool                      `json:"targetConflict"`
-	TargetConflictReason string                    `json:"targetConflictReason"`
-	TargetBlock          string                    `json:"targetBlock,omitempty"`
-	TargetBlocker        string                    `json:"targetBlocker,omitempty"`
-	TargetSizeBytes      *int64                    `json:"targetSizeBytes"`
-	OriginalTargetPath   string                    `json:"originalTargetPath"`
-	Resolution           string                    `json:"resolution"`
-	RemoteSourceID       int64                     `json:"remoteSourceId"`
-	RemoteSourceCode     string                    `json:"remoteSourceCode"`
-	RemoteSourceName     string                    `json:"remoteSourceName"`
-	RemotePath           string                    `json:"remotePath"`
-	SourceOptions        []remoteFetchSourceOption `json:"sourceOptions"`
+	ItemKey              string   `json:"itemKey"`
+	Path                 string   `json:"path"`
+	Kind                 string   `json:"kind"`
+	SizeBytes            *int64   `json:"sizeBytes"`
+	SourceKind           string   `json:"sourceKind"`
+	Action               string   `json:"action"`
+	Status               string   `json:"status"`
+	SourcePath           string   `json:"sourcePath"`
+	LocalSourcePath      string   `json:"localSourcePath"`
+	CachePath            string   `json:"cachePath"`
+	TargetPath           string   `json:"targetPath"`
+	MediaItemID          int64    `json:"mediaItemId"`
+	LocalPaths           []string `json:"localPaths"`
+	TargetExists         bool     `json:"targetExists"`
+	TargetConflict       bool     `json:"targetConflict"`
+	TargetConflictReason string   `json:"targetConflictReason"`
+	// TargetConflictCode says why, for the app to word in its language, and
+	// TargetConflictWith names the planned file that has the same target.
+	TargetConflictCode string                    `json:"targetConflictCode,omitempty"`
+	TargetConflictWith string                    `json:"targetConflictWith,omitempty"`
+	TargetBlock        string                    `json:"targetBlock,omitempty"`
+	TargetBlocker      string                    `json:"targetBlocker,omitempty"`
+	TargetSizeBytes    *int64                    `json:"targetSizeBytes"`
+	OriginalTargetPath string                    `json:"originalTargetPath"`
+	Resolution         string                    `json:"resolution"`
+	RemoteSourceID     int64                     `json:"remoteSourceId"`
+	RemoteSourceCode   string                    `json:"remoteSourceCode"`
+	RemoteSourceName   string                    `json:"remoteSourceName"`
+	RemotePath         string                    `json:"remotePath"`
+	SourceOptions      []remoteFetchSourceOption `json:"sourceOptions"`
 }
 
 type remoteWorkSaveSummary struct {

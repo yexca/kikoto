@@ -601,15 +601,11 @@ func (s *Server) resolveLyricsEditItem(item *lyricsEditItem, decision remoteFetc
 			if lyricsEditSameContent(*item, absolute, size) {
 				base.Action, base.Status = "skip", "local_exists"
 			} else {
-				base.TargetConflict = true
-				base.TargetConflictReason = "a different file with this name is already there"
-				base.Action, base.Status = "conflict", "target_conflict"
+				markTargetConflict(base, targetConflictDifferentFile, "a different file with this name is already there")
 			}
 		}
 	case !errors.Is(statErr, os.ErrNotExist):
-		base.TargetConflict = true
-		base.TargetConflictReason = "target could not be checked"
-		base.Action, base.Status = "conflict", "target_conflict"
+		markTargetConflict(base, targetConflictUnchecked, "target could not be checked")
 	}
 	applyRemoteFetchTargetState(base, seenTargets, "two selected files would take the same place: ")
 	if err := s.applyRemoteFetchConflictDecision(base, blockedTargetDecision(*base, decision), targetRoot, seenTargets); err != nil {
@@ -618,7 +614,7 @@ func (s *Server) resolveLyricsEditItem(item *lyricsEditItem, decision remoteFetc
 	if inPlace() {
 		// The file is already where its language puts it.
 		base.Action, base.Status = "skip", "local_source_already_target"
-		base.TargetConflict, base.TargetConflictReason = false, ""
+		clearTargetConflict(base)
 		return nil
 	}
 	if replacesRemoved && base.Action == "" && base.Resolution == "auto" {

@@ -18,6 +18,7 @@ import type { AvailabilityWatchTarget } from "@/lib/api";
 
 import {
   watchTargetAllows,
+  watchTargetError,
   watchTargetGroup,
   watchTargetHasFiles,
   watchTargetOtherEdition,
@@ -132,7 +133,7 @@ export function AvailabilityWatchTargetCard({
   const offered = group === "available" || (group === "inProgress" && Boolean(target.availableSourceId));
   const detail = [
     group === "failed" || (group === "inProgress" && target.lastError)
-      ? target.lastError
+      ? watchTargetError(target)
       : offered || group === "inLibrary"
         ? sourceName
         : checkedAt

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { dismissKeyboardOnEnter } from "./keyboard";
+import { dismissKeyboardOnEnter, isEnterKey } from "./keyboard";
 
 function keyboardEvent(overrides: Record<string, unknown> = {}) {
   const blur = vi.fn();
@@ -14,6 +14,16 @@ function keyboardEvent(overrides: Record<string, unknown> = {}) {
     ...overrides,
   } as unknown as React.KeyboardEvent<HTMLInputElement>;
 }
+
+describe("isEnterKey", () => {
+  it("accepts Enter only outside an input method's candidate list", () => {
+    expect(isEnterKey(keyboardEvent())).toBe(true);
+    expect(isEnterKey(keyboardEvent({ key: "a" }))).toBe(false);
+    expect(isEnterKey(keyboardEvent({ nativeEvent: { isComposing: true } }))).toBe(false);
+    // Safari reports the Enter that picks a candidate after the composition ended.
+    expect(isEnterKey(keyboardEvent({ keyCode: 229 }))).toBe(false);
+  });
+});
 
 describe("dismissKeyboardOnEnter", () => {
   it("prevents the default and blurs an ordinary Enter key", () => {

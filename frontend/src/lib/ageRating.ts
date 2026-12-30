@@ -1,4 +1,7 @@
+import i18n from "@/i18n";
+
 export type AgeRatingPresentation = {
+  /** The name shown in the UI language; empty for a missing rating, which no surface names. */
   label: string;
   known: boolean;
   textClassName: string;
@@ -22,6 +25,8 @@ const ageRatingAliases: Record<AgeRating, readonly string[]> = {
     "全年齢",
     "全年龄",
     "全年齡",
+    "전체 연령",
+    "전체 이용가",
   ],
 };
 
@@ -56,14 +61,14 @@ export function ageRatingPresentation(value: string): AgeRatingPresentation {
       };
     case "general":
       return {
-        label: "全年齢",
+        label: i18n.t("library.allAges"),
         known: true,
         textClassName: "text-emerald-600 dark:text-emerald-300",
         badgeClassName: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
       };
     case "":
       return {
-        label: "Unknown",
+        label: "",
         known: false,
         textClassName: "text-muted-foreground",
         badgeClassName: "border-border bg-muted text-muted-foreground",

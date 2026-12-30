@@ -47,7 +47,32 @@ type remoteFetchRootReview struct {
 	RootPath string `json:"rootPath"`
 	Status   string `json:"status"`
 	Conflict bool   `json:"conflict"`
-	Message  string `json:"message"`
+	// Code says why a conflicting folder cannot be used, for the app to word
+	// in its language; Message is the English text of the same reason.
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message"`
+}
+
+const (
+	fetchRootUnsafePath       = "unsafe_path"
+	fetchRootLinkedPath       = "linked_path"
+	fetchRootNotFolder        = "not_a_folder"
+	fetchRootInvalidMarker    = "invalid_marker"
+	fetchRootOtherSource      = "other_source"
+	fetchRootNotManaged       = "not_managed"
+	fetchRootContentsChanged  = "contents_changed"
+	fetchRootOwnershipChanged = "ownership_changed"
+)
+
+var fetchRootConflictMessages = map[string]string{
+	fetchRootUnsafePath:       "The configured Fetch folder is not a safe path below the Kikoto data directory.",
+	fetchRootLinkedPath:       "The Fetch folder path contains a symbolic link, junction, reparse point, or non-directory parent. Choose a different Fetch location.",
+	fetchRootNotFolder:        "The Fetch folder path already exists but is not a regular directory. Choose a different Fetch location.",
+	fetchRootInvalidMarker:    "The Fetch folder contains an invalid Kikoto ownership marker. Do not use this directory until the marker conflict has been resolved.",
+	fetchRootOtherSource:      "The Fetch folder is claimed by a different remote source. Do not use this directory for this source.",
+	fetchRootNotManaged:       "This Fetch folder already exists and is not managed by Kikoto. Do not use it for manually managed works. Move or rename the existing directory before Fetching.",
+	fetchRootContentsChanged:  "The Fetch folder contents changed while Fetch was being prepared. Review the directory before retrying.",
+	fetchRootOwnershipChanged: "The Fetch folder ownership changed while Fetch was being prepared. Review the directory before retrying.",
 }
 
 type remoteFetchRootMarker struct {
@@ -81,14 +106,14 @@ func (s *Server) inspectManagedFetchRoot(ctx context.Context, source remoteSourc
 	review := remoteFetchRootReview{RootPath: managedRoot, Status: "ready"}
 	absRoot, err := safeDataPath(s.cfg.DataRoot, managedRoot)
 	if err != nil {
-		return remoteFetchRootConflict(managedRoot, "The configured Fetch folder is not a safe path below the Kikoto data directory."), nil
+		return remoteFetchRootConflict(managedRoot, fetchRootUnsafePath), nil
 	}
 	unsafe, err := fetchRootPathIsUnsafe(s.cfg.DataRoot, absRoot)
 	if err != nil {
 		return review, err
 	}
 	if unsafe {
-		return remoteFetchRootConflict(managedRoot, "The Fetch folder path contains a symbolic link, junction, reparse point, or non-directory parent. Choose a different Fetch location."), nil
+		return remoteFetchRootConflict(managedRoot, fetchRootLinkedPath), nil
 	}
 	info, err := os.Lstat(absRoot)
 	if errors.Is(err, os.ErrNotExist) {
@@ -98,19 +123,19 @@ func (s *Server) inspectManagedFetchRoot(ctx context.Context, source remoteSourc
 		return review, err
 	}
 	if unsafeFetchStagingEntry(info) || !info.IsDir() {
-		return remoteFetchRootConflict(managedRoot, "The Fetch folder path already exists but is not a regular directory. Choose a different Fetch location."), nil
+		return remoteFetchRootConflict(managedRoot, fetchRootNotFolder), nil
 	}
 
 	marker, markerExists, markerErr := readRemoteFetchRootMarker(absRoot)
 	if markerErr != nil {
-		return remoteFetchRootConflict(managedRoot, "The Fetch folder contains an invalid Kikoto ownership marker. Do not use this directory until the marker conflict has been resolved."), nil
+		return remoteFetchRootConflict(managedRoot, fetchRootInvalidMarker), nil
 	}
 	if markerExists {
 		if remoteFetchRootMarkerMatches(marker, source.Code) {
 			review.Status = "managed"
 			return review, nil
 		}
-		return remoteFetchRootConflict(managedRoot, "The Fetch folder is claimed by a different remote source. Do not use this directory for this source."), nil
+		return remoteFetchRootConflict(managedRoot, fetchRootOtherSource), nil
 	}
 
 	empty, err := directoryIsEmpty(absRoot)
@@ -128,7 +153,7 @@ func (s *Server) inspectManagedFetchRoot(ctx context.Context, source remoteSourc
 		review.Status = "legacy_managed"
 		return review, nil
 	}
-	return remoteFetchRootConflict(managedRoot, "This Fetch folder already exists and is not managed by Kikoto. Do not use it for manually managed works. Move or rename the existing directory before Fetching."), nil
+	return remoteFetchRootConflict(managedRoot, fetchRootNotManaged), nil
 }
 
 func (s *Server) ensureRemoteFetchRootClaim(ctx context.Context, source remoteSourceForUse, saveRoot string) (remoteFetchRootReview, error) {
@@ -145,11 +170,11 @@ func (s *Server) ensureRemoteFetchRootClaim(ctx context.Context, source remoteSo
 	}
 	marker, markerExists, markerErr := readRemoteFetchRootMarker(absRoot)
 	if markerErr != nil {
-		return remoteFetchRootConflict(review.RootPath, "The Fetch folder contains an invalid Kikoto ownership marker. Do not use this directory until the marker conflict has been resolved."), nil
+		return remoteFetchRootConflict(review.RootPath, fetchRootInvalidMarker), nil
 	}
 	if markerExists {
 		if !remoteFetchRootMarkerMatches(marker, source.Code) {
-			return remoteFetchRootConflict(review.RootPath, "The Fetch folder is claimed by a different remote source. Do not use this directory for this source."), nil
+			return remoteFetchRootConflict(review.RootPath, fetchRootOtherSource), nil
 		}
 	} else {
 		empty, emptyErr := directoryIsEmpty(absRoot)
@@ -158,14 +183,14 @@ func (s *Server) ensureRemoteFetchRootClaim(ctx context.Context, source remoteSo
 		}
 		if !empty {
 			if review.Status != "legacy_managed" {
-				return remoteFetchRootConflict(review.RootPath, "This Fetch folder already exists and is not managed by Kikoto. Do not use it for manually managed works. Move or rename the existing directory before Fetching."), nil
+				return remoteFetchRootConflict(review.RootPath, fetchRootNotManaged), nil
 			}
 			legacyManaged, legacyErr := s.legacyRemoteFetchRootIsManaged(ctx, source, absRoot)
 			if legacyErr != nil {
 				return review, legacyErr
 			}
 			if !legacyManaged {
-				return remoteFetchRootConflict(review.RootPath, "The Fetch folder contents changed while Fetch was being prepared. Review the directory before retrying."), nil
+				return remoteFetchRootConflict(review.RootPath, fetchRootContentsChanged), nil
 			}
 		}
 		if err := createRemoteFetchRootMarker(absRoot, source.Code); err != nil {
@@ -174,7 +199,7 @@ func (s *Server) ensureRemoteFetchRootClaim(ctx context.Context, source remoteSo
 			}
 			marker, markerExists, markerErr = readRemoteFetchRootMarker(absRoot)
 			if markerErr != nil || !markerExists || !remoteFetchRootMarkerMatches(marker, source.Code) {
-				return remoteFetchRootConflict(review.RootPath, "The Fetch folder ownership changed while Fetch was being prepared. Review the directory before retrying."), nil
+				return remoteFetchRootConflict(review.RootPath, fetchRootOwnershipChanged), nil
 			}
 		}
 	}
@@ -185,8 +210,8 @@ func (s *Server) ensureRemoteFetchRootClaim(ctx context.Context, source remoteSo
 	return review, nil
 }
 
-func remoteFetchRootConflict(root string, message string) remoteFetchRootReview {
-	return remoteFetchRootReview{RootPath: root, Status: "conflict", Conflict: true, Message: message}
+func remoteFetchRootConflict(root string, code string) remoteFetchRootReview {
+	return remoteFetchRootReview{RootPath: root, Status: "conflict", Conflict: true, Code: code, Message: fetchRootConflictMessages[code]}
 }
 
 func remoteFetchRootMarkerMatches(marker remoteFetchRootMarker, sourceCode string) bool {

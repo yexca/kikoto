@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Input } from "@/components/ui/input";
 import { useTokenDraftHandlers } from "@/components/ui/token-input";
+import { isImeKey } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";
 
 export type SuggestionOption = {
@@ -96,7 +97,7 @@ export function SuggestionCombobox({
       return;
     }
     if (event.key === "Enter") {
-      if (event.nativeEvent.isComposing) return;
+      if (isImeKey(event)) return;
       event.preventDefault();
       if (activeOption) select(activeOption);
       else if (value.trim()) onSubmitText?.(value);

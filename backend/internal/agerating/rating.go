@@ -6,7 +6,8 @@ import "strings"
 var groups = [][]string{
 	{"adult", "r18", "r-18", "18"},
 	{"r15", "r-15", "15"},
-	{"general", "all", "all age", "all ages", "all-age", "all-ages", "all_age", "all_ages", "全年齢", "全年龄", "全年齡"},
+	{"general", "all", "all age", "all ages", "all-age", "all-ages", "all_age", "all_ages", "全年齢", "全年龄", "全年齡",
+		"전체 연령", "전체 이용가"},
 }
 
 // Aliases returns the equivalent provider and display values for a known rating.

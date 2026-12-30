@@ -12,6 +12,7 @@ import { formatDateTime } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { api, type VoiceAlias, type VoiceAliasCandidate, type VoiceMergeReview } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { isEnterKey } from "@/lib/keyboard";
 import { cn } from "@/lib/tailwindClassNames";
 
 const aliasSuggestMinChars = 2;
@@ -154,7 +155,7 @@ export function VoiceAliasPanel({
   };
 
   const handleDraftKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (!isEnterKey(event)) return;
     event.preventDefault();
     void addAlias();
   };

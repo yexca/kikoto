@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/auth/AuthProvider";
+import { UiLanguageSelect } from "@/components/UiLanguageSelect";
 import { ApiError } from "@/lib/api";
 import { leaveStoredServer } from "@/lib/serverChange";
 import { getStoredServerURL, isNativeApp } from "@/lib/serverConfig";
@@ -45,8 +46,11 @@ export function LoginPage({ embedded = false, onSuccess }: { embedded?: boolean;
     <Card className="w-full max-w-sm">
       <CardContent className="space-y-5 p-6">
         <div>
-          <div className="mb-3 grid h-10 w-10 place-items-center rounded-lg bg-secondary text-secondary-foreground">
-            <Lock className="h-5 w-5" />
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground">
+              <Lock className="h-5 w-5" />
+            </div>
+            {!embedded && <UiLanguageSelect className="w-auto" />}
           </div>
           <h1 className="text-xl font-semibold">{t("login.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("login.subtitle")}</p>

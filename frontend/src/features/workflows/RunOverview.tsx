@@ -7,7 +7,7 @@ import { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { WorkflowNodeRun, WorkflowRun } from "@/lib/api";
 
-import { runStepName, splitFailedSteps } from "./runFailure";
+import { runStepName, splitFailedSteps, stepServerMessage } from "./runFailure";
 import {
   formatDuration,
   formatTimestamp,
@@ -148,6 +148,33 @@ export function RunFacts({ run }: { run: WorkflowRun }) {
   );
 }
 
+/**
+ * What the server recorded about a failed step: its own English text, and often one line for each failed work. It is
+ * labelled as such and folded, since the run's outcome says why in the viewer's language. `open` shows it where the
+ * outcome knows no reason.
+ */
+export function RunServerMessage({ text, open = false }: { text: string; open?: boolean }) {
+  const { t } = useTranslation();
+  if (!text) return null;
+  return (
+    <details className="group/message min-w-0" open={open}>
+      <summary className="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRight
+          className="h-3 w-3 shrink-0 transition-transform group-open/message:rotate-90"
+          aria-hidden="true"
+        />
+        {t("runFailure.serverMessage")}
+      </summary>
+      <p
+        lang="en"
+        className="app-scrollbar max-h-40 overflow-y-auto whitespace-pre-line break-words text-xs text-error-foreground [overflow-wrap:anywhere]"
+      >
+        {text}
+      </p>
+    </details>
+  );
+}
+
 function nodeDurationMs(node: WorkflowNodeRun, now: number) {
   return runDurationMs({ status: node.status, startedAt: node.startedAt, finishedAt: node.finishedAt }, now);
 }
@@ -183,7 +210,7 @@ export function RunSteps({
           node={node}
           durationMs={demoShowcase && isActiveRunStatus(node.status) ? null : nodeDurationMs(node, now)}
           last={index === nodes.length - 1}
-          errorMessage={stated.includes(node.errorMessage) ? "" : node.errorMessage}
+          errorMessage={stated.includes(node.errorMessage) ? "" : stepServerMessage(node)}
         />
       ))}
     </ol>
@@ -246,11 +273,7 @@ function RunStep({
               : labels.status(node.status)}
           </span>
         </div>
-        {errorMessage && (
-          <p className="app-scrollbar mt-0.5 max-h-40 overflow-y-auto whitespace-pre-line break-words text-xs text-error-foreground [overflow-wrap:anywhere]">
-            {errorMessage}
-          </p>
-        )}
+        <RunServerMessage text={errorMessage} />
       </div>
     </li>
   );

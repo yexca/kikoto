@@ -7,7 +7,7 @@ import { PageSizePicker } from "@/components/collection/PageSizePicker";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { dismissKeyboardOnEnter } from "@/lib/keyboard";
+import { dismissKeyboardOnEnter, isEnterKey } from "@/lib/keyboard";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -109,7 +109,7 @@ export function MaintenanceToolbar({
   }, [showSearch]);
 
   const submitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) onQueryCommit();
+    if (isEnterKey(event)) onQueryCommit();
     dismissKeyboardOnEnter(event);
   };
   const toggleSearch = () => {

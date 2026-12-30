@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
+import { isEnterKey } from "@/lib/keyboard";
 import { openLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { useMaintenanceSearch } from "./MaintenanceControls";
@@ -340,7 +341,7 @@ function FoundFolders({
                 value={search.draft}
                 onChange={(event) => search.setDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") search.commit();
+                  if (isEnterKey(event)) search.commit();
                 }}
               />
             </div>
@@ -667,7 +668,7 @@ function TypedPath({
               onSelect(null);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter") void check();
+              if (isEnterKey(event)) void check();
             }}
           />
           <Button variant="outline" disabled={checking || !value.trim()} onClick={() => void check()}>

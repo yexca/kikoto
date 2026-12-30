@@ -25,6 +25,7 @@ import type { FolderEditReveal } from "@/features/work-detail/folder-edit/folder
 import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
 import type { RemoteFetchFileDecision, RemoteFetchResolution } from "@/lib/api";
 import { naturalNameCompare } from "@/lib/naturalNameOrder";
+import { targetConflictText } from "@/lib/remoteFetchPlan";
 import { cn } from "@/lib/tailwindClassNames";
 
 /**
@@ -543,6 +544,7 @@ export function ResultRow({
     targetPath: entry.path,
   };
   const showEditor = Boolean(item && (item.targetConflict || current.resolution !== "auto"));
+  const conflictText = item ? targetConflictText(item) : "";
   const source = item
     ? item.sourceKind === "remote"
       ? t("folderEdit.fromSource", { source: `${item.remoteSourceName} · ${item.remoteCode ?? ""}` })
@@ -602,13 +604,7 @@ export function ResultRow({
               />
             </label>
           )}
-          {item.targetBlock ? (
-            <div className="text-destructive">
-              {t(`folderEdit.targetBlock.${item.targetBlock}`, { path: item.targetBlocker ?? "" })}
-            </div>
-          ) : (
-            item.targetConflictReason && <div className="text-destructive">{item.targetConflictReason}</div>
-          )}
+          {conflictText && <div className="text-destructive">{conflictText}</div>}
         </div>
       )}
     </div>
