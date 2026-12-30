@@ -1,4 +1,4 @@
-import { Filter } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -51,7 +51,7 @@ export function CollectionFilterPicker<Value extends string>({
         aria-label={buttonLabel}
         onClick={() => setOpen((current) => !current)}
       >
-        <Filter className="h-4 w-4" />
+        <ListFilter className="h-4 w-4" />
         {active && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />}
       </Button>
       <AnchoredPopover
@@ -62,7 +62,7 @@ export function CollectionFilterPicker<Value extends string>({
       >
         <div role="menu" aria-label={label}>
           <div className="flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-foreground">
-            <Filter className="h-4 w-4" />
+            <ListFilter className="h-4 w-4" />
             <span>{t("collection.filter")}</span>
           </div>
           {options.map((option) => (

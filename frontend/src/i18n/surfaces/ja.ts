@@ -3375,8 +3375,6 @@ export const surfaceJapanese = {
     allShort: "すべて",
     lists: "お気に入りリスト",
     shelfMenuLabel: "お気に入りリスト: {{list}}",
-    exitSelection: "選択を終了",
-    selectWorks: "作品を選択",
     editLists: "リストを管理",
     statusFilters: "再生ステータスのフィルター",
     status: "状態",

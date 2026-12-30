@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import {
-  WorkCollectionDisplayPicker,
   type WorkCollectionDisplayOptionsProps,
   useWorkCollectionLayout,
 } from "@/components/work-collection/WorkCollectionLayout";
@@ -41,7 +40,6 @@ import {
 import {
   FavoriteFilterMenu,
   FavoriteSearchInput,
-  FavoriteSelectionToggle,
   FavoriteSortControls,
 } from "@/features/favorites/FavoriteWorksControls";
 import { favoriteShelfKind, favoriteStatusFilterOptions } from "@/features/favorites/favoriteShelfModel";
@@ -603,6 +601,14 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
     pageSizeOptions: favoritePageSizeOptions,
     onPageSizeChange: (value) => changePageSize(value as FavoritePageSize),
   };
+  const viewMenu = (
+    <WorkCollectionViewMenu
+      phone={mobileNavigationLayout}
+      size="sm"
+      display={displayOptions}
+      selection={{ active: selectionMode, onToggle: toggleSelectionMode }}
+    />
+  );
 
   return (
     <section className="relative">
@@ -627,13 +633,7 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
               onQueryChange={changeFavoriteQuery}
               sort={sortControls}
               filter={filterMenu}
-              viewMenu={
-                <WorkCollectionViewMenu
-                  phone
-                  display={displayOptions}
-                  selection={{ active: selectionMode, onToggle: toggleSelectionMode }}
-                />
-              }
+              viewMenu={viewMenu}
               joinsHeader={!auth.demoMode}
             />
           ) : (
@@ -654,10 +654,9 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
                   className="min-w-0 flex-1 @min-[60rem]:w-64 @min-[60rem]:flex-none @min-[80rem]:w-80"
                 />
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {filterMenu}
                   {sortControls}
-                  <WorkCollectionDisplayPicker {...displayOptions} />
-                  <FavoriteSelectionToggle active={selectionMode} onToggle={toggleSelectionMode} />
+                  {filterMenu}
+                  {viewMenu}
                 </div>
               </div>
             </div>

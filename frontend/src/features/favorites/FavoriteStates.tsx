@@ -1,4 +1,4 @@
-import { FilterX, Heart, ListMusic, Pencil, Search, Zap } from "lucide-react";
+import { Heart, ListMusic, Pencil, Search, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export function EmptyFavorites({
         </p>
         {reason === "filtered" ? (
           <Button variant="outline" size="sm" onClick={onClearFilters}>
-            <FilterX className="h-4 w-4" />
+            <X className="h-4 w-4" />
             {t("favorites.clearFilters")}
           </Button>
         ) : reason === "smart" && onEditRule ? (

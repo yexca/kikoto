@@ -250,6 +250,17 @@ display setting joins the View panel instead of the toolbar. Favorites and
 the circle and voice actor works toolbars use the same sort control, so an
 order behaves the same on every collection.
 
+Every works toolbar keeps one sequence: search, the order, the filter, the
+page's own controls, and View at the end. Each function keeps one icon on all
+of them, and that icon stands for nothing else in a toolbar:
+
+| Function | Icon |
+| --- | --- |
+| View | Columns with a gear |
+| Filter | Narrowing lines, replaced by the mark's icon while a mark is set |
+| Source visibility | Eye |
+| An operation's run options | Sliders |
+
 The works of a circle or voice actor detail page have a toolbar of at most
 five controls: a circle's Works and Series tabs, the search field, the order,
 the availability filter, and one View entry. Search, order, and filter stay

@@ -256,9 +256,10 @@ Settings list. Each user list can show
 an icon chosen in its editor, which is what tells the lists apart at a glance;
 the list icon also appears in the add-to-list menus. The open shelf has a
 one-line header: its icon, its name, and the result count with the page in
-place of a top page bar; a description shows as the name's tooltip. Search and
-the Filters, sort, display, and selection buttons sit beside the header, or
-below it on a narrower page. **Hide shelves** at the start of the header row
+place of a top page bar; a description shows as the name's tooltip. Search, the
+sort button, **Filters**, and **View**, which holds the display options and
+**Select works**, sit beside the header, or below it on a narrower page.
+**Hide shelves** at the start of the header row
 hides the shelf list so the works fill the width, and **Show shelves** brings it
 back; this device remembers the choice. On phones the app header names the open
 shelf (the page name stands for All), followed by its works count and

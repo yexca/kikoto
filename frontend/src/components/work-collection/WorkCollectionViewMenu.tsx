@@ -22,11 +22,14 @@ import { cn } from "@/lib/tailwindClassNames";
  */
 export function WorkCollectionViewMenu({
   phone,
+  size = "md",
   display,
   recommendationScores = null,
   selection,
 }: {
   phone: boolean;
+  /** Matches the button to an 8 or 10 unit row; the smaller row has room for the icon alone. */
+  size?: "sm" | "md";
   display: WorkCollectionDisplayOptionsProps;
   /** Null or omitted where works carry no optional score. */
   recommendationScores?: { enabled: boolean; onToggle: () => void } | null;
@@ -38,6 +41,8 @@ export function WorkCollectionViewMenu({
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const scoresLabelId = useId();
   const title = t("library.view");
+  // A phone row has room for the icon alone, too.
+  const iconOnly = phone || size === "sm";
 
   const body = (
     <div className="flex flex-col gap-3">
@@ -84,17 +89,16 @@ export function WorkCollectionViewMenu({
       <Button
         type="button"
         variant={phone ? "quiet" : "toolbar"}
-        size={phone ? "icon-sm" : "sm"}
-        // A phone row has room for the icon alone.
-        className={phone ? "h-10 w-10" : "h-10 gap-1.5 px-3 text-sm"}
+        size={iconOnly ? "icon-sm" : "sm"}
+        className={phone ? "h-10 w-10" : iconOnly ? undefined : "h-10 gap-1.5 px-3 text-sm"}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={title}
-        title={phone ? title : undefined}
+        title={iconOnly ? title : undefined}
         onClick={() => setOpen((current) => !current)}
       >
         <Columns3Cog className="h-4 w-4" aria-hidden="true" />
-        {!phone && title}
+        {!iconOnly && title}
       </Button>
       {phone ? (
         <MobileSheet open={open} onOpenChange={setOpen} ariaLabel={title}>

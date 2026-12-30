@@ -37,6 +37,20 @@
 </details>
 
 <details>
+<summary><strong>Toolbars</strong></summary>
+
+- On a computer, Favorites has the order, the filter, and **View** in the same
+  sequence as Library and the works of a circle or voice actor. **Select works**
+  and the display options are in **View**.
+- View, filters, and source visibility each keep one icon on every page. One
+  icon stood for View in one place and for source visibility in another.
+- In Simplified and Traditional Chinese, the Circles and Voice Actors filter for
+  entries with your tags is named after tags. It read as if it were about
+  listening marks.
+
+</details>
+
+<details>
 <summary><strong>Video player</strong></summary>
 
 - Work and Record videos share one player. On a phone held upright, the

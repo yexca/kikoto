@@ -1,4 +1,4 @@
-import { ListChecks, SlidersHorizontal, X } from "lucide-react";
+import { Columns3Cog, ListChecks, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -72,7 +72,7 @@ export function CreatorWorkViewMenu({
         title={label}
         onClick={() => setOpen((current) => !current)}
       >
-        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+        <Columns3Cog className="h-4 w-4" aria-hidden="true" />
         {selection?.active && (
           <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />
         )}

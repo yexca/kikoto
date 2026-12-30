@@ -3347,8 +3347,6 @@ export const surfaceKorean = {
     allShort: "전체",
     lists: "즐겨찾기 목록",
     shelfMenuLabel: "즐겨찾기 목록: {{list}}",
-    exitSelection: "선택 종료",
-    selectWorks: "작품 선택",
     editLists: "목록 관리",
     statusFilters: "청취 상태 필터",
     status: "상태",

@@ -3416,8 +3416,6 @@ export const surfaceEnglish = {
     allShort: "All",
     lists: "Favorite lists",
     shelfMenuLabel: "Favorite list: {{list}}",
-    exitSelection: "Exit selection",
-    selectWorks: "Select works",
     editLists: "Edit lists",
     statusFilters: "Listening status filters",
     status: "Status",

@@ -1,11 +1,10 @@
-import { BookmarkCheck, Check, ChevronDown, FilterX, Layers, ListChecks, ListFilter, Search, X } from "lucide-react";
+import { BookmarkCheck, Check, ChevronDown, Layers, ListFilter, Search, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SortControl } from "@/components/collection/SortControl";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { quickMarkMeta } from "@/components/work-card/WorkCardQuickMark";
 import type { FavoriteSort, SortDirection } from "@/lib/api";
 import { dismissKeyboardOnEnter } from "@/lib/keyboard";
@@ -209,7 +208,7 @@ export function FavoriteFilterMenu({
               className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onClear}
             >
-              <FilterX className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <X className="h-4 w-4 shrink-0" aria-hidden="true" />
               {t("favorites.clearFilters")}
             </button>
           </div>
@@ -333,18 +332,5 @@ export function FavoriteSortControls({
       onDirectionChange={onDirectionChange}
       reshuffle={value === "random" ? { label: t("library.reshuffle"), onReshuffle } : undefined}
     />
-  );
-}
-
-export function FavoriteSelectionToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <IconButton
-      title={active ? t("favorites.exitSelection") : t("favorites.selectWorks")}
-      aria-pressed={active}
-      onClick={onToggle}
-    >
-      <ListChecks className={`h-4 w-4 ${active ? "text-primary" : ""}`} />
-    </IconButton>
   );
 }

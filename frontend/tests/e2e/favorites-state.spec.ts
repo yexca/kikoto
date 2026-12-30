@@ -21,6 +21,7 @@ import {
   workFixture,
   worksPageFixture,
 } from "./fixtures/api";
+import { libraryViewButton, openLibraryView } from "./fixtures/library-view";
 
 const baseWork = workFixture({
   title: "Favorite work 1",
@@ -251,7 +252,7 @@ test("@desktop bulk list changes stay pending until applied and leave untouched 
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto("/favorites");
 
-  await page.getByRole("button", { name: "Select works", exact: true }).click();
+  await (await openLibraryView(page)).getByRole("button", { name: "Select works" }).click();
   await page.getByRole("checkbox", { name: "Select all on this page", exact: true }).click();
   await page.getByRole("button", { name: "Change lists (24)", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "24 selected works" });
@@ -368,10 +369,9 @@ test("@desktop favorites puts shelves in a named list beside search and work con
   await expect(shelves.getByRole("button", { name: /^Circles/ })).toHaveCount(0);
   await expect(search).toBeVisible();
   await expect(filterButton).toHaveAccessibleName("Filters");
-  await expect(page.getByRole("button", { name: "Sort: Marked or added" })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Display options (Grid view · Columns: Auto · Items per page: 24)" }),
-  ).toBeVisible();
+  const sortButton = page.getByRole("button", { name: "Sort: Marked or added" });
+  await expect(sortButton).toBeVisible();
+  await expect(libraryViewButton(page)).toBeVisible();
   // A wide shelf puts its one-line header, search, and every work control in one row.
   const heading = page.getByRole("heading", { name: "All Favorites", level: 2 });
   await expect(page.locator("header").filter({ has: heading })).toContainText("Page 1 of 2");
@@ -382,7 +382,12 @@ test("@desktop favorites puts shelves in a named list beside search and work con
   expect(searchBox).not.toBeNull();
   expect(filterBox).not.toBeNull();
   expect(searchBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
-  expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(filterBox!.x);
+  // The order, the filter, and View follow search, as in every works toolbar.
+  const sortBox = (await sortButton.boundingBox())!;
+  const viewBox = (await libraryViewButton(page).boundingBox())!;
+  expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(sortBox.x);
+  expect(sortBox.x + sortBox.width).toBeLessThanOrEqual(filterBox!.x);
+  expect(filterBox!.x + filterBox!.width).toBeLessThanOrEqual(viewBox.x);
   const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
   expect(Math.abs(middle(filterBox!) - middle(headingBox!))).toBeLessThan(8);
   await expect(page.getByRole("button", { name: "Previous page" })).toHaveCount(1);
@@ -409,12 +414,9 @@ test("@desktop favorites puts shelves in a named list beside search and work con
   await page.keyboard.press("Escape");
   await expect(filters).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Select works", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Exit selection", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.getByRole("button", { name: "Exit selection", exact: true }).click();
+  await (await openLibraryView(page)).getByRole("button", { name: "Select works" }).click();
+  await (await openLibraryView(page)).getByRole("button", { name: "Cancel selection" }).click();
+  await expect(page.getByRole("button", { name: "Exit selection mode", exact: true })).toHaveCount(0);
 
   // The list always names its shelves and has no label toggles.
   await expect(shelves.getByRole("button", { name: /^Study/ })).toBeVisible();

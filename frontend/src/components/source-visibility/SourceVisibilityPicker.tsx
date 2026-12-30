@@ -1,4 +1,4 @@
-import { Cloud, Eye, EyeOff, GitBranchPlus, HardDrive, SlidersHorizontal, WandSparkles } from "lucide-react";
+import { Cloud, Eye, EyeOff, GitBranchPlus, HardDrive, WandSparkles } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -59,7 +59,7 @@ export function SourceVisibilityPicker({
         title={title}
         onClick={() => setOpen((current) => !current)}
       >
-        <SlidersHorizontal className="h-4 w-4" />
+        <Eye className="h-4 w-4" />
       </button>
       <AnchoredPopover
         open={open}
@@ -92,7 +92,7 @@ export function SourceVisibilityList({
   return (
     <>
       <div className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-foreground">
-        <SlidersHorizontal className="h-4 w-4" />
+        <Eye className="h-4 w-4" />
         <span>{title}</span>
       </div>
       <ul className="space-y-0.5">
