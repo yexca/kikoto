@@ -4,19 +4,20 @@ import { useTranslation } from "react-i18next";
 
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/tailwindClassNames";
 import { useCoverSourceMarks } from "./listedSources";
 import { useWorkCardEntityActions } from "./useWorkCardEntityActions";
 import { WorkCardAgeRating, WorkCardIndicators, WorkCardMetrics } from "./WorkCardIndicators";
 import { WorkCardMedia } from "./WorkCardMedia";
 import type { WorkCardShellProps, WorkCardViewModel } from "./workCardModel";
+import { WorkCardOpenArea, WorkCardTitle, workCardLink, type WorkCardLink } from "./WorkCardOpen";
 import { WorkCardTags } from "./WorkCardTags";
 
 export function WorkCardShell({
   work,
   selection,
   footer,
-  canOpen = true,
+  canOpen,
+  href,
   onOpen,
   onCircleOpen,
   onVoiceOpen,
@@ -29,6 +30,7 @@ export function WorkCardShell({
     onVoiceOpen,
     onSeriesOpen,
   });
+  const link = workCardLink({ href, selection, canOpen, onOpen });
   const content = (
     <>
       <WorkCardMedia
@@ -49,6 +51,7 @@ export function WorkCardShell({
       />
       <WorkCardBody
         work={work}
+        link={link}
         onCircleOpen={circleOpen}
         onVoiceOpen={voiceOpen}
         onSeriesOpen={seriesOpen}
@@ -63,32 +66,14 @@ export function WorkCardShell({
       data-testid="work-card"
     >
       <CardContent className="flex h-full flex-col rounded-[inherit] p-0">
-        {onOpen ? (
-          <div
-            className={cn(
-              "flex flex-1 flex-col rounded-t-[inherit] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              canOpen ? "cursor-pointer" : "cursor-default",
-            )}
-            role={canOpen ? "button" : undefined}
-            tabIndex={canOpen ? 0 : undefined}
-            onClick={canOpen ? onOpen : undefined}
-            onKeyDown={
-              canOpen
-                ? (event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onOpen();
-                    }
-                  }
-                : undefined
-            }
-          >
-            {content}
-          </div>
-        ) : (
-          <div className="flex flex-1 flex-col text-left">{content}</div>
-        )}
+        <WorkCardOpenArea
+          link={link}
+          canOpen={canOpen}
+          onOpen={onOpen}
+          className="flex flex-1 flex-col rounded-t-[inherit]"
+        >
+          {content}
+        </WorkCardOpenArea>
         {footer}
       </CardContent>
     </Card>
@@ -97,12 +82,14 @@ export function WorkCardShell({
 
 function WorkCardBody({
   work,
+  link,
   onCircleOpen,
   onVoiceOpen,
   onSeriesOpen,
   onTagOpen,
 }: {
   work: WorkCardViewModel;
+  link: WorkCardLink | null;
   onCircleOpen?: () => void;
   onVoiceOpen?: (name: string) => void;
   onSeriesOpen?: () => void;
@@ -130,21 +117,11 @@ function WorkCardBody({
           />
           <WorkCardAgeRating ageRating={work.ageRating} />
         </div>
-        <h3
-          className="line-clamp-2 min-h-10 text-[0.9375rem] font-semibold leading-5 @max-[12.5rem]/work-card:min-h-9 @max-[12.5rem]/work-card:text-sm @max-[12.5rem]/work-card:leading-[1.125rem]"
-          title={work.title}
-        >
-          {work.title}
-          {work.titleSource === "llm" && (
-            <span
-              className="ml-1 rounded border px-1 text-[10px] font-normal text-muted-foreground"
-              title={t("workTitles.llm")}
-              aria-label={t("workTitles.llm")}
-            >
-              {t("workTitles.llmBadge")}
-            </span>
-          )}
-        </h3>
+        <WorkCardTitle
+          work={work}
+          link={link}
+          className="min-h-10 text-[0.9375rem] leading-5 @max-[12.5rem]/work-card:min-h-9 @max-[12.5rem]/work-card:text-sm @max-[12.5rem]/work-card:leading-[1.125rem]"
+        />
         {work.credits !== false && (
           <WorkCardCircleLine
             work={work}

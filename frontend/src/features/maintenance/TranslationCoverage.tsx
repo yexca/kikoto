@@ -1,5 +1,5 @@
 import { Check, ImageOff, Inbox, Languages, Loader2, Pencil, Search } from "lucide-react";
-import { useEffect, useMemo, useState, type MouseEventHandler, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/components/failure/FailureNotice";
@@ -9,8 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { FloatingSelect } from "@/components/ui/floating-select";
 import { WorkCollectionPagination } from "@/components/work-collection/WorkCollectionPagination";
 import { assetURL } from "@/lib/api";
-import { NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
+import { followLinkInPlace } from "@/lib/linkNavigation";
 import { metadataTagNameLanguages } from "@/lib/metadataTagModel";
 import { interfaceLyricsLanguage } from "@/lib/translationTargets";
 import { BatchTranslationDialog } from "./BatchTranslationDialog";
@@ -152,12 +152,6 @@ export function TranslationCoverage({
   const columnCount = wide ? 8 : 3;
   const totalPages = Math.max(1, Math.ceil(result.total / pageSize));
   const paginationProps = { page, pageSize, totalItems: result.total, totalPages, onPageChange: setPage };
-  const navigateWork: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, "", event.currentTarget.getAttribute("href"));
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
-  };
   const batchLabel = t("translationCoverage.translateSelected", { count: selectedWorks.length });
 
   return (
@@ -374,14 +368,14 @@ export function TranslationCoverage({
                           </div>
                           <div className="min-w-0 flex-1">
                             <a
-                              onClick={navigateWork}
+                              onClick={followLinkInPlace}
                               href={href}
                               className="block font-mono text-xs text-muted-foreground transition-colors hover:text-primary"
                             >
                               {work.primaryCode}
                             </a>
                             <a
-                              onClick={navigateWork}
+                              onClick={followLinkInPlace}
                               href={href}
                               className="block truncate font-medium transition-colors hover:text-primary"
                               title={work.title}

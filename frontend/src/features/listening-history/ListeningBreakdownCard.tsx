@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import type { ListeningBreakdown, ListeningBreakdownEntry, ListeningBreakdownKind } from "@/lib/listeningApi";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { barPercent, sharePercent } from "./listeningHistoryModel";
-import { openLinkInPlace, type ListeningHistoryWorkLink } from "./ListeningWorkRow";
+import type { ListeningHistoryWorkLink } from "./ListeningWorkRow";
 
 /** Where a ranked tag, voice, or circle opens, composed by the app shell; null when it has no destination. */
 export type ListeningEntityLinkFactory = (
@@ -127,7 +128,7 @@ export function ListeningBreakdownCard({
                   {destination ? (
                     <a
                       href={destination.href}
-                      onClick={(event) => openLinkInPlace(event, destination)}
+                      onClick={(event) => openLinkInPlace(event, destination.open)}
                       title={t(`personal.history.breakdown.open.${kind}`, { name: entry.name })}
                       className={cn(
                         rowClassName,

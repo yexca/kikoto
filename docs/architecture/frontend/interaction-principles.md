@@ -81,6 +81,14 @@ compact icon controls, global playback) are in
   summaries use Circle / Series, DL sales, segmented rating, known available
   alternate-language state, and a compact playback-history indicator when a
   persisted cursor exists.
+- A work card opens its work through one link in its title, which covers the
+  card above the footer (`components/work-card/WorkCardOpen`). The controls in
+  that area lie above the link through the `.work-card-open` rules in
+  `styles.css` and are never nested in it, and the link shows the tooltip of
+  what it covers. A surface passes the card the address its `onOpen` opens as
+  `href`. A card in selection mode and one without an address, such as an
+  Availability Watch card that opens a dialog, is a button instead, and a card
+  that cannot open is neither.
 - The simple card is the `simple` layout of the compact work card
   (`components/work-card/CompactWorkCard`), which every surface with a card
   mode reaches. Its details, including the footer a

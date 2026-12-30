@@ -19,7 +19,7 @@ import { openCircleRoute, openCircleSeriesRoute } from "@/lib/circleNavigationSt
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
 
 import { libraryCoverSourceBadges } from "./libraryCoverSources";
-import type { LocalLibraryScope } from "./libraryRoutes";
+import { localWorkRoute, type LocalLibraryScope } from "./libraryRoutes";
 import { progressPercent, recentProgressLabel } from "./recentPlayback";
 
 export const LibraryWorkCard = memo(function LibraryWorkCard({
@@ -77,6 +77,7 @@ export const LibraryWorkCard = memo(function LibraryWorkCard({
     <Shell
       layout={layout ?? "row"}
       work={view}
+      href={localWorkRoute(work, coverSourceScope)}
       onOpen={() => onOpen(work)}
       onRecommendationOpen={() => onRecommendationOpen(work)}
       onCircleOpen={(externalId) => openCircleRoute(externalId)}

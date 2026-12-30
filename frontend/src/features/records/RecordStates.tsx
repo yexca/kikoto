@@ -1,9 +1,9 @@
 import { AlertTriangle, Clapperboard, FolderOpen, Loader2, RefreshCw, ScanLine, Settings } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { NAVIGATION_EVENT } from "@/lib/browserHistory";
+import { followLinkInPlace } from "@/lib/linkNavigation";
 
 /** One persistent state panel: loading, setup, unavailable, empty, or failed. */
 export function RecordNotice({
@@ -59,12 +59,6 @@ export function RecordLoading({ label }: { label: string }) {
  */
 export function RecordSetupNotice({ settingsPath }: { settingsPath: string | null }) {
   const { t } = useTranslation();
-  const openSettings = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!settingsPath || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, "", settingsPath);
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
-  };
   return (
     <RecordNotice
       icon={<Clapperboard className="h-4 w-4" />}
@@ -73,7 +67,7 @@ export function RecordSetupNotice({ settingsPath }: { settingsPath: string | nul
     >
       {settingsPath && (
         <Button asChild>
-          <a href={settingsPath} onClick={openSettings}>
+          <a href={settingsPath} onClick={followLinkInPlace}>
             <Settings className="h-4 w-4" />
             {t("records.openLibrarySettings")}
           </a>

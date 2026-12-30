@@ -11,7 +11,7 @@ import {
   SearchCheck,
   Trash2,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type MouseEvent, type MouseEventHandler } from "react";
+import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/components/failure/FailureNotice";
@@ -26,6 +26,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMetadataSyncSources } from "@/hooks/useMetadataSyncSources";
 import { api, assetURL, type MaintenanceWork, type MaintenanceWorkPage, type Work } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import { followLinkInPlace } from "@/lib/linkNavigation";
 import { librarySourceProvidesMetadata } from "@/lib/remoteSourceCapabilities";
 import { cn } from "@/lib/tailwindClassNames";
 import { currentPageSelection, pageAfterUnlinkedDelete, setCurrentPageSelected } from "./unlinkedWorksModel";
@@ -235,12 +236,6 @@ export function WorkMaintenance({
           window.dispatchEvent(new Event(NAVIGATION_EVENT));
         }
       : undefined;
-  const navigateWork: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, "", event.currentTarget.getAttribute("href"));
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
-  };
   const totalPages = Math.max(1, Math.ceil(result.total / pageSize));
   const checking = checkingWorkIds.size > 0;
   const initialLoading = loading && !hasLoaded;
@@ -334,7 +329,7 @@ export function WorkMaintenance({
       onOpenProxySettings={onOpenProxySettings}
       dismissing={dismissing}
       onCheckSources={!customView && inspectedWork.noSource ? () => void checkSources([inspectedWork.id]) : undefined}
-      onOpenWork={navigateWork}
+      onOpenWork={followLinkInPlace}
       onClose={() => setInspectedWorkId(null)}
     />
   );
@@ -587,7 +582,7 @@ export function WorkMaintenance({
                               </div>
                               <div className="min-w-0 flex-1">
                                 <a
-                                  onClick={navigateWork}
+                                  onClick={followLinkInPlace}
                                   href={href}
                                   className="block truncate font-medium leading-snug transition-colors hover:text-primary"
                                   title={work.title}

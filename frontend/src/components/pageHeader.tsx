@@ -1,16 +1,20 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { usePageActive } from "@/components/pageActive";
+import { usePageTitle } from "@/components/pageTitle";
+
+export { PageActiveProvider } from "@/components/pageActive";
+
 /**
  * Detail pages hand their return action to the app header instead of rendering
  * their own back button, and a browse page can place its phone title there.
- * Cached browse pages stay mounted while hidden, so only a page whose
- * surrounding PageActiveProvider is active may claim the header.
+ * Only the visible page may claim the header.
  */
 export type PageHeaderBack = {
   /** Accessible name and tooltip of the header back button, e.g. "Back to circles". */
   label: string;
-  /** Entity shown beside the section name on wide layouts. */
+  /** Entity shown beside the section name on wide layouts, which also names the browser tab. */
   title?: string;
   onBack: () => void;
 };
@@ -24,7 +28,6 @@ type PageHeaderRegistry = {
 
 const PageHeaderRegistryContext = createContext<PageHeaderRegistry | null>(null);
 const PageHeaderBackContext = createContext<PageHeaderBack | null>(null);
-const PageActiveContext = createContext(true);
 type HeaderSlotContextValue = {
   slot: HTMLElement | null;
   setSlot: (slot: HTMLElement | null) => void;
@@ -32,8 +35,6 @@ type HeaderSlotContextValue = {
 const PageHeaderTitleSlotContext = createContext<HeaderSlotContextValue | null>(null);
 const PageHeaderDetailSlotContext = createContext<HeaderSlotContextValue | null>(null);
 const PageHeaderActionsSlotContext = createContext<HeaderSlotContextValue | null>(null);
-
-export const PageActiveProvider = PageActiveContext.Provider;
 
 export function PageHeaderProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<readonly PageHeaderEntry[]>([]);
@@ -106,7 +107,7 @@ export function PageHeaderTitle({
   flush?: boolean;
 }) {
   const context = useContext(PageHeaderTitleSlotContext);
-  const active = useContext(PageActiveContext);
+  const active = usePageActive();
   if (!active || !context?.slot) return null;
   return createPortal(
     <>
@@ -132,7 +133,7 @@ export function PageHeaderActionsSlot({ className }: { className?: string }) {
  */
 export function PageHeaderActions({ children }: { children: ReactNode }) {
   const context = useContext(PageHeaderActionsSlotContext);
-  const active = useContext(PageActiveContext);
+  const active = usePageActive();
   const back = useContext(PageHeaderBackContext);
   if (!active || back || !context?.slot) return null;
   return createPortal(children, context.slot);
@@ -150,7 +151,7 @@ export function PageHeaderDetailSlot({ className }: { className?: string }) {
 /** Renders its children in the header detail slot while the calling page is the visible one. */
 export function PageHeaderDetail({ children }: { children: ReactNode }) {
   const context = useContext(PageHeaderDetailSlotContext);
-  const active = useContext(PageActiveContext);
+  const active = usePageActive();
   if (!active || !context?.slot) return null;
   return createPortal(children, context.slot);
 }
@@ -159,10 +160,21 @@ export function usePageHeaderBackState() {
   return useContext(PageHeaderBackContext);
 }
 
-/** Claims the app header back button while the calling page is the visible one. */
-export function usePageHeaderBack({ label, title, onBack, enabled = true }: PageHeaderBack & { enabled?: boolean }) {
+/**
+ * Claims the app header back button and names the browser tab while the calling
+ * page is the visible one. `tabTitle` names the tab where the page shows
+ * something more specific than the header's title, such as a circle's series.
+ */
+export function usePageHeaderBack({
+  label,
+  title,
+  tabTitle = title,
+  onBack,
+  enabled = true,
+}: PageHeaderBack & { tabTitle?: string; enabled?: boolean }) {
+  usePageTitle(enabled ? tabTitle : undefined);
   const registry = useContext(PageHeaderRegistryContext);
-  const active = useContext(PageActiveContext);
+  const active = usePageActive();
   const id = useId();
   const onBackRef = useRef(onBack);
   useEffect(() => {

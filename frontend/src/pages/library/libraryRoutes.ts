@@ -1,10 +1,16 @@
-import { openWorkDetail, REMOTE_SOURCE_WORK_PATTERN, workDetailCodeFromLocation } from "@/lib/workDetailNavigation";
+import {
+  openWorkDetail,
+  REMOTE_SOURCE_WORK_PATTERN,
+  workDetailCodeFromLocation,
+  workDetailRoute,
+} from "@/lib/workDetailNavigation";
 import { type DetailSourceIntent, remoteSourceTabKey } from "@/features/work-detail/source/sourceContextModel";
 import type { RemoteWorkPreview, WorkPreview } from "@/features/work-detail/workDetailShared";
-import type { LibrarySource, Work } from "@/lib/api";
+import type { LibrarySource, RemoteWork, Work } from "@/lib/api";
 import { safeDecodePathSegment } from "@/lib/routeSegment";
 import { WORK_CODE_PATH_PATTERN } from "@/lib/workCode";
 
+import { remoteWorkActionCode } from "./remoteSourceBrowseModel";
 import { remoteWorkPreviewFromHistory } from "./workPreviewHistory";
 
 export type LibraryTab = { kind: "all" } | { kind: "source"; source: LibrarySource };
@@ -172,6 +178,19 @@ export function remoteTargetFromLocation(path: string, search: string, sources: 
   const source = sources.find((candidate) => candidate.id === sourceID);
   const preview = remoteWorkPreviewFromHistory(code);
   return source ? { source, code, ...(preview ? { preview } : {}) } : null;
+}
+
+/** The address a card of a local browse scope opens. */
+export function localWorkRoute(work: Pick<Work, "primaryCode">, scope: LocalLibraryScope) {
+  return workDetailRoute({ kind: "known", canonicalCode: work.primaryCode, view: scope });
+}
+
+/** The address a remote source's card opens: a persisted work's remote view, or the source's own page. */
+export function remoteWorkRoute(work: RemoteWork, sourceId: number) {
+  const remoteCode = remoteWorkActionCode(work);
+  return work.workId !== null && work.primaryCode
+    ? workDetailRoute({ kind: "known", canonicalCode: work.primaryCode, source: { sourceId, remoteCode } })
+    : workDetailRoute({ kind: "remote-only", sourceId, remoteCode });
 }
 
 export function openRemoteSourceWorkRoute(

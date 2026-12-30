@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import type { TranslationRun, TranslationRunLanguage } from "@/lib/translationApi";
 import { metadataTagNameLanguages } from "@/lib/metadataTagModel";
 import { runStatusBadge } from "./translationCenterModel";
@@ -119,11 +120,7 @@ export function ActivityRunLink({ href, onOpen, label }: { href: string; onOpen:
     <a
       href={href}
       className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        onOpen();
-      }}
+      onClick={(event) => openLinkInPlace(event, onOpen)}
     >
       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       {label}

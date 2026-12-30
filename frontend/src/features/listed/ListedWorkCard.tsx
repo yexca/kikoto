@@ -11,6 +11,7 @@ import { dateTimeFormat } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { api, type DLTreeWorkItem, type Work } from "@/lib/api";
 import { openCircleRoute } from "@/lib/circleNavigationState";
+import { workCodeRoute } from "@/lib/workDetailNavigation";
 
 /**
  * The card of a listed code: its work when the library has one, otherwise
@@ -175,6 +176,7 @@ export function ListedWorkCard({
         layout={cardLayout}
         work={view}
         canOpen={!demo}
+        href={workCodeRoute(item.code)}
         onOpen={() => onOpenWork(item.code)}
         onCircleOpen={demo ? undefined : (externalId: string) => openCircleRoute(externalId)}
         footer={footer}

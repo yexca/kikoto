@@ -1,8 +1,8 @@
 # Navigation, History, and Scroll
 
-How browse workspaces are retained and resumed, how Back, the in-app back
-stack, and detail ownership work, and how scroll and browse state follow
-history entries.
+How browse workspaces are retained and resumed, how links and the browser
+tab's title name a page, how Back, the in-app back stack, and detail ownership
+work, and how scroll and browse state follow history entries.
 
 ## Workspaces
 
@@ -43,6 +43,25 @@ history entries.
   cards and restores the originating history entry's filters and page before
   list effects may write or fetch.
 
+## Links and Tab Titles
+
+- A sidebar item and a work card are links to the address they open. A plain
+  click navigates in the app with its usual history state; a middle click, a
+  click with a modifier key, and the context menu belong to the browser, which
+  opens a new tab or window. Every link that navigates in the app shares this
+  handling (`lib/linkNavigation`). The bottom navigation stays buttons, because
+  a tap there resumes a destination rather than opening one address.
+- A work opened in a new tab has no history state, so it is a direct link:
+  Library is current, and Back leads to its list.
+- The browser tab is titled `<name> · Kikoto` (`components/pageTitle`). The
+  name is the section's navigation label, or what a detail shows: the title of
+  a work, circle, voice actor, or series, and the name of a Record folder or
+  open file. A detail names the tab through the title it gives the app header
+  (`usePageHeaderBack`). The section's label stands in until that title has
+  loaded, also while a detail still shows the item it is leaving. Setup, sign-in
+  screens, and an address without a page show `Kikoto` alone. A title never
+  holds a search query or the name of a source.
+
 ## Back and Detail Ownership
 
 - The native shells navigate like a tabbed app rather than a browser
@@ -74,10 +93,15 @@ history entries.
   stack the work starts its destination's stack, so Back goes up to that
   destination's list. On wide layouts, and for a track with no recorded
   origin, the work opens in the current page.
-- Tapping the active destination from a detail route, including a work opened
-  from it, returns to that workspace's last list state. A Record folder, or a
-  file open over one, is such a detail, and Record's list is its root. Each
-  destination resumes only the entries it owns, so a work opened from
+- Selecting the current section again, in the sidebar, the account panel, or
+  the bottom navigation, returns its list to the top: smoothly, or at once with
+  reduced motion. The address, with its query, filters, order, and page, and the
+  history entry stay as they are. From a detail inside the section, including a
+  work opened from it, the same selection leads to the section's list; on the
+  bottom-navigation layout that is the workspace's last list state. A Record
+  folder, or a file open over one, is such a detail, and Record's list is its
+  root; so is a run open on Workflows (`isWorkspaceDetailLocation`).
+- Each destination resumes only the entries it owns, so a work opened from
   Favorites, Circles, or Voice Actors resumes under that destination and never
   replaces Library's saved destination.
 - Detail-page Back returns to the entry that opened the detail on both layouts,

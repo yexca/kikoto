@@ -2207,17 +2207,17 @@ test("@desktop sidebar keeps listening destinations in view and folds the rest i
   await expect(personal).toHaveAttribute("aria-expanded", "false");
   await expect(manage).toHaveAttribute("aria-expanded", "false");
   for (const name of ["Workflows", "Metadata", "Translation", "Cleanup", "System", "Settings", "Insights", "Tags"]) {
-    await expect(sidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
   // About closes the sidebar's list outside the groups.
-  await expect(sidebar.getByRole("button").last()).toHaveAccessibleName("About");
+  await expect(sidebar.locator("a, button").last()).toHaveAccessibleName("About");
   await expect(page.locator("header").getByRole("button", { name: "Open appearance settings" })).toBeVisible();
 
   // Each group remembers its own expanded state on this device.
   await manage.click();
-  await expect(sidebar.getByRole("button", { name: "Workflows", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "System", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /^(Workflows|Metadata|Translation|Cleanup|System)$/ })).toHaveText([
+  await expect(sidebar.getByRole("link", { name: "Workflows", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "System", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /^(Workflows|Metadata|Translation|Cleanup|System)$/ })).toHaveText([
     "Workflows",
     "Metadata",
     "Translation",
@@ -2235,13 +2235,13 @@ test("@desktop sidebar keeps listening destinations in view and folds the rest i
   await page.goto("/workflows");
   await expect(manage).toHaveAttribute("aria-expanded", "true");
   await expect(personal).toHaveAttribute("aria-expanded", "false");
-  await expect(sidebar.getByRole("button", { name: "Workflows", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "Workflows", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto("/settings");
   await expect(personal).toHaveAttribute("aria-expanded", "true");
   await expect(manage).toHaveAttribute("aria-expanded", "false");
-  await expect(sidebar.getByRole("button", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
   for (const name of ["Insights", "Tags"]) {
-    await expect(sidebar.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible();
   }
 
   // The account panel adds For you, Discover, and Insights as tiles and lists Tags and Settings, repeats
@@ -2269,18 +2269,18 @@ test("@desktop sidebar keeps listening destinations in view and folds the rest i
     "page",
   );
   await page.keyboard.press("Escape");
-  await sidebar.getByRole("button", { name: "About", exact: true }).click();
+  await sidebar.getByRole("link", { name: "About", exact: true }).click();
   await expect(page.getByRole("heading", { name: "About", exact: true, level: 1 })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "About", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "About", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto("/workflows");
 
   // The icon rail keeps the same structure.
   await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   await expect(manage).toHaveAttribute("aria-expanded", "true");
-  await expect(sidebar.getByRole("button", { name: "Translation", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Translation", exact: true })).toBeVisible();
   await manage.click();
-  await expect(sidebar.getByRole("button", { name: "Translation", exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: "Library", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Translation", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Library", exact: true })).toBeVisible();
 });
 
 test("@desktop settings theme styles and colors change independently and persist", async ({ page }) => {

@@ -19,7 +19,8 @@ function isRecordRootLocation(parsed: URL) {
   );
 }
 
-export function isMobileTabDetailLocation(id: PageID, location: string) {
+/** Whether a location is a detail inside the page rather than its own list or landing view. */
+export function isWorkspaceDetailLocation(id: PageID, location: string) {
   try {
     const parsed = new URL(location, "https://kikoto.invalid");
     const pathname = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, "") : parsed.pathname;
@@ -30,6 +31,7 @@ export function isMobileTabDetailLocation(id: PageID, location: string) {
     if (id === "circles") return /^\/circles\/[^/]+(?:\/series(?:\/[^/]+)?)?$/i.test(pathname);
     if (id === "voice-actors") return isVoiceDetailPath(pathname);
     if (id === "records") return pageFromPath(pathname) === "records" && !isRecordRootLocation(parsed);
+    if (id === "workflows") return pageFromPath(pathname) === "workflows" && parsed.searchParams.has("run");
   } catch {
     return false;
   }
@@ -42,7 +44,10 @@ function isWorkspaceListLocation(id: PageID, location: string) {
   if (id === "circles") return isCircleListLocation(location);
   if (id === "voice-actors") return isVoiceListLocation(location);
   if (id === "records") return isRecordRootLocation(new URL(location, "https://kikoto.invalid"));
-  return pageFromPath(new URL(location, "https://kikoto.invalid").pathname) === id;
+  return (
+    pageFromPath(new URL(location, "https://kikoto.invalid").pathname) === id &&
+    !isWorkspaceDetailLocation(id, location)
+  );
 }
 
 /** Where a page's own list or landing view is: the last list state it recorded, or its root. */
@@ -51,6 +56,12 @@ export function pageHomeLocation(id: PageID, storageScope: string) {
   if (id === "circles") return readLastCircleListLocation(storageScope) ?? "/circles";
   if (id === "voice-actors") return readLastVoiceListLocation(storageScope) ?? "/voices";
   return navItems.find((item) => item.id === id)?.path ?? "/";
+}
+
+/** Returns the shown page to its start, keeping its location and history entry. */
+export function scrollPageToTop() {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
 }
 
 export function navigateToMobileTabHome(id: PageID, storageScope: string) {

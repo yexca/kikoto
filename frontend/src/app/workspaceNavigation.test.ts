@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { changesWorkspace, isMobileTabDetailLocation, replacesWorkspaceList } from "./workspaceNavigation";
+import { changesWorkspace, isWorkspaceDetailLocation, replacesWorkspaceList } from "./workspaceNavigation";
 
-describe("isMobileTabDetailLocation", () => {
+describe("isWorkspaceDetailLocation", () => {
   it("takes a Record folder or an open file for a detail, so the Record tab returns to its root", () => {
-    expect(isMobileTabDetailLocation("records", "/records?folder=4")).toBe(true);
-    expect(isMobileTabDetailLocation("records", "/records?folder=4&play=7")).toBe(true);
-    expect(isMobileTabDetailLocation("records", "/records?photo=8")).toBe(true);
-    expect(isMobileTabDetailLocation("records", "/records")).toBe(false);
+    expect(isWorkspaceDetailLocation("records", "/records?folder=4")).toBe(true);
+    expect(isWorkspaceDetailLocation("records", "/records?folder=4&play=7")).toBe(true);
+    expect(isWorkspaceDetailLocation("records", "/records?photo=8")).toBe(true);
+    expect(isWorkspaceDetailLocation("records", "/records")).toBe(false);
+  });
+
+  it("takes an open run for a detail of Workflows, but not its lists", () => {
+    expect(isWorkspaceDetailLocation("workflows", "/workflows?tab=history&run=3")).toBe(true);
+    expect(isWorkspaceDetailLocation("workflows", "/workflows?tab=history")).toBe(false);
   });
 });
 

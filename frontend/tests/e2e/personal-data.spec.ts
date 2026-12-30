@@ -248,11 +248,11 @@ test("@desktop personal pages sit in the sidebar's Personal group", async ({ pag
   const personal = sidebar.getByRole("button", { name: "Personal", exact: true });
   await expect(personal).toHaveAttribute("aria-expanded", "false");
   for (const name of ["History", "Insights", "Tags", "Your data", "Settings"]) {
-    await expect(sidebar.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
   // A listener has no Manage group, and the account panel repeats only its tiles, Tags, and Settings.
   await expect(sidebar.getByRole("button", { name: "Manage", exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: "About", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "About", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "User menu" }).click();
   const account = page.getByRole("dialog", { name: "Account" });
   await expect(account.getByRole("button", { name: "About", exact: true })).toHaveCount(0);
@@ -263,17 +263,17 @@ test("@desktop personal pages sit in the sidebar's Personal group", async ({ pag
 
   await personal.click();
   for (const name of ["Insights", "Tags", "Settings"]) {
-    await expect(sidebar.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible();
   }
-  await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
   // Your data is a section of Settings, which holds no tags.
   await expect(page.getByRole("heading", { name: "Your data", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import", exact: true })).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Tags", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Tags", exact: true }).click();
   await expect(page).toHaveURL(/\/tags$/);
-  await expect(sidebar.getByRole("button", { name: "Tags", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: "Tags", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("list", { name: "Personal tags" })).toBeVisible();
 
   // A link to the former Settings tab opens the Tags page.

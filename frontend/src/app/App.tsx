@@ -35,6 +35,7 @@ import {
   PageHeaderTitleSlot,
   usePageHeaderBackState,
 } from "@/components/pageHeader";
+import { SectionTitle } from "@/components/pageTitle";
 import { useScrollRestoration } from "@/app/scrollRestoration";
 import { MobileRuntimeProvider, useMobileRuntime } from "@/app/MobileRuntime";
 import { useOfflineMode } from "@/app/useOfflineMode";
@@ -78,7 +79,12 @@ import { legacyLibraryRedirect } from "@/app/legacyLibraryRoutes";
 import { RemoteTrackWorkflowBridge } from "@/app/RemoteTrackWorkflowBridge";
 import { useNativeBackNavigation } from "@/app/useNativeBackNavigation";
 import { readMobileTabSnapshot, writeMobileTabSnapshot } from "@/lib/mobileTabState";
-import { isMobileTabDetailLocation, navigateToMobileTabHome, pageHomeLocation } from "@/app/workspaceNavigation";
+import {
+  isWorkspaceDetailLocation,
+  navigateToMobileTabHome,
+  pageHomeLocation,
+  scrollPageToTop,
+} from "@/app/workspaceNavigation";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { browsePages, isCachedBrowsePage } from "@/app/browsePageChunks";
 import { CachedBrowsePages } from "@/app/CachedBrowsePages";
@@ -282,6 +288,8 @@ function AuthenticatedApp() {
     });
   }, [mobileNavItems, visibleNavItems]);
   const activeItem = useMemo(() => visibleNavItems.find((item) => item.id === page), [page, visibleNavItems]);
+  const pageItem = navItems.find((item) => item.id === page);
+  const pageLabel = pageItem ? navigationLabel(pageItem, t) : null;
   const canAccessCurrentPage =
     page !== "not-found" && canAccessPage(page, authState, navigationHasPermission, viewsAdministration);
   // Offline mode shows only what this device holds; the server's route pages wait for the server.
@@ -325,13 +333,18 @@ function AuthenticatedApp() {
     };
   }, [rememberCurrentMobileTab]);
 
+  // Selecting the section already shown returns its list to the top; from a
+  // detail inside the section it leads to that list.
+  const detailShown = (id: PageID) => workDetailOpen || isWorkspaceDetailLocation(id, currentInternalLocation());
+
   const openPage = (id: PageID) => {
     const item = navItems.find((navItem) => navItem.id === id);
     if (!item) return;
-    const path = id === "library" ? (readLastLibraryLocation(clientStorageScope) ?? item.path) : item.path;
-    if (id === "library" && page === "library" && `${window.location.pathname}${window.location.search}` === path)
+    if (page === id && !detailShown(id)) {
+      scrollPageToTop();
       return;
-    openPath(path);
+    }
+    openPath(id === "library" ? (readLastLibraryLocation(clientStorageScope) ?? item.path) : item.path);
   };
 
   const openPath = (path: string, state?: unknown, restoredScrollY?: number) => {
@@ -349,14 +362,14 @@ function AuthenticatedApp() {
   const openMobilePage = useStableCallback((id: PageID) => {
     const item = navItems.find((navItem) => navItem.id === id);
     if (!item) return;
-    if (page === id && (workDetailOpen || isMobileTabDetailLocation(id, currentInternalLocation()))) {
-      navigateToMobileTabHome(id, clientStorageScope);
+    if (page === id) {
+      if (detailShown(id)) navigateToMobileTabHome(id, clientStorageScope);
+      else scrollPageToTop();
       return;
     }
     rememberCurrentMobileTab();
     const snapshot = readMobileTabSnapshot(clientStorageScope, id);
     if (snapshot) {
-      if (page === id && currentInternalLocation() === snapshot.location) return;
       openPath(
         snapshot.location,
         workspaceSwitchHistoryState(mobileTabResumeHistoryState(snapshot.state)),
@@ -364,7 +377,6 @@ function AuthenticatedApp() {
       );
       return;
     }
-    if (page === id) return;
     openPath(pageHomeLocation(id, clientStorageScope), workspaceSwitchHistoryState({}));
   });
 
@@ -406,6 +418,7 @@ function AuthenticatedApp() {
 
   return (
     <PlayerProvider key={clientStorageScope}>
+      <SectionTitle name={pageLabel} />
       <RemoteTrackWorkflowBridge />
       {!offlineMode.offline && <LibraryOnboarding />}
       <div

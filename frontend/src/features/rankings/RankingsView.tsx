@@ -13,6 +13,7 @@ import type { ShownWorksActions } from "@/hooks/useShownWorksActions";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { api, type RankingOrder, type RankingPage, type Work } from "@/lib/api";
 import { startLoad } from "@/lib/effectScope";
+import type { WorkDetailIntent } from "@/lib/workDetailNavigation";
 
 import { RankingEntryList } from "./RankingEntryList";
 import { RankingHistoryPopover } from "./RankingHistoryPopover";
@@ -125,8 +126,7 @@ export function RankingsView({
   onActionTargetChange: (target: RankingActionTarget | null) => void;
   onOpenSettings: () => void;
   onOpenRun: (runId: number) => void;
-  /** Opens a code; a remote list passes its source for codes without a work. */
-  onOpenWork: (code: string, remoteSourceId: number | null) => void;
+  onOpenWork: (work: WorkDetailIntent) => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -337,7 +337,7 @@ export function RankingsView({
           sourceCheck={actions.sourceCheck}
           onDroppedOpenChange={setDroppedOpen}
           onWatch={(code) => void watch(code)}
-          onOpenWork={(code) => onOpenWork(code, selected.provider === "remote_source" ? selected.sourceId : null)}
+          onOpenWork={onOpenWork}
           onWorkChange={patchWork}
         />
       </div>

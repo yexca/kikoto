@@ -15,6 +15,7 @@ import { formatCompactCount, formatDiscount, formatPrice, formatRating } from ".
 import { WorkCardAgeRating, WorkCardIndicators } from "./WorkCardIndicators";
 import { availabilityDotClassName } from "./sourceBadges";
 import { coverSourceIcon } from "./WorkCardMedia";
+import { WorkCardOpenArea, WorkCardTitle, workCardLink } from "./WorkCardOpen";
 import type { WorkCardBadge, WorkCardShellProps, WorkCardViewModel } from "./workCardModel";
 import { quickMarkMeta } from "./WorkCardQuickMark";
 import { WorkCardShell } from "./WorkCardShell";
@@ -60,6 +61,7 @@ function SimpleWorkCardShell({
   selection,
   footer,
   canOpen = true,
+  href,
   onOpen,
   onCircleOpen,
   onVoiceOpen,
@@ -73,7 +75,7 @@ function SimpleWorkCardShell({
     onVoiceOpen,
     onSeriesOpen,
   });
-  const interactive = Boolean(onOpen) && canOpen;
+  const link = workCardLink({ href, selection, canOpen, onOpen });
   const [detailsMounted, setDetailsMounted] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
@@ -97,27 +99,14 @@ function SimpleWorkCardShell({
       }}
     >
       <div className="relative flex shrink-0 flex-col">
-        <div
+        <WorkCardOpenArea
+          link={link}
+          canOpen={canOpen}
+          onOpen={onOpen}
           className={cn(
-            "flex flex-col rounded-[inherit] text-left transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
-            interactive
-              ? "cursor-pointer active:scale-[var(--press-scale)] motion-reduce:active:scale-100"
-              : "cursor-default",
+            "flex flex-col rounded-[inherit] transition-transform duration-150 motion-reduce:transition-none",
+            onOpen && canOpen && "active:scale-[var(--press-scale)] motion-reduce:active:scale-100",
           )}
-          role={interactive ? "button" : undefined}
-          tabIndex={interactive ? 0 : undefined}
-          onClick={interactive ? onOpen : undefined}
-          onKeyDown={
-            interactive
-              ? (event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onOpen?.();
-                  }
-                }
-              : undefined
-          }
         >
           <div className="p-1.5 pb-0">
             <CompactCover
@@ -128,26 +117,16 @@ function SimpleWorkCardShell({
             />
           </div>
           <div className="flex flex-col gap-1 px-2.5 pb-2.5 pt-2">
-            <h3
-              className="line-clamp-2 min-h-10 text-[0.9375rem] font-semibold leading-5 @max-[12.5rem]/work-card:text-sm"
-              title={work.title}
-            >
-              {work.title}
-              {work.titleSource === "llm" && (
-                <span
-                  className="ml-1 rounded border px-1 text-[10px] font-normal text-muted-foreground"
-                  title={t("workTitles.llm")}
-                  aria-label={t("workTitles.llm")}
-                >
-                  {t("workTitles.llmBadge")}
-                </span>
-              )}
-            </h3>
+            <WorkCardTitle
+              work={work}
+              link={link}
+              className="min-h-10 text-[0.9375rem] leading-5 @max-[12.5rem]/work-card:text-sm"
+            />
             <div className="work-card-simple-credit min-w-0">
               <CreditLine work={work} onCircleOpen={circleOpen} onVoiceOpen={voiceOpen} />
             </div>
           </div>
-        </div>
+        </WorkCardOpenArea>
         <Button
           type="button"
           variant="ghost"
@@ -207,6 +186,7 @@ function ReducedWorkCardShell({
   selection,
   footer,
   canOpen = true,
+  href,
   onOpen,
   onCircleOpen,
   onVoiceOpen,
@@ -216,7 +196,7 @@ function ReducedWorkCardShell({
 }: WorkCardShellProps & { layout: ReducedWorkCardLayout }) {
   const { t } = useTranslation();
   const { circleOpen, voiceOpen } = useWorkCardEntityActions(work, { onCircleOpen, onVoiceOpen, onSeriesOpen });
-  const interactive = Boolean(onOpen) && canOpen;
+  const link = workCardLink({ href, selection, canOpen, onOpen });
   const hasTags = work.dlsiteTags.length > 0 || (work.userTags?.length ?? 0) > 0;
   const cover = (
     <CompactCover work={work} layout={layout} selection={selection} onRecommendationOpen={onRecommendationOpen} />
@@ -228,25 +208,11 @@ function ReducedWorkCardShell({
       data-card-layout={layout}
     >
       <CardContent className="flex h-full flex-col rounded-[inherit] p-0">
-        <div
-          className={cn(
-            "flex flex-1 flex-col rounded-t-[inherit] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            interactive ? "cursor-pointer" : "cursor-default",
-          )}
-          role={interactive ? "button" : undefined}
-          tabIndex={interactive ? 0 : undefined}
-          onClick={interactive ? onOpen : undefined}
-          onKeyDown={
-            interactive
-              ? (event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onOpen?.();
-                  }
-                }
-              : undefined
-          }
+        <WorkCardOpenArea
+          link={link}
+          canOpen={canOpen}
+          onOpen={onOpen}
+          className="flex flex-1 flex-col rounded-t-[inherit]"
         >
           {layout === "row" ? (
             <>
@@ -254,18 +220,7 @@ function ReducedWorkCardShell({
                 <div className="w-[7.5rem] shrink-0">{cover}</div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <CodeLine work={work} />
-                  <h3 className="line-clamp-2 text-[0.9375rem] font-semibold leading-5" title={work.title}>
-                    {work.title}
-                    {work.titleSource === "llm" && (
-                      <span
-                        className="ml-1 rounded border px-1 text-[10px] font-normal text-muted-foreground"
-                        title={t("workTitles.llm")}
-                        aria-label={t("workTitles.llm")}
-                      >
-                        {t("workTitles.llmBadge")}
-                      </span>
-                    )}
-                  </h3>
+                  <WorkCardTitle work={work} link={link} className="text-[0.9375rem] leading-5" />
                   <CreditLine work={work} onCircleOpen={circleOpen} onVoiceOpen={voiceOpen} />
                   <MetricLine work={work} className="mt-auto pt-0.5" />
                 </div>
@@ -288,18 +243,7 @@ function ReducedWorkCardShell({
               <div className="p-1.5 pb-0">{cover}</div>
               <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5 pt-2">
                 <CodeLine work={work} />
-                <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5" title={work.title}>
-                  {work.title}
-                  {work.titleSource === "llm" && (
-                    <span
-                      className="ml-1 rounded border px-1 text-[10px] font-normal text-muted-foreground"
-                      title={t("workTitles.llm")}
-                      aria-label={t("workTitles.llm")}
-                    >
-                      {t("workTitles.llmBadge")}
-                    </span>
-                  )}
-                </h3>
+                <WorkCardTitle work={work} link={link} className="min-h-10 text-sm leading-5" />
                 <CreditLine work={work} onCircleOpen={circleOpen} />
                 <MetricLine work={work} hidePrice className="mt-auto pt-0.5" />
               </div>
@@ -308,22 +252,15 @@ function ReducedWorkCardShell({
             <>
               <div className="p-1.5 pb-0">{cover}</div>
               <div className="px-2 pb-2 pt-1.5">
-                <h3 className="line-clamp-2 min-h-9 text-[0.8125rem] font-medium leading-[1.125rem]" title={work.title}>
-                  {work.title}
-                  {work.titleSource === "llm" && (
-                    <span
-                      className="ml-1 rounded border px-1 text-[10px] font-normal text-muted-foreground"
-                      title={t("workTitles.llm")}
-                      aria-label={t("workTitles.llm")}
-                    >
-                      {t("workTitles.llmBadge")}
-                    </span>
-                  )}
-                </h3>
+                <WorkCardTitle
+                  work={work}
+                  link={link}
+                  className="min-h-9 text-[0.8125rem] font-medium leading-[1.125rem]"
+                />
               </div>
             </>
           )}
-        </div>
+        </WorkCardOpenArea>
         {layout !== "cover" && footer}
       </CardContent>
     </Card>

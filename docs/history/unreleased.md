@@ -27,6 +27,18 @@
 </details>
 
 <details>
+<summary><strong>Navigation</strong></summary>
+
+- Sidebar items and work cards are links. A middle click, Ctrl or Cmd click,
+  Shift click, or the context menu opens them in a new tab or window.
+- Browser tabs are named after the section, work, circle, voice actor, series,
+  or Record item they show.
+- Selecting the section you are in returns its list to the top and keeps the
+  search, filters, order, and page.
+
+</details>
+
+<details>
 <summary><strong>Phone layout</strong></summary>
 
 - Library, Favorites, Circles, and Voice Actors share one layout on phones: the

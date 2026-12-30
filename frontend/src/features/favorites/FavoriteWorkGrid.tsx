@@ -18,6 +18,7 @@ import {
 import type { Work } from "@/lib/api";
 import { openCircleSeriesRoute } from "@/lib/circleNavigationState";
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
+import { workCodeRoute } from "@/lib/workDetailNavigation";
 import type { FavoriteWorkItemHandlers } from "./FavoriteWorkList";
 
 export function FavoriteWorkGrid({
@@ -95,6 +96,7 @@ const FavoriteWorkCard = memo(function FavoriteWorkCard({
           <WorkCardSelection checked={selected} onChange={(checked) => handlers.onSelectedChange(work.id, checked)} />
         ) : undefined
       }
+      href={workCodeRoute(work.primaryCode)}
       onOpen={() => handlers.onOpen(work)}
       onSeriesOpen={
         work.seriesTitleId && work.circleExternalId

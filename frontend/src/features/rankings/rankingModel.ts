@@ -17,6 +17,14 @@ import {
   shownWorkOnSource,
   type ShownWorksSourceCheck,
 } from "@/lib/shownWorksSourceCheck";
+import type { WorkDetailIntent } from "@/lib/workDetailNavigation";
+
+/** What a ranked code opens: its work, or a remote list's source page, since the library may lack the code. */
+export function rankedWorkIntent(list: Pick<RankingList, "provider" | "sourceId">, code: string): WorkDetailIntent {
+  return list.provider === "remote_source" && list.sourceId !== null
+    ? { kind: "remote-only", sourceId: list.sourceId, remoteCode: code }
+    : { kind: "known", canonicalCode: code };
+}
 
 /** The filters above a ranking; each narrows the items of the shown snapshot. */
 export const RANKING_FILTERS = ["all", "new", "moved", "notInLibrary", "onSource"] as const;

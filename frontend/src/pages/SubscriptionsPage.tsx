@@ -16,7 +16,7 @@ import {
   useWorkCollectionLayout,
   WorkCollectionDisplayPicker,
 } from "@/components/work-collection/WorkCollectionLayout";
-import { openWorkDetail } from "@/lib/workDetailNavigation";
+import { openWorkDetail, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 import {
   LISTED_PAGE_SIZES,
   LISTED_SEARCH_KEYS,
@@ -122,19 +122,11 @@ function pushSearch(patch: Record<string, string | null>) {
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
 }
 
-/** Opens a ranked code: its work, or a remote list's source page for a code the library lacks. */
-function openRankedWork(code: string, remoteSourceId: number | null) {
-  if (remoteSourceId === null) {
-    openWorkCodeRoute(code);
-    return;
-  }
-  openWorkDetail(
-    { kind: "remote-only", sourceId: remoteSourceId, remoteCode: code },
-    {
-      returnTo: `${window.location.pathname}${window.location.search}${window.location.hash}`,
-      returnLabel: i18n.t("common.back"),
-    },
-  );
+function openRankedWork(work: WorkDetailIntent) {
+  openWorkDetail(work, {
+    returnTo: `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    returnLabel: i18n.t("common.back"),
+  });
 }
 
 /**

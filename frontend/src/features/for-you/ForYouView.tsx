@@ -27,6 +27,7 @@ import { FOR_YOU_COLUMNS, type ForYouColumn, type ForYouItem } from "@/lib/forYo
 import { openCircleRoute } from "@/lib/circleNavigationState";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { cn } from "@/lib/tailwindClassNames";
+import { workCodeRoute } from "@/lib/workDetailNavigation";
 
 import { readForYouColumnPreference, writeForYouColumnPreference } from "./forYouColumnPreference";
 import { forYouEvent, type ForYouColumnState } from "./forYouModel";
@@ -346,6 +347,7 @@ function ForYouCard({
       <LayoutWorkCard
         layout={cardLayout}
         work={forYouCardView(work, t("workCard.unknownCircle"))}
+        href={workCodeRoute(work.primaryCode)}
         onOpen={onOpen}
         onCircleOpen={(externalId: string) => openCircleRoute(externalId)}
         footer={

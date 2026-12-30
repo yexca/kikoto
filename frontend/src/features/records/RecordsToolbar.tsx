@@ -10,12 +10,12 @@ import {
   List as ListIcon,
   Loader2,
 } from "lucide-react";
-import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import type { RecordAsset } from "@/lib/api";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowPath, workflowRunPath } from "@/lib/workflowLinks";
 
@@ -156,11 +156,6 @@ export function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; 
   const runId = "runId" in scan ? scan.runId : undefined;
   if (canOpenRun && runId !== undefined) {
     const path = workflowRunPath(runId);
-    const openRun = (event: MouseEvent<HTMLAnchorElement>) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      openWorkflowPath(path);
-    };
     return (
       <p role="status" className="flex">
         <a
@@ -168,7 +163,7 @@ export function RecordScanStatus({ scan, canOpenRun }: { scan: RecordScanState; 
           title={text}
           aria-label={text}
           className={`touch-target flex min-h-[var(--control-icon-size)] min-w-[var(--control-icon-size)] items-center justify-center gap-1.5 rounded-md px-1.5 text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted max-lg:min-h-10 max-lg:min-w-10 ${tone}`}
-          onClick={openRun}
+          onClick={(event) => openLinkInPlace(event, () => openWorkflowPath(path))}
         >
           {content}
         </a>

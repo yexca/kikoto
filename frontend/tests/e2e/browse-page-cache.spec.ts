@@ -291,22 +291,22 @@ test("@desktop keeps visited browse workspaces mounted for the current user and 
   await page.goto("/");
   await expect.poll(() => (requests.works ?? 0) > 0).toBe(true);
 
-  await page.getByRole("button", { name: "Circles", exact: true }).click();
+  await page.getByRole("link", { name: "Circles", exact: true }).click();
   await expect.poll(() => (requests.circles ?? 0) > 0).toBe(true);
   await expect(page).toHaveURL(/\/circles(?:\?|$)/);
-  await page.getByRole("button", { name: "Voice Actors", exact: true }).click();
+  await page.getByRole("link", { name: "Voice Actors", exact: true }).click();
   await expect.poll(() => (requests.voices ?? 0) > 0).toBe(true);
   await expect(page).toHaveURL(/\/voices(?:\?|$)/);
-  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await page.getByRole("link", { name: "Favorites", exact: true }).click();
   await expect.poll(() => (requests["favorite-works"] ?? 0) > 0).toBe(true);
   await expect(page).toHaveURL(/\/favorites(?:\?|$)/);
 
   const initialRequests = { ...requests };
 
-  await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Circles", exact: true }).click();
-  await page.getByRole("button", { name: "Voice Actors", exact: true }).click();
-  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Circles", exact: true }).click();
+  await page.getByRole("link", { name: "Voice Actors", exact: true }).click();
+  await page.getByRole("link", { name: "Favorites", exact: true }).click();
 
   expect(requests).toMatchObject({
     works: initialRequests.works,
@@ -748,16 +748,17 @@ for (const creator of [
       await expect(page.getByTestId("work-card").first()).toBeVisible();
       const libraryRequests = requests.works;
       const navigation = desktop ? page.getByRole("complementary") : page.locator("footer");
-      await navigation.getByRole("button", { name: creator.tab, exact: true }).click();
+      const navigationRole = desktop ? "link" : "button";
+      await navigation.getByRole(navigationRole, { name: creator.tab, exact: true }).click();
       await page.getByRole("button", { name: `Open ${creator.name}`, exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname === creator.detail);
       await page.getByRole("heading", { name: "Example Work", exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname === "/RJ00000000" && !url.searchParams.has("q"));
       // The work belongs to the page it was opened from, not to Library.
-      const creatorTab = navigation.getByRole("button", { name: creator.tab, exact: true });
+      const creatorTab = navigation.getByRole(navigationRole, { name: creator.tab, exact: true });
       await expect(creatorTab).toHaveAttribute("aria-current", "page");
       if (!desktop) {
-        await navigation.getByRole("button", { name: "Library", exact: true }).click();
+        await navigation.getByRole(navigationRole, { name: "Library", exact: true }).click();
         await expect(page).toHaveURL((url) => url.pathname === "/" && url.searchParams.get("q") === "Example");
         await creatorTab.click();
         await expect(page).toHaveURL((url) => url.pathname === "/RJ00000000" && !url.searchParams.has("q"));
@@ -766,7 +767,7 @@ for (const creator of [
       await page.getByRole("main").getByRole("button", { name: creator.back, exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname === creator.detail);
 
-      await navigation.getByRole("button", { name: "Library", exact: true }).click();
+      await navigation.getByRole(navigationRole, { name: "Library", exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname === "/" && url.searchParams.get("q") === "Example");
       await expect(page.getByTestId("work-card").first()).toBeVisible();
       expect(requests.works).toBe(libraryRequests);
@@ -794,6 +795,45 @@ for (const creator of [
     await expect(page).toHaveURL((url) => url.pathname === "/" && url.searchParams.get("q") === "Example");
     await expect(page.getByTestId("work-card").first()).toBeVisible();
     expect(requests.works).toBe(libraryRequests);
+  });
+}
+
+for (const desktop of [false, true]) {
+  test(`${desktop ? "@desktop " : ""}selecting the current section returns its list to the top without a history entry`, async ({
+    page,
+  }) => {
+    if (desktop) await page.setViewportSize({ width: 1280, height: 800 });
+    const requests: Record<string, number> = {};
+    await mockBrowsePages(page, requests, { collectionSize: 60, favoriteWorks: true });
+    const navigation = desktop ? page.getByRole("complementary") : page.locator("footer");
+    const section = (name: string) => navigation.getByRole(desktop ? "link" : "button", { name, exact: true });
+    const entry = () => page.evaluate(() => ({ url: window.location.href, length: window.history.length }));
+    const scrollY = () => page.evaluate(() => window.scrollY);
+
+    for (const { name, path, request } of [
+      { name: "Library", path: "/?q=Example&page=2", request: "works" },
+      { name: "Favorites", path: "/favorites", request: "favorite-works" },
+    ]) {
+      await page.goto(path);
+      const card = page.getByTestId("work-card").first();
+      await expect(card).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 900));
+      await expect.poll(scrollY).toBeGreaterThan(700);
+      const before = await entry();
+      const loaded = requests[request];
+
+      await section(name).click();
+      await expect.poll(scrollY).toBe(0);
+      expect(await entry()).toEqual(before);
+      expect(requests[request]).toBe(loaded);
+
+      // From a detail inside the section the same selection leads to its list.
+      await card.click();
+      await expect(page).toHaveURL(/\/RJ\d{8}/);
+      await section(name).click();
+      await expect(page).toHaveURL((url) => url.pathname === path.split("?")[0]);
+      await expect(card).toBeVisible();
+    }
   });
 }
 

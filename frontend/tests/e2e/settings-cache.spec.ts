@@ -1405,7 +1405,7 @@ test("@desktop administrators turn Record on in Library settings and initialize 
     () => undefined,
     (payload) => saves.push(payload),
   );
-  const sidebarRecord = page.locator("aside nav").getByRole("button", { name: "Record", exact: true });
+  const sidebarRecord = page.locator("aside nav").getByRole("link", { name: "Record", exact: true });
 
   // While Record is off, the sidebar does not offer it and its address is not found.
   await page.goto("/records");

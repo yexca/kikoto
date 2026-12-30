@@ -15,7 +15,7 @@ import { circleSourceBadges, remoteSourceConclusionBadge } from "@/components/wo
 import type { CircleCatalogWork, ListeningStatus } from "@/lib/api";
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
 import { normalizeListeningStatus } from "@/lib/listeningStatus";
-import { openWorkDetail, type WorkDetailIntent } from "@/lib/workDetailNavigation";
+import { openWorkDetail, workDetailRoute, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 import { currentCircleReturnPath, openCircleRoute } from "@/lib/circleNavigationState";
 import { openLibraryTagSearch } from "@/lib/libraryTagSearch";
 import { preferredDirectoryTarget, circleWorkRemoteTarget, dlsiteWorkURL } from "@/pages/circle/circleWorkModel";
@@ -75,6 +75,7 @@ export function CatalogWorkCard({
         ) : undefined
       }
       canOpen={Boolean(directoryTarget)}
+      href={directoryTarget && workDetailRoute(directoryTarget)}
       onOpen={openTarget}
       onCircleOpen={(externalId) => openCircleRoute(externalId)}
       onSeriesOpen={work.series ? onSeriesOpen : undefined}

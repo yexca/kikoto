@@ -11,8 +11,8 @@ import { CatalogSyncBadge } from "@/components/creator/CatalogSyncBadge";
 import { CollectionPagination } from "@/components/collection/CollectionPagination";
 import { api, type VoiceAlias, type VoiceSummary, type VoiceSummaryPage } from "@/lib/api";
 import { creatorCoverUrl } from "@/lib/creatorApi";
-import { NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
+import { followLinkInPlace } from "@/lib/linkNavigation";
 import { voiceDetailPath } from "@/lib/voiceRoute";
 import { MaintenanceToolbar, useMaintenanceSearch, type MaintenanceToolbarSlots } from "./MaintenanceControls";
 import { MetadataEntryCover } from "./MetadataEntryCover";
@@ -100,12 +100,6 @@ export function VoiceAliasMaintenance({
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     setManagedId(null);
   };
-  const navigateVoice: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, "", event.currentTarget.getAttribute("href"));
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
-  };
   const updateVoiceAliases = (personId: number, aliases: VoiceAlias[]) => {
     setResult((current) => ({
       ...current,
@@ -185,7 +179,7 @@ export function VoiceAliasMaintenance({
                     <VoiceAliasRow
                       key={voice.personId}
                       voice={voice}
-                      onNavigate={navigateVoice}
+                      onNavigate={followLinkInPlace}
                       onManage={() => openVoice(voice.personId)}
                     />
                   ))}

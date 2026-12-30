@@ -8,7 +8,7 @@ import {
   edgeSwipeStartsOnHorizontalGesture,
   handleNativeBack,
 } from "@/app/nativeBack";
-import { isMobileTabDetailLocation, navigateToMobileTabHome } from "@/app/workspaceNavigation";
+import { isWorkspaceDetailLocation, navigateToMobileTabHome } from "@/app/workspaceNavigation";
 import { useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import type { PageID } from "@/lib/appPages";
@@ -51,7 +51,7 @@ export function useNativeBackNavigation({
       openPath("/", workspaceSwitchHistoryState({}));
       return true;
     }
-    if (isWorkDetailLocationOpen() || isMobileTabDetailLocation(current, currentInternalLocation())) {
+    if (isWorkDetailLocationOpen() || isWorkspaceDetailLocation(current, currentInternalLocation())) {
       navigateToMobileTabHome(current, clientStorageScope);
       return true;
     }

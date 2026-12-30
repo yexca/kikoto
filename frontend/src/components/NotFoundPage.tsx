@@ -2,6 +2,7 @@ import { ArrowLeft, Library, SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { usePageTitle } from "@/components/pageTitle";
 import { Button } from "@/components/ui/button";
 
 export function NotFoundPage({
@@ -19,6 +20,7 @@ export function NotFoundPage({
   primaryAction?: ReactNode;
 }) {
   const { t } = useTranslation();
+  usePageTitle(null);
   return (
     <section className="mx-auto flex min-h-[50vh] max-w-xl flex-col justify-center py-8">
       <SearchX className="h-10 w-10 text-muted-foreground" aria-hidden="true" />

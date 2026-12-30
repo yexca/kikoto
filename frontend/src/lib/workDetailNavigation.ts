@@ -60,6 +60,11 @@ export function workDetailRoute(intent: WorkDetailIntent) {
   return `/${encodeURIComponent(canonicalCode)}${query ? `?${query}` : ""}`;
 }
 
+/** The address of a work by its code alone, whose detail picks the source it shows. */
+export function workCodeRoute(code: string) {
+  return workDetailRoute({ kind: "known", canonicalCode: code });
+}
+
 export function openWorkDetail(intent: WorkDetailIntent, options: WorkDetailNavigationOptions) {
   const route = workDetailRoute(intent);
   if (!route) return false;

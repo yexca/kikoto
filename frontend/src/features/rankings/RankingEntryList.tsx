@@ -12,12 +12,13 @@ import {
   type WorkCollectionColumnSetting,
 } from "@/components/work-collection/WorkCollectionLayout";
 import { WorkSectionHeading } from "@/components/work-collection/WorkSectionHeading";
-import type { RankingChange, RankingDroppedItem, RankingItem, RankingPage, Work } from "@/lib/api";
+import type { RankingChange, RankingDroppedItem, RankingItem, RankingList, RankingPage, Work } from "@/lib/api";
 import { openCircleRoute } from "@/lib/circleNavigationState";
 import { shownWorkSourcePresence, type ShownWorksSourceCheck } from "@/lib/shownWorksSourceCheck";
 import { cn } from "@/lib/tailwindClassNames";
+import { workDetailRoute, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 
-import { matchesRankingFilter, rankingEntryFacts, type RankingFilter } from "./rankingModel";
+import { matchesRankingFilter, rankedWorkIntent, rankingEntryFacts, type RankingFilter } from "./rankingModel";
 
 type RankingEntry = RankingItem | RankingDroppedItem;
 
@@ -32,7 +33,7 @@ type EntryActions = {
   watching: Set<string>;
   sourceCheck: ShownWorksSourceCheck;
   onWatch: (code: string) => void;
-  onOpenWork: (code: string) => void;
+  onOpenWork: (work: WorkDetailIntent) => void;
   onWorkChange: (workId: number, patch: Partial<Work>) => void;
 };
 
@@ -136,6 +137,7 @@ export function RankingEntryList({
               <RankingEntryCard
                 key={item.code}
                 item={item}
+                list={page.list}
                 rank={item.rank}
                 change={archive ? null : item.change}
                 notes={notes}
@@ -171,6 +173,7 @@ export function RankingEntryList({
                 <RankingEntryCard
                   key={item.code}
                   item={item}
+                  list={page.list}
                   rank={null}
                   change={null}
                   notes={[t("subscriptions.rankings.previousRank", { rank: item.previousRank })]}
@@ -193,6 +196,7 @@ export function RankingEntryList({
  */
 function RankingEntryCard({
   item,
+  list,
   rank,
   change,
   notes,
@@ -208,6 +212,7 @@ function RankingEntryCard({
   onWorkChange,
 }: EntryActions & {
   item: RankingEntry;
+  list: RankingList;
   /** Null for a work that dropped out. */
   rank: number | null;
   change: RankingChange | null;
@@ -215,6 +220,7 @@ function RankingEntryCard({
 }) {
   const { t } = useTranslation();
   const view = rankingCardView(item, t("workCard.unknownCircle"), sourceCheck);
+  const target = rankedWorkIntent(list, item.code);
   const footer = demo ? undefined : (
     <WorkCardActionFooter
       layout={cardLayout}
@@ -265,7 +271,8 @@ function RankingEntryCard({
         layout={cardLayout}
         work={view}
         canOpen={!demo}
-        onOpen={() => onOpenWork(item.code)}
+        href={workDetailRoute(target)}
+        onOpen={() => onOpenWork(target)}
         onCircleOpen={demo ? undefined : (externalId: string) => openCircleRoute(externalId)}
         footer={footer}
       />

@@ -19,6 +19,7 @@ import { metadataTagNameLanguages } from "@/lib/metadataTagModel";
 import { cn } from "@/lib/tailwindClassNames";
 
 import { libraryCoverSourceBadges } from "./libraryCoverSources";
+import { remoteWorkRoute } from "./libraryRoutes";
 import { remoteWorkActionCode, remoteWorkEditionChoices, remoteWorkPresentsEdition } from "./remoteSourceBrowseModel";
 import { remoteWorkSourceBadges } from "./remoteWorkCardSources";
 
@@ -93,6 +94,7 @@ export function RemoteWorkCard({
           <WorkCardSelection checked={selected} disabled={!selectable} onChange={onSelectedChange} />
         ) : undefined
       }
+      href={remoteWorkRoute(work, source.id)}
       onOpen={onOpen}
       onTagOpen={onTagOpen}
       canOpen={Boolean(work.primaryCode)}

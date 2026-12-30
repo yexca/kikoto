@@ -191,7 +191,7 @@ function VoiceDetailView({ personId, routeKey, active }: { personId: number; rou
   const [isRemoteLoading, setIsRemoteLoading] = useState(false);
   usePageHeaderBack({
     label: voiceReturnLabel(),
-    title: detail?.displayName,
+    title: detail?.personId === personId ? detail.displayName : undefined,
     onBack: navigateToList,
     enabled: !notFound,
   });

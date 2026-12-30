@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { DemoListeningNotice } from "@/components/DemoReadOnlyNotice";
 import { Button } from "@/components/ui/button";
 import { contentPageClassName } from "@/components/ui/page-width";
-import { ListeningHistoryPage, openLinkInPlace } from "@/features/listening-history/ListeningHistoryPage";
+import { ListeningHistoryPage } from "@/features/listening-history/ListeningHistoryPage";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { TIME_ZONE_SETTINGS_PATH, YOUR_DATA_SETTINGS_PATH } from "@/pages/settingsPaths";
 
@@ -37,7 +38,7 @@ export function InsightsPage({
             <a
               href={dataPath}
               title={t("personal.insights.dataHint")}
-              onClick={(event) => openLinkInPlace(event, { href: dataPath, open: () => onOpenPath(dataPath) })}
+              onClick={(event) => openLinkInPlace(event, () => onOpenPath(dataPath))}
             >
               <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
               {t("nav.userData")}

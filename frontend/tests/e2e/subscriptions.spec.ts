@@ -510,7 +510,7 @@ test("@desktop the feed groups families by day, pages by days, and opening it cl
   server.feed!.totalDays = 12;
   await mockSubscriptions(page, server);
   await page.goto("/");
-  const navigation = page.getByRole("button", { name: /^Discover/ });
+  const navigation = page.getByRole("link", { name: /^Discover/ });
   await expect(navigation.getByLabel("1 new release")).toBeVisible();
 
   await navigation.click();
@@ -1371,9 +1371,9 @@ test("@desktop For you keeps its draw across pages and reloads until a column is
   await expect(maybeLike.getByText("Example Work 1 from draw 1")).toBeVisible();
   const sidebar = page.locator("aside nav");
 
-  await sidebar.getByRole("button", { name: "Discover", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Discover", exact: true }).click();
   await expect(page.getByRole("tab", { name: "For you" })).toHaveCount(0);
-  await sidebar.getByRole("button", { name: "For you", exact: true }).click();
+  await sidebar.getByRole("link", { name: "For you", exact: true }).click();
   await expect(maybeLike.getByText("Example Work 1 from draw 1")).toBeVisible();
   await page.reload();
   await expect(maybeLike.getByText("Example Work 1 from draw 1")).toBeVisible();
@@ -1383,8 +1383,8 @@ test("@desktop For you keeps its draw across pages and reloads until a column is
   await page.getByRole("button", { name: "Draw Maybe like again" }).click();
   await expect(maybeLike.getByText("Example Work 1 from draw 2")).toBeVisible();
   expect(server.forYouDraws?.[1]?.columns).toEqual(["maybe_like"]);
-  await sidebar.getByRole("button", { name: "Discover", exact: true }).click();
-  await sidebar.getByRole("button", { name: "For you", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Discover", exact: true }).click();
+  await sidebar.getByRole("link", { name: "For you", exact: true }).click();
   await expect(maybeLike.getByText("Example Work 1 from draw 2")).toBeVisible();
   expect(server.forYouDraws).toHaveLength(2);
 

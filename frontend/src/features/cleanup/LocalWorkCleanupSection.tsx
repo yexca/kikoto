@@ -34,9 +34,9 @@ import {
   type LocalWorkCleanupSort,
   type LocalWorkCleanupWork,
 } from "@/lib/api";
-import { NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { startLoad } from "@/lib/effectScope";
+import { followLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowRun } from "@/lib/workflowLinks";
 
@@ -236,13 +236,6 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
     }
   };
 
-  const navigateWork: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, "", event.currentTarget.getAttribute("href"));
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
-  };
-
   return (
     <SettingsSection title={t("cleanup.ratedWorks.title")}>
       <div className="flex flex-wrap items-center gap-2 py-3">
@@ -392,7 +385,7 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
               // stay selected for deletion.
               disabled={readOnly || busy || loading || work.offline}
               onCheckedChange={(checked) => toggleWork(work, checked)}
-              onNavigate={navigateWork}
+              onNavigate={followLinkInPlace}
             />
           ))}
         </div>

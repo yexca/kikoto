@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 
 import { NotFoundPage } from "@/components/NotFoundPage";
+import { PageTitleHeldProvider } from "@/components/pageTitle";
 import {
   announceWorkDetailPlay,
   announceWorkDetailUserState,
@@ -175,31 +176,35 @@ export function WorkDetailPage({
   if (detail.loadFailure === "failed" && !detail.work) {
     return <WorkLoadFailed code={code} error={detail.loadError} onBack={back} onRetry={detail.retry} />;
   }
+  // The previous work stays shown until the selected one arrives.
+  const leavingWork = detail.work !== null && detail.work.primaryCode.toUpperCase() !== code.toUpperCase();
   return (
-    <Suspense fallback={<WorkDetailLoading />}>
-      <PersistedWorkDetailController
-        code={code}
-        work={detail.work}
-        workPreview={detail.preview}
-        mediaLoading={detail.mediaLoading}
-        mediaError={detail.mediaError}
-        sources={sources}
-        initialSourceIntent={detailSourceIntentFromLocation(route.search)}
-        initialTrackedSourceID={detailTrackedSourceIDFromLocation(route.search)}
-        initialRemoteCode={detailRemoteCodeFromLocation(route.search)}
-        principalID={principalID}
-        canForgetWork={auth.hasPermission("sources:write")}
-        canSyncMetadata={auth.hasPermission("metadata:sync") && !auth.demoMode}
-        onBack={back}
-        onStatusChange={updateWorkStatus}
-        onRatingChange={updateWorkRating}
-        onPlay={() => {
-          if (detail.work) announceWorkDetailPlay({ ownerPage, workID: detail.work.id });
-        }}
-        onWorkReload={detail.reload}
-        onWorksChanged={worksChanged}
-      />
-    </Suspense>
+    <PageTitleHeldProvider value={leavingWork}>
+      <Suspense fallback={<WorkDetailLoading />}>
+        <PersistedWorkDetailController
+          code={code}
+          work={detail.work}
+          workPreview={detail.preview}
+          mediaLoading={detail.mediaLoading}
+          mediaError={detail.mediaError}
+          sources={sources}
+          initialSourceIntent={detailSourceIntentFromLocation(route.search)}
+          initialTrackedSourceID={detailTrackedSourceIDFromLocation(route.search)}
+          initialRemoteCode={detailRemoteCodeFromLocation(route.search)}
+          principalID={principalID}
+          canForgetWork={auth.hasPermission("sources:write")}
+          canSyncMetadata={auth.hasPermission("metadata:sync") && !auth.demoMode}
+          onBack={back}
+          onStatusChange={updateWorkStatus}
+          onRatingChange={updateWorkRating}
+          onPlay={() => {
+            if (detail.work) announceWorkDetailPlay({ ownerPage, workID: detail.work.id });
+          }}
+          onWorkReload={detail.reload}
+          onWorksChanged={worksChanged}
+        />
+      </Suspense>
+    </PageTitleHeldProvider>
   );
 }
 

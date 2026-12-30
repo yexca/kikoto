@@ -259,9 +259,7 @@ export function CircleDetailPage({
   // The fallback must keep its identity across renders: works-derived memos
   // feed the selection sync effect below.
   const circle = useMemo(() => detail ?? emptyCircleDetail(externalId), [detail, externalId]);
-  const filteredWorks = useMemo(() => {
-    return circle.works;
-  }, [circle.works]);
+  const filteredWorks = circle.works;
   const metadataMissingWorks = circle.metadataMissingWorks ?? 0;
   const totalWorkPages = Math.max(1, Math.ceil(circle.worksMeta.total / workPageSize));
   const currentWorkPage = Math.min(circle.worksMeta.page || workPage, totalWorkPages);
@@ -276,9 +274,14 @@ export function CircleDetailPage({
     reload: reloadDetail,
   });
   const navigateToList = () => navigateToCirclesList(storageScope);
+  const selectedSeries = useMemo(() => {
+    const code = seriesCode?.toUpperCase() ?? "";
+    return code ? (circle.series.find((series) => series.titleId.toUpperCase() === code) ?? null) : null;
+  }, [circle.series, seriesCode]);
   usePageHeaderBack({
     label: circleReturnLabel(),
-    title: detail?.displayName,
+    title: detail?.externalId.toUpperCase() === externalId.toUpperCase() ? detail.displayName : undefined,
+    tabTitle: selectedSeries?.name,
     onBack: navigateToList,
     enabled: notFound === null,
   });
@@ -306,10 +309,6 @@ export function CircleDetailPage({
     setWorkPage(1);
   }, [availabilityFilter, externalId, seriesCode, workPageSize, workQuery, workSort, workSortDirection]);
 
-  const selectedSeries = useMemo(() => {
-    const code = seriesCode?.toUpperCase() ?? "";
-    return code ? (circle.series.find((series) => series.titleId.toUpperCase() === code) ?? null) : null;
-  }, [circle.series, seriesCode]);
   const isSeriesView = seriesCode !== undefined;
   // The series overview lists series, so it has no order or page of works.
   const showsWorks = !isSeriesView || selectedSeries !== null;

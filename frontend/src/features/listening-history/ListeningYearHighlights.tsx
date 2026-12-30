@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 
 import { dateTimeFormat, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import type { ListeningBreakdownEntry, ListeningStatistics } from "@/lib/listeningApi";
 
 import type { ListeningEntityLinkFactory } from "./ListeningBreakdownCard";
 import { hourRangeLabel, peakListeningHour, periodStart } from "./listeningHistoryModel";
 import {
   ListeningWorkRow,
-  openLinkInPlace,
   type ListeningHistoryWorkLink,
   type ListeningHistoryWorkLinkFactory,
 } from "./ListeningWorkRow";
@@ -136,7 +136,7 @@ function Highlight({
           <a
             href={link.href}
             className="rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={(event) => openLinkInPlace(event, link)}
+            onClick={(event) => openLinkInPlace(event, link.open)}
           >
             {value}
           </a>

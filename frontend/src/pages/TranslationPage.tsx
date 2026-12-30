@@ -32,6 +32,7 @@ import { openWorkCodeRoute } from "@/features/work-detail/workDetailShared";
 import { api, type TranslationCenterCounts, type TranslationItem, type TranslationRun } from "@/lib/api";
 import { useLatestLoad } from "@/hooks/useLatestLoad";
 import { NAVIGATION_EVENT } from "@/lib/browserHistory";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowRun, workflowRunPath } from "@/lib/workflowLinks";
 
@@ -158,11 +159,7 @@ export function TranslationPage({
     <a
       href={`/${encodeURIComponent(code)}`}
       className="text-muted-foreground transition-colors hover:text-primary"
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        openWorkCodeRoute(code);
-      }}
+      onClick={(event) => openLinkInPlace(event, () => openWorkCodeRoute(code))}
     >
       {label}
     </a>

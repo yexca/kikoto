@@ -25,6 +25,7 @@ import { toastFromError, useToast } from "@/components/ui/toast";
 import { dateTimeFormat, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { createEffectScope, startLoad } from "@/lib/effectScope";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import { announceListeningHistoryCleared } from "@/lib/listeningHistoryEvents";
 import {
   listeningApi,
@@ -59,14 +60,12 @@ import { ListeningRhythm } from "./ListeningRhythm";
 import { ListeningYearHighlights } from "./ListeningYearHighlights";
 import {
   ListeningWorkRow,
-  openLinkInPlace,
   type ListeningHistoryWorkLink,
   type ListeningHistoryWorkLinkFactory,
 } from "./ListeningWorkRow";
 import { ListeningStatisticCard } from "@/features/listening-history/ListeningStatisticCard";
 
 export type { ListeningEntityLinkFactory } from "./ListeningBreakdownCard";
-export { openLinkInPlace } from "./ListeningWorkRow";
 export type { ListeningHistoryWorkLink, ListeningHistoryWorkLinkFactory } from "./ListeningWorkRow";
 
 type LoadState<T> =
@@ -746,7 +745,7 @@ export function ListeningHistoryPage({
               <a
                 href={timeZoneLink.href}
                 className="rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={(event) => openLinkInPlace(event, timeZoneLink)}
+                onClick={(event) => openLinkInPlace(event, timeZoneLink.open)}
               >
                 {t("personal.history.changeTimeZone")}
               </a>

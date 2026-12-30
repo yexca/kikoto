@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { NAVIGATION_EVENT } from "@/lib/browserHistory";
 import { startLoad } from "@/lib/effectScope";
+import { openLinkInPlace } from "@/lib/linkNavigation";
 import { cn } from "@/lib/tailwindClassNames";
 import { useMaintenanceSearch } from "./MaintenanceControls";
 
@@ -112,11 +113,12 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
     }
   };
   const openWork: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    onClose();
-    window.history.pushState({}, "", event.currentTarget.getAttribute("href"));
-    window.dispatchEvent(new Event(NAVIGATION_EVENT));
+    const href = event.currentTarget.getAttribute("href");
+    openLinkInPlace(event, () => {
+      onClose();
+      window.history.pushState({}, "", href);
+      window.dispatchEvent(new Event(NAVIGATION_EVENT));
+    });
   };
 
   const choosing = !created && step === "choose";

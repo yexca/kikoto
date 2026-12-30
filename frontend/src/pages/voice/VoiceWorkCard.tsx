@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
-import { openWorkDetail } from "@/lib/workDetailNavigation";
+import { openWorkDetail, workDetailRoute, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 import { WorkCardActionButton, WorkCardDLsiteAction, WorkCardFooter } from "@/components/work-card/WorkCardActions";
 import { WorkCardListButton } from "@/components/work-card/WorkCardListButton";
 import { WorkCardSelection } from "@/components/work-card/WorkCardMedia";
@@ -57,6 +57,7 @@ export function VoiceWorkCard({
   const listeningMark = "listeningMark" in work ? work.listeningMark : "none";
   const isUnavailable = voiceWorkIsExplicitlyUnavailable(work);
   const canOpen = Boolean((isKnown && workId) || (!isKnown && work.primaryCode));
+  const target = voiceWorkTarget(work);
   const view = voiceWorkCardView(work, t);
   const Shell = layout ? CompactWorkCardShell : WorkCardShell;
 
@@ -70,7 +71,16 @@ export function VoiceWorkCard({
         ) : undefined
       }
       canOpen={canOpen}
-      onOpen={() => openWorkRoute(work)}
+      href={target && workDetailRoute(target)}
+      onOpen={() => {
+        if (target) {
+          openWorkDetail(target, {
+            returnTo: currentVoiceReturnPath(),
+            returnLabel: "Back to voices",
+            workPreview: work,
+          });
+        }
+      }}
       onCircleOpen={(externalId) => openCircleRoute(externalId)}
       onSeriesOpen={
         "seriesTitleId" in work && work.seriesTitleId && "circleExternalId" in work && work.circleExternalId
@@ -168,21 +178,10 @@ function voiceWorkDLsiteURL(work: VoiceWorkView) {
   return "dlsiteUrl" in work && work.dlsiteUrl ? work.dlsiteUrl : DLSITE_ENDPOINTS.workURL("maniax", work.primaryCode);
 }
 
-function openWorkRoute(work: VoiceWorkView) {
-  const remoteTarget = voiceWorkRemoteTarget(work);
-  const options = { returnTo: currentVoiceReturnPath(), returnLabel: "Back to voices", workPreview: work };
-  if (work.workId) {
-    openWorkDetail(
-      {
-        kind: "known",
-        canonicalCode: work.primaryCode,
-        source: remoteTarget ? { sourceId: remoteTarget.sourceId, remoteCode: remoteTarget.code } : null,
-      },
-      options,
-    );
-    return;
-  }
-  if (remoteTarget) {
-    openWorkDetail({ kind: "remote-only", sourceId: remoteTarget.sourceId, remoteCode: remoteTarget.code }, options);
-  }
+/** The work detail a card opens, or null for a work that neither the library nor a source holds. */
+function voiceWorkTarget(work: VoiceWorkView): WorkDetailIntent | null {
+  const remote = voiceWorkRemoteTarget(work);
+  const source = remote && { sourceId: remote.sourceId, remoteCode: remote.code };
+  if (work.workId) return { kind: "known", canonicalCode: work.primaryCode, source };
+  return source && { kind: "remote-only", ...source };
 }

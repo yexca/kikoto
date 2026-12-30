@@ -66,6 +66,11 @@ export type WorkCardShellProps = {
   selection?: ReactNode;
   footer?: ReactNode;
   canOpen?: boolean;
+  /**
+   * The address `onOpen` opens, which makes the card a link. A card without
+   * one stays a button.
+   */
+  href?: string | null;
   onOpen?: () => void;
   onCircleOpen?: (externalId: string) => void;
   onVoiceOpen?: (name: string) => void;

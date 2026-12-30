@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/AuthProvider";
 import { DemoRecordNotice } from "@/components/DemoReadOnlyNotice";
 import { FailureNotice } from "@/components/failure/FailureNotice";
+import { usePageTitle } from "@/components/pageTitle";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import type { RecordAsset, RecordFolder, RecordProgress, RecordRoot } from "@/lib/api";
@@ -33,7 +34,7 @@ import {
 import { recordPlayerTrack, recordTrackLocationId } from "./recordPlayerTrack";
 import { resumePosition } from "./recordProgress";
 import { useRecordViewMode } from "./recordViewMode";
-import { crumbFromFolder, siblingIds } from "./recordsModel";
+import { baseName, crumbFromFolder, siblingIds } from "./recordsModel";
 import { useRecordFavorites } from "./useRecordFavorites";
 import { useRecordRoot, useRecordSiblings, useRecordTree } from "./useRecordLibrary";
 import { useRecordContinue, useRecordProgress } from "./useRecordProgress";
@@ -271,6 +272,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     overlayListed ??
     [...overlayFavorites, steppedTo].find((item) => item && item.id === overlay?.assetId) ??
     null;
+  usePageTitle(overlay ? (overlayAsset ? baseName(overlayAsset.name) : undefined) : openFolderCrumb?.name);
   // The marks of the listing say nothing of a file in another folder, which an edited address can open.
   const favoriteOverlay =
     canFavorite && overlayAsset && overlaySection?.items[0]?.folderId === overlayAsset.folderId

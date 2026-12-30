@@ -27,6 +27,7 @@ import { api, type ReleaseFeedFamily, type ReleaseFeedPage, type Work } from "@/
 import { openCircleRoute } from "@/lib/circleNavigationState";
 import { startLoad } from "@/lib/effectScope";
 import { shownWorkSourcePresence, type ShownWorksSourceCheck } from "@/lib/shownWorksSourceCheck";
+import { workCodeRoute } from "@/lib/workDetailNavigation";
 
 import {
   groupReleaseFeedByDay,
@@ -275,6 +276,7 @@ export function ReleaseFeed({
         layout={cardLayout}
         work={view}
         canOpen={!demo}
+        href={workCodeRoute(code)}
         onOpen={() => onOpenWork(code)}
         onCircleOpen={demo ? undefined : (externalId: string) => openCircleRoute(externalId)}
         footer={
