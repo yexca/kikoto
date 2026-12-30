@@ -112,12 +112,15 @@ history entries.
   scroll intent or navigation. Scroll writes belong to a unique history entry;
   delayed writes and page-level cleanup must not overwrite another entry's
   saved position, even when both entries share a URL.
-- A Library page, page-size, sort, filter, or search change returns to the start
-  of the new results once they render. Compact layouts jump to the page top
-  after any scroll still running from the user's gesture settles, because
-  WebKit abandons a long programmatic smooth scroll when the list is replaced
-  or touch momentum continues; desktop smoothly brings the results anchor into
-  view. The shared `collectionResultsScroll` owns this rule.
+- A Library page, page-size, filter, or search change returns to the start of
+  the new results once they render; a new order, direction, or reshuffle keeps
+  the page where it is. Compact layouts jump to the page top after any scroll
+  still running from the user's gesture settles, because WebKit abandons a long
+  programmatic smooth scroll when the list is replaced or touch momentum
+  continues. Desktop smoothly brings the results anchor into view, except after
+  a search change, where it returns to the page top so the search field stays
+  on screen above the first results. The shared `collectionResultsScroll` owns
+  this rule.
 - For collection-to-detail navigation, keep only shareable semantic filters in
   the URL. Store complete browse state plus selection/focus anchors in the
   originating history entry and use session state as a refresh/new-entry

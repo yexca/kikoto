@@ -193,7 +193,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
     useLibrarySearchQuery({
       initialQuery: initialBrowseState.query,
       activeTab,
-      queueResultsScroll,
+      queueSearchScroll: resultsScroll.queueSearch,
       setWorkPage,
       setRemoteSourceStates,
     });
@@ -591,7 +591,7 @@ export function LibraryPage({ active = true }: { active?: boolean }) {
     const nextLibraryQuery = compileLibrarySearchQuery(nextClauses);
     const nextRemoteQuery = formatRemoteSearchQuery(nextClauses);
     settleSearchQuery(nextQuery);
-    queueResultsScroll();
+    resultsScroll.queueSearch();
     if (activeTab.kind === "source") {
       remoteWorks.skipNextLoad();
       updateRemoteSourceState(activeTab.source.id, { page: 1 });

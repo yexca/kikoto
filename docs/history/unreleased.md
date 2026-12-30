@@ -18,6 +18,15 @@
 </details>
 
 <details>
+<summary><strong>Library</strong></summary>
+
+- On a computer, a search returns to the top of the page, with the search field
+  and the first results on screen. The field went behind the header while you
+  were typing.
+
+</details>
+
+<details>
 <summary><strong>Phone layout</strong></summary>
 
 - Library, Favorites, Circles, and Voice Actors share one layout on phones: the

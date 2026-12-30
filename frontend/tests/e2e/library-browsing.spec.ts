@@ -1,5 +1,12 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { worksPageFixture, type ApiErrorBody } from "./fixtures/api";
+import {
+  librarySourceFixture,
+  remoteWorkFixture,
+  remoteWorksResponseFixture,
+  worksPageFixture,
+  type ApiErrorBody,
+} from "./fixtures/api";
+import { syntheticWorkCode } from "../../src/test-support/workCode";
 import { work, type MockWork, mockApplication, mediaFixture, selectLibrarySource } from "./fixtures/player-library";
 import {
   chooseLibrarySort,
@@ -243,6 +250,58 @@ test("tag clicks send a structured Unicode tag search and retain the matching wo
   const requestsBeforeClear = requests.length;
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect.poll(() => requests.slice(requestsBeforeClear)).toContain("");
+});
+
+test("a desktop search keeps the field and the first results below the header @desktop", async ({ page }) => {
+  // An instant scroll leaves one settled position to assert.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApplication(page, undefined, false, 48, 0, [], undefined, {
+    librarySources: [librarySourceFixture({ displayName: "Example Remote" })],
+  });
+  const remoteWorks = Array.from({ length: 24 }, (_, index) =>
+    remoteWorkFixture({ remoteId: String(index + 1), primaryCode: syntheticWorkCode("RJ", index) }),
+  );
+  await page.route("**/api/remote-sources/1/works?*", (route) =>
+    route.fulfill({ json: remoteWorksResponseFixture(remoteWorks) }),
+  );
+  await page.goto("/");
+
+  const search = page.getByPlaceholder(/^Search title, code/);
+  const firstCard = page.getByTestId("work-card").first();
+  // Whether nothing, the sticky header included, covers the control's middle.
+  const uncovered = (control: Locator) =>
+    control.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+  // Behind the header the browser still counts the field as on screen, so it
+  // leaves it there while the user types.
+  const typeBehindHeader = async (text: string) => {
+    await expect(firstCard).toBeVisible();
+    await search.focus();
+    const fieldTop = await search.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+    await page.evaluate((top) => window.scrollTo(0, top), fieldTop - 8);
+    expect(await uncovered(search)).toBe(false);
+    await page.keyboard.type(text);
+  };
+  const expectFieldAndFirstResult = async () => {
+    await expect.poll(() => uncovered(search)).toBe(true);
+    await expect.poll(() => uncovered(page.getByRole("button", { name: "Clear search" }))).toBe(true);
+    await expect.poll(() => uncovered(firstCard)).toBe(true);
+  };
+
+  await typeBehindHeader("local");
+  await expectFieldAndFirstResult();
+
+  // A page change still goes to the start of the results, past the field.
+  await page.getByRole("button", { name: "Next page" }).last().click();
+  await expect.poll(() => uncovered(search)).toBe(false);
+
+  await search.fill("");
+  await selectLibrarySource(page, "Example Remote");
+  await typeBehindHeader("remote");
+  await expectFieldAndFirstResult();
 });
 
 test("toolbar popovers stay anchored below their trigger and inside the mobile viewport", async ({ page }) => {

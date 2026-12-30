@@ -11,18 +11,18 @@ const remoteSearchDebounceMs = 600;
 /**
  * The Library search field and the queries it settles into. Local and remote
  * requests settle on their own delays; a settled change returns the results
- * to their first page and queues a scroll to them.
+ * to their first page and queues the scroll that goes with a search.
  */
 export function useLibrarySearchQuery({
   initialQuery,
   activeTab,
-  queueResultsScroll,
+  queueSearchScroll,
   setWorkPage,
   setRemoteSourceStates,
 }: {
   initialQuery: string;
   activeTab: LibraryTab;
-  queueResultsScroll: () => void;
+  queueSearchScroll: () => void;
   setWorkPage: Dispatch<SetStateAction<number>>;
   setRemoteSourceStates: Dispatch<SetStateAction<Record<number, RemoteSourceViewState>>>;
 }) {
@@ -44,18 +44,18 @@ export function useLibrarySearchQuery({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (searchQuery !== debouncedSearchQuery) {
-        queueResultsScroll();
+        queueSearchScroll();
         if (activeTab.kind !== "source") setWorkPage(1);
       }
       setDebouncedSearchQuery(searchQuery);
     }, librarySearchDebounceMs);
     return () => window.clearTimeout(timer);
-  }, [activeTab.kind, queueResultsScroll, searchQuery, debouncedSearchQuery, setWorkPage]);
+  }, [activeTab.kind, queueSearchScroll, searchQuery, debouncedSearchQuery, setWorkPage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (searchQuery !== debouncedRemoteSearchQuery) {
-        queueResultsScroll();
+        queueSearchScroll();
         if (activeTab.kind === "source") {
           setRemoteSourceStates((states) => ({
             ...states,
@@ -69,7 +69,7 @@ export function useLibrarySearchQuery({
       setDebouncedRemoteSearchQuery(searchQuery);
     }, remoteSearchDebounceMs);
     return () => window.clearTimeout(timer);
-  }, [activeTab, queueResultsScroll, searchQuery, debouncedRemoteSearchQuery, setRemoteSourceStates]);
+  }, [activeTab, queueSearchScroll, searchQuery, debouncedRemoteSearchQuery, setRemoteSourceStates]);
 
   return {
     searchQuery,
