@@ -762,7 +762,10 @@ export function DirectoryOperationBanner({
       <div>
         <div className="font-medium">{i18n.t("libraryDetail.fileOperationInProgress")}</div>
         <div className="text-xs text-muted-foreground">
-          Workflow #{runId} · {status}
+          {i18n.t("libraryDetail.fileOperationRun", {
+            runId,
+            status: i18n.t(`workflowActivity.status.${status}`, status),
+          })}
         </div>
       </div>
       <Button size="sm" variant="outline" onClick={onOpen}>

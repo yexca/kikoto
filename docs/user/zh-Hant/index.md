@@ -4,6 +4,7 @@
 
 這些頁面說明安裝方式與使用者可見的行為。若某項變更會影響使用者所見的內容、可用的操作，或某個工作流程的名稱，請先更新英文頁面，再將翻譯標記為待審查。
 
+- [快速開始](getting-started.md)
 - [媒體庫](library.md)
 - [記錄](record-library.md)
 - [作品詳細資料](work-detail.md)
@@ -15,6 +16,7 @@
 - [翻譯](translation.md)
 - [播放](playback.md)
 - [設定](settings.md)
+- [個人資料](personal-data.md)
 - [工作流程](workflows.md)
 
 ## 產品原則
@@ -29,5 +31,3 @@
 - [核心邊界](../../architecture/core-boundaries.md)
 - [來源存在狀態](../../architecture/source-presence.md)
 - [前端指引](../../development/frontend-guidelines.md)
-
-- [個人資料](personal-data.md)

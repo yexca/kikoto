@@ -77,6 +77,10 @@ export function useMetadataSyncWorkflow({
       window.history.pushState({}, "", metadataSyncResultURL(run.id, needsAttention, canViewActivity));
       window.dispatchEvent(new Event(NAVIGATION_EVENT));
     };
+    const runMessage = t("libraryDetail.metadataWorkflowStatus", {
+      runId: run.id,
+      status: t(`workflowActivity.status.${run.status}`, run.status),
+    });
     if (run.status === "succeeded" || run.status === "partial") {
       void (async () => {
         try {
@@ -84,7 +88,7 @@ export function useMetadataSyncWorkflow({
           await onWorksChanged();
           toast.notify({
             kind: run.status === "succeeded" ? "success" : "warning",
-            message: t("libraryDetail.metadataWorkflowStatus", { runId: run.id, status: run.status }),
+            message: runMessage,
             actionLabel,
             onAction,
           });
@@ -96,7 +100,7 @@ export function useMetadataSyncWorkflow({
     }
     toast.notify({
       kind: "error",
-      message: t("libraryDetail.metadataWorkflowStatus", { runId: run.id, status: run.status }),
+      message: runMessage,
       actionLabel,
       onAction,
     });

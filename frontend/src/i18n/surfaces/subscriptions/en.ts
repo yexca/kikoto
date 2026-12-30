@@ -472,7 +472,7 @@ export const subscriptionsEnglish = {
       circles: {
         counts: "{{total}} listed · {{unowned}} not owned",
         meter: "{{local}} local, {{remote}} remote, {{unowned}} not owned",
-        followed: "Following",
+        followed: "Favorited",
         often: "Often heard",
         empty: "No circles match.",
       },

@@ -14,7 +14,7 @@ export const translationJapanese = {
     category: "カテゴリー",
     categories: {
       title: "タイトル",
-      description: "説明",
+      description: "作品紹介",
       tags: "共有タグ名",
       files: "ファイルとフォルダーの表示名",
       lyrics: "歌詞",
@@ -109,7 +109,7 @@ export const translationJapanese = {
   translationReview: {
     groups: {
       title: "タイトル",
-      description: "説明",
+      description: "作品紹介",
       tags: "共有タグ名",
       files: "ファイルとフォルダーの表示名",
       lyrics: "歌詞",

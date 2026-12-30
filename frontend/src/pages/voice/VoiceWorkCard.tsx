@@ -76,7 +76,7 @@ export function VoiceWorkCard({
         if (target) {
           openWorkDetail(target, {
             returnTo: currentVoiceReturnPath(),
-            returnLabel: "Back to voices",
+            returnLabel: t("returnTo.voices"),
             workPreview: work,
           });
         }

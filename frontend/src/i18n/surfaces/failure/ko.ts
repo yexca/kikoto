@@ -16,7 +16,7 @@ export const failureKorean = {
     circle: "이 서클을 불러오지 못했습니다.",
     voice: "이 성우를 불러오지 못했습니다.",
     remoteCatalog: "원격 소스의 결과를 불러오지 못했습니다.",
-    markSave: "표시를 저장하지 못했습니다.",
+    markSave: "청취 상태를 저장하지 못했습니다.",
     ratingSave: "평점을 저장하지 못했습니다.",
     untrack: "작품 추적을 해제하지 못했습니다.",
     sourceWorks: "이 소스의 작품을 불러오지 못했습니다.",

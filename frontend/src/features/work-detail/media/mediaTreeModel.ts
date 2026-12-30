@@ -1,3 +1,4 @@
+import i18n from "../../../i18n";
 import type { MediaItem, RemoteLyricsChoice, RemoteTrack, RemoteWorkDetail, WorkDetail } from "../../../lib/api";
 import { naturalNameCompare } from "../../../lib/naturalNameOrder";
 import type { PlayerTrack, PlayerTrackLocation } from "../../../player/playerTypes";
@@ -237,7 +238,7 @@ export function buildRemoteTree(tracks: RemoteTrack[], identity?: RemoteTreeIden
                   locationType: "local",
                   streamUrl: `/api/media/${node.localLocationId}/stream`,
                   sourceId: 0,
-                  sourceName: "Local",
+                  sourceName: "",
                   availability: "available",
                 },
               ]
@@ -249,7 +250,7 @@ export function buildRemoteTree(tracks: RemoteTrack[], identity?: RemoteTreeIden
                   locationType: "cache",
                   streamUrl: `/api/media/${node.cacheLocationId}/stream`,
                   sourceId: 0,
-                  sourceName: "Cache",
+                  sourceName: "",
                   availability: "available",
                 },
               ]
@@ -261,7 +262,7 @@ export function buildRemoteTree(tracks: RemoteTrack[], identity?: RemoteTreeIden
                   locationType: "remote_stream",
                   streamUrl: remoteStreamUrl,
                   sourceId: 0,
-                  sourceName: "Remote",
+                  sourceName: "",
                   availability: "remote",
                 },
               ]
@@ -430,7 +431,7 @@ export function treeStats(node: TreeNode): TreeStats {
 }
 
 export function formatBytes(value: number | null) {
-  if (value === null) return "unknown";
+  if (value === null) return i18n.t("libraryDetail.unknownSize");
   if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
   if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
   if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`;
@@ -438,7 +439,7 @@ export function formatBytes(value: number | null) {
 }
 
 export function formatDuration(value: number | null) {
-  if (!value || value <= 0) return "Unknown";
+  if (!value || value <= 0) return i18n.t("libraryDetail.unknownDuration");
   const hours = Math.floor(value / 3600);
   const minutes = Math.floor((value % 3600) / 60);
   if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, "0")}m`;

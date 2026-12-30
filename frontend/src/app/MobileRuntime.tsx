@@ -1,5 +1,7 @@
 import { Network } from "@capacitor/network";
+import type { TFunction } from "i18next";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
 import { APP_CLIENT_VERSION, appClientPlatformName, appCompatibility, githubReleaseURL } from "@/lib/appInfo";
@@ -31,46 +33,44 @@ type MobileConnection = {
   lastCheckedAt: string;
 };
 
+/** What the connection reports: a text that follows the interface language, or the reason a request failed. */
+type ConnectionNotice =
+  | { code: AppCompatibility; platform: string; client: string; server: string }
+  | { code: "checking" | "networkChanged" | "networkOffline" | "notConfigured" | "manualOffline" }
+  | { reason: string };
+
+type ConnectionState = Omit<MobileConnection, "message"> & { notice: ConnectionNotice | null };
+
 type MobileRuntimeContextValue = {
   connection: MobileConnection;
   keyboardOpen: boolean;
   reconnect: () => Promise<HealthStatus | null>;
 };
 
-const initialConnection: MobileConnection = {
+const initialConnection: ConnectionState = {
   kind: "idle",
-  message: "",
+  notice: null,
   serverVersion: "",
   releaseUrl: "",
   noticeKey: "",
   lastCheckedAt: "",
 };
 
-const MANUAL_OFFLINE_MESSAGE = "Offline mode is on.";
-
-function compatibilityMessage(compatibility: AppCompatibility, client: string, server: string) {
-  switch (compatibility) {
-    case "client-update-required":
-      return `${client} is too old for ${server}. Update the app.`;
-    case "server-update-required":
-      return `${client} needs a newer server than ${server}. Update the server.`;
-    case "client-update-available":
-      return `${client} lacks features of ${server}. Update the app to use them.`;
-    case "server-update-available":
-      return `${client} has features that ${server} lacks. Update the server to use them.`;
-    case "compatible":
-      return "Connected";
-  }
+function connectionMessage(notice: ConnectionNotice | null, t: TFunction) {
+  if (!notice) return "";
+  if ("reason" in notice) return notice.reason;
+  return t(`serverConnection.${notice.code}`, { ...notice });
 }
 
 const MobileRuntimeContext = createContext<MobileRuntimeContextValue>({
-  connection: initialConnection,
+  connection: { ...initialConnection, message: "" },
   keyboardOpen: false,
   reconnect: async () => null,
 });
 
 export function MobileRuntimeProvider({ children }: { children: React.ReactNode }) {
-  const [connection, setConnection] = useState<MobileConnection>(initialConnection);
+  const { t } = useTranslation();
+  const [connection, setConnection] = useState<ConnectionState>(initialConnection);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const keyboardBaselineHeight = useRef(0);
 
@@ -85,20 +85,24 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const applyHealth = useCallback((health: HealthStatus) => {
-    const client = `${appClientPlatformName()} client ${APP_CLIENT_VERSION}`;
     const compatibility = appCompatibility(health);
     // The version a dismissed notice stays dismissed for: the one that asks for the update.
     const askedBy = compatibility.startsWith("client-") ? health.version : APP_CLIENT_VERSION;
-    const next: MobileConnection = {
+    const next: ConnectionState = {
       kind: compatibility === "compatible" ? "online" : compatibility,
-      message: compatibilityMessage(compatibility, client, `server ${health.version}`),
+      notice: {
+        code: compatibility,
+        platform: appClientPlatformName(),
+        client: APP_CLIENT_VERSION,
+        server: health.version,
+      },
       serverVersion: health.version,
       releaseUrl: compatibility === "compatible" ? "" : githubReleaseURL(),
       noticeKey: compatibility === "compatible" ? "" : `${compatibility}:${askedBy}`,
       lastCheckedAt: new Date().toISOString(),
     };
     setConnection(next);
-    recordDiagnostic({ kind: "connection", message: next.message });
+    recordDiagnostic({ kind: "connection", message: `${compatibility} with server ${health.version}` });
   }, []);
 
   const reconnect = useCallback(async () => {
@@ -106,12 +110,12 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     // Offline mode turned on by hand checks nothing: the server counts as out of reach until it is turned off.
     if (manualOfflineOn()) {
       setConnection((current) =>
-        current.kind === "offline" && current.message === MANUAL_OFFLINE_MESSAGE
+        current.notice && "code" in current.notice && current.notice.code === "manualOffline"
           ? current
           : {
               ...initialConnection,
               kind: "offline",
-              message: MANUAL_OFFLINE_MESSAGE,
+              notice: { code: "manualOffline" },
               lastCheckedAt: new Date().toISOString(),
             },
       );
@@ -122,7 +126,7 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
       setConnection({
         ...initialConnection,
         kind: "offline",
-        message: "Server is not configured.",
+        notice: { code: "notConfigured" },
         lastCheckedAt: new Date().toISOString(),
       });
       return null;
@@ -130,20 +134,19 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     setConnection((current) => ({
       ...current,
       kind: current.kind === "offline" ? "reconnecting" : "checking",
-      message: "Checking server connection...",
+      notice: { code: "checking" },
     }));
     try {
       const health = await api.health(server);
       applyHealth(health);
       return health;
     } catch (error) {
-      const next = {
+      setConnection({
         ...initialConnection,
-        kind: "offline" as const,
-        message: error instanceof ApiError ? failureReason(error) : i18n.t("failure.connection"),
+        kind: "offline",
+        notice: { reason: error instanceof ApiError ? failureReason(error) : i18n.t("failure.connection") },
         lastCheckedAt: new Date().toISOString(),
-      };
-      setConnection(next);
+      });
       recordDiagnostic({
         kind: "connection",
         message: "Connection failed",
@@ -227,20 +230,19 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     Network.addListener("networkStatusChange", (status) => {
       if (scope.signal.aborted) return;
       if (!status.connected && !manualOfflineOn()) {
-        const next = {
+        setConnection({
           ...initialConnection,
-          kind: "offline" as const,
-          message: "Network is offline.",
+          kind: "offline",
+          notice: { code: "networkOffline" },
           lastCheckedAt: new Date().toISOString(),
-        };
-        setConnection(next);
-        recordDiagnostic({ kind: "connection", message: next.message });
+        });
+        recordDiagnostic({ kind: "connection", message: "Network is offline." });
         return;
       }
       setConnection((current) => ({
         ...current,
         kind: "reconnecting",
-        message: `Network changed to ${status.connectionType}; reconnecting...`,
+        notice: { code: "networkChanged" },
       }));
       void reconnect();
     }).catch((error) => {
@@ -257,10 +259,10 @@ export function MobileRuntimeProvider({ children }: { children: React.ReactNode 
     };
   }, [reconnect]);
 
-  const value = useMemo<MobileRuntimeContextValue>(
-    () => ({ connection, keyboardOpen, reconnect }),
-    [connection, keyboardOpen, reconnect],
-  );
+  const value = useMemo<MobileRuntimeContextValue>(() => {
+    const { notice, ...status } = connection;
+    return { connection: { ...status, message: connectionMessage(notice, t) }, keyboardOpen, reconnect };
+  }, [connection, keyboardOpen, reconnect, t]);
   return <MobileRuntimeContext.Provider value={value}>{children}</MobileRuntimeContext.Provider>;
 }
 

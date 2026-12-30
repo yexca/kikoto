@@ -313,9 +313,9 @@ to every account that can read the Library. Tracking, forking, untracking,
 and checking a work's sources now need `remote:track`; caching needs
 `remote:fetch`, plus `remote:track` for a work that is not in the Library yet; Fetch also refreshes DLsite family metadata and requires both
 `remote:fetch` and `metadata:sync`. [Users](settings.md#users) lists which
-role holds each. An
-administrator can hide every source address from accounts that do not manage
-sources with **Remote source addresses** in [Library](settings.md#library).
+role holds each. With **Hide addresses from accounts that do not manage
+sources** in [Library](settings.md#library), an administrator can hide every
+source address from those accounts.
 
 ## Availability Checks
 

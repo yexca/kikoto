@@ -15,7 +15,7 @@ export function orderedTrackLocations(track: PlayerTrack | null): PlayerTrackLoc
       locationType: track.locationType,
       streamUrl: track.streamUrl,
       sourceId: track.remoteSourceId ?? 0,
-      sourceName: track.locationType,
+      sourceName: "",
       availability: track.availability,
     },
   ];

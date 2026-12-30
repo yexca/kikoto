@@ -1273,7 +1273,7 @@ test("routing drag order becomes the saved internal priority", async ({ page }) 
   await expect(page.getByText("Enabled", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Drag Main story" }).dragTo(page.getByRole("button", { name: "Drag MP3" }));
   await expect(page.locator('[data-routing-rule-id="main"]')).not.toHaveClass(/opacity-55/);
-  await page.getByRole("button", { name: "Save playback settings" }).click();
+  await page.getByRole("button", { name: "Save folder preferences" }).click();
 
   await expect.poll(() => settingsPayloads.length).toBe(1);
   const rules = settingsPayloads[0].directoryRoutingRules as Array<{ id: string; weight: number; enabled: boolean }>;
@@ -1623,7 +1623,7 @@ test("ordinary users save folder preferences without instance administration", a
   });
   await page.goto("/settings?tab=playback");
   await expect(page.getByRole("heading", { name: /^Folder preference/ })).toBeVisible();
-  await page.getByRole("button", { name: "Save playback settings", exact: true }).click();
+  await page.getByRole("button", { name: "Save folder preferences", exact: true }).click();
   await expect.poll(() => saves.length).toBe(1);
   expect(Object.keys(saves[0])).toEqual(["directoryRoutingRules"]);
   expect(instanceRequests).toBe(0);

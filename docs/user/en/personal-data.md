@@ -159,8 +159,8 @@ Kikoto explains the risks and asks for confirmation:
 
 These requests never follow a redirect, so credentials reach only the address
 you chose. A manually entered address must be public unless you are an
-administrator or an administrator turns on **System → Library → Kikoeru
-account import → Allow LAN addresses for every account**. That switch lets any
+administrator or an administrator turns on **System → Library → Network and
+privacy → Allow LAN addresses for every account**. That switch lets any
 signed-in account make the server connect to devices on its local network.
 Rows without a usable product code are skipped and counted, and at most two
 account or database reads run at a time.

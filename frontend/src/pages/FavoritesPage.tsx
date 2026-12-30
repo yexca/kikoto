@@ -308,7 +308,7 @@ export function FavoritesPage({ active = true }: { active?: boolean }) {
       returnTo,
     );
     window.history.pushState(
-      historyStateWithReturn(returnTo, "Back to favorites", { workPreview: work }),
+      historyStateWithReturn(returnTo, t("returnTo.favorites"), { workPreview: work }),
       "",
       `/${work.primaryCode}`,
     );

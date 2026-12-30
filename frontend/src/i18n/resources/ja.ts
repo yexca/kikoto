@@ -113,7 +113,7 @@ const libraryJapanese = {
     rating: "評価",
     user_rating: "あなたの評価",
     code: "コード",
-    sales: "売上",
+    sales: "販売数",
     title: "タイトル",
   },
   noTrackedWorks: "この表示に一致する追跡済み作品はありません。",
@@ -143,10 +143,10 @@ const libraryJapanese = {
     exclude_illustration: "イラスト以外",
     tag: "タグ",
     exclude_tag: "タグ以外",
-    user_tag: "自分のタグ",
-    exclude_user_tag: "自分のタグ以外",
+    user_tag: "マイタグ",
+    exclude_user_tag: "マイタグ以外",
     rating_min: "評価 >=",
-    sales_min: "売上 >=",
+    sales_min: "販売数 >=",
     duration_min: "再生時間 >=",
     duration_max: "再生時間 <=",
     age: "年齢区分",
@@ -171,10 +171,10 @@ const libraryJapanese = {
     excludeIllustration: "除外イラスト：{{value}}",
     tag: "タグ：{{value}}",
     excludeTag: "除外タグ：{{value}}",
-    userTag: "自分のタグ：{{value}}",
-    excludeUserTag: "除外する自分のタグ：{{value}}",
+    userTag: "マイタグ：{{value}}",
+    excludeUserTag: "除外するマイタグ：{{value}}",
     ratingMin: "評価 >= {{value}}",
-    salesMin: "売上 >= {{value}}",
+    salesMin: "販売数 >= {{value}}",
     durationMin: "再生時間 >= {{value}}",
     durationMax: "再生時間 <= {{value}}",
     age: "年齢区分：{{value}}",
@@ -263,8 +263,8 @@ const workCardJapanese = {
   free: "無料",
   rating: "評価 {{value}} / 5",
   ratingWithCount: "評価 {{value}} / 5（{{count}}件）",
-  salesLabel: "売上：{{value}}",
-  sales: "売上",
+  salesLabel: "販売数：{{value}}",
+  sales: "販売数",
   lyricsAvailable: "歌詞あり",
   playbackHistory: "再生履歴あり",
   unknownCircle: "不明なサークル",
@@ -352,7 +352,7 @@ const adminToolsJapanese = {
     },
     enableNamed: "{{name}} を有効にする",
     empty:
-      "リモートソースはまだありません。Kikoeru 互換サーバーか OpenList サーバーを追加すると、作品を閲覧・取得できます。DLTree インデックスを追加すると、収録されている作品を確認できます。",
+      "リモートソースはまだありません。Kikoeru 互換サーバーか OpenList サーバーを追加すると、作品を閲覧・取得できます。DLTree インデックスを追加すると、掲載されている作品を確認できます。",
     address: "アドレス",
     addressHint: "サイトのアドレスでも API のアドレスでも構いません。",
     detect: "検出",
@@ -375,7 +375,7 @@ const adminToolsJapanese = {
     storedSignInKept: "保存済み。空欄のままで維持されます",
     clearStoredSignIn: "保存したパスワードを消去",
     dltreeDescription:
-      "DLTree インデックスサーバーが持つ作品の一覧です。Kikoto は一覧を同期し、掲載されている作品をカードに表示します。このソースには再生、追跡、Fetch できるファイルはありません。",
+      "DLTree インデックスサーバーが持つ作品の一覧です。Kikoto は一覧を同期し、掲載されている作品をカードに表示します。このソースには再生、追跡、取得できるファイルはありません。",
     dltreeAddress: "DLTree のアドレス",
     dltreeCredential: "アクセストークン",
     dltreeCredentialHint: "任意。このアドレスにのみ送信されます。",
@@ -392,7 +392,7 @@ const adminToolsJapanese = {
     autoFillCovers: "カバーもキャッシュする",
     dltreeCardsAddressChanged: "DLTree のアドレスが変わったため、前回のカード取得は停止しました",
     dltreeAutoFillCardsDescription:
-      "同期のたびに、新しく収録された作品のカードを DLsite に問い合わせます。ほかの収録作品のカードは、閲覧されたときに取得します。",
+      "同期のたびに、新しく掲載された作品のカードを DLsite に問い合わせます。ほかの掲載作品のカードは、閲覧されたときに取得します。",
     dltreeSyncNow: "今すぐ同期",
     dltreeSyncFailed: "一覧を同期できませんでした",
     dltreeListed: "{{codes}} 件の作品を掲載 · {{time}} に同期",
@@ -433,7 +433,7 @@ const adminToolsJapanese = {
     },
     ofLimit: "/ {{limit}}",
     usageValue: "{{limit}} 中 {{used}} 使用（{{percent}}%）",
-    transcodeUsage: "トランスコードキャッシュの使用量",
+    transcodeUsage: "変換キャッシュの使用量",
     managedDescription:
       "再生用に保持しているリモートメディア。孤立ファイルはどの作品からも参照されていないファイルです。",
     summary: {
@@ -447,7 +447,7 @@ const adminToolsJapanese = {
       rescan: "データベースを再スキャン",
       scanFailed: "データベースのスキャンに失敗しました。",
       dataRootUnavailable:
-        "データフォルダが存在しないか空のため、パスの確認を停止しています。ライブラリをマウントしてからパスを整理してください。",
+        "データフォルダーが存在しないか空のため、パスの確認を停止しています。ライブラリをマウントしてからパスを整理してください。",
       groups: {
         library: "ライブラリのレコード",
         history: "履歴とセッション",
@@ -461,10 +461,10 @@ const adminToolsJapanese = {
       selectAll: "すべて選択",
       cleanSelected: "選択項目を整理",
       confirmTitle: "データベースのレコードを整理しますか？",
-      confirmDescription: "これらのレコードは完全に削除されます。メディアファイルとフォルダは削除されません。",
+      confirmDescription: "これらのレコードは完全に削除されます。メディアファイルとフォルダーは削除されません。",
       confirmClean: "{{count}} 件を削除",
       cleaned: "{{count}} 件のレコードを削除しました。",
-      skippedDiskTasks: "データフォルダを利用できないため、パスの確認をスキップしました。",
+      skippedDiskTasks: "データフォルダーを利用できないため、パスの確認をスキップしました。",
       cleanFailed: "データベースの整理に失敗しました。",
       unavailable: "停止中",
       clean: "整理不要",
@@ -477,12 +477,12 @@ const adminToolsJapanese = {
       ratingAtMost: "≤ {{count}}",
       ratingLabel: "評価",
       anyRating: "評価を問わない",
-      listeningLabel: "マーク",
+      listeningLabel: "クイックマーク",
       listening: {
-        any: "マークを問わない",
-        none: "マークなし",
-        finished: "聴き終えた",
-        settled: "マークなしか聴き終えた",
+        any: "クイックマークを問わない",
+        none: "未マーク",
+        finished: "完了",
+        settled: "未マークまたは完了",
       },
       minSizeLabel: "サイズ",
       anySize: "サイズを問わない",
@@ -527,28 +527,28 @@ const adminToolsJapanese = {
       unratedNotice_one: "そのうち {{count}} 作品は未評価です。",
       unratedNotice_other: "そのうち {{count}} 作品は未評価です。",
       clearRating: "自分の評価を消す",
-      clearMark: "自分のマークを消す",
+      clearMark: "自分のクイックマークを消す",
       forget: "作品を忘れる",
       forgetDescription:
-        "作品のメタデータと、すべてのアカウントの評価、マーク、リストの項目、メモ、進捗、再生履歴も削除します。ほかのソースがまだ提供している作品は残ります。",
+        "作品のメタデータと、すべてのアカウントの評価、クイックマーク、リストの項目、メモ、進捗、聴取履歴も削除します。ほかのソースがまだ提供している作品は残ります。",
       continue: "続ける",
       confirmDelete: "ファイルを削除",
       highRatedTitle: "評価の高い作品を削除しますか？",
       highRatedDescription_one: "選択した作品のうち {{count}} 作品は評価 3 以上です。",
       highRatedDescription_other: "選択した作品のうち {{count}} 作品は評価 3 以上です。",
       back: "戻る",
-      deleteAnyway: "削除する",
-      queued: "削除をワークフロー実行 #{{runId}} として登録しました。",
-      failed: "削除を登録できませんでした。",
+      deleteAnyway: "それでも削除",
+      queued: "削除をワークフロー実行 #{{runId}} としてキューに追加しました。",
+      failed: "削除をキューに追加できませんでした。",
       done: "ローカルファイルを削除しました。",
       partial: "ローカルファイルを削除しました。ほかのソースがまだ提供している作品は残しました。",
       runFailed: "削除は完了しませんでした。詳しくはワークフローを確認してください。",
     },
     tasks: {
       missing_folders: {
-        title: "見つからない作品フォルダ",
+        title: "見つからない作品フォルダー",
         description:
-          "スキャンで見つからないと記録され、ディスク上にも存在しないフォルダパス。残った可用性も併せて整理します。",
+          "スキャンで見つからないと記録され、ディスク上にも存在しないフォルダーのパス。残った利用可否の情報も整理します。",
       },
       missing_files: {
         title: "見つからないローカルファイル",
@@ -557,11 +557,11 @@ const adminToolsJapanese = {
       },
       empty_media_items: {
         title: "空のトラック項目",
-        description: "対応するファイルがなくなったローカルのトラックとフォルダ。",
+        description: "対応するファイルがなくなったローカルのトラックとフォルダー。",
       },
       missing_presence: {
         title: "古いローカル可用性",
-        description: "フォルダもファイルも残っていない作品のローカル可用性。",
+        description: "フォルダーもファイルも残っていない作品の、ローカルで利用できるという情報。",
       },
       orphan_snapshots: {
         title: "孤立したメタデータスナップショット",
@@ -586,7 +586,7 @@ const adminToolsJapanese = {
       old_runs: {
         title: "古いワークフロー履歴",
         description:
-          "90 日より前に終了した実行。レビュー、Fetch 記録、問題を含む実行と、各ワークフローの最新の実行は残ります。",
+          "90 日より前に終了した実行。レビュー、取得の記録、問題を含む実行と、各ワークフローの最新の実行は残ります。",
       },
       old_recommendation_events: {
         title: "古いおすすめシグナル",
@@ -653,7 +653,7 @@ const adminToolsJapanese = {
       pools: {
         name: "ストレージプール",
         description:
-          "データディレクトリ直下で選択した各フォルダーを、別のディスクやマウントしたクラウドドライブなどの独立したストレージプールとして扱います。Fetch は新しい作品を Fetch プールに保存します。",
+          "データディレクトリ直下で選択した各フォルダーを、別のディスクやマウントしたクラウドドライブなどの独立したストレージプールとして扱います。取得した新しい作品は取得用プールに保存します。",
       },
     },
     locked: "モードを変更するとローカルファイルを移動し、全体を再スキャンします。",
@@ -663,7 +663,7 @@ const adminToolsJapanese = {
         "Kikoto は対象ファイルをコピー・検証し、ライブラリの記録を更新してから元のファイルを削除し、再スキャンします。移行完了までサイトを利用できません。",
       selectedPoolsStay: "選択したストレージプール内の作品は、そのままの場所に残ります。",
       outsidePoolsMove:
-        "選択したプールの外にある作品は、data ディレクトリからの相対パスを保ったまま Fetch プール {{pool}} に移動します。関連する Fetch 復旧ファイルも移動します。",
+        "選択したプールの外にある作品は、data ディレクトリからの相対パスを保ったまま取得用プール {{pool}} に移動します。関連する取得の復旧用ファイルも移動します。",
       otherFilesStay:
         "無関係なファイルやフォルダーはそのまま残ります。切り替え後は選択したプールだけをスキャンするため、data ディレクトリに他のフォルダーが残る場合があります。",
       moveSummary: "移動するフォルダーは {{count}} 個、内部のファイルは合計約 {{size}} GiB です。",
@@ -708,25 +708,25 @@ const adminToolsJapanese = {
       "データディレクトリにフォルダーがありません。まず各ディスクをデータディレクトリのフォルダーとしてマウントしてください。",
     poolsHelp:
       "Kikoto は選択した各フォルダーに目印を書き込み、マウントされていないディスクを空ではなくオフラインとして認識します。選択していないフォルダーはスキャンされません。",
-    fetchPool: "Fetch プール",
+    fetchPool: "取得用プール",
     fetchPoolNone: "未選択",
     fetchPoolHelp:
-      "新しい Fetch はここに保存されます。既存のフォルダーがある作品にファイルを追加する場合は、そのフォルダーのプールに保存されます。",
+      "新しく取得した作品はここに保存されます。既存のフォルダーがある作品にファイルを追加する場合は、そのフォルダーのプールに保存されます。",
     save: "保存先を保存",
     saved: "ローカルライブラリを保存しました。",
     saveFailed: "ライブラリの保存先を保存できませんでした。",
     errors: {
       transactionUnresolved:
-        "未解決の Fetch ファイルが保存先の変更を妨げています。管理者に未完了の Fetch データとデータベースの記録を確認してもらい、再試行してください。特にバックアップの復元後は確認が必要です。",
+        "未解決の取得ファイルが保存先の変更を妨げています。管理者に未完了の取得データとデータベースの記録を確認してもらい、再試行してください。特にバックアップの復元後は確認が必要です。",
       fetchPoolRequired:
-        "選択したストレージプールの外にある作品の移動先として Fetch プールを選択し、再試行してください。",
+        "選択したストレージプールの外にある作品の移動先として取得用プールを選択し、再試行してください。",
     },
     reconnect: "再接続",
     reconnected: "フォルダーを再接続しました。",
     reconnectFailed: "フォルダーを再接続できませんでした。",
     loadFailed: "ライブラリの保存先を読み込めませんでした。",
-    scanDepthMinimum_one: "Fetch フォルダーには少なくとも {{count}} 階層が必要です。",
-    scanDepthMinimum_other: "Fetch フォルダーには少なくとも {{count}} 階層が必要です。",
+    scanDepthMinimum_one: "取得先フォルダーには少なくとも {{count}} 階層が必要です。",
+    scanDepthMinimum_other: "取得先フォルダーには少なくとも {{count}} 階層が必要です。",
     onboarding: {
       title: "ライブラリを設定",
       step: "ステップ {{current}} / {{total}}",
@@ -761,7 +761,7 @@ const adminToolsJapanese = {
         layout: {
           title: "ライブラリの保存方法を選択",
           description:
-            "標準はデータディレクトリ全体を 1 つのライブラリとして扱います。ストレージプールは直下の各フォルダーを独立したディスクやクラウドドライブとして扱います。後で変更する場合はファイルの移行が必要です。",
+            "標準はデータディレクトリ全体を 1 つのライブラリとして扱います。ストレージプールは直下の各フォルダーを独立したディスクやクラウドドライブとして扱います。後で変更すると、メンテナンス中にファイルが移動されます。",
         },
         scan: { title: "ライブラリをスキャン", description: "フォルダー内の既存の作品を見つけます。" },
         workflows: {
@@ -812,7 +812,7 @@ const adminToolsJapanese = {
     stoppedBecause: "前回の実行は停止しました：{{reason}}",
     lastRunCanceled: "前回の実行は停止されました",
     errorKinds: {
-      unauthorized: "サインインが拒否されました",
+      unauthorized: "ログインが拒否されました",
       forbidden: "アクセスが拒否されました",
       not_found: "フォルダーが見つかりません",
       timeout: "タイムアウトしました",
@@ -960,7 +960,7 @@ export const japaneseResource = {
         loadingPage: "ページを読み込み中",
         serverUnavailableTitle: "Kikoto に接続できません",
         serverUnavailableMessage:
-          "サーバーが応答しませんでした。サインイン状態は変わっていません。接続を確認して、もう一度お試しください。",
+          "サーバーが応答しませんでした。ログイン状態は変わっていません。接続を確認して、もう一度お試しください。",
       },
       nav: {
         workManagement: "メタデータ",
@@ -1075,7 +1075,7 @@ export const japaneseResource = {
         copyVersionFailed: "バージョン情報をコピーできませんでした。",
         intro: "聴くことを大切にした、あなたの音声ライブラリ。",
         builtWithAi: "AI で開発",
-        aiCredit: "AI Agent の支援を受けて開発しています。",
+        aiCredit: "AI エージェントの支援を受けて開発しています。",
         showModelHistory: "履歴を表示",
         hideModelHistory: "履歴を非表示",
         modelHistoryDescription: "各バージョン範囲で開発を支援したモデルです。",
@@ -1108,7 +1108,7 @@ export const japaneseResource = {
           cherry:
             "AGENTS.md の設定方法、アプリケーションのバージョン管理、LLM サービスとモデル接続、GitHub Actions の設計。",
           firefox:
-            "変更する領域に応じて必要なドキュメントだけを読み込む Agent ガイド、ツールと検証の落とし穴をリポジトリに記録する方法、AI 支援によるコントリビューションの方針。",
+            "変更する領域に応じて必要なドキュメントだけを読み込むエージェント向けガイド、ツールと検証の落とし穴をリポジトリに記録する方法、AI 支援によるコントリビューションの方針。",
           uv: "GitHub Actions の plan ジョブ、再利用可能なワークフロー、単一のマージゲート。",
           tailscale: "race テストスイートを個々のテスト単位でシャードに分ける方式。",
           grafana: "パッケージ単位でテストをシャードに分ける方式。テスト単位の分割と比較する対象として検討しました。",
@@ -1237,7 +1237,7 @@ export const japaneseResource = {
           "ヘッドホンなどの音声出力が接続されていないとき、スマートフォンのスピーカーで再生する前に確認します。通知、ロック画面、メディアキーからの再生も、アプリ内での確認を待ちます。",
         screenSecure: "スクリーンショットと録画を禁止",
         screenSecureDescription:
-          "スクリーンショット、画面録画、キャストに Kikoto とフローティング歌詞が映りません。自分でのスクリーンショットもできなくなります。",
+          "スクリーンショット、画面録画、キャストに Kikoto と画面歌詞が映りません。自分でのスクリーンショットもできなくなります。",
         appLock: "アプリロック",
         appLockDescription: "Kikoto に戻るときに、指紋、顔、またはデバイスの画面ロックで認証します。",
         appLockUnavailable: "アプリロックを使うには、Android の設定で画面ロックを設定してください。",
@@ -1252,7 +1252,7 @@ export const japaneseResource = {
         editAccount: "アカウントを編集",
         displayName: "表示名",
         username: "ユーザー名",
-        role: "ロール",
+        role: "役割",
         ["password"]: "パスワード",
         rootPasswordManaged:
           "root パスワードは <env>KIKOTO_ROOT_PASSWORD</env> で管理されています。<file>.env</file> で更新し、Kikoto を再起動してください。",
@@ -1276,7 +1276,7 @@ export const japaneseResource = {
         library: "ライブラリ",
         pageUnavailable: "ページを表示できません",
         routeErrorMessage:
-          "Kikoto はこのページを表示できませんでした。プレイヤーとナビゲーションは引き続き使用できます。",
+          "Kikoto はこのページを表示できませんでした。プレーヤーとナビゲーションは引き続き使用できます。",
         retryPage: "ページを再試行",
         openLibrary: "ライブラリを開く",
         staleVersionTitle: "Kikoto が更新されました",
@@ -1306,10 +1306,10 @@ export const japaneseResource = {
         releases: "購読に新作が {{total}} 作品あります",
         releasesIncluding: "購読に {{workCode}} などの新作があります",
         availableOne: "{{workCode}} が利用可能になりました",
-        available: "ウォッチ中の {{total}} 作品が利用可能になりました",
-        availableIncluding: "ウォッチ中の {{workCode}} などが利用可能になりました",
-        reviewItems_one: "確認待ち {{count}} 件",
-        reviewItems_other: "確認待ち {{count}} 件",
+        available: "監視中の {{total}} 作品が利用可能になりました",
+        availableIncluding: "監視中の {{workCode}} などが利用可能になりました",
+        reviewItems_one: "レビュー待ち {{count}} 件",
+        reviewItems_other: "レビュー待ち {{count}} 件",
         metadataIssues_one: "メタデータの問題 {{count}} 件",
         metadataIssues_other: "メタデータの問題 {{count}} 件",
         waiting: "開始待ち",
@@ -1379,7 +1379,7 @@ export const japaneseResource = {
           voice_catalog_refresh: { name: "声優の更新" },
           voice_remote_search: { name: "声優の検索" },
           creator_subscription_refresh: { name: "購読の更新" },
-          availability_watch: { name: "利用可能性の確認" },
+          availability_watch: { name: "配信状況の確認" },
           source_availability_check: { name: "ソースの確認" },
           source_presence_check: { name: "ソースの確認", one: "{{subject}} の作品の確認" },
           shown_works_source_check: { name: "表示中の作品のソースの確認" },

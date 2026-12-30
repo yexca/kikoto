@@ -639,7 +639,7 @@ export function WorkMaintenance({
                                   className="text-muted-foreground max-sm:hidden"
                                   onClick={() => void checkSources([work.id])}
                                   disabled={controlsDisabled || checking || deleting}
-                                  aria-label={`Check sources for ${work.primaryCode}`}
+                                  aria-label={t("unlinked.checkSourcesFor", { code: work.primaryCode })}
                                   title={t("unlinked.checkSources")}
                                 >
                                   <SearchCheck className={`h-4 w-4 ${rowChecking ? "animate-pulse" : ""}`} />
@@ -738,7 +738,9 @@ function UnlinkedWorkDeleteDialog({
             </div>
           ))}
           {pending.labels.length > 12 && (
-            <div className="py-1 text-muted-foreground">+{pending.labels.length - 12} more</div>
+            <div className="py-1 text-muted-foreground">
+              {t("unlinked.moreWorks", { count: pending.labels.length - 12 })}
+            </div>
           )}
         </div>
       </DialogBody>

@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import {
   type RemoteFetchFileDecision,
   type RemoteFetchEdition,
@@ -328,7 +329,7 @@ function createDemoFetchPreparation(
           {
             remoteCode: canonicalCode,
             language: "",
-            label: "Origin edition",
+            label: i18n.t("remoteFetch.originEdition"),
             displayOrder: 0,
             current: true,
             origin: true,
@@ -339,7 +340,7 @@ function createDemoFetchPreparation(
     primaryCode: edition.remoteCode || canonicalCode,
     title: detail.title,
     metadataLanguage: edition.language,
-    editionLabel: edition.label || (edition.origin ? "Origin edition" : "Language edition"),
+    editionLabel: edition.label || i18n.t(edition.origin ? "remoteFetch.originEdition" : "remoteFetch.languageEdition"),
     translationKind: edition.origin ? "origin" : "unknown",
     classificationSource: "demo-preview",
     makerId: "",
@@ -352,7 +353,7 @@ function createDemoFetchPreparation(
     requestedCode,
     canonicalCode,
     metadataStatus: "complete",
-    warnings: ["Demo mode: Fetch is preview-only; no files will be written."],
+    warnings: [i18n.t("remoteFetch.demoPreviewOnly")],
     editions,
   };
 }

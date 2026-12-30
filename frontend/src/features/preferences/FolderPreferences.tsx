@@ -37,9 +37,9 @@ export function FolderPreferences({
       ...rules,
       {
         id: `rule_${Date.now()}`,
-        label: "New rule",
+        label: maintenanceCopy("routing.newRule"),
         weight: 20,
-        aliases: ["keyword"],
+        aliases: [maintenanceCopy("routing.newRuleKeyword")],
         negativeAliases: [],
         enabled: true,
       },
@@ -158,7 +158,7 @@ function DirectoryRuleEditor({
         <button
           type="button"
           className="grid h-8 w-8 touch-none cursor-grab place-items-center rounded-md border bg-card text-muted-foreground active:cursor-grabbing"
-          aria-label={`Drag ${rule.label}`}
+          aria-label={maintenanceCopy("routing.dragRule", { name: rule.label })}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             event.preventDefault();

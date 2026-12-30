@@ -11,7 +11,7 @@ import { assetURL, type DLTreeCircle } from "@/lib/api";
 
 /**
  * A circle name of the listed works as a cover-led tile, like a circle in
- * Circles: the cover of one of its works, the name with Following or
+ * Circles: the cover of one of its works, the name with Favorited or
  * Often heard, how many works are listed and how many of them the library
  * lacks, and the availability bar with a striped segment for those.
  */

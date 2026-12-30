@@ -574,7 +574,7 @@ export const englishResource = {
       },
       settings: {
         folderEmpty: "Add at least one rule to prefer matching playable folders.",
-        saveFolderPreferences: "Save playback settings",
+        saveFolderPreferences: "Save folder preferences",
         folderEarlier: "Earlier",
         folderLater: "Later",
         folderDelete: "Delete",

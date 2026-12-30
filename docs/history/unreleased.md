@@ -79,6 +79,21 @@
   switch said to end the track where it plays the track to its end, the Fetch
   button read as making files public, and the warning before a new Record
   catalog did not say that favorites are lost.
+- In these languages, one thing now has one name in the app and the
+  documentation: Fetch and its pool, listed works, availability, metadata
+  languages, work codes, release dates, and listening status no longer change
+  names from page to page.
+- Text that stayed in English now follows the app's language: the metadata
+  comparison behind **Fetch for edit**, the server connection notice in the
+  apps, the items a workflow run asks you to review, the reasons that hold a
+  Fetch back, the back button of a work opened from another page, and the
+  sources in the player.
+- The translated user guide has the passages it lacked, such as which exports
+  leave out smart lists and when iOS cannot block a screenshot, and no longer
+  describes pages and settings that are gone.
+- In English, the button under **Folder preference** says **Save folder
+  preferences**, and a listed circle you favorited says **Favorited** instead of
+  Following.
 
 </details>
 

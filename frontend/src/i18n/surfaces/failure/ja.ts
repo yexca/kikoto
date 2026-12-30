@@ -16,7 +16,7 @@ export const failureJapanese = {
     circle: "このサークルを読み込めませんでした。",
     voice: "この声優を読み込めませんでした。",
     remoteCatalog: "リモートソースの結果を読み込めませんでした。",
-    markSave: "マークを保存できませんでした。",
+    markSave: "クイックマークを保存できませんでした。",
     ratingSave: "評価を保存できませんでした。",
     untrack: "作品の追跡を解除できませんでした。",
     sourceWorks: "このソースの作品を読み込めませんでした。",

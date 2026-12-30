@@ -25,7 +25,10 @@ export function useFolderEditWorkflow({ onCompleted }: { onCompleted: () => Prom
     } else {
       toast.notify({
         kind: "error",
-        message: t("folderEdit.runEnded", { runId: run.id, status: run.status }),
+        message: t("folderEdit.runEnded", {
+          runId: run.id,
+          status: t(`workflowActivity.status.${run.status}`, run.status),
+        }),
         actionLabel: t("remoteFetch.activity"),
         onAction: () => openWorkflowRun(run.id),
       });

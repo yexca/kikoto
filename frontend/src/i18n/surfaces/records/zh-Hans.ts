@@ -43,7 +43,7 @@ export const recordsHans = {
     emptyFolderHint: "在磁盘上向其中添加视频或照片，然后扫描记录库。",
     notScannedTitle: "记录尚未扫描",
     notScannedMessage: "扫描记录根目录以列出其中的文件夹、视频和照片。",
-    notScannedNeedsWrite: "需要有资料库权限的用户先扫描记录根目录。",
+    notScannedNeedsWrite: "需要有媒体库权限的用户先扫描记录根目录。",
     breadcrumb: "文件夹路径",
     pathMenu: "文件夹路径：{{name}}",
     openParent: "返回上一级：{{name}}",

@@ -56,7 +56,7 @@ export const offlineHans = {
     banner: "离线：正在播放下载到此设备的作品。",
     backOnline: "已重新连接到服务器。",
     pageUnavailableTitle: "离线时不可用",
-    pageUnavailable: "此页面需要服务器。已下载的作品仍可在资料库中播放。",
+    pageUnavailable: "此页面需要服务器。已下载的作品仍可在媒体库中播放。",
     openDownloads: "打开下载",
     management: "下载管理",
     storageLocation: "下载位置",

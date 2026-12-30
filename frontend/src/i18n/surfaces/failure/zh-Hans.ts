@@ -40,7 +40,7 @@ export const failureHans = {
     retryQueue: "无法将重试加入队列。",
     dismissIssues: "无法忽略这些问题。",
     undoMerge: "无法撤销合并。",
-    mergeHistory: "无法加载合并记录。",
+    mergeHistory: "无法加载合并历史。",
     voiceSearch: "无法加载匹配的声优。",
     aiServices: "无法加载翻译服务。",
     preferencesLoad: "无法加载你的偏好设置。",

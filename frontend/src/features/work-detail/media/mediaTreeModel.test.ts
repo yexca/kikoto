@@ -121,7 +121,7 @@ describe("mediaTreeModel", () => {
           locationType: "local",
           streamUrl: "/api/media/21/stream",
           sourceId: 1,
-          sourceName: "Local",
+          sourceName: "",
           availability: "available",
         },
         {
@@ -129,7 +129,7 @@ describe("mediaTreeModel", () => {
           locationType: "cache",
           streamUrl: "/api/media/22/stream",
           sourceId: 1,
-          sourceName: "Cache",
+          sourceName: "",
           availability: "available",
         },
       ],

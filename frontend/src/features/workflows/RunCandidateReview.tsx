@@ -5,9 +5,11 @@ import { useAuth } from "@/auth/AuthProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toastFromError, useToast } from "@/components/ui/toast";
-import { formatBytes } from "@/features/workflows/runPresentation";
+import { formatBytes, formatTimestamp, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
 import { parseJSONRecord, workflowCopy } from "@/features/workflows/workflowPageModel";
 import { usePendingAction } from "@/hooks/usePendingAction";
+import i18n, { intlLocaleFor } from "@/i18n";
+import { useLocale } from "@/i18n/LocaleProvider";
 import { api, type WorkflowCandidate } from "@/lib/api";
 
 type CandidateAction =
@@ -24,6 +26,7 @@ export function CandidateReviewCard({
 }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { resolvedLocale } = useLocale();
   const [confirmDeleteOldFiles, setConfirmDeleteOldFiles] = useState(false);
   const [archiveDeleteStep, setArchiveDeleteStep] = useState<0 | 1 | 2>(0);
   const { pending, run: runAction } = usePendingAction<CandidateAction>();
@@ -36,6 +39,8 @@ export function CandidateReviewCard({
   const blockedOrigin = originBlocked ? stringValue(payload.origin) : "";
   const blockedSourceID = originBlocked ? numberValue(payload.source_id) : null;
   const needsReview = candidateNeedsReview(candidate);
+  const typeLabel = workflowCopy(`candidateType.${candidate.type}`, { defaultValue: candidate.type });
+  const updated = parseWorkflowTimestamp(candidate.updatedAt);
   const reportFailure = (error: unknown) => toast.notify(toastFromError(error, workflowCopy("candidateActionFailed")));
   const cleanup = (action: "mark_unavailable" | "delete_files") => {
     if (cleanupLocations.length === 0) return;
@@ -86,11 +91,13 @@ export function CandidateReviewCard({
     <div className="grid min-w-0 gap-2 p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold" title={candidate.externalKey || candidate.type}>
-            {candidate.externalKey || candidate.type}
+          <div className="truncate text-sm font-semibold" title={candidate.externalKey || typeLabel}>
+            {candidate.externalKey || typeLabel}
           </div>
           <div className="break-all text-xs text-muted-foreground">
-            {candidate.type} · updated {candidate.updatedAt}
+            {typeLabel}
+            {updated &&
+              ` · ${workflowCopy("candidateUpdated", { time: formatTimestamp(updated, intlLocaleFor(resolvedLocale)) })}`}
           </div>
         </div>
         <StatusBadge status={candidate.status} />
@@ -108,7 +115,7 @@ export function CandidateReviewCard({
                 {root.archivePath}
               </div>
               <div className="text-muted-foreground">
-                {root.fileCount} files · {formatBytes(root.sizeBytes)}
+                {i18n.t("libraryDetail.filesCount", { count: root.fileCount })} · {formatBytes(root.sizeBytes)}
               </div>
               {root.files.slice(0, 12).map((file) => (
                 <div key={file.path} className="flex gap-2 pl-2">
@@ -119,7 +126,9 @@ export function CandidateReviewCard({
                 </div>
               ))}
               {root.files.length > 12 && (
-                <div className="pl-2 text-muted-foreground">+{root.files.length - 12} more</div>
+                <div className="pl-2 text-muted-foreground">
+                  {workflowCopy("moreCount", { count: root.files.length - 12 })}
+                </div>
               )}
             </div>
           ))}
@@ -139,7 +148,9 @@ export function CandidateReviewCard({
                 <div className="text-muted-foreground">{workflowCopy("noSelectableLocalLocations")}</div>
               )}
           {archivedRoots.length === 0 && cleanupLocations.length > 8 && (
-            <div className="pt-1 text-muted-foreground">+{cleanupLocations.length - 8} more</div>
+            <div className="pt-1 text-muted-foreground">
+              {workflowCopy("moreCount", { count: cleanupLocations.length - 8 })}
+            </div>
           )}
         </div>
       )}
@@ -153,7 +164,8 @@ export function CandidateReviewCard({
                 {folder.relPath}
               </div>
               <div className="text-muted-foreground">
-                {folder.files} files · {folder.audioFiles} audio · {formatBytes(folder.sizeBytes)}
+                {i18n.t("libraryDetail.filesCount", { count: folder.files })} ·{" "}
+                {i18n.t("libraryDetail.audioCount", { count: folder.audioFiles })} · {formatBytes(folder.sizeBytes)}
               </div>
             </div>
           ))}
@@ -346,7 +358,7 @@ function StatusBadge({ status }: { status: string }) {
           : status === "running" || status === "queued"
             ? "info"
             : "outline";
-  return <Badge variant={variant}>{status}</Badge>;
+  return <Badge variant={variant}>{workflowCopy(`candidateStatus.${status}`, { defaultValue: status })}</Badge>;
 }
 
 function JsonPreview({ value, empty, compact = false }: { value: string; empty: string; compact?: boolean }) {

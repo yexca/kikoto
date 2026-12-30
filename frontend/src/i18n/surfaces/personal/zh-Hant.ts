@@ -165,8 +165,8 @@ export const personalHant = {
             high: "評分比大眾評分寬鬆。",
             low: "評分比大眾評分嚴格。",
           },
-          marks_one: "你標記過的 {{count}} 部作品中，{{finished}}% 已聽完，{{relisten}}% 標記為重聽。",
-          marks_other: "你標記過的 {{count}} 部作品中，{{finished}}% 已聽完，{{relisten}}% 標記為重聽。",
+          marks_one: "你標記過的 {{count}} 部作品中，{{finished}}% 標記為已完成，{{relisten}}% 標記為重聽。",
+          marks_other: "你標記過的 {{count}} 部作品中，{{finished}}% 標記為已完成，{{relisten}}% 標記為重聽。",
         },
       },
       highlights: {
@@ -184,7 +184,7 @@ export const personalHant = {
       rank: "第 {{rank}} 名",
       search: "搜尋歷史",
       clearSearch: "清除歷史搜尋",
-      itemLabel: "個作品",
+      itemLabel: "部作品",
       pages: "歷史分頁",
       openWork: "開啟 {{title}}",
       empty: "尚無收聽歷史。收聽媒體庫作品的時間會顯示在這裡。",
@@ -258,10 +258,10 @@ export const personalHant = {
       },
       sourceHints: {
         kikoeru:
-          "支援單一帳號的評價紀錄陣列、reviews 陣列或 API works 陣列。編號取自 primaryCode 或 source_id；數字 work_id 視為商品編號，包括部分分支使用的帶類型 BJ、VJ、CC 編號。",
+          "支援單一帳戶的評價記錄陣列、reviews 陣列或 API works 陣列。編號取自 primaryCode 或 source_id；數字 work_id 視為商品編號，包括部分分支使用的帶類型 BJ、VJ、CC 編號。",
         kikoeruAccount:
           "由本伺服器登入 Kikoeru 伺服器，讀取你的評價、進度和播放清單。只讀取，不會修改 Kikoeru 上的任何資料。",
-        kikoeruDatabase: "從開源版 Kikoeru 的 SQLite 資料庫讀取單一帳號的評價和進度。該資料庫不包含播放清單。",
+        kikoeruDatabase: "從開源版 Kikoeru 的 SQLite 資料庫讀取單一帳戶的評價和進度。該資料庫不包含播放清單。",
       },
       kikoeruMapping: "Kikoeru 進度對應以下收聽標記：",
       kikoeru: {
@@ -291,7 +291,7 @@ export const personalHant = {
         read: "讀取帳戶資料",
         reading: "正在讀取帳戶資料...",
         databaseUser: "Kikoeru 使用者名稱",
-        databaseUserHint: "只讀取這個帳號的評價。關閉了登入的伺服器使用 admin。",
+        databaseUserHint: "只讀取這個帳戶的評價。關閉了登入的伺服器使用 admin。",
         databaseFile: "資料庫檔案",
         databaseFileHint: "開源版 Kikoeru 的 SQLite 檔案，最大 512 MiB。請在 Kikoeru 停止或閒置時複製。",
         chooseDatabase: "選擇資料庫",
@@ -313,7 +313,7 @@ export const personalHant = {
           destination: "你的帳戶不允許連線到這個位址。",
           source_missing: "所選來源已無法使用。",
           unsupported: "該位址的回應不像 Kikoeru API，請確認填寫的是 API 位址。",
-          user_not_found: "資料庫中沒有這個使用者名稱的帳號。",
+          user_not_found: "資料庫中沒有這個使用者名稱的帳戶。",
           database_invalid: "該檔案不是可讀取的 Kikoeru SQLite 資料庫。",
           too_large: "帳戶資料或檔案超出匯入上限。",
           busy: "另一個匯入正在進行，請稍後再試。",
@@ -321,7 +321,7 @@ export const personalHant = {
           permission: "你的帳戶不能匯入個人資料。",
           read_only: "此執行個體為唯讀。",
           unavailable: "無法連線到 Kikoeru 伺服器，請重試。",
-          upload_invalid: "上傳內容必須包含一個資料庫檔案和一個帳號名稱。",
+          upload_invalid: "上傳內容必須包含一個資料庫檔案和一個帳戶名稱。",
           upload_interrupted: "上傳未能在限定時間內完成。請檢查網路連線後再試一次。",
           upload_failed: "資料庫上傳失敗。請檢查與此伺服器的連線後再試一次。",
           database_timeout: "讀取資料庫耗時過長，請再試一次。",
@@ -342,7 +342,7 @@ export const personalHant = {
           },
           databasePoints: {
             allAccounts:
-              "Kikoeru 資料庫包含該伺服器上的所有帳號，包括使用者名稱和密碼雜湊。整個檔案會上傳到這台 Kikoto 伺服器。",
+              "Kikoeru 資料庫包含該伺服器上的所有帳戶，包括使用者名稱和密碼雜湊。整個檔案會上傳到這台 Kikoto 伺服器。",
             temporary: "只讀取你填寫的使用者名稱對應的評價。讀取期間檔案保存在暫存資料夾，讀取完成後立即刪除。",
             administrator: "上傳期間，這台伺服器的營運者在技術上能夠存取該檔案。只上傳你有權處理的資料庫。",
             openSourceOnly: "只支援開源版 Kikoeru 的 SQLite 資料庫。大型檔案上傳可能需要一些時間。",
@@ -387,7 +387,7 @@ export const personalHant = {
       importAction: "匯入",
       importing: "正在匯入...",
       imported:
-        "已匯入 {{importedWorks}} 個作品、{{playlists}} 個清單和 {{tags}} 個標籤。略過了 {{skippedWorks}} 個作品和 {{skippedProgress}} 筆進度。",
+        "已匯入 {{importedWorks}} 部作品、{{playlists}} 個清單和 {{tags}} 個標籤。略過了 {{skippedWorks}} 部作品和 {{skippedProgress}} 筆進度。",
       requestErrors: {
         invalid: "伺服器無法以所選格式讀取此檔案。",
         too_large: "檔案超出伺服器限制。",

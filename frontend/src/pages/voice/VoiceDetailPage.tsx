@@ -66,11 +66,7 @@ import { currentClientStorageScope } from "@/lib/clientStorageScope";
 import { createEffectScope, startLoad } from "@/lib/effectScope";
 import { openWorkflowPath, openWorkflowRun } from "@/lib/workflowLinks";
 import { useRemoteWorkActions } from "@/pages/useRemoteWorkActions";
-import {
-  readLastVoiceListLocation,
-  replaceVoiceRouteKey,
-  voiceReturnLabelForLocation,
-} from "@/lib/voiceNavigationState";
+import { readLastVoiceListLocation, replaceVoiceRouteKey, voiceReturnLabel } from "@/lib/voiceNavigationState";
 import {
   voiceWorkFilterOptions,
   voiceWorkRemoteTarget,
@@ -966,9 +962,4 @@ function navigateToVoicesList(storageScope: string) {
   navigateToHistoryReturn({
     fallbackLocation: readLastVoiceListLocation(storageScope) ?? "/voices",
   });
-}
-
-function voiceReturnLabel() {
-  const state = window.history.state as { returnTo?: unknown } | null;
-  return typeof state?.returnTo === "string" ? voiceReturnLabelForLocation(state.returnTo) : "Back to voices";
 }

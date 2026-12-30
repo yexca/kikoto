@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 
 import { TokenInput } from "@/components/ui/token-input";
+import { workflowCopy } from "@/features/workflows/workflowPageModel";
 import { WORD_TOKEN_SEPARATORS } from "@/lib/tokenDraft";
 import { isWorkCode } from "@/lib/workCode";
 
@@ -55,11 +56,11 @@ export function WorkCodesField({
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-          {parsed.codes.length} valid
+          {workflowCopy("workCodesValid", { count: parsed.codes.length })}
         </span>
         <span className={`inline-flex items-center gap-1 ${parsed.invalid.length > 0 ? "text-error-foreground" : ""}`}>
           <AlertCircle className="h-3.5 w-3.5" />
-          {parsed.invalid.length} invalid
+          {workflowCopy("workCodesInvalid", { count: parsed.invalid.length })}
         </span>
       </div>
     </div>

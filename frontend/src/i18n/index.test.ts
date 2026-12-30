@@ -108,7 +108,14 @@ describe("translation resources", () => {
     // These locale sections start from `...english` so a missing translation
     // still passes key parity while silently rendering English. Values that are
     // intentionally identical in every locale must be listed here.
-    const inheritedSections = ["library", "collection", "workCard", "maintenance", "workflowPage"] as const;
+    const inheritedSections = [
+      "library",
+      "collection",
+      "workCard",
+      "maintenance",
+      "workflowPage",
+      "metadataEditor",
+    ] as const;
     const intentionallyEnglish = new Set([
       // Interpolation-only format.
       "collection.filterValue",
@@ -121,6 +128,7 @@ describe("translation resources", () => {
       "maintenance.cache.videoHardwareVaapi",
       "maintenance.cache.videoHardwareQsv",
       "workflowPage.metadataSyncScope.dlsite",
+      "metadataEditor.previewSourceDLsite",
       // Synthetic identifier examples.
       "workflowPage.presetTargetPlaceholders.circleId",
       "workflowPage.presetTargetPlaceholders.seriesId",

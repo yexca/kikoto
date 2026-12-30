@@ -59,7 +59,7 @@ import {
   type RemoteTrackTerminalDetail,
 } from "@/lib/remoteTrackWorkflows";
 import {
-  circleReturnLabelForLocation,
+  circleReturnLabel,
   openCircleRoute,
   openCircleSeriesRoute,
   readLastCircleListLocation,
@@ -952,12 +952,6 @@ export function CircleDetailPage({
       <BrowseLoadingIndicator refreshing={isLoading || queueingRefresh} label={t("creatorBrowse.loadingCircles")} />
     </div>
   );
-}
-
-function circleReturnLabel() {
-  const state = window.history.state as { returnTo?: unknown; returnLabel?: unknown } | null;
-  if (typeof state?.returnTo === "string") return circleReturnLabelForLocation(state.returnTo);
-  return "Back to circles";
 }
 
 function navigateToCirclesList(storageScope: string) {

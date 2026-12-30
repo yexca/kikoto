@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { NAVIGATION_EVENT, historyStateWithReturn, normalizeInternalLocation } from "@/lib/browserHistory";
 import { accountScopeKey, sessionStore } from "@/lib/clientStorage";
 import { voiceDetailPath, voiceRouteKeyFromPath } from "@/lib/voiceRoute";
@@ -56,17 +57,23 @@ export function currentVoiceReturnPath() {
   return `${window.location.pathname}${window.location.search}${window.location.hash}`;
 }
 
+/** Names where Back leads from the open detail page: its recorded return location, or the list. */
+export function voiceReturnLabel() {
+  const state = window.history.state as { returnTo?: unknown } | null;
+  return typeof state?.returnTo === "string" ? voiceReturnLabelForLocation(state.returnTo) : i18n.t("returnTo.voices");
+}
+
 export function voiceReturnLabelForLocation(location: string) {
   try {
     const pathname = new URL(location, window.location.origin).pathname;
-    if (pathname === "/" || pathname === "") return "Back to library";
-    if (/^\/favorites\/?$/i.test(pathname)) return "Back to favorites";
-    if (/^\/circles(?:\/|$)/i.test(pathname)) return "Back to circles";
-    if (/^\/voices\/?$/i.test(pathname)) return "Back to voices";
-    if (/^\/settings\/?$/i.test(pathname)) return "Back to settings";
-    if (isWorkCodePath(pathname)) return "Back to work";
+    if (pathname === "/" || pathname === "") return i18n.t("returnTo.library");
+    if (/^\/favorites\/?$/i.test(pathname)) return i18n.t("returnTo.favorites");
+    if (/^\/circles(?:\/|$)/i.test(pathname)) return i18n.t("returnTo.circles");
+    if (/^\/voices\/?$/i.test(pathname)) return i18n.t("returnTo.voices");
+    if (/^\/settings\/?$/i.test(pathname)) return i18n.t("returnTo.settings");
+    if (isWorkCodePath(pathname)) return i18n.t("returnTo.work");
   } catch {
     // Fall through to the generic label for malformed history state.
   }
-  return "Back";
+  return i18n.t("common.back");
 }

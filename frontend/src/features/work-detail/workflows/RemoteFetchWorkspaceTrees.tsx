@@ -559,7 +559,7 @@ export function translationKindLabel(kind: string, translate?: (key: string) => 
         return "remoteFetch.unknown";
     }
   })();
-  if (translate && key !== "remoteFetch.unknown") return translate(key);
+  if (translate) return translate(key);
   switch (kind) {
     case "origin":
       return "Origin";

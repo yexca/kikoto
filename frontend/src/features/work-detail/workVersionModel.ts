@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import type { RemoteLanguageEdition, WorkTranslation } from "@/lib/api";
 
 export type WorkVersionGroup = {
@@ -129,15 +130,17 @@ export function metadataOnlyVersionCount(translations: WorkTranslation[]) {
 export function workVersionKindLabel(version: WorkTranslation) {
   switch (version.translationKind) {
     case "origin":
-      return "Origin";
+      return i18n.t("remoteFetch.origin");
     case "official":
-      return "Official";
+      return i18n.t("remoteFetch.official");
     case "community":
-      return "Community";
+      return i18n.t("remoteFetch.community");
     case "third_party":
-      return "Third-party";
+      return i18n.t("remoteFetch.thirdParty");
     default:
-      return workVersionMediaState(version) === "metadata_only" ? "Metadata" : "Edition";
+      return workVersionMediaState(version) === "metadata_only"
+        ? i18n.t("remoteFetch.metadataOnlyEdition")
+        : i18n.t("remoteFetch.edition");
   }
 }
 

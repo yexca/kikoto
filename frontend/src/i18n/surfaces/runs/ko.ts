@@ -118,7 +118,7 @@ export const runsKorean = {
       probe_record_media: "미디어 정보 읽기",
       publish_staged_fetch: "파일을 라이브러리로 이동",
       pull_rankings: "순위 가져오기",
-      record_library_scan: "Record 폴더 스캔",
+      record_library_scan: "기록 폴더 스캔",
       record_rankings: "변경 사항 기록",
       release_feed: "새 작품을 피드에 추가",
       select_local_source: "로컬 라이브러리 선택",
@@ -138,7 +138,7 @@ export const runsKorean = {
     },
     special: {
       cache_maintenance_scan: "사용하지 않는 캐시 파일 찾기",
-      creator_subscription_refresh_watch: "가용성 감시 확인",
+      creator_subscription_refresh_watch: "가용성 모니터링 확인",
       work_folder_edit_merge: "병합된 폴더 삭제",
       work_folder_edit_publish: "폴더의 파일 정리",
     },

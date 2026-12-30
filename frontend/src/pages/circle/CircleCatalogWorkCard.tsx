@@ -12,6 +12,7 @@ import { WorkCardQuickMarkButton } from "@/components/work-card/WorkCardQuickMar
 import { WorkCardShell } from "@/components/work-card/WorkCardShell";
 import { CompactWorkCardShell, type CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { circleSourceBadges, remoteSourceConclusionBadge } from "@/components/work-card/sourceBadges";
+import i18n from "@/i18n";
 import type { CircleCatalogWork, ListeningStatus } from "@/lib/api";
 import { hasPlaybackHistory } from "@/lib/playbackHistory";
 import { normalizeListeningStatus } from "@/lib/listeningStatus";
@@ -172,7 +173,13 @@ function catalogWorkCardView(work: CircleCatalogWork, t: TFunction): WorkCardVie
   const sourceBadges = conclusion ? [conclusion] : availableBadges;
   const statusBadges = [
     ...(work.catalogStatus !== "imported"
-      ? [{ key: `catalog:${work.catalogStatus}`, label: work.catalogStatus, variant: "outline" as const }]
+      ? [
+          {
+            key: `catalog:${work.catalogStatus}`,
+            label: t(`creatorBrowse.catalogStatus.${work.catalogStatus}`, { defaultValue: work.catalogStatus }),
+            variant: "outline" as const,
+          },
+        ]
       : []),
     ...(!work.dlsiteAvailable
       ? [{ key: "dlsite:missing", label: t("workCard.dlsiteMissing"), variant: "warning" as const }]
@@ -205,5 +212,9 @@ function catalogWorkCardView(work: CircleCatalogWork, t: TFunction): WorkCardVie
 }
 
 function openWorkDirectoryRoute(target: WorkDetailIntent, work: CircleCatalogWork) {
-  openWorkDetail(target, { returnTo: currentCircleReturnPath(), returnLabel: "Back to circle", workPreview: work });
+  openWorkDetail(target, {
+    returnTo: currentCircleReturnPath(),
+    returnLabel: i18n.t("returnTo.circle"),
+    workPreview: work,
+  });
 }
