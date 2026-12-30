@@ -143,7 +143,7 @@ export const translationJapanese = {
       rejected: "破棄済み",
       failed: "失敗",
       uncertain: "結果不明",
-      invalid: "期限切れ",
+      invalid: "内容が古い",
       policy_blocked: "ポリシーによりブロック",
       cancelled: "キャンセル済み",
     },

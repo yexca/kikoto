@@ -140,7 +140,7 @@ export const translationKorean = {
       rejected: "폐기됨",
       failed: "실패",
       uncertain: "결과 알 수 없음",
-      invalid: "만료됨",
+      invalid: "더 이상 유효하지 않음",
       policy_blocked: "정책에 따라 차단됨",
       cancelled: "취소됨",
     },

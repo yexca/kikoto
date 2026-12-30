@@ -56,7 +56,7 @@ export const offlineHant = {
     banner: "離線：正在播放下載到此裝置的作品。",
     backOnline: "已重新連線到伺服器。",
     pageUnavailableTitle: "離線時無法使用",
-    pageUnavailable: "此頁面需要伺服器。已下載的作品仍可在資料庫中播放。",
+    pageUnavailable: "此頁面需要伺服器。已下載的作品仍可在媒體庫中播放。",
     openDownloads: "開啟下載",
     management: "下載管理",
     storageLocation: "下載位置",

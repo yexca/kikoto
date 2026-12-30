@@ -68,7 +68,7 @@ export const subscriptionsHant = {
     unreadBadge_one: "{{count}} 部新作",
     unreadBadge_other: "{{count}} 部新作",
     actions: {
-      label: "目前作品的操作",
+      label: "所顯示作品的操作",
       button: "操作",
       viewRun: "查看執行",
       viewRuns: "查看執行記錄",
@@ -379,7 +379,7 @@ export const subscriptionsHant = {
     },
     listed: {
       sections: {
-        new: "新上架",
+        new: "新收錄",
         picks: "可能喜歡",
         all: "全部",
       },
@@ -464,7 +464,7 @@ export const subscriptionsHant = {
       circles: {
         counts: "收錄 {{total}} · 未擁有 {{unowned}}",
         meter: "本機 {{local}}，遠端 {{remote}}，未擁有 {{unowned}}",
-        followed: "已追蹤",
+        followed: "已收藏",
         often: "你常聽",
         empty: "沒有符合條件的社團。",
       },

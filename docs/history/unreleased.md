@@ -72,6 +72,17 @@
 </details>
 
 <details>
+<summary><strong>Translations</strong></summary>
+
+- Text in Simplified and Traditional Chinese, Japanese, and Korean that meant
+  something else is corrected in the app and the documentation. The sleep timer
+  switch said to end the track where it plays the track to its end, the Fetch
+  button read as making files public, and the warning before a new Record
+  catalog did not say that favorites are lost.
+
+</details>
+
+<details>
 <summary><strong>Video player</strong></summary>
 
 - Work and Record videos share one player. On a phone held upright, the

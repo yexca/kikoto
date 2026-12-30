@@ -118,7 +118,7 @@ export const runsHant = {
       probe_record_media: "讀取媒體詳細資料",
       publish_staged_fetch: "將檔案移入媒體庫",
       pull_rankings: "拉取排行榜",
-      record_library_scan: "掃描 Record 資料夾",
+      record_library_scan: "掃描記錄庫資料夾",
       record_rankings: "記錄變化",
       release_feed: "將新作品加入新作清單",
       select_local_source: "選擇本機媒體庫",

@@ -68,7 +68,7 @@ export const subscriptionsHans = {
     unreadBadge_one: "{{count}} 部新作",
     unreadBadge_other: "{{count}} 部新作",
     actions: {
-      label: "当前作品的操作",
+      label: "所显示作品的操作",
       button: "操作",
       viewRun: "查看运行",
       viewRuns: "查看运行记录",
@@ -379,7 +379,7 @@ export const subscriptionsHans = {
     },
     listed: {
       sections: {
-        new: "新上架",
+        new: "新收录",
         picks: "可能喜欢",
         all: "全部",
       },

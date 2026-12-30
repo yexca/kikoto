@@ -31,7 +31,7 @@ export const failureJapanese = {
     sourceLacksWork: "{{source}} にはこの作品がありません。",
     addToLibrary: "作品をライブラリに追加できませんでした。",
     importPreview: "データをプレビューできませんでした。",
-    dataImport: "データを読み込めませんでした。",
+    dataImport: "データをインポートできませんでした。",
     sourceCheckStart: "ソースの確認を開始できませんでした。",
     sourceCheckNone: "選択した作品に変更があったため、ソースの確認は開始されませんでした。",
     sourceCheckQueued: "ソースの確認 #{{run}} をキューに追加しました。作品数: {{works}}",

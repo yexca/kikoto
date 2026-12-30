@@ -324,7 +324,7 @@ const workCardJapanese = {
   unforked: "未フォーク",
   localSource: "ローカルソース",
   cache: "キャッシュ",
-  missing: "欠落",
+  missing: "見つかりません",
   noSource: "ソースなし",
   noAvailableSource: "利用可能なソースなし",
   sourceCheckFailed: "確認失敗",
@@ -1061,8 +1061,8 @@ export const japaneseResource = {
         permissionRequired: "このページにアクセスする権限がありません。",
       },
       workflows: {
-        trackCompleted: "{{primaryCode}} のトラックワークフロー #{{id}} が完了しました。",
-        trackFailed: "{{primaryCode}} のトラックワークフロー #{{id}} に失敗しました。",
+        trackCompleted: "{{primaryCode}} の追跡ワークフロー #{{id}} が完了しました。",
+        trackFailed: "{{primaryCode}} の追跡ワークフロー #{{id}} が失敗しました。",
       },
       about: {
         label: "Kikoto について",

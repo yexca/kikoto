@@ -118,7 +118,7 @@ export const runsHans = {
       probe_record_media: "读取媒体详情",
       publish_staged_fetch: "将文件移入媒体库",
       pull_rankings: "拉取排行榜",
-      record_library_scan: "扫描 Record 文件夹",
+      record_library_scan: "扫描记录库文件夹",
       record_rankings: "记录变化",
       release_feed: "将新作品加入新作列表",
       select_local_source: "选择本地媒体库",
