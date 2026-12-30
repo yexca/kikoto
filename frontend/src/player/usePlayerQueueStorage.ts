@@ -52,7 +52,7 @@ export function useRestoredQueueRevalidation(
 ) {
   const offlineAtStart = useRef(offline ? currentClientStorageScope(principalID) : null);
   const [isRestoring, setIsRestoring] = useState(restored.queue.length > 0);
-  const { refs, invalidatePlaybackRequests, requestStartPosition, setEndedQueueItemId } = engine;
+  const { refs, invalidatePlaybackRequests, requestStartPosition, setEndedQueueItemId, setRestoredAtStart } = engine;
 
   // Every dependency is fixed for the provider's lifetime, so this runs once after startup.
   useEffect(() => {
@@ -96,6 +96,7 @@ export function useRestoredQueueRevalidation(
             refs.pendingPlaybackStartRef.current = resume;
             refs.restoredMediaItemRef.current = null;
             requestStartPosition();
+            setRestoredAtStart(false);
           }
           if (resume && validated[validatedIndex]?.progress?.completed) setEndedQueueItemId(resume.queueItemId);
           invalidatePlaybackRequests();
@@ -114,6 +115,7 @@ export function useRestoredQueueRevalidation(
     setCurrentIndex,
     setEndedQueueItemId,
     setQueue,
+    setRestoredAtStart,
   ]);
   return isRestoring;
 }

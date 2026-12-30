@@ -51,7 +51,7 @@ export async function verifyProductionBrowser(baseURL, fixtures, signal) {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     const card = page.getByTestId("work-card").filter({ hasText: workCode });
     await expect(card).toHaveCount(1);
-    await card.getByRole("button", { name: new RegExp(workCode) }).click();
+    await card.getByRole("link", { name: workCode, exact: true }).click();
     // The global audio element has no controls or accessible name; inspect its
     // native playback state while driving the authored player through its UI.
     const audio = page.locator("audio");

@@ -135,6 +135,8 @@ type LibraryPlayerContextValue = {
   playbackEnded: boolean;
   /** The queue saved in this browser is still refreshing, and its current track has no saved position yet. */
   isRestoringQueue: boolean;
+  /** The restored queue would start its current track at the beginning, and has not played since. */
+  restoredAtStart: boolean;
   currentLocationId: number | null;
   currentPlaybackKey: string | null;
   playQueue: (tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => void;
@@ -172,6 +174,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     isPlaying,
     isBuffering,
     playbackEnded,
+    restoredAtStart,
     currentTime,
     duration,
     durationLocationId,
@@ -461,6 +464,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       isPlaying,
       playbackEnded,
       isRestoringQueue,
+      restoredAtStart,
       currentLocationId: currentTrack?.locationId ?? null,
       currentPlaybackKey,
       playQueue,
@@ -475,6 +479,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       isPlaying,
       playbackEnded,
       isRestoringQueue,
+      restoredAtStart,
       playQueue,
       playNext,
       appendQueue,

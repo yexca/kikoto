@@ -14,12 +14,15 @@ export type HeroPlayer = {
   isPlaying: boolean;
   playbackEnded: boolean;
   isRestoringQueue: boolean;
+  restoredAtStart: boolean;
 };
 
 /**
  * The Hero's one primary action: pause or continue the player while it holds
  * the work; otherwise resume the saved playback, play the folder the Directory
  * opens on, wait while either is still unknown, or say why nothing can play.
+ * A restored queue without a position gives way to the saved playback, which
+ * another device may have moved to another track.
  */
 export type HeroPlayback =
   | { kind: "pause" }
@@ -51,7 +54,9 @@ export function heroPlayback({
     if (player.isPlaying) return { kind: "pause" };
     // Continuing now would start the restored track at the beginning.
     if (player.isRestoringQueue) return { kind: "loading" };
-    if (!player.playbackEnded) return { kind: "continue" };
+    // Its first position would also replace the saved one.
+    const losesSavedPlayback = player.restoredAtStart && (resumable || loading);
+    if (!player.playbackEnded && !losesSavedPlayback) return { kind: "continue" };
   }
   if (resumable) return { kind: "resume" };
   if (loading) return { kind: "loading" };

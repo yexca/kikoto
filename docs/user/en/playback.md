@@ -355,9 +355,11 @@ media item, tries the saved location, and then uses current source priority. The
 work the player already holds continues from the player's own position instead. A
 reloaded queue also continues the cursor for its restored current track when
 that track is the cursor's media item, unless you have already played or sought
-in it. Direct track selection starts at zero. Switching or falling back to
-another location during active playback preserves the current in-memory time
-without rereading the cursor.
+in it. When the cursor is on another track, as after you continued the work on
+another device, Resume in work detail applies the cursor instead of starting the
+restored track over. Direct track selection starts at zero. Switching or falling
+back to another location during active playback preserves the current in-memory
+time without rereading the cursor.
 
 A track saves progress only after it has started playing or you have sought in
 it. Hiding the page, locking the device, pausing, or switching tracks before

@@ -1091,6 +1091,35 @@ test("a restored queue resumes its cursor without overwriting it before the list
   expect(saves.filter((save) => save.mediaItemId === 1)).toEqual([]);
 });
 
+/** The queue the server builds for a saved cursor on this track. */
+function resumeQueueFixture(track: ReturnType<typeof queuedTrackFixture>, positionSeconds: number): WorkResumeQueue {
+  const { queueItemId: _queueItemId, ...savedTrack } = track;
+  return {
+    mediaWorkId: 1,
+    startIndex: 0,
+    positionSeconds,
+    work: {
+      id: 1,
+      primaryCode: "RJ00000000",
+      title: work.title,
+      coverUrl: "",
+      circle: work.circle,
+      voiceActors: [],
+    },
+    tracks: [
+      {
+        ...savedTrack,
+        kind: "audio",
+        durationSeconds: 180,
+        lyricsChoices: [],
+        preferredLyricsMediaItemId: null,
+        lyricsOffsetMs: 0,
+        lyricsPreferencePersistable: true,
+      },
+    ],
+  };
+}
+
 test("a work detail pauses and resumes the playing work in place, also after a reload", async ({ page }) => {
   const mediaItems = [1, 2].map((id) => mediaFixture(id, `0${id}.wav`, `RJ00000000/0${id}.wav`, "audio"));
   await mockApplication(page, undefined, false, 1, 0, mediaItems, undefined, { authenticated: true });
@@ -1168,36 +1197,8 @@ test("a work detail resumes its saved playback over another work that plays", as
   await page.route("**/api/works/1/playback-cursor", (route) =>
     route.fulfill({ json: { cursor: savedCursorFixture(30) } satisfies WorkPlaybackCursorResponse }),
   );
-  const { queueItemId: _queueItemId, ...savedTrack } = queuedTrackFixture(0, "Saved track.wav");
   await page.route("**/api/works/1/resume-queue", (route) =>
-    route.fulfill({
-      json: {
-        resume: {
-          mediaWorkId: 1,
-          startIndex: 0,
-          positionSeconds: 30,
-          work: {
-            id: 1,
-            primaryCode: "RJ00000000",
-            title: work.title,
-            coverUrl: "",
-            circle: work.circle,
-            voiceActors: [],
-          },
-          tracks: [
-            {
-              ...savedTrack,
-              kind: "audio",
-              durationSeconds: 180,
-              lyricsChoices: [],
-              preferredLyricsMediaItemId: null,
-              lyricsOffsetMs: 0,
-              lyricsPreferencePersistable: true,
-            },
-          ],
-        } satisfies WorkResumeQueue,
-      },
-    }),
+    route.fulfill({ json: { resume: resumeQueueFixture(queuedTrackFixture(0, "Saved track.wav"), 30) } }),
   );
   await page.goto("/RJ00000000");
   const audio = page.locator("audio");
@@ -1211,6 +1212,35 @@ test("a work detail resumes its saved playback over another work that plays", as
   await expect(hero.getByRole("button", { name: "Pause this work", exact: true })).toBeVisible();
   await expect
     .poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime))
+    .toBeGreaterThanOrEqual(30);
+});
+
+test("a work detail resumes the track another device moved to instead of restarting the restored one", async ({
+  page,
+}) => {
+  await mockApplication(page, undefined, false, 1, 0, [], undefined, { authenticated: true });
+  await seedPlayerQueue(page, [queuedTrackFixture(0, "Restored track.wav")], 1);
+  const media = silentWav(180);
+  await page.route(/\/api\/media\/[12]\/stream(?:\?.*)?$/, (route) => serveSeekableAudio(route, media));
+  await page.route("**/api/works/1/playback-cursor", (route) =>
+    route.fulfill({
+      json: {
+        cursor: { ...savedCursorFixture(30), mediaItemId: 2, locationId: 2, title: "Saved track.wav" },
+      } satisfies WorkPlaybackCursorResponse,
+    }),
+  );
+  await page.route("**/api/works/1/resume-queue", (route) =>
+    route.fulfill({ json: { resume: resumeQueueFixture(queuedTrackFixture(1, "Saved track.wav"), 30) } }),
+  );
+  await page.goto("/RJ00000000");
+  await expect(page.getByText("Restored track.wav", { exact: true })).toBeVisible();
+
+  const hero = page.getByTestId("hero-actions");
+  await hero.getByRole("button", { name: "Resume saved playback", exact: true }).click();
+  await expect(page.getByText("Saved track.wav", { exact: true })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Pause this work", exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.locator("audio").evaluate((element: HTMLAudioElement) => element.currentTime))
     .toBeGreaterThanOrEqual(30);
 });
 

@@ -41,7 +41,13 @@ function folder(name: string, files: TreeTrack[], children: TreeNode[] = []): Tr
 
 const rules: DirectoryRoutingRule[] = [];
 /** A player that is playing, but another work. */
-const elsewhere: HeroPlayer = { matchesWork: false, isPlaying: true, playbackEnded: false, isRestoringQueue: false };
+const elsewhere: HeroPlayer = {
+  matchesWork: false,
+  isPlaying: true,
+  playbackEnded: false,
+  isRestoringQueue: false,
+  restoredAtStart: false,
+};
 const paused: HeroPlayer = { ...elsewhere, matchesWork: true, isPlaying: false };
 // The Directory opens on the folder with the most playable files, so the Hero plays that one.
 const root = folder(
@@ -80,6 +86,14 @@ describe("the Hero's primary action", () => {
     expect(heroPlayback({ ...page, player: { ...elsewhere, isPlaying: false, isRestoringQueue: true } })).toEqual({
       kind: "resume",
     });
+  });
+
+  it("resumes the saved playback rather than a restored track that would start over", () => {
+    const player = { ...paused, restoredAtStart: true };
+    const page = { player, root, routingRules: rules, loading: false, resumable: true };
+    expect(heroPlayback(page)).toEqual({ kind: "resume" });
+    expect(heroPlayback({ ...page, loading: true, resumable: false })).toEqual({ kind: "loading" });
+    expect(heroPlayback({ ...page, resumable: false })).toEqual({ kind: "continue" });
   });
 
   it("plays the work again once the player reached its end", () => {

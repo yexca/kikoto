@@ -93,6 +93,9 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
   const [startPositionRequest, setStartPositionRequest] = useState(0);
   // The queue item playback stopped at the end of. A new play request or a seek clears it.
   const [endedQueueItemId, setEndedQueueItemId] = useState<string | null>(null);
+  // The queue came back from storage and its current track would start at the beginning. Its saved position, a play
+  // request, or a seek clears it.
+  const [restoredAtStart, setRestoredAtStart] = useState(queue.length > 0);
   // Changes when the player element is replaced; element-bound effects depend on it.
   const [audioElementKey, setAudioElementKey] = useState(0);
 
@@ -119,6 +122,7 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
       if (resolved) {
         cancelPlaybackErrorCheck();
         setEndedQueueItemId(null);
+        setRestoredAtStart(false);
       }
       refs.isPlayingRef.current = resolved;
       setIsPlaying(resolved);
@@ -234,6 +238,8 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
     setIsBuffering,
     playbackEnded,
     setEndedQueueItemId,
+    restoredAtStart,
+    setRestoredAtStart,
     currentTime,
     setCurrentTime,
     commitCurrentTime,

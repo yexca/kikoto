@@ -32,9 +32,10 @@ Cross-table rules for where a fact belongs and how derived search state behaves;
   `internal/searchtext/han_variants.txt` lists. Characters that Simplified
   Chinese merged share one form too, so a search finds a few more works rather
   than missing one. The circle and voice actor lists, the code card and DLTree
-  title columns, and a remote source's results fold the same way. A change to
-  the folding needs a migration that queues every work and clears those title
-  columns. Triggers queue changed works in
+  title columns, the recommendation names that external works match by, and a
+  remote source's results fold the same way. A change to the folding needs a
+  migration that queues every work and every recommendation name, and clears
+  those title columns. Triggers queue changed works in
   `work_search_dirty`; a background worker rebuilds queued documents in bounded
   batches. A search rebuilds a queue of at most 64 works itself, so an edit is
   searchable at once; a longer queue leaves the search on the previous index

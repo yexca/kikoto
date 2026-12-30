@@ -71,8 +71,10 @@ The Hero's one primary action
 track plays the work, matched by work identity across editions and sources
 (`playbackDirectoryRouting`), it is the player's own Pause or Resume and
 requests nothing; it shows loading until a restored queue has its saved
-position. A track that has played to its end does not count. Otherwise the
-action follows from the shown directory, the folder routing
+position. A track that has played to its end does not count. Neither does a
+restored track without a position while the work has saved playback, because
+starting that track over would replace it. Otherwise the action follows from
+the shown directory, the folder routing
 rules, and the saved playback cursor: Resume, Play for the folder the
 Directory opens on (the tracks that folder queues when played from its first
 track), loading, or the reason nothing can play. The Directory, a folder's

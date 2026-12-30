@@ -247,9 +247,10 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   any source, the action is **Pause** as it plays and **Resume** once it is
   paused, also for a queue restored after a reload. Resume then continues in
   place and leaves the queue as it is. When the player holds another work or
-  nothing, or has played this one to its end, **Resume** continues the
-  work's saved playback; without it, **Play** plays the folder the Directory
-  opens on, from its first track, from the shown source.
+  nothing, has played this one to its end, or holds a restored track without a
+  saved position, **Resume** continues the work's saved playback; without it,
+  **Play** plays the folder the Directory opens on, from its first track, from
+  the shown source.
   When nothing can play, the place of the action says why: no files are
   linked to the work, the disk holding them is not mounted, they cannot be
   loaded, or the source has no audio or video. Mark, your rating, and List
