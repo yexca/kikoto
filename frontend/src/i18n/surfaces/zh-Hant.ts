@@ -1523,8 +1523,8 @@ export const surfaceHant = {
       fetchFrom: "來源",
       workCount_one: "{{count}} 部",
       workCount_other: "{{count}} 部",
-      fetchEditions_one: "{{count}} 部作品僅以其他版本提供，將取得該版本的編號",
-      fetchEditions_other: "{{count}} 部作品僅以其他版本提供，將取得該版本的編號",
+      fetchEditions_one: "{{count}} 部作品僅以其他版本提供，將取得該版本",
+      fetchEditions_other: "{{count}} 部作品僅以其他版本提供，將取得該版本",
       fetchesEdition: "取得",
       fetchConfirm_one: "取得 {{count}} 部",
       fetchConfirm_other: "取得 {{count}} 部",
@@ -1729,7 +1729,7 @@ export const surfaceHant = {
     presetFilterHint: "縮小要同步中繼資料並加上標籤的作品範圍。所有篩選預設關閉。",
     presetUnfilteredAutomation:
       "未開啟任何篩選，每次自動執行都會為所有缺少中繼資料的目錄作品同步中繼資料。建議開啟發售日期範圍或作品上限。",
-    presetTriggerNeedsReconfiguration: "追蹤選項已變更。請編輯此觸發器重新設定，然後再次開啟。",
+    presetTriggerNeedsReconfiguration: "目錄同步選項已變更。請編輯此觸發器重新設定，然後再次開啟。",
     remoteMetadataFallback: {
       title: "遠端中繼資料備援",
       description:

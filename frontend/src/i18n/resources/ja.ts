@@ -267,7 +267,7 @@ const workCardJapanese = {
   salesLabel: "販売数：{{value}}",
   sales: "販売数",
   lyricsAvailable: "歌詞あり",
-  playbackHistory: "再生履歴あり",
+  playbackHistory: "聴取履歴あり",
   unknownCircle: "不明なサークル",
   dlsiteMissing: "DLsite 情報なし",
   loadingEntity: "{{kind}}情報を読み込み中...",

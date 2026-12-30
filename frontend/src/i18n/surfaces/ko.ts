@@ -745,7 +745,7 @@ export const surfaceKorean = {
       nameDescription: "전사를 시작할 때 표시되는 이름입니다.",
       location: "배포 위치",
       locationDescription:
-        "이 서버와 같은 컴퓨터에서는 구성된 호스트 게이트웨이를 통해 연결하므로 포트만 입력합니다. 다른 컴퓨터을 선택하면 주소를 입력할 수 있습니다.",
+        "이 서버와 같은 컴퓨터에서는 구성된 호스트 게이트웨이를 통해 연결하므로 포트만 입력합니다. 다른 컴퓨터를 선택하면 주소를 입력할 수 있습니다.",
       locationLocal: "이 서버의 컴퓨터",
       locationOther: "다른 컴퓨터",
       locationLocalPort: "이 서버의 컴퓨터 · 포트 {{port}}",
@@ -850,7 +850,7 @@ export const surfaceKorean = {
       ollamaDerivedEndpoint: "서버 호스트 게이트웨이 · 포트 11434",
       location: "배포 위치",
       locationDescription:
-        "이 서버와 같은 컴퓨터에서는 구성된 호스트 게이트웨이를 통해 연결하므로 포트만 입력합니다. 다른 컴퓨터을 선택하면 주소를 입력할 수 있습니다.",
+        "이 서버와 같은 컴퓨터에서는 구성된 호스트 게이트웨이를 통해 연결하므로 포트만 입력합니다. 다른 컴퓨터를 선택하면 주소를 입력할 수 있습니다.",
       host: "호스트",
       port: "포트",
       portDescription: "제공자가 수신 대기하는 포트입니다.",
@@ -1563,7 +1563,7 @@ export const surfaceKorean = {
     excludeExtensions: "제외할 확장자",
     save: "저장",
     monitoringPoolSaveFailed: "모니터링 풀을 저장하지 못했습니다.",
-    backToAvailabilityWatch: "가용성 모니터링로 돌아가기",
+    backToAvailabilityWatch: "가용성 모니터링으로 돌아가기",
     removedFromWatch: "{{workCode}}을(를) 가용성 모니터링에서 제거했습니다.",
     noAvailableWorks: "사용 가능한 작품이 없습니다.",
     open: "열기",

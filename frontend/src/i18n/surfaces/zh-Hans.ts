@@ -1724,7 +1724,7 @@ export const surfaceHans = {
     presetFilterHint: "缩小要同步元数据并添加标签的作品范围。所有筛选默认关闭。",
     presetUnfilteredAutomation:
       "未开启任何筛选，每次自动运行都会为所有缺少元数据的目录作品同步元数据。建议开启发售日期范围或作品上限。",
-    presetTriggerNeedsReconfiguration: "关注选项已变更。请编辑此触发器重新配置，然后再次开启。",
+    presetTriggerNeedsReconfiguration: "目录同步选项已变更。请编辑此触发器重新配置，然后再次开启。",
     remoteMetadataFallback: {
       title: "远程元数据回退",
       description:
@@ -1754,7 +1754,7 @@ export const surfaceHans = {
       sourceHint: "刷新所选来源的元数据。手动修改和 DLsite 数据仍保持优先级。",
       workCodes: "作品编号",
       workCodesHint:
-        "输入最多 100 部作品编号，以空格、逗号或换行分隔。库中没有的作品会从 DLsite 添加；其他元数据来源只刷新库中已有的作品。",
+        "输入最多 100 个作品编号，以空格、逗号或换行分隔。库中没有的作品会从 DLsite 添加；其他元数据来源只刷新库中已有的作品。",
       worksRequired: "请输入 1 至 100 个有效的作品编号。",
       worksNotSchedulable: "指定作品不能由触发器运行。请选择其他范围，或在工作流中运行。",
       sourceRequired: "请选择已启用的元数据来源。",
