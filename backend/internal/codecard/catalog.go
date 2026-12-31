@@ -79,7 +79,7 @@ func voiceCatalogCards(ctx context.Context, db *sqlutil.DB, codes []string, card
 func catalogTags(sourceTagsJSON, tagsJSON string) []metadatatags.SourceTag {
 	declared, err := remotemetadata.DecodeTags([]byte(sourceTagsJSON))
 	if err != nil || len(declared) == 0 {
-		return decodeTags(tagsJSON, "")
+		return storedTags(tagsJSON, "")
 	}
 	tags := make([]metadatatags.SourceTag, 0, len(declared))
 	for _, tag := range declared {

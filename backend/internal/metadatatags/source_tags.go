@@ -2,6 +2,7 @@ package metadatatags
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -119,34 +120,66 @@ func resolvedConcepts(ctx context.Context, q Querier, query string, ids []int64)
 	return result, nil
 }
 
-// GenreSearchNames returns, by DLsite genre id, every name library search
-// finds a work with the genre by: those of its concept and of every concept
-// merged with it, in all languages.
-func GenreSearchNames(ctx context.Context, q Querier) (map[int64][]string, error) {
-	rows, err := q.QueryContext(ctx, `WITH genre(genre_id,tag_id) AS MATERIALIZED (
- SELECT concept.dlsite_genre_id,member.source_tag_id FROM metadata_tag AS concept
- INNER JOIN metadata_tag_resolution AS own ON own.source_tag_id=concept.tag_id
- INNER JOIN metadata_tag_resolution AS member ON member.resolved_tag_id=own.resolved_tag_id
- WHERE concept.dlsite_genre_id IS NOT NULL
- ) SELECT genre.genre_id,tag.display_name FROM genre INNER JOIN tag ON tag.id=genre.tag_id
- UNION SELECT genre.genre_id,name.name FROM genre INNER JOIN metadata_tag_name AS name ON name.tag_id=genre.tag_id
- UNION SELECT genre.genre_id,name.name FROM genre INNER JOIN metadata_tag_provider_name AS name ON name.tag_id=genre.tag_id
- UNION SELECT genre.genre_id,name.name FROM genre INNER JOIN metadata_tag_llm_name AS name ON name.tag_id=genre.tag_id
- UNION SELECT genre.genre_id,name.name FROM genre INNER JOIN metadata_tag AS concept ON concept.tag_id=genre.tag_id
-  INNER JOIN dlsite_genre_name AS name ON name.genre_id=concept.dlsite_genre_id
- UNION SELECT genre_id,name FROM dlsite_genre_name ORDER BY 1,2`)
+// SearchableTag is what a search finds one shared tag, with every concept
+// merged into it, by, and which source tags ResolveSourceTags resolves to it.
+type SearchableTag struct {
+	// Names are its names in all languages, as library search matches them.
+	Names []string
+	// GenreIDs are those of the source tags it stands for, and SourceNames the
+	// names, compared without case, of those that have no genre id.
+	GenreIDs    []int64
+	SourceNames []string
+}
+
+// SearchableTags returns every shared tag, and every DLsite genre with a
+// learned name that no shared tag stands for yet.
+func SearchableTags(ctx context.Context, q Querier) ([]SearchableTag, error) {
+	rows, err := q.QueryContext(ctx, `WITH concept(tag_id,resolved_id,genre_id) AS MATERIALIZED (
+ SELECT concept.tag_id,resolution.resolved_tag_id,COALESCE(concept.dlsite_genre_id,0) FROM metadata_tag AS concept
+ INNER JOIN metadata_tag_resolution AS resolution ON resolution.source_tag_id=concept.tag_id
+ ) SELECT 0 AS unlinked,concept.tag_id,concept.resolved_id,concept.genre_id,tag.display_name FROM concept INNER JOIN tag ON tag.id=concept.tag_id
+ UNION SELECT 0,concept.tag_id,concept.resolved_id,concept.genre_id,name.name FROM concept INNER JOIN metadata_tag_name AS name ON name.tag_id=concept.tag_id
+ UNION SELECT 0,concept.tag_id,concept.resolved_id,concept.genre_id,name.name FROM concept INNER JOIN metadata_tag_provider_name AS name ON name.tag_id=concept.tag_id
+ UNION SELECT 0,concept.tag_id,concept.resolved_id,concept.genre_id,name.name FROM concept INNER JOIN metadata_tag_llm_name AS name ON name.tag_id=concept.tag_id
+ UNION SELECT 0,concept.tag_id,concept.resolved_id,concept.genre_id,name.name FROM concept INNER JOIN dlsite_genre_name AS name ON name.genre_id=concept.genre_id
+ UNION SELECT 1,name.genre_id,name.genre_id,name.genre_id,name.name FROM dlsite_genre_name AS name
+  WHERE NOT EXISTS(SELECT 1 FROM metadata_tag AS concept WHERE concept.dlsite_genre_id=name.genre_id)
+ ORDER BY 1,2,5`)
 	if err != nil {
 		return nil, err
 	}
-	result := map[int64][]string{}
+	type key struct {
+		unlinked bool
+		id       int64
+	}
+	index := map[key]int{}
+	// A name several concepts share means the lowest one, as in FindByNames.
+	owners := map[string]int{}
+	result := []SearchableTag{}
 	for rows.Next() {
-		var genre int64
+		var tag key
+		var member, genre int64
 		var name string
-		if err := rows.Scan(&genre, &name); err != nil {
+		if err := rows.Scan(&tag.unlinked, &member, &tag.id, &genre, &name); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
-		result[genre] = append(result[genre], name)
+		at, ok := index[tag]
+		if !ok {
+			at = len(result)
+			index[tag], result = at, append(result, SearchableTag{})
+		}
+		if genre > 0 && !slices.Contains(result[at].GenreIDs, genre) {
+			result[at].GenreIDs = append(result[at].GenreIDs, genre)
+		}
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		result[at].Names = append(result[at].Names, name)
+		if owner, ok := owners[GenreNameKey(name)]; !ok || owner == at {
+			owners[GenreNameKey(name)] = at
+			result[at].SourceNames = append(result[at].SourceNames, name)
+		}
 	}
 	return result, sqlutil.CloseRows(rows)
 }

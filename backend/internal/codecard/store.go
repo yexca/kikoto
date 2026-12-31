@@ -82,7 +82,7 @@ func Lookup(ctx context.Context, db *sqlutil.DB, codes []string) (map[string]Car
 				_ = rows.Close()
 				return nil, err
 			}
-			card.Tags = decodeTags(tagsJSON, genresJSON)
+			card.Tags = storedTags(tagsJSON, genresJSON)
 			card.VoiceActors = decodeNames(voicesJSON)
 			card.Rating = nullFloat(rating)
 			card.RatingCount, card.Sales, card.Price = nullInt(ratingCount), nullInt(sales), nullInt(price)
@@ -359,9 +359,9 @@ func splitTags(tags []metadatatags.SourceTag) ([]string, []int64) {
 	return names, ids
 }
 
-// decodeTags reads stored tag names with their genre ids. Ids that do not
+// storedTags reads stored tag names with their genre ids. Ids that do not
 // pair with the names are ignored.
-func decodeTags(namesJSON, idsJSON string) []metadatatags.SourceTag {
+func storedTags(namesJSON, idsJSON string) []metadatatags.SourceTag {
 	names := decodeNames(namesJSON)
 	var ids []int64
 	if json.Unmarshal([]byte(idsJSON), &ids) != nil || len(ids) != len(names) {

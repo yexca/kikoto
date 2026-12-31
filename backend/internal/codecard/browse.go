@@ -180,54 +180,64 @@ func (joins browseJoins) from(set FolderSet) string {
 	return from
 }
 
-// termGenres returns, for each tag or text term, the DLsite genre ids it
-// matches by any name the library knows them by, as a JSON array, and "" for a
-// term that matches none. A card keeps its tags' names in one language only.
-func termGenres(ctx context.Context, db *sqlutil.DB, terms []Term) ([]string, error) {
-	result := make([]string, len(terms))
-	var names map[int64]string
+// termTags returns, for each tag or text term, the arguments of cardTagMatch:
+// the shared tags it matches by any name the library knows them by. A term
+// that matches none has no arguments. A card keeps its tags' names in one
+// language only.
+func termTags(ctx context.Context, db *sqlutil.DB, terms []Term) ([][]any, error) {
+	result := make([][]any, len(terms))
+	var tags []metadatatags.SearchableTag
+	var folded []string
 	for index, term := range terms {
 		needle := searchtext.Fold(term.Value)
 		if (term.Kind != TermTag && term.Kind != TermText) || needle == "" {
 			continue
 		}
-		if names == nil {
-			known, err := metadatatags.GenreSearchNames(ctx, db)
-			if err != nil {
+		if tags == nil {
+			var err error
+			if tags, err = metadatatags.SearchableTags(ctx, db); err != nil {
 				return nil, err
 			}
-			names = make(map[int64]string, len(known))
-			for genre, genreNames := range known {
-				names[genre] = foldNames(genreNames)
+			for _, tag := range tags {
+				folded = append(folded, foldNames(tag.Names))
 			}
 		}
-		matched := []int64{}
-		for genre, folded := range names {
-			if strings.Contains(folded, needle) {
-				matched = append(matched, genre)
+		genres, names := []int64{}, []string{}
+		for at, tag := range tags {
+			if strings.Contains(folded[at], needle) {
+				genres, names = append(genres, tag.GenreIDs...), append(names, tag.SourceNames...)
 			}
 		}
-		if len(matched) == 0 {
+		if len(genres) == 0 && len(names) == 0 {
 			continue
 		}
-		slices.Sort(matched)
-		encoded, err := json.Marshal(matched)
+		genresJSON, err := json.Marshal(genres)
 		if err != nil {
 			return nil, err
 		}
-		result[index] = string(encoded)
+		namesJSON, err := json.Marshal(names)
+		if err != nil {
+			return nil, err
+		}
+		result[index] = []any{string(genresJSON), string(namesJSON)}
 	}
 	return result, nil
 }
 
-// cardGenreMatch is the condition that the card has one of the genre ids of a
-// JSON array.
-const cardGenreMatch = `EXISTS (SELECT 1 FROM json_each(card.genre_ids_json) AS genre WHERE genre.value IN (SELECT value FROM json_each(?)))`
+// cardTagMatch is the condition that the card has a tag with one of the genre
+// ids of a JSON array or, for a tag without an id, one of the names of
+// another: the shared tag TagNames shows it as. Only a card with such a tag
+// has its names read. Ids are positive, so a 0 starts an array element only
+// where a tag has none.
+const cardTagMatch = `(EXISTS (SELECT 1 FROM json_each(card.genre_ids_json) AS genre WHERE genre.value IN (SELECT value FROM json_each(?)))
+	OR ((card.genre_ids_json IS NULL OR instr(card.genre_ids_json, '[0') > 0 OR instr(card.genre_ids_json, ',0') > 0)
+		AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(card.tags_json) THEN card.tags_json ELSE '[]' END) AS tag
+			WHERE LOWER(TRIM(tag.value)) IN (SELECT LOWER(value) FROM json_each(?))
+				AND COALESCE(json_extract(card.genre_ids_json, '$[' || tag.key || ']'), 0) = 0)))`
 
 // termCondition is a term's condition, its arguments, and what it reads. A
-// term with nothing to match returns "". genres is what termGenres found for
-// it.
-func termCondition(term Term, genres string, fallback bool) (string, []any, browseJoins) {
+// term with nothing to match returns "". tags is what termTags found for it.
+func termCondition(term Term, tags []any, fallback bool) (string, []any, browseJoins) {
 	text := browseJoins{document: true, card: true}
 	needle := strings.ToLower(strings.TrimSpace(term.Value))
 	folded := searchtext.Fold(term.Value)
@@ -247,8 +257,8 @@ func termCondition(term Term, genres string, fallback bool) (string, []any, brow
 			fallbackColumns, fallback)
 		text.fallback = fallbackColumns
 		condition, args := nameMatch+` OR COALESCE(instr(`+target+`, ?), 0) > 0`, []any{needle, needle, folded}
-		if genres != "" {
-			condition, args = condition+` OR `+cardGenreMatch, append(args, genres)
+		if len(tags) > 0 {
+			condition, args = condition+` OR `+cardTagMatch, append(args, tags...)
 		}
 		return `(` + condition + `)`, args, text
 	case TermTag, TermCircle, TermVoice:
@@ -269,10 +279,10 @@ func termCondition(term Term, genres string, fallback bool) (string, []any, brow
 		}
 		condition, args := `COALESCE(instr(`+target+`, ?), 0) `+comparison, []any{folded}
 		switch {
-		case genres != "" && term.Exclude:
-			condition, args = `(`+condition+` AND NOT `+cardGenreMatch+`)`, append(args, genres)
-		case genres != "":
-			condition, args = `(`+condition+` OR `+cardGenreMatch+`)`, append(args, genres)
+		case len(tags) > 0 && term.Exclude:
+			condition, args = `(`+condition+` AND NOT `+cardTagMatch+`)`, append(args, tags...)
+		case len(tags) > 0:
+			condition, args = `(`+condition+` OR `+cardTagMatch+`)`, append(args, tags...)
 		}
 		return condition, args, text
 	case TermRatingMin:
@@ -317,12 +327,12 @@ func Browse(ctx context.Context, db *sqlutil.DB, set FolderSet, query BrowseQuer
 	conditions := []string{}
 	args := append([]any{}, set.Args...)
 	var joins browseJoins
-	genres, err := termGenres(ctx, db, query.Terms)
+	tags, err := termTags(ctx, db, query.Terms)
 	if err != nil {
 		return nil, 0, err
 	}
 	for index, term := range query.Terms {
-		condition, termArgs, termJoins := termCondition(term, genres[index], set.Fallback)
+		condition, termArgs, termJoins := termCondition(term, tags[index], set.Fallback)
 		if condition == "" {
 			continue
 		}

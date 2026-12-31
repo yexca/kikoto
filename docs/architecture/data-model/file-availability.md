@@ -94,11 +94,17 @@ tag without one. A card names its tags when it is shown: by the
 viewer's language priority, for a tag without an id by the shared tag that has
 its name, and otherwise by the stored name. Cards only read shared tags and
 the genre dictionary; they never add to them, so a genre no Library work has
-taught keeps the stored name. A tag or text search also matches a card by the
-genre ids whose shared tag has a matching name in any language. A card whose
+taught keeps the stored name. A tag or text search also matches a card by any
+name, in any language, of the shared tags it shows. A card whose
 `genre_ids_json` is empty gets its ids from the learned genre names when the
-search index worker folds it. A card read from a voice actor's catalog has no
+search index worker folds it; a name nothing has taught by then keeps 0 and
+follows its name. A card read from a voice actor's catalog has no
 ids and is named by the localized names in the source's stored answer.
+
+A card that waits to be folded is shown as any other, but a text search does
+not match its title, circle, stored tag names, or voice actors. A `circle:`,
+`va:`, or `tag:` clause matches it only by the folded columns it already has,
+and a tag also by its shared tag's names.
 
 Cards are filled one code at a time by one in-memory worker with two lanes, so DLsite sees one card request at a
 time, each request with metadata sync's request delay: a code DLsite does not
