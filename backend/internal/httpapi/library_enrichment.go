@@ -84,7 +84,7 @@ func applyLibraryMediaSelections(works []libraryWorkSummary, mediaSelections map
 type librarySummaryEnrichmentData struct {
 	availability map[int64]library.Availability
 	series       map[string]string
-	overrides    map[int64][]library.ManualOverrideRow
+	overrides    map[int64]workManualOverrides
 	progress     map[int64]library.Progress
 	lyrics       map[int64]bool
 	voiceCredits map[int64][]library.VoiceCredit
@@ -99,7 +99,7 @@ func (s *Server) loadLibrarySummaryEnrichment(ctx context.Context, userID int64,
 	if err != nil {
 		return librarySummaryEnrichmentData{}, err
 	}
-	overrides, err := s.libraryStore.LoadManualOverrides(ctx, workIDs)
+	overrides, err := s.loadWorksManualOverrides(ctx, workIDs)
 	if err != nil {
 		return librarySummaryEnrichmentData{}, err
 	}
@@ -137,13 +137,7 @@ func (s *Server) applyLibrarySummaryEnrichment(works []libraryWorkSummary, data 
 		if titleID := data.series[strings.ToUpper(strings.TrimSpace(works[index].PrimaryCode))]; titleID != "" {
 			works[index].SeriesTitleID = titleID
 		}
-		if rows := data.overrides[works[index].ID]; len(rows) > 0 {
-			overrides := workManualOverrides{}
-			for _, row := range rows {
-				s.applyManualOverrideRow(&overrides, manualOverrideRow{
-					FieldName: row.FieldName, ValueJSON: row.ValueJSON, AssetPath: row.AssetPath, Language: row.Language,
-				})
-			}
+		if overrides, ok := data.overrides[works[index].ID]; ok {
 			applyManualOverridesToLibrarySummary(&works[index], overrides)
 		}
 		if item, ok := data.progress[works[index].ID]; ok {

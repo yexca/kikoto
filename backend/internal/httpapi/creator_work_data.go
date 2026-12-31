@@ -164,6 +164,8 @@ func (s *Server) loadWorkVoiceCredits(ctx context.Context, workIDs []int64) (map
 	return result, nil
 }
 
+// loadWorksManualOverrides is loadWorkManualOverrides for many works. A work
+// without manual metadata has no entry.
 func (s *Server) loadWorksManualOverrides(ctx context.Context, workIDs []int64) (map[int64]workManualOverrides, error) {
 	stored, err := s.libraryStore.LoadManualOverrides(ctx, workIDs)
 	if err != nil {

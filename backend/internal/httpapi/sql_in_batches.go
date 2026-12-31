@@ -7,25 +7,12 @@ import (
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
-// sqlInListBatchSize bounds one generated IN list. SQLite rejects a statement
-// with more than 32766 bound parameters; a batch well below that leaves room
-// for the fixed arguments a query binds beside the list while a library-wide
-// list still takes only a few statements.
-const sqlInListBatchSize = 5000
-
-// queryInt64Batches runs template, whose %s takes an IN list, once per batch
-// of values and calls scan for each row. fixedArgs bind before the list. Each
-// result row must belong to one listed value, so a batch never splits a row's
-// aggregate.
+// queryInt64Batches is sqlutil.ReadBatches on the server's database: template,
+// whose %s takes an IN list, runs once per batch of values, with fixedArgs
+// bound before the list. Each result row must belong to one listed value, so a
+// batch never splits a row's aggregate.
 func (s *Server) queryInt64Batches(ctx context.Context, template string, values []int64, fixedArgs []any, scan func(*sql.Rows) error) error {
-	for start := 0; start < len(values); start += sqlInListBatchSize {
-		query, listArgs := sqlutil.Int64InQuery(template, values[start:min(start+sqlInListBatchSize, len(values))])
-		args := append(append(make([]any, 0, len(fixedArgs)+len(listArgs)), fixedArgs...), listArgs...)
-		if err := s.scanQueryRows(ctx, query, args, scan); err != nil {
-			return err
-		}
-	}
-	return nil
+	return sqlutil.ReadBatches(ctx, s.db, template, fixedArgs, values, scan)
 }
 
 func (s *Server) scanQueryRows(ctx context.Context, query string, args []any, scan func(*sql.Rows) error) error {

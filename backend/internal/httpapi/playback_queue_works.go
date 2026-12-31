@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
-	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/metadatatitles"
 )
 
@@ -23,7 +22,7 @@ func (s *Server) loadPlaybackQueueWorks(ctx context.Context, workIDs []int64) (m
 		// An edition without its own cover borrows the canonical work's.
 		overridden = append(overridden, workID, work.CanonicalWorkID)
 	}
-	overrideRows, err := s.libraryStore.LoadManualOverrides(ctx, overridden)
+	manual, err := s.loadWorksManualOverrides(ctx, overridden)
 	if err != nil {
 		return nil, err
 	}
@@ -34,10 +33,10 @@ func (s *Server) loadPlaybackQueueWorks(ctx context.Context, workIDs []int64) (m
 	languages := s.viewerMetadataLanguages(ctx)
 	works := make(map[int64]playbackQueueWork, len(stored))
 	for workID, work := range stored {
-		overrides := s.manualOverridesFromRows(overrideRows[workID])
+		overrides := manual[workID]
 		canonicalOverrides := workManualOverrides{}
 		if work.CanonicalWorkID != workID {
-			canonicalOverrides = s.manualOverridesFromRows(overrideRows[work.CanonicalWorkID])
+			canonicalOverrides = manual[work.CanonicalWorkID]
 		}
 		metadata := dlsiteCardMetadata(work.CardSummary, work.Snapshot)
 		presented := playbackQueueWork{
@@ -63,14 +62,6 @@ func (s *Server) loadPlaybackQueueWorks(ctx context.Context, workIDs []int64) (m
 		works[workID] = presented
 	}
 	return works, nil
-}
-
-func (s *Server) manualOverridesFromRows(rows []library.ManualOverrideRow) workManualOverrides {
-	overrides := workManualOverrides{}
-	for _, row := range rows {
-		s.applyManualOverrideRow(&overrides, manualOverrideRow(row))
-	}
-	return overrides
 }
 
 func (s *Server) presentedCoverURL(primaryCode string, overrides workManualOverrides) string {
