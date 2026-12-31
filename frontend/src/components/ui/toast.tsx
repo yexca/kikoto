@@ -60,6 +60,8 @@ type ToastContextValue = {
   info: (message: string) => void;
   warning: (message: string) => void;
   error: (message: string) => void;
+  /** Takes away the notices with this message, once what they announced is over. */
+  dismiss: (message: string) => void;
 };
 
 const MAX_TOASTS = 5;
@@ -123,6 +125,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       info: (message) => notify({ kind: "info", message }),
       warning: (message) => notify({ kind: "warning", message }),
       error: (message) => notify({ kind: "error", message }),
+      dismiss: (message) => setItems((current) => current.filter((item) => item.message !== message)),
     }),
     [notify],
   );

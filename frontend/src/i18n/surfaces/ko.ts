@@ -3135,7 +3135,7 @@ export const surfaceKorean = {
     },
     fileTypes: "파일 형식",
     selectionSummary: "{{total}}개 중 {{selected}}개 선택",
-    localHint: "선택한 로컬 파일은 가져온 폴더로 복사됩니다.",
+    localHint: "선택한 로컬 파일은 가져온 폴더로 복사되고, 이후 원래 있던 폴더는 검토용으로 보관됩니다.",
     statusBlocked_one: "충돌 {{count}}개로 가져오기가 막혔습니다",
     statusBlocked_other: "충돌 {{count}}개로 가져오기가 막혔습니다",
     statusReady_one: "저장할 파일 {{count}}개",
@@ -3186,8 +3186,6 @@ export const surfaceKorean = {
     none: "없음",
     previewOnly: "미리보기만",
     refreshingPreview: "미리보기 새로 고침 중",
-    previewScheduled: "미리보기 예약됨",
-    previewRequired: "미리보기 필요",
     fetchFolderReview: "대상 폴더를 검토해야 합니다",
     targetConflict: {
       duplicate_target: "{{other}}이(가) 같은 경로를 사용합니다. 둘 중 하나의 이름을 바꾸거나 제외하세요.",
@@ -3241,6 +3239,25 @@ export const surfaceKorean = {
     activity: "실행 보기",
     unconfirmed:
       "가져오기가 시작되었는지 확인할 수 없습니다. 아직 실행 중일 수 있으니 워크플로를 확인하거나 이 선택을 다시 시도하세요.",
+    localEditions: {
+      title: "라이브러리에 이미 있는 에디션: {{editions}}",
+      selected: "가져오려는 에디션",
+      keepsBoth: "이번에 가져오는 파일은 별도로 저장되며 기존 폴더는 바뀌지 않습니다.",
+    },
+    conflictsOpen_one: "파일 {{count}}개가 충돌합니다. 처리 방법을 선택하세요",
+    conflictsOpen_other: "파일 {{count}}개가 충돌합니다. 처리 방법을 선택하세요",
+    conflictsSettled: "충돌 해결됨",
+    showAllConflicts: "충돌 {{count}}개 모두 보기",
+    editionCount: "에디션 {{count}}개",
+    selectAll: "모든 파일 선택",
+    copyLocalFiles: "로컬 파일도 복사",
+    skipsExisting: "{{count}}개는 이미 있음",
+    settleFirst_one: "충돌 {{count}}개 먼저 해결",
+    settleFirst_other: "충돌 {{count}}개 먼저 해결",
+    checkingPlan: "파일 확인 중",
+    chooseFiles: "가져올 파일을 선택하세요",
+    fetchFiles_one: "파일 {{count}}개 가져오기",
+    fetchFiles_other: "파일 {{count}}개 가져오기",
   },
 
   admin: {

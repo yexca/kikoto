@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import type { FetchComposeTarget, FolderEditResource } from "@/features/work-detail/folder-edit/folderEditModel";
 import { FolderWorkspaceView } from "@/features/work-detail/folder-edit/FolderWorkspaceView";
 import { useFetchComposeWorkspace } from "@/features/work-detail/folder-edit/useFetchComposeWorkspace";
+import { FamilyLocalEditionsNotice } from "@/features/work-detail/workflows/FamilyLocalEditionsNotice";
 import type { RemoteWorkSaveResult } from "@/lib/api";
 import { fetchRootConflictText } from "@/lib/remoteFetchPlan";
 import { openWorkflowRun } from "@/lib/workflowLinks";
@@ -75,6 +76,11 @@ export function FetchComposeDialog({
       icon={<CloudDownload className="h-4 w-4" />}
       marker="fetch-compose"
       hints={hints}
+      banner={
+        <div className="shrink-0 has-[>*]:border-b has-[>*]:p-3 lg:has-[>*]:px-4">
+          <FamilyLocalEditionsNotice preparation={workspace.preparation} editionCode={fetch.editionCode} />
+        </div>
+      }
       notice={notice}
       emptyResult={t("fetchCompose.emptyResult")}
       statusIdle={t("fetchCompose.statusIdle")}

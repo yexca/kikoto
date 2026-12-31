@@ -12,9 +12,10 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { fileIcon } from "@/features/work-detail/dialogs/mediaFilePresentation";
 import { formatBytes, remoteSelectablePaths, type TreeNode } from "@/features/work-detail/media/mediaTreeModel";
+import { FetchSelectionFileRow, FetchSelectionFolderRow } from "@/features/work-detail/workflows/RemoteFetchTreeRows";
+import { remoteFetchItemDecision } from "@/features/work-detail/workflows/remoteFetchWorkspaceModel";
 import {
   type RemoteFetchFileDecision,
   type RemoteFetchResolution,
@@ -112,12 +113,7 @@ function RemoteFetchResultNodeView({
         ))}
       {(isRoot || open) &&
         items.map((item) => {
-          const decision = decisions[item.itemKey] ?? {
-            itemKey: item.itemKey,
-            sourceId: item.remoteSourceId,
-            resolution: (item.resolution || "auto") as RemoteFetchResolution,
-            targetPath: item.targetPath,
-          };
+          const decision = remoteFetchItemDecision(decisions, item);
           const showEditor = item.targetConflict || decision.resolution !== "auto" || item.sourceOptions.length > 1;
           const updateDecision = (patch: Partial<RemoteFetchFileDecision>) =>
             onDecisionChange?.({ ...decision, ...patch });
@@ -223,6 +219,7 @@ export function RemoteFetchLocalTreeNode({
   depth,
   selectedLocalPaths,
   disabled,
+  touch = false,
   isRoot = false,
   onChange,
 }: {
@@ -230,95 +227,59 @@ export function RemoteFetchLocalTreeNode({
   depth: number;
   selectedLocalPaths: Set<string>;
   disabled: boolean;
+  /** Lays the rows out for a finger; see `FetchSelectionFolderRow`. */
+  touch?: boolean;
   isRoot?: boolean;
   onChange: (paths: Set<string>) => void;
 }) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(isRoot);
   const folders = Array.from(node.children.values()).sort((left, right) => naturalNameCompare(left.name, right.name));
   const items = [...node.items].sort((left, right) => naturalNameCompare(left.name, right.name));
-  const descendantItems = remoteFetchLocalTreeItems(node);
-  const selectedCount = descendantItems.filter((item) => selectedLocalPaths.has(item.fullPath)).length;
-  const checked = descendantItems.length > 0 && selectedCount === descendantItems.length;
-  const mixed = selectedCount > 0 && selectedCount < descendantItems.length;
-  const toggleNode = () => {
-    const selected = !checked;
-    const next = new Set(selectedLocalPaths);
-    for (const item of descendantItems) {
-      if (selected) next.add(item.fullPath);
-      else next.delete(item.fullPath);
-    }
-    onChange(next);
-  };
+  const descendantPaths = remoteFetchLocalTreeItems(node).map((item) => item.fullPath);
+  const childDepth = isRoot ? 0 : depth + 1;
   return (
-    <div className="space-y-1">
+    <div className={touch ? undefined : "space-y-1"}>
       {!isRoot && (
-        <div
-          className="flex min-h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70"
-          style={{ paddingLeft: depth * 14 + 8 }}
-        >
-          <button
-            className="rounded p-0.5 text-muted-foreground hover:bg-background"
-            onClick={() => setOpen((value) => !value)}
-            title={open ? t("remoteFetch.collapse") : t("remoteFetch.expand")}
-            aria-label={open ? t("remoteFetch.collapse") : t("remoteFetch.expand")}
-          >
-            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          </button>
-          <Checkbox
-            checked={checked}
-            indeterminate={mixed}
-            disabled={disabled || descendantItems.length === 0}
-            onCheckedChange={toggleNode}
-            aria-label={t("remoteFetch.select", { name: node.name })}
-          />
-          <Folder className="h-4 w-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate" title={node.path}>
-            {node.name}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {selectedCount}/{descendantItems.length}
-          </span>
-        </div>
+        <FetchSelectionFolderRow
+          name={node.name}
+          title={node.path}
+          depth={depth}
+          open={open}
+          empty={folders.length === 0 && items.length === 0}
+          selected={descendantPaths.filter((path) => selectedLocalPaths.has(path)).length}
+          total={descendantPaths.length}
+          disabled={disabled}
+          touch={touch}
+          onToggleOpen={() => setOpen((value) => !value)}
+          onToggle={() => onChange(withAllToggled(selectedLocalPaths, descendantPaths))}
+        />
       )}
-      {(isRoot || open) &&
+      {open &&
         folders.map((child) => (
           <RemoteFetchLocalTreeNode
             key={child.path}
             node={child}
-            depth={isRoot ? 0 : depth + 1}
+            depth={childDepth}
             selectedLocalPaths={selectedLocalPaths}
             disabled={disabled}
+            touch={touch}
             onChange={onChange}
           />
         ))}
-      {(isRoot || open) &&
+      {open &&
         items.map((item) => (
-          <label
+          <FetchSelectionFileRow
             key={item.fullPath}
-            className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70"
-            style={{ paddingLeft: (isRoot ? 0 : depth + 1) * 14 + 8 }}
-          >
-            <span className="w-[18px] shrink-0" />
-            <Checkbox
-              checked={selectedLocalPaths.has(item.fullPath)}
-              disabled={disabled}
-              onCheckedChange={(checked) => {
-                const next = new Set(selectedLocalPaths);
-                if (checked) next.add(item.fullPath);
-                else next.delete(item.fullPath);
-                onChange(next);
-              }}
-              aria-label={t("remoteFetch.select", { name: item.name })}
-            />
-            <HardDrive className="h-4 w-4 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate" title={item.fullPath}>
-              {item.name}
-            </span>
-            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-              {item.sizeBytes === null ? "" : formatBytes(item.sizeBytes)}
-            </span>
-          </label>
+            name={item.name}
+            title={item.fullPath}
+            depth={childDepth}
+            icon={<HardDrive className="h-4 w-4 shrink-0 text-muted-foreground" />}
+            sizeBytes={item.sizeBytes}
+            checked={selectedLocalPaths.has(item.fullPath)}
+            disabled={disabled}
+            touch={touch}
+            onCheckedChange={(checked) => onChange(withPath(selectedLocalPaths, item.fullPath, checked))}
+          />
         ))}
     </div>
   );
@@ -330,6 +291,7 @@ export function RemoteSelectionNode({
   selectedPaths,
   planByPath,
   disabled,
+  touch = false,
   isRoot = false,
   onChange,
 }: {
@@ -338,6 +300,8 @@ export function RemoteSelectionNode({
   selectedPaths: Set<string>;
   planByPath: Map<string, RemoteWorkSavePlanItem>;
   disabled: boolean;
+  /** Lays the rows out for a finger; see `FetchSelectionFolderRow`. */
+  touch?: boolean;
   isRoot?: boolean;
   onChange: (paths: Set<string>) => void;
 }) {
@@ -345,103 +309,87 @@ export function RemoteSelectionNode({
   const [open, setOpen] = useState(isRoot);
   const folders = Array.from(node.children.values()).sort((left, right) => naturalNameCompare(left.name, right.name));
   const files = [...node.files].sort((left, right) => naturalNameCompare(left.title, right.title));
-  const hasChildren = folders.length > 0 || files.length > 0;
   const nodePaths = remoteSelectablePaths(node);
-  const checkedCount = nodePaths.filter((path) => selectedPaths.has(path)).length;
-  const checked = nodePaths.length > 0 && checkedCount === nodePaths.length;
-  const mixed = checkedCount > 0 && checkedCount < nodePaths.length;
-  const toggleNode = () => {
-    const next = new Set(selectedPaths);
-    for (const path of nodePaths) {
-      if (checked) next.delete(path);
-      else next.add(path);
-    }
-    onChange(next);
-  };
+  const childDepth = isRoot ? 0 : depth + 1;
   return (
-    <div className="space-y-1">
+    <div className={touch ? undefined : "space-y-1"}>
       {!isRoot && (
-        <div
-          className="flex min-h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70"
-          style={{ paddingLeft: depth * 14 + 8 }}
-        >
-          <button
-            className="rounded p-0.5 text-muted-foreground hover:bg-background"
-            disabled={!hasChildren}
-            onClick={() => setOpen((value) => !value)}
-            title={open ? t("remoteFetch.collapse") : t("remoteFetch.expand")}
-            aria-label={open ? t("remoteFetch.collapse") : t("remoteFetch.expand")}
-          >
-            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          </button>
-          <Checkbox
-            checked={checked}
-            indeterminate={mixed}
-            disabled={disabled || nodePaths.length === 0}
-            onCheckedChange={toggleNode}
-            aria-label={t("remoteFetch.select", { name: node.name })}
-          />
-          <Folder className="h-4 w-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{node.name}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {checkedCount}/{nodePaths.length}
-          </span>
-        </div>
+        <FetchSelectionFolderRow
+          name={node.name}
+          title={node.name}
+          depth={depth}
+          open={open}
+          empty={folders.length === 0 && files.length === 0}
+          selected={nodePaths.filter((path) => selectedPaths.has(path)).length}
+          total={nodePaths.length}
+          disabled={disabled}
+          touch={touch}
+          onToggleOpen={() => setOpen((value) => !value)}
+          onToggle={() => onChange(withAllToggled(selectedPaths, nodePaths))}
+        />
       )}
-      {(isRoot || open) &&
+      {open &&
         folders.map((child) => (
           <RemoteSelectionNode
             key={child.path}
             node={child}
-            depth={isRoot ? 0 : depth + 1}
+            depth={childDepth}
             selectedPaths={selectedPaths}
             planByPath={planByPath}
             disabled={disabled}
+            touch={touch}
             onChange={onChange}
           />
         ))}
-      {(isRoot || open) &&
+      {open &&
         files.map((file) => {
           const path = file.sourcePath;
           const plan = planByPath.get(path);
           return (
-            <label
+            <FetchSelectionFileRow
               key={path}
-              className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70"
-              style={{ paddingLeft: (isRoot ? 0 : depth + 1) * 14 + 8 }}
-            >
-              <span className="w-[18px] shrink-0" />
-              <Checkbox
-                checked={selectedPaths.has(path)}
-                disabled={disabled}
-                onCheckedChange={(nextChecked) => {
-                  const next = new Set(selectedPaths);
-                  if (nextChecked) next.add(path);
-                  else next.delete(path);
-                  onChange(next);
-                }}
-                aria-label={t("remoteFetch.select", { name: file.title })}
-              />
-              {fileIcon(file)}
-              <span className="min-w-0 flex-1 truncate" title={file.title}>
-                {file.title}
-              </span>
-              {plan?.targetConflict && (
-                <span
-                  className="max-w-40 shrink-0 truncate text-xs text-error-foreground"
-                  title={targetConflictText(plan)}
-                >
-                  {t("remoteFetch.actionConflict")}
-                </span>
-              )}
-              <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                {file.sizeBytes === null ? "" : formatBytes(file.sizeBytes)}
-              </span>
-            </label>
+              name={file.title}
+              title={file.title}
+              depth={childDepth}
+              icon={fileIcon(file)}
+              sizeBytes={file.sizeBytes}
+              mark={
+                plan?.targetConflict && (
+                  <span
+                    className="max-w-40 shrink-0 truncate text-xs text-error-foreground"
+                    title={targetConflictText(plan)}
+                  >
+                    {t("remoteFetch.actionConflict")}
+                  </span>
+                )
+              }
+              checked={selectedPaths.has(path)}
+              disabled={disabled}
+              touch={touch}
+              onCheckedChange={(checked) => onChange(withPath(selectedPaths, path, checked))}
+            />
           );
         })}
     </div>
   );
+}
+
+function withPath(selected: ReadonlySet<string>, path: string, included: boolean) {
+  const next = new Set(selected);
+  if (included) next.add(path);
+  else next.delete(path);
+  return next;
+}
+
+/** Selects every path, or clears them when all are selected. */
+function withAllToggled(selected: ReadonlySet<string>, paths: readonly string[]) {
+  const clear = paths.length > 0 && paths.every((path) => selected.has(path));
+  const next = new Set(selected);
+  for (const path of paths) {
+    if (clear) next.delete(path);
+    else next.add(path);
+  }
+  return next;
 }
 
 export function buildRemoteFetchLocalTree(plan?: RemoteWorkSavePlan | null) {

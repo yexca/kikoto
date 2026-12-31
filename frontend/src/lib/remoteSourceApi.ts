@@ -480,15 +480,20 @@ export const remoteSourceApi = {
     decisions: RemoteFetchFileDecision[] = [],
     minFreeBytes = DEFAULT_MANUAL_FETCH_MIN_FREE_BYTES,
     editionCode = "",
+    signal?: AbortSignal,
   ) =>
-    postJSONBody<RemoteWorkSavePlan>(`/api/remote-sources/${id}/works/${encodeURIComponent(code)}/fetch-plan`, {
-      paths,
-      localPaths,
-      targetRoot,
-      decisions,
-      minFreeBytes,
-      ...(editionCode ? { editionCode } : {}),
-    }),
+    postJSONBody<RemoteWorkSavePlan>(
+      `/api/remote-sources/${id}/works/${encodeURIComponent(code)}/fetch-plan`,
+      {
+        paths,
+        localPaths,
+        targetRoot,
+        decisions,
+        minFreeBytes,
+        ...(editionCode ? { editionCode } : {}),
+      },
+      signal,
+    ),
   fetchRemoteSourceWork: (
     id: number,
     code: string,

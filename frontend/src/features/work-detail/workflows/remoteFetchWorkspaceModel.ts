@@ -7,6 +7,7 @@ import {
   type RemoteLanguageEdition,
   type RemoteWorkDetail,
   type RemoteWorkSavePlan,
+  type RemoteWorkSavePlanItem,
   type SourceAvailabilitySource,
 } from "../../../lib/api";
 import { buildRemoteTree, flattenTreeFiles, type TreeNode } from "../media/mediaTreeModel";
@@ -60,16 +61,102 @@ export type RemoteFetchExtensionSelection = {
   indeterminate: boolean;
 };
 
-export type RemoteFetchPublishState = {
-  readOnly: boolean;
-  disabled: boolean;
-  refreshScheduled: boolean;
-  previewNeedsRefresh: boolean;
-  hasConflict: boolean;
-  selectedEditionCode: string;
-  selectedRemoteCount: number;
-  selectedLocalCount: number;
+/** What a Fetch draft waits for, or `ready` once its reviewed plan can be submitted. */
+export type RemoteFetchReadiness = "publishing" | "empty" | "failed" | "checking" | "blocked" | "read_only" | "ready";
+
+/** An edition of the work's family that already has a folder in the library. */
+export type FamilyLocalEdition = {
+  edition: RemoteFetchEdition;
+  rootPaths: string[];
+  /** Whether it is the edition the Fetch would download. */
+  selected: boolean;
 };
+
+/**
+ * The editions of the family stored in the library, so a viewer sees that a
+ * Fetch adds another copy. A folder waiting for cleanup or ignored does not count.
+ */
+export function familyLocalEditions(
+  preparation: RemoteFetchPreparation | null | undefined,
+  selectedEditionCode: string,
+): FamilyLocalEdition[] {
+  return (preparation?.editions ?? []).flatMap((edition) => {
+    const rootPaths = editionLocalRoots(edition)
+      .filter((root) => root.state === "active")
+      .map((root) => root.rootPath);
+    if (rootPaths.length === 0) return [];
+    return [
+      { edition, rootPaths, selected: edition.primaryCode.toUpperCase() === selectedEditionCode.trim().toUpperCase() },
+    ];
+  });
+}
+
+/** Names everything a plan answers, so a plan is applied only to the draft it was made for. */
+export function remoteFetchPlanKey(draft: RemoteFetchDraft) {
+  return JSON.stringify({
+    request: draft.requestId,
+    source: draft.intent.sourceId,
+    code: remoteDetailActionCode(draft.detail),
+    edition: draft.intent.editionCode ?? "",
+    remote: Array.from(draft.selectedPaths).sort(),
+    local: Array.from(draft.selectedLocalPaths).sort(),
+    targetRoot: draft.targetRoot,
+    decisions: Object.values(draft.decisions).sort((left, right) => left.itemKey.localeCompare(right.itemKey)),
+  });
+}
+
+export function remoteFetchSelectedCount(draft: Pick<RemoteFetchDraft, "selectedPaths" | "selectedLocalPaths">) {
+  return draft.selectedPaths.size + draft.selectedLocalPaths.size;
+}
+
+/** Whether the draft's plan no longer answers its selection and has to be made again. */
+export function remoteFetchNeedsPlan(draft: RemoteFetchDraft) {
+  return (!draft.plan || draft.planDirty) && remoteFetchSelectedCount(draft) > 0;
+}
+
+/** The draft with `plan`, or unchanged when it was edited after the plan was requested. */
+export function withRemoteFetchPlan(draft: RemoteFetchDraft, plan: RemoteWorkSavePlan, planKey: string) {
+  if (remoteFetchPlanKey(draft) !== planKey) return draft;
+  return {
+    ...draft,
+    plan,
+    preparation: plan.preparation,
+    planDirty: false,
+    message: formatRemoteFetchPreparation(plan),
+  };
+}
+
+/** The decision made for a planned file, or the one its plan already follows. */
+export function remoteFetchItemDecision(
+  decisions: Record<string, RemoteFetchFileDecision>,
+  item: RemoteWorkSavePlanItem,
+): RemoteFetchFileDecision {
+  return (
+    decisions[item.itemKey] ?? {
+      itemKey: item.itemKey,
+      sourceId: item.remoteSourceId,
+      resolution: item.resolution || "auto",
+      targetPath: item.targetPath,
+    }
+  );
+}
+
+/**
+ * The files whose target conflicts, with those already decided so the decision
+ * can still be changed. A decided file stays open once the current plan says
+ * its conflict remains, such as a new name that is taken as well.
+ */
+export function remoteFetchConflictItems(
+  plan: RemoteWorkSavePlan | null | undefined,
+  decisions: Record<string, RemoteFetchFileDecision>,
+  planCurrent: boolean,
+) {
+  return (plan?.items ?? []).flatMap((item) => {
+    const decided = remoteFetchItemDecision(decisions, item).resolution !== "auto";
+    if (!item.targetConflict && !decided) return [];
+    return [{ item, open: item.targetConflict && (planCurrent || !decided) }];
+  });
+}
 
 export function remoteFetchExtensionSelection(
   paths: string[],
@@ -133,16 +220,26 @@ export function remoteFetchSelectedBytes(root: TreeNode, selectedPaths: Readonly
   return known ? total : null;
 }
 
-export function canPublishRemoteFetchSelection(state: RemoteFetchPublishState) {
-  return (
-    !state.readOnly &&
-    !state.disabled &&
-    !state.refreshScheduled &&
-    !state.previewNeedsRefresh &&
-    !state.hasConflict &&
-    state.selectedEditionCode.trim() !== "" &&
-    state.selectedRemoteCount + state.selectedLocalCount > 0
-  );
+export function remoteFetchReadiness({
+  draft,
+  readOnly,
+  busy,
+  publishing,
+  planFailed,
+}: {
+  draft: RemoteFetchDraft;
+  readOnly: boolean;
+  /** Whether a command runs, such as loading another edition. */
+  busy: boolean;
+  publishing: boolean;
+  planFailed: boolean;
+}): RemoteFetchReadiness {
+  if (publishing) return "publishing";
+  if (busy) return "checking";
+  if (remoteFetchSelectedCount(draft) === 0) return "empty";
+  if (remoteFetchNeedsPlan(draft)) return planFailed ? "failed" : "checking";
+  if (draft.plan && hasRemoteFetchConflicts(draft.plan)) return "blocked";
+  return readOnly ? "read_only" : "ready";
 }
 
 export function createRemoteFetchRequestId(randomUUID?: () => string) {

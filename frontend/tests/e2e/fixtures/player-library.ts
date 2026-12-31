@@ -17,6 +17,7 @@ import type {
   TimedLyricsResult,
   RecentlyPlayedWorksResponse,
   RemoteFetchFileDecision,
+  RemoteFetchLocalRoot,
   RemoteTrackRunStatus,
   RemoteWorkDetail,
   RemoteWorkSavePlan,
@@ -933,6 +934,8 @@ export async function mockRemoteSource(
   options: {
     conflict?: boolean;
     fetchRootConflict?: boolean;
+    /** The family's origin edition, not the fetched one, is the edition with a local folder. */
+    originInLibrary?: boolean;
     persisted?: boolean;
     authenticated?: boolean;
     /** The signed-in account's role; its permissions follow unless `permissions` is given. */
@@ -1273,6 +1276,15 @@ export async function mockRemoteSource(
       const unresolvedConflict = Boolean(options.conflict && (!decision?.resolution || decision.resolution === "auto"));
       const fetchRootConflict = Boolean(options.fetchRootConflict);
       const keepBoth = decision?.resolution === "keep_both";
+      const localRoot = (id: number, rootPath: string): RemoteFetchLocalRoot => ({
+        id,
+        fileSourceId: 2,
+        rootPath,
+        role: "external",
+        state: "active",
+        availability: "available",
+        primary: false,
+      });
       await route.fulfill({
         json: {
           sourceId: 1,
@@ -1287,7 +1299,9 @@ export async function mockRemoteSource(
                   "This Fetch folder already exists and is not managed by Kikoto. Do not use it for manually managed works.",
               }
             : { rootPath: "example_remote", status: "ready", conflict: false, message: "" },
-          localFiles: [{ mediaItemId: 2, path: "Existing/RJ00000051/local.txt", sizeBytes: 4, available: true }],
+          localFiles: options.originInLibrary
+            ? []
+            : [{ mediaItemId: 2, path: "Existing/RJ00000051/local.txt", sizeBytes: 4, available: true }],
           items: [
             {
               itemKey: "remote:track.mp3",
@@ -1353,7 +1367,7 @@ export async function mockRemoteSource(
                 makerId: "RG1",
                 originMakerId: "RG1",
                 origin: true,
-                localRoots: [],
+                localRoots: options.originInLibrary ? [localRoot(1, "Existing/RJ00000050")] : [],
                 sources: [
                   sourceAvailabilitySourceFixture({
                     sourceId: 1,
@@ -1379,17 +1393,7 @@ export async function mockRemoteSource(
                 makerId: "RG00001",
                 originMakerId: "RG1",
                 origin: false,
-                localRoots: [
-                  {
-                    id: 1,
-                    fileSourceId: 2,
-                    rootPath: "Existing/RJ00000051",
-                    role: "external",
-                    state: "active",
-                    availability: "available",
-                    primary: false,
-                  },
-                ],
+                localRoots: options.originInLibrary ? [] : [localRoot(1, "Existing/RJ00000051")],
                 sources: [
                   sourceAvailabilitySourceFixture({
                     sourceId: 1,

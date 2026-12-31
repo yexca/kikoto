@@ -12,18 +12,24 @@ import {
   formatRemoteFetchPreparation,
   remoteDetailActionCode,
   remoteFetchEditionRemoteCode,
+  remoteFetchNeedsPlan,
+  remoteFetchPlanKey,
+  remoteFetchReadiness,
   selectRemoteFetchEdition,
+  withRemoteFetchPlan,
   type FetchIntent,
   type RemoteFetchDraft,
 } from "@/features/work-detail/workflows/remoteFetchWorkspaceModel";
-import { api, type RemoteFetchFileDecision, type RemoteWorkSaveResult } from "@/lib/api";
+import { useDebouncedRequest } from "@/hooks/useDebouncedRequest";
+import { api, type RemoteFetchFileDecision, type RemoteWorkSavePlan, type RemoteWorkSaveResult } from "@/lib/api";
 import { fetchDestinationCode, fetchSubmissionFailure, librarySettingsPath } from "@/lib/fetchDestination";
-import { formatRemoteFetchPlanConflict, hasRemoteFetchConflicts } from "@/lib/remoteFetchPlan";
 import { filterRemoteFetchPaths } from "@/lib/remoteFetchFilters";
 import { naturalNameCompare } from "@/lib/naturalNameOrder";
 import { openWorkflowPath, openWorkflowRun, workflowsPath } from "@/lib/workflowLinks";
 
 export type { FetchIntent, RemoteFetchDraft } from "@/features/work-detail/workflows/remoteFetchWorkspaceModel";
+
+const PLAN_DELAY_MS = 750;
 
 export function useRemoteFetchWorkspace({
   onWorksChanged,
@@ -36,6 +42,7 @@ export function useRemoteFetchWorkspace({
   const requireRemoteFetch = usePermissionGate(REMOTE_FETCH_PERMISSIONS);
   const [draft, setDraft] = useState<RemoteFetchDraft | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
   const busyRef = useRef(false);
   // Selection edits replace the draft but keep its detail; rebuild the tree only for a new detail.
   const draftDetail = draft?.detail;
@@ -56,11 +63,62 @@ export function useRemoteFetchWorkspace({
   const selectedPaths = useMemo(() => sortedValues(draft?.selectedPaths), [draft?.selectedPaths]);
   const selectedLocalPaths = useMemo(() => sortedValues(draft?.selectedLocalPaths), [draft?.selectedLocalPaths]);
 
+  const requestPlan = async (current: RemoteFetchDraft, signal?: AbortSignal) =>
+    auth.demoMode
+      ? createDemoRemoteFetchPlan({
+          detail: current.detail,
+          paths: sortedValues(current.selectedPaths),
+          targetRoot: current.targetRoot,
+        })
+      : api.planRemoteSourceWorkFetch(
+          current.intent.sourceId,
+          remoteDetailActionCode(current.detail),
+          sortedValues(current.selectedPaths),
+          sortedValues(current.selectedLocalPaths),
+          current.targetRoot,
+          decisionList(current.decisions),
+          undefined,
+          current.intent.editionCode,
+          signal,
+        );
+
+  // Every edit plans again on its own while the selection stays editable. A plan
+  // that answers an older selection is dropped.
+  const planKey = useMemo(() => (draft ? remoteFetchPlanKey(draft) : ""), [draft]);
+  const [planFailure, setPlanFailure] = useState<{ key: string; error: unknown } | null>(null);
+  const planRequest = useDebouncedRequest<{ key: string; plan: RemoteWorkSavePlan }>({
+    key: planKey,
+    enabled: draft !== null && !isBusy && remoteFetchNeedsPlan(draft),
+    delayMs: PLAN_DELAY_MS,
+    send: async (signal) => {
+      setPlanFailure(null);
+      try {
+        return { key: planKey, plan: await requestPlan(draft!, signal) };
+      } catch (error) {
+        if (!signal.aborted) {
+          setPlanFailure({ key: planKey, error });
+          notifyFetchDestination(toast, error, t);
+        }
+        throw error;
+      }
+    },
+    onResult: ({ key, plan }) => {
+      setPlanFailure(null);
+      setDraft((current) => (current ? withRemoteFetchPlan(current, plan, key) : current));
+    },
+  });
+  const planError = planFailure?.key === planKey ? planFailure.error : null;
+  const retryPlan = () => {
+    setPlanFailure(null);
+    planRequest.retry();
+  };
+
   const open = async (intent: FetchIntent) => {
     const remoteCode = intent.remoteCode.trim();
     if (intent.sourceId <= 0 || !remoteCode || (!auth.demoMode && !requireRemoteFetch())) return false;
     if (!beginOperation()) return false;
-    toast.info(t("remoteFetch.preparing"));
+    const preparing = t("remoteFetch.preparing");
+    toast.info(preparing);
     try {
       const detail =
         fetchIntentDetailMatches(intent, remoteCode) && intent.detail!.tracks.length > 0
@@ -89,6 +147,8 @@ export function useRemoteFetchWorkspace({
             intent.editionCode,
           );
       setDraft(createRemoteFetchDraft({ intent, detail, paths, plan }));
+      // The dialog opens where the notice is, which would cover what the draft says first.
+      toast.dismiss(preparing);
       return true;
     } catch (error) {
       if (!notifyFetchDestination(toast, error, t)) toast.notify(toastFromError(error, t("remoteFetch.planFailed")));
@@ -138,62 +198,23 @@ export function useRemoteFetchWorkspace({
     }
   };
 
+  const readiness = draft
+    ? remoteFetchReadiness({
+        draft,
+        readOnly: auth.demoMode,
+        busy: isBusy,
+        publishing: isPublishing,
+        planFailed: planError !== null,
+      })
+    : "empty";
+
+  /** Submits the reviewed draft; it does nothing while the plan does not answer the selection. */
   const save = async () => {
-    if (!draft || (selectedPaths.length === 0 && selectedLocalPaths.length === 0)) return;
-    if (!auth.demoMode && !requireRemoteFetch()) return;
+    if (!draft?.plan || readiness !== "ready") return;
+    if (!requireRemoteFetch()) return;
     if (!beginOperation()) return;
-    let publishing = false;
+    setIsPublishing(true);
     try {
-      if (auth.demoMode) {
-        const plan = createDemoRemoteFetchPlan({
-          detail: draft.detail,
-          paths: selectedPaths,
-          targetRoot: draft.targetRoot,
-        });
-        setDraft((current) =>
-          current
-            ? {
-                ...current,
-                plan,
-                preparation: plan.preparation,
-                planDirty: false,
-                message: formatRemoteFetchPreparation(plan),
-              }
-            : current,
-        );
-        return;
-      }
-      if (!draft.plan || draft.planDirty) {
-        const plan = await api.planRemoteSourceWorkFetch(
-          draft.intent.sourceId,
-          remoteDetailActionCode(draft.detail),
-          selectedPaths,
-          selectedLocalPaths,
-          draft.targetRoot,
-          decisionList(draft.decisions),
-          undefined,
-          draft.intent.editionCode,
-        );
-        setDraft((current) =>
-          current
-            ? {
-                ...current,
-                plan,
-                preparation: plan.preparation,
-                planDirty: false,
-                message: formatRemoteFetchPreparation(plan),
-              }
-            : current,
-        );
-        return;
-      }
-      if (hasRemoteFetchConflicts(draft.plan)) {
-        setDraft((current) =>
-          current ? { ...current, message: formatRemoteFetchPlanConflict(draft.plan!) } : current,
-        );
-        return;
-      }
-      publishing = true;
       const result = await api.fetchRemoteSourceWork(
         draft.intent.sourceId,
         remoteDetailActionCode(draft.detail),
@@ -215,8 +236,6 @@ export function useRemoteFetchWorkspace({
     } catch (error) {
       if (notifyFetchDestination(toast, error, t)) {
         // The library setting, not the plan, needs attention.
-      } else if (!publishing) {
-        toast.notify(toastFromError(error, t("remoteFetch.planFailed")));
       } else if (fetchSubmissionFailure(error) === "sign_in") {
         toast.notify(toastFromError(error, t("remoteFetch.submissionFailed")));
       } else if (fetchSubmissionFailure(error) === "rejected") {
@@ -224,27 +243,8 @@ export function useRemoteFetchWorkspace({
         toast.notify(toastFromError(error, t("failure.fetchNotStarted")));
       } else if (fetchSubmissionFailure(error) === "plan_changed") {
         try {
-          const plan = await api.planRemoteSourceWorkFetch(
-            draft.intent.sourceId,
-            remoteDetailActionCode(draft.detail),
-            selectedPaths,
-            selectedLocalPaths,
-            draft.targetRoot,
-            decisionList(draft.decisions),
-            undefined,
-            draft.intent.editionCode,
-          );
-          setDraft((current) =>
-            current
-              ? {
-                  ...current,
-                  plan,
-                  preparation: plan.preparation,
-                  planDirty: false,
-                  message: formatRemoteFetchPreparation(plan),
-                }
-              : current,
-          );
+          const plan = await requestPlan(draft);
+          setDraft((current) => (current ? withRemoteFetchPlan(current, plan, planKey) : current));
           toast.notify({ kind: "warning", message: t("remoteFetch.destinationChanged") });
         } catch (refreshError) {
           toast.notify(toastFromError(refreshError, t("remoteFetch.conflictRefreshFailed")));
@@ -253,6 +253,7 @@ export function useRemoteFetchWorkspace({
         notifyFetchUnconfirmed(toast, t);
       }
     } finally {
+      setIsPublishing(false);
       endOperation();
     }
   };
@@ -261,6 +262,9 @@ export function useRemoteFetchWorkspace({
     draft,
     tree,
     isBusy,
+    readiness,
+    planError,
+    retryPlan,
     readOnly: auth.demoMode,
     open,
     selectEdition,

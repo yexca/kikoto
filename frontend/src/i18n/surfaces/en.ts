@@ -3171,7 +3171,8 @@ export const surfaceEnglish = {
     },
     fileTypes: "File types",
     selectionSummary: "{{selected}} of {{total}} selected",
-    localHint: "Selected local files are copied into the published folder.",
+    localHint:
+      "Selected local files are copied into the published folder, and the folders they came from are then archived for review.",
     statusBlocked_one: "{{count}} conflict blocks this Fetch",
     statusBlocked_other: "{{count}} conflicts block this Fetch",
     statusReady_one: "{{count}} file ready to publish",
@@ -3222,8 +3223,6 @@ export const surfaceEnglish = {
     none: "None",
     previewOnly: "preview only",
     refreshingPreview: "Refreshing preview",
-    previewScheduled: "Preview scheduled",
-    previewRequired: "Preview required",
     fetchFolderReview: "Fetch folder requires review",
     targetConflict: {
       duplicate_target: "{{other}} takes the same path. Rename one of them, or leave one out.",
@@ -3279,6 +3278,25 @@ export const surfaceEnglish = {
     activity: "View run",
     unconfirmed:
       "Fetch submission could not be confirmed. It may still be running; check Workflows or retry this selection.",
+    localEditions: {
+      title: "Already in your library: {{editions}}",
+      selected: "the edition you are fetching",
+      keepsBoth: "This Fetch saves a separate copy. The existing folder does not change.",
+    },
+    conflictsOpen_one: "{{count}} file has a conflict. Choose what to do.",
+    conflictsOpen_other: "{{count}} files have a conflict. Choose what to do.",
+    conflictsSettled: "Conflicts resolved",
+    showAllConflicts: "Show all {{count}} conflicts",
+    editionCount: "{{count}} editions",
+    selectAll: "Select all files",
+    copyLocalFiles: "Also copy local files",
+    skipsExisting: "{{count}} already saved",
+    settleFirst_one: "Resolve {{count}} conflict first",
+    settleFirst_other: "Resolve {{count}} conflicts first",
+    checkingPlan: "Checking files",
+    chooseFiles: "Choose files to fetch",
+    fetchFiles_one: "Fetch {{count}} file",
+    fetchFiles_other: "Fetch {{count}} files",
   },
 
   admin: {

@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import type { RemoteWorkDetail, RemoteWorkSavePlan } from "@/lib/api";
+import type {
+  RemoteFetchEdition,
+  RemoteFetchFileDecision,
+  RemoteWorkDetail,
+  RemoteWorkSavePlan,
+  RemoteWorkSavePlanItem,
+} from "@/lib/api";
 import {
-  canPublishRemoteFetchSelection,
   createDemoRemoteFetchPlan,
   createRemoteFetchDraft,
   createRemoteFetchRequestId,
   editionLocalRoots,
+  familyLocalEditions,
+  remoteFetchConflictItems,
   remoteFetchExtensions,
   remoteFetchExtensionSelection,
   remoteFetchEditionRemoteCode,
+  remoteFetchPlanKey,
+  remoteFetchReadiness,
   selectRemoteFetchEdition,
   selectableFetchTargetRoots,
   setRemoteFetchExtensionIncluded,
+  withRemoteFetchPlan,
 } from "./remoteFetchWorkspaceModel";
 
 describe("remote fetch workspace model", () => {
@@ -220,34 +230,7 @@ describe("remote fetch workspace model", () => {
     const excluded = setRemoteFetchExtensionIncluded(paths, included, "mp3", false);
     expect(Array.from(excluded)).toEqual(["Disc/cover.jpg"]);
   });
-
-  it.each([
-    ["read-only", { readOnly: true }],
-    ["busy", { disabled: true }],
-    ["scheduled refresh", { refreshScheduled: true }],
-    ["stale preview", { previewNeedsRefresh: true }],
-    ["conflict", { hasConflict: true }],
-    ["missing edition", { selectedEditionCode: "" }],
-    ["empty selection", { selectedRemoteCount: 0, selectedLocalCount: 0 }],
-  ])("blocks publishing for %s state", (_name, override) => {
-    expect(canPublishRemoteFetchSelection({ ...publishableSelection, ...override })).toBe(false);
-  });
-
-  it("allows a reviewed selection to publish", () => {
-    expect(canPublishRemoteFetchSelection(publishableSelection)).toBe(true);
-  });
 });
-
-const publishableSelection = {
-  readOnly: false,
-  disabled: false,
-  refreshScheduled: false,
-  previewNeedsRefresh: false,
-  hasConflict: false,
-  selectedEditionCode: "RJ00000000",
-  selectedRemoteCount: 1,
-  selectedLocalCount: 0,
-};
 
 function detail(remoteCode: string): RemoteWorkDetail {
   return {
@@ -328,5 +311,104 @@ describe("Fetch target folders", () => {
     expect(editionLocalRoots({ localRoots: null })).toEqual([]);
     expect(editionLocalRoots(undefined)).toEqual([]);
     expect(selectableFetchTargetRoots({ localRoots: null }, "remote/RJ00000000")).toEqual([]);
+  });
+});
+
+describe("Fetch plan and selection", () => {
+  const draft = (reviewed = plan("RJ00000001")) =>
+    createRemoteFetchDraft({
+      intent: { sourceId: 7, remoteCode: "RJ00000001" },
+      detail: detail("RJ00000001"),
+      paths: ["01.mp3", "02.mp3"],
+      plan: reviewed,
+      requestId: "fetch:stable",
+    });
+  const idle = { readOnly: false, busy: false, publishing: false, planFailed: false };
+
+  it("drops a plan made for a selection that has changed since", () => {
+    const requested = { ...draft(), selectedPaths: new Set(["01.mp3"]), planDirty: true };
+    const key = remoteFetchPlanKey(requested);
+    const answer = { ...plan("RJ00000001"), saveRoot: "/data/answer" };
+
+    const edited = { ...requested, selectedPaths: new Set(["02.mp3"]) };
+    expect(withRemoteFetchPlan(edited, answer, key)).toBe(edited);
+    expect(withRemoteFetchPlan({ ...requested, targetRoot: "/data/other" }, answer, key).plan?.saveRoot).toBe(
+      "/data/RJ00000001",
+    );
+
+    const applied = withRemoteFetchPlan(requested, answer, key);
+    expect(applied.plan?.saveRoot).toBe("/data/answer");
+    expect(applied.planDirty).toBe(false);
+  });
+
+  it("is ready only once the current plan answers the selection without a conflict", () => {
+    const reviewed = draft();
+    const edited = { ...reviewed, planDirty: true };
+    const conflicting = plan("RJ00000001");
+    conflicting.summary.conflict = 1;
+
+    expect(remoteFetchReadiness({ ...idle, draft: reviewed })).toBe("ready");
+    expect(remoteFetchReadiness({ ...idle, draft: reviewed, readOnly: true })).toBe("read_only");
+    expect(remoteFetchReadiness({ ...idle, draft: reviewed, busy: true })).toBe("checking");
+    expect(remoteFetchReadiness({ ...idle, draft: reviewed, busy: true, publishing: true })).toBe("publishing");
+    expect(remoteFetchReadiness({ ...idle, draft: edited })).toBe("checking");
+    expect(remoteFetchReadiness({ ...idle, draft: edited, planFailed: true })).toBe("failed");
+    expect(remoteFetchReadiness({ ...idle, draft: { ...edited, selectedPaths: new Set<string>() } })).toBe("empty");
+    expect(remoteFetchReadiness({ ...idle, draft: draft(conflicting) })).toBe("blocked");
+  });
+
+  it("keeps a decided conflict on the list, open again once the plan says it remains", () => {
+    const item = (itemKey: string, targetConflict: boolean) =>
+      ({
+        itemKey,
+        targetConflict,
+        resolution: "auto",
+        remoteSourceId: 7,
+        targetPath: itemKey,
+      }) as RemoteWorkSavePlanItem;
+    const reviewed = { ...plan("RJ00000001"), items: [item("a", true), item("b", true), item("c", false)] };
+    const decisions: Record<string, RemoteFetchFileDecision> = {
+      b: { itemKey: "b", sourceId: 7, resolution: "rename", targetPath: "b" },
+    };
+    const open = (planCurrent: boolean) =>
+      remoteFetchConflictItems(reviewed, decisions, planCurrent).map((entry) => [entry.item.itemKey, entry.open]);
+
+    expect(open(false)).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+    expect(open(true)).toEqual([
+      ["a", true],
+      ["b", true],
+    ]);
+  });
+
+  it("names the editions stored in the library, without folders waiting for cleanup", () => {
+    const edition = (primaryCode: string, states: ("active" | "pending_cleanup" | "ignored")[]) =>
+      ({
+        primaryCode,
+        localRoots: states.map((state, index) => ({ id: index, rootPath: `Library/${primaryCode}/${index}`, state })),
+      }) as RemoteFetchEdition;
+    const preparation = {
+      ...plan("RJ00000002").preparation,
+      editions: [
+        edition("RJ00000001", ["pending_cleanup", "active"]),
+        edition("RJ00000002", ["active"]),
+        edition("RJ00000003", ["ignored"]),
+        edition("RJ00000004", []),
+      ],
+    };
+
+    expect(
+      familyLocalEditions(preparation, "rj00000002").map(({ edition: { primaryCode }, rootPaths, selected }) => ({
+        primaryCode,
+        rootPaths,
+        selected,
+      })),
+    ).toEqual([
+      { primaryCode: "RJ00000001", rootPaths: ["Library/RJ00000001/1"], selected: false },
+      { primaryCode: "RJ00000002", rootPaths: ["Library/RJ00000002/0"], selected: true },
+    ]);
+    expect(familyLocalEditions(null, "RJ00000002")).toEqual([]);
   });
 });

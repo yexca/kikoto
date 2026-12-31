@@ -3158,7 +3158,8 @@ export const surfaceJapanese = {
     },
     fileTypes: "ファイル形式",
     selectionSummary: "{{total}} 件中 {{selected}} 件を選択",
-    localHint: "選択したローカルファイルは、取得先のフォルダーにコピーされます。",
+    localHint:
+      "選択したローカルファイルは取得先のフォルダーにコピーされ、その後、元のフォルダーはレビュー用にアーカイブされます。",
     statusBlocked_one: "{{count}} 件の競合があるため取得できません",
     statusBlocked_other: "{{count}} 件の競合があるため取得できません",
     statusReady_one: "{{count}} 件のファイルを取得できます",
@@ -3209,8 +3210,6 @@ export const surfaceJapanese = {
     none: "なし",
     previewOnly: "プレビューのみ",
     refreshingPreview: "プレビューを更新中",
-    previewScheduled: "プレビューを予約済み",
-    previewRequired: "プレビューが必要",
     fetchFolderReview: "取得先フォルダーの確認が必要です",
     targetConflict: {
       duplicate_target: "{{other}} が同じパスを使います。どちらかの名前を変えるか、除外してください。",
@@ -3267,6 +3266,25 @@ export const surfaceJapanese = {
     activity: "実行を表示",
     unconfirmed:
       "取得の送信結果を確認できませんでした。まだ実行中の可能性があります。ワークフローを確認するか、この選択を再試行してください。",
+    localEditions: {
+      title: "ライブラリにある版: {{editions}}",
+      selected: "取得する版",
+      keepsBoth: "今回の取得は別のコピーとして保存され、既存のフォルダーは変わりません。",
+    },
+    conflictsOpen_one: "{{count}} 件のファイルが競合しています。操作を選んでください",
+    conflictsOpen_other: "{{count}} 件のファイルが競合しています。操作を選んでください",
+    conflictsSettled: "競合を解決しました",
+    showAllConflicts: "{{count}} 件の競合をすべて表示",
+    editionCount: "全 {{count}} 版",
+    selectAll: "すべてのファイルを選択",
+    copyLocalFiles: "ローカルファイルもコピー",
+    skipsExisting: "{{count}} 件は保存済み",
+    settleFirst_one: "先に {{count}} 件の競合を解決",
+    settleFirst_other: "先に {{count}} 件の競合を解決",
+    checkingPlan: "ファイルを確認中",
+    chooseFiles: "取得するファイルを選んでください",
+    fetchFiles_one: "{{count}} 件のファイルを取得",
+    fetchFiles_other: "{{count}} 件のファイルを取得",
   },
 
   admin: {

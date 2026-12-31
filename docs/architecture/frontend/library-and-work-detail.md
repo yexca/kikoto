@@ -98,6 +98,16 @@ parts never check permissions themselves.
 Library, circle, voice actor, and work detail surfaces load the remote Fetch
 workspace dialog through `lazyDialog`, only while a draft is open.
 
+`useRemoteFetchWorkspace` plans the draft again in the background after each
+edit and applies a plan only while `remoteFetchPlanKey` still names the same
+selection, so an edit is never held back or overwritten by an older plan.
+`remoteFetchReadiness` is the one answer to what the draft waits for. From
+1024 pixels the dialog shows its columns (`RemoteFetchWideView`), and below
+that one page with sheets (`RemoteFetchCompactView`); both take the same
+props, so the draft survives a change of width. `FamilyLocalEditionsNotice`
+names the editions already in the library in this dialog and in the Fetch into
+a new folder.
+
 The persisted work detail's `folder-edit` feature owns the **Manage files**
 workspace of a local folder and the Fetch into a new folder. Both render the
 same columns; Manage files on a workspace at least 1280 pixels wide shows file

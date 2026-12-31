@@ -7,6 +7,22 @@
 > source can miss some of them.
 
 <details>
+<summary><strong>Fetch</strong></summary>
+
+- Fetch says at the top which language editions of the work are already in your
+  library, with their folders, before you fetch another one. Only a small mark
+  on the edition showed it.
+- On a phone the Fetch dialog is one page instead of three tabs, with larger
+  rows and one button. Conflicts are resolved at the top, and the edition and
+  the save location open in sheets.
+- You can keep choosing files while Fetch checks them. The list was locked
+  after every change.
+- Every file type in the work has a filter. Only the five most common had one.
+- A check that fails says so in the dialog, with **Retry**.
+
+</details>
+
+<details>
 <summary><strong>Tag languages</strong></summary>
 
 - Works outside the library, in **Listed** and in an OpenList source, show

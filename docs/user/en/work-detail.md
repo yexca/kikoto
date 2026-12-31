@@ -701,6 +701,14 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   and once the Fetch is published the folders they came from are archived for
   review; **After Fetch** lists those folders. A Fetch of remote files alone
   leaves every existing folder in place.
+- Fetch says first which language editions of the work the library already
+  has, each with its folder. Fetching another edition saves a separate copy
+  and does not change the existing folder.
+- On a narrow screen the Fetch dialog is one page with the conflicts to
+  resolve, the edition, the remote files, and the edition's own local files.
+  The edition and the save location open in sheets, and the save location's
+  sheet shows the folder after the Fetch. The selection stays editable while
+  the files are checked, and the button says what the Fetch waits for.
 - **Fetch** on a remote source of a work that has a local folder opens
   **Manage files** on that source's edition, for users who may manage local
   files and fetch. For those users, a work without a local folder opens a

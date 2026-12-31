@@ -270,38 +270,80 @@ test("a User keeps remote actions visible and learns about the missing permissio
   expect(writes).toEqual([]);
 });
 
-test("mobile Fetch prepares language editions and switches between local, remote, and result steps", async ({
-  page,
-}) => {
+test("mobile Fetch keeps files on one page and opens editions and the save location in sheets", async ({ page }) => {
   await mockRemoteSource(page, () => undefined);
   await showFullWorkCards(page);
   await page.goto("/");
   await selectLibrarySource(page, "Example Remote");
   await page.getByTitle("Fetch").click();
-  await expect(page.getByText("Fetch selection", { exact: true })).toBeVisible();
-  await expect(page.getByText("Language editions", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("Origin", { exact: true })).toBeVisible();
-  await expect(page.getByText("Community", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Select RJ00000051")).toBeChecked();
-  await expect(page.getByLabel("Include MP3")).toBeChecked();
-  await expect(page.getByRole("button", { name: "Publish Fetch" })).toBeEnabled();
-  await expect(page.getByLabel("Select RJ00000051")).toBeEnabled();
-  await page.getByLabel("Include MP3").click();
-  await expect(page.getByLabel("Include MP3")).not.toBeChecked();
-  await expect(page.getByText("0 of 1 selected")).toBeVisible();
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(page.getByLabel("Include MP3")).toBeChecked();
-  await expect(page.getByRole("button", { name: "Publish Fetch" })).toBeEnabled();
-  await page.getByRole("button", { name: "After Fetch", exact: true }).click();
-  await expect(page.getByText("Add", { exact: true })).toBeVisible();
-  await expect(page.getByText("Publish target", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Local files", exact: true }).click();
-  await expect(page.getByText("Selected local files are copied into the published folder.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Publish Fetch" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Fetch selection", exact: true });
+  await expect(dialog.getByRole("button", { name: "Fetch 1 file", exact: true })).toBeEnabled();
+
+  await dialog.getByRole("button", { name: /2 editions/ }).click();
+  const editions = page.getByRole("dialog", { name: "Edition", exact: true });
+  await expect(editions.getByText("Origin", { exact: true })).toBeVisible();
+  await expect(editions.getByText("Community", { exact: true })).toBeVisible();
+  await expect(editions.getByLabel("Select RJ00000051")).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(editions).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByLabel("Include MP3").click();
+  await expect(dialog.getByText("0 of 1 selected")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Choose files to fetch", exact: true })).toBeDisabled();
+  await dialog.getByLabel("Select all files").click();
+  await expect(dialog.getByLabel("Include MP3")).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Fetch 1 file", exact: true })).toBeEnabled();
+
+  await dialog.getByRole("button", { name: /^Publish target/ }).click();
+  const destination = page.getByRole("dialog", { name: "After Fetch", exact: true });
+  await expect(destination.getByLabel("Publish target")).toBeVisible();
+  await expect(destination.getByText("Add", { exact: true })).toBeVisible();
+  await destination.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(destination).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: /^Also copy local files/ }).click();
+  await expect(dialog.getByText(/^Selected local files are copied into the published folder/)).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByText("Local files", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("Remote files", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("After Fetch", { exact: true }).last()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remote files", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Local files", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "After Fetch", exact: true })).toBeVisible();
+});
+
+test("mobile Fetch keeps the selection editable while its plan is checked", async ({ page }) => {
+  await mockRemoteSource(page, () => undefined);
+  let held = false;
+  await page.route("**/api/remote-sources/1/works/RJ00000051/fetch-plan", async (route) => {
+    // The plan with the local file never answers, so only the later selection can be ready.
+    const { localPaths = [] } = route.request().postDataJSON() as { localPaths?: string[] };
+    if (localPaths.length > 0) held = true;
+    else await route.fallback();
+  });
+  await showFullWorkCards(page);
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+  await page.getByTitle("Fetch").click();
+  const dialog = page.getByRole("dialog", { name: "Fetch selection", exact: true });
+  await dialog.getByRole("button", { name: /^Also copy local files/ }).click();
+  await dialog.getByRole("checkbox", { name: "Select local.txt", exact: true }).click();
+  await expect.poll(() => held).toBe(true);
+  await expect(dialog.getByRole("button", { name: "Checking files", exact: true })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Select local.txt", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Fetch 1 file", exact: true })).toBeEnabled();
+});
+
+test("Fetch says which other edition of the work the library already has", async ({ page }) => {
+  await mockRemoteSource(page, () => undefined, { originInLibrary: true });
+  await showFullWorkCards(page);
+  await page.goto("/");
+  await selectLibrarySource(page, "Example Remote");
+  await page.getByTitle("Fetch").click();
+  const notice = page.getByRole("region", { name: "Already in your library: Japanese", exact: true });
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toContainText("Existing/RJ00000050");
+  await expect(notice).toContainText("The existing folder does not change.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(notice).toBeInViewport({ ratio: 1 });
 });
 
 test("mobile Fetch preserves reviewed choices after an unconfirmed submission and retries the same request", async ({
@@ -342,12 +384,17 @@ test("mobile Fetch preserves reviewed choices after an unconfirmed submission an
   await page.goto("/");
   await selectLibrarySource(page, "Example Remote");
   await page.getByTitle("Fetch").click();
-  await page.getByRole("button", { name: "After Fetch", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resolve 1 conflict first", exact: true })).toBeVisible();
+  const conflict = page.getByRole("radiogroup", { name: "Conflict action: track.mp3", exact: true });
   await expect(page.getByText("A file of a different size is already at this path.", { exact: true })).toBeVisible();
-  await page.getByLabel("Remote source").selectOption("2");
-  await page.getByLabel("Conflict action").selectOption("keep_both");
-  await expect(page.getByText("track (mirror).mp3", { exact: true })).toBeVisible();
-  const publish = page.getByRole("button", { name: "Publish Fetch" });
+  const destination = page.getByRole("dialog", { name: "After Fetch", exact: true });
+  const openDestination = () => page.getByRole("button", { name: /^Publish target/ }).click();
+  await openDestination();
+  await destination.getByLabel("Remote source").selectOption("2");
+  await page.keyboard.press("Escape");
+  await expect(destination).toHaveCount(0);
+  await conflict.getByRole("radio", { name: "Keep both", exact: true }).check();
+  const publish = page.getByRole("button", { name: "Fetch 1 file", exact: true });
   await publish.click();
   await expect(
     page.getByText(
@@ -364,8 +411,12 @@ test("mobile Fetch preserves reviewed choices after an unconfirmed submission an
   });
   expect(submissions[0].requestId).toEqual(expect.any(String));
   expect((submissions[0].requestId as string).trim()).not.toBe("");
-  await expect(page.getByLabel("Remote source")).toHaveValue("2");
-  await expect(page.getByLabel("Conflict action")).toHaveValue("keep_both");
+  await expect(conflict.getByRole("radio", { name: "Keep both", exact: true })).toBeChecked();
+  await openDestination();
+  await expect(destination.getByText("track (mirror).mp3", { exact: true })).toBeVisible();
+  await expect(destination.getByLabel("Remote source")).toHaveValue("2");
+  await page.keyboard.press("Escape");
+  await expect(destination).toHaveCount(0);
 
   await publish.click();
   await expect(page.getByText("Fetch queued for RJ00000051 as workflow run #92.", { exact: true })).toBeVisible();
@@ -385,7 +436,8 @@ test("mobile Fetch reviews an unclaimed destination folder before publishing", a
   await expect(warning).toContainText("Fetch folder requires review");
   await expect(warning).toContainText("example_remote");
   await expect(warning).toContainText("Do not use it for manually managed works");
-  await expect(page.getByRole("button", { name: "Publish Fetch" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Fetch folder requires review", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Fetch \d/ })).toHaveCount(0);
 });
 
 const localPresence: SourcePresenceItem = {

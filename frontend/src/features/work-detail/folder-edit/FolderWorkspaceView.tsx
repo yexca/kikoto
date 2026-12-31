@@ -44,6 +44,7 @@ export function FolderWorkspaceView({
   icon,
   marker,
   hints,
+  banner,
   notice,
   emptyResult,
   statusIdle,
@@ -62,6 +63,8 @@ export function FolderWorkspaceView({
   marker: string;
   /** What selecting a file of a place does, where the place's own mark does not say it. */
   hints?: (resource: FolderEditResource) => string | undefined;
+  /** Shown below the title in every view, for what a viewer should know before choosing files. */
+  banner?: ReactNode;
   /** Shown above the final folder, such as a folder that needs review. */
   notice?: ReactNode;
   emptyResult: string;
@@ -145,6 +148,7 @@ export function FolderWorkspaceView({
           <DemoPreviewNotice surface="folderEdit" />
         </div>
       )}
+      {banner}
       {!wide && manage?.folderPicker && <div className="shrink-0 border-b px-3 py-2">{manage.folderPicker}</div>}
       {!wide && (
         <PaneSwitch

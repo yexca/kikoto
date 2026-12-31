@@ -248,6 +248,7 @@ export function useFetchComposeWorkspace({
   return {
     ...workspace,
     primaryId: primary.id,
+    preparation,
     fetchRoot: currentPlan?.fetchRoot ?? null,
     apply,
   };
