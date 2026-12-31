@@ -35,10 +35,10 @@ func (s *Server) resolveWorkCodeIdentity(ctx context.Context, code string) (reso
 		return resolvedWorkIdentity{}, err
 	}
 	identity := resolvedWorkIdentity{WorkID: workID, Code: primaryCode, BaseCode: metadata.BaseCode, Metadata: metadata}
-	if canonicalID, canonicalCode, err := s.loadCanonicalWorkForCode(ctx, primaryCode); err != nil {
+	if canonical, err := s.canonicalWorkForCode(ctx, primaryCode); err != nil {
 		return resolvedWorkIdentity{}, err
-	} else if canonicalID > 0 && canonicalCode != "" {
-		identity.WorkID, identity.Code, identity.BaseCode = canonicalID, canonicalCode, canonicalCode
+	} else if canonical.ByEdition && canonical.Known && canonical.Code != "" {
+		identity.WorkID, identity.Code, identity.BaseCode = canonical.WorkID, canonical.Code, canonical.Code
 	} else if identity.BaseCode != "" {
 		// Snapshots that predate the persisted family resolve through the base code.
 		if baseID, ok := s.workIDForCode(ctx, identity.BaseCode); ok {

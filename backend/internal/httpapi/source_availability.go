@@ -14,6 +14,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/filesource"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 	"github.com/yexca/kikoto/backend/internal/worksource"
@@ -471,13 +472,13 @@ func (s *Server) sourceAvailabilityFlags(ctx context.Context, sourceID int64, wo
 // sourceAvailabilityLibrary is what the library has of the edition families of
 // some codes.
 type sourceAvailabilityLibrary struct {
-	refs     map[string]canonicalWorkRef
+	refs     map[string]library.CanonicalWork
 	families map[string][]int64 // by canonical code
 	holdings worksource.Holdings
 }
 
 func (s *Server) loadSourceAvailabilityLibrary(ctx context.Context, codes []string) (sourceAvailabilityLibrary, error) {
-	refs, err := s.canonicalWorksForCodes(ctx, codes)
+	refs, err := s.libraryStore.LoadCanonicalWorks(ctx, codes)
 	if err != nil {
 		return sourceAvailabilityLibrary{}, err
 	}
@@ -519,35 +520,6 @@ func (library sourceAvailabilityLibrary) flags(code string, sourceID int64) sour
 		state.HasLocal = state.HasLocal || holdings.HasFile(workID, worksource.AnySource, "local") || holdings.HasPresence(workID, worksource.AnySource, "local")
 	}
 	return state
-}
-
-// canonicalWorksForCodes is canonicalWorkForCode for several codes. One
-// statement answers the editions of a logical work; any other code is resolved
-// on its own.
-func (s *Server) canonicalWorksForCodes(ctx context.Context, codes []string) (map[string]canonicalWorkRef, error) {
-	normalized := make([]string, 0, len(codes))
-	for _, code := range codes {
-		if value := normalizeWorkCode(code); value != "" {
-			normalized = append(normalized, value)
-		}
-	}
-	editions, err := worksource.CanonicalByEdition(ctx, s.db, normalized)
-	if err != nil {
-		return nil, err
-	}
-	refs := make(map[string]canonicalWorkRef, len(codes))
-	for _, code := range codes {
-		if work, ok := editions[normalizeWorkCode(code)]; ok {
-			refs[code] = canonicalWorkRef{WorkID: work.WorkID, Code: normalizeWorkCode(work.Code), Known: true}
-			continue
-		}
-		ref, err := s.canonicalWorkForCode(ctx, code)
-		if err != nil {
-			return nil, err
-		}
-		refs[code] = ref
-	}
-	return refs, nil
 }
 
 func (s *Server) recordAvailabilityPresence(ctx context.Context, tx *sql.Tx, code string, results []sourceAvailabilitySummary) error {

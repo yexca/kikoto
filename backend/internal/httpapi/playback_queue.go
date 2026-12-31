@@ -343,7 +343,7 @@ func (s *Server) resolvePlaybackQueueItems(ctx context.Context, userID int64, it
 // that does not exist may stay in the list; it has no media to queue.
 func (s *Server) queueableWorkIDs(ctx context.Context, workIDs []int64) ([]int64, error) {
 	if s.cfg.IsDemo() {
-		eligible, err := s.libraryStore.LoadDemoEligibility(ctx, workIDs)
+		eligible, err := s.libraryStore.LoadDemoEligibleWorks(ctx, workIDs)
 		if err != nil {
 			return nil, err
 		}

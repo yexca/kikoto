@@ -21,22 +21,27 @@ type CanonicalWork struct {
 	WorkID int64
 	Code   string
 	Known  bool
+	// ByEdition is true when a stored edition has the code, so its family
+	// answered rather than a code alias or the work itself.
+	ByEdition bool
 }
 
-// LoadCanonicalWorks resolves many codes the way the HTTP layer's
-// canonicalWorkForCode resolves one: by the edition with the code, then by a
-// code alias, then as a work of its own. The result is keyed by the codes as
-// given; text that is not a work code resolves to the zero value.
+// LoadCanonicalWorks finds the canonical work of each code: by the edition
+// with the code, then by a code alias, then as a work of its own. A family
+// without a stored canonical work stands for the work that has its canonical
+// code. The result is keyed by the codes as given; text that is not a work
+// code resolves to the zero value.
 func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[string]CanonicalWork, error) {
 	type family struct {
-		workID sql.NullInt64
-		code   string
+		workID    sql.NullInt64
+		code      string
+		byEdition bool
 	}
 	families := map[string]family{}
-	readFamilies := func(query string, codes []string) error {
+	readFamilies := func(query string, codes []string, byEdition bool) error {
 		return sqlutil.ReadBatches(ctx, s.db, query, nil, codes, func(rows *sql.Rows) error {
 			var code string
-			var found family
+			found := family{byEdition: byEdition}
 			if err := rows.Scan(&code, &found.workID, &found.code); err != nil {
 				return err
 			}
@@ -58,7 +63,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 		WHERE UPPER(edition.primary_code) IN (%s)
 		ORDER BY edition.logical_work_id, edition.work_id
-	`, wanted); err != nil {
+	`, wanted, true); err != nil {
 		return nil, err
 	}
 	unresolved := slices.DeleteFunc(slices.Clone(wanted), func(code string) bool {
@@ -71,7 +76,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		INNER JOIN logical_work AS logical ON logical.id = alias.logical_work_id
 		WHERE UPPER(alias.primary_code) IN (%s)
 		ORDER BY CASE WHEN alias.source_work_id IS NOT NULL THEN 0 ELSE 1 END, alias.id
-	`, unresolved); err != nil {
+	`, unresolved, false); err != nil {
 		return nil, err
 	}
 	// A family without a canonical work, and a code without a family, stand
@@ -114,13 +119,15 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		if !known {
 			workID, known = workIDs[found.code]
 		}
-		result[code] = CanonicalWork{WorkID: workID, Code: found.code, Known: known}
+		result[code] = CanonicalWork{WorkID: workID, Code: found.code, Known: known, ByEdition: found.byEdition}
 	}
 	return result, nil
 }
 
-// LoadDemoEligibleWorks reports which works Demo may show, judging each by the
-// canonical work of its family.
+// LoadDemoEligibleWorks reports, for every work that exists among workIDs,
+// whether Demo may show it. The canonical work that LoadCanonicalWorks finds
+// for the work's code decides; a work whose family has no stored canonical
+// work decides for itself.
 func (s *Store) LoadDemoEligibleWorks(ctx context.Context, workIDs []int64) (map[int64]bool, error) {
 	workIDs = sqlutil.UniquePositiveInt64s(workIDs)
 	codes := make(map[int64]string, len(workIDs))

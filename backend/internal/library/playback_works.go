@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -180,43 +179,6 @@ func (s *Store) loadSiblingMedia(ctx context.Context, workIDs []int64) (map[int6
 // their own or another edition's.
 func (s *Store) WorksWithLocalFolder(ctx context.Context, workIDs []int64) (map[int64]bool, error) {
 	return s.loadWorkFlags(ctx, `SELECT work.id, `+LocalPresencePredicateSQL()+` FROM work WHERE work.id IN (%s)`, workIDs)
-}
-
-// demoSubjectSQL is the canonical work a stored family or code alias names,
-// by its id or else by its code.
-const demoSubjectSQL = `COALESCE(logical.canonical_work_id, (
-				SELECT named.id FROM work AS named WHERE UPPER(named.primary_code) = UPPER(logical.canonical_code)
-			))`
-
-// LoadDemoEligibility reports, for every work that exists among workIDs,
-// whether Demo may show it. The canonical work of its family decides, found
-// through the work's edition or, without one, through a code alias; a work
-// whose family names no stored canonical work decides for itself.
-func (s *Store) LoadDemoEligibility(ctx context.Context, workIDs []int64) (map[int64]bool, error) {
-	return s.loadWorkFlags(ctx, `
-		SELECT requested.id, EXISTS (
-			SELECT 1 FROM work AS subject
-			WHERE subject.id = COALESCE(CASE
-				WHEN EXISTS (SELECT 1 FROM work_edition WHERE work_id = requested.id) THEN (
-					SELECT `+demoSubjectSQL+`
-					FROM work_edition AS edition
-					INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-					WHERE edition.work_id = requested.id
-				)
-				ELSE (
-					SELECT `+demoSubjectSQL+`
-					FROM work_code_alias AS alias
-					INNER JOIN logical_work AS logical ON logical.id = alias.logical_work_id
-					WHERE UPPER(alias.primary_code) = UPPER(requested.primary_code)
-					ORDER BY CASE WHEN alias.source_work_id IS NOT NULL THEN 0 ELSE 1 END, alias.id
-					LIMIT 1
-				)
-			END, requested.id)
-			AND `+contentpolicy.DemoEligibleWorkSQL("subject")+`
-		)
-		FROM work AS requested
-		WHERE requested.id IN (%s)
-	`, workIDs)
 }
 
 // loadWorkFlags reads one boolean per existing work from a query that selects

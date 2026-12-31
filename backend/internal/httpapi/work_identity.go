@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+
+	"github.com/yexca/kikoto/backend/internal/library"
 )
 
 func (s *Server) workCodeExists(ctx context.Context, code string) bool {
@@ -20,63 +22,10 @@ func (s *Server) workIDForCode(ctx context.Context, code string) (int64, bool) {
 	return id, true
 }
 
-type canonicalWorkRef struct {
-	WorkID int64
-	Code   string
-	Known  bool
-}
-
-func (s *Server) canonicalWorkForCode(ctx context.Context, code string) (canonicalWorkRef, error) {
-	code = normalizeWorkCode(code)
-	if code == "" {
-		return canonicalWorkRef{}, nil
-	}
-	var canonicalID sql.NullInt64
-	var canonicalCode string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT logical.canonical_work_id, logical.canonical_code
-		FROM work_edition AS edition
-		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-		WHERE UPPER(edition.primary_code) = UPPER(?)
-	`, code).Scan(&canonicalID, &canonicalCode)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return canonicalWorkRef{}, err
-	}
-	if err == nil {
-		canonicalCode = normalizeWorkCode(canonicalCode)
-		if canonicalID.Valid {
-			return canonicalWorkRef{WorkID: canonicalID.Int64, Code: canonicalCode, Known: true}, nil
-		}
-		if id, ok := s.workIDForCode(ctx, canonicalCode); ok {
-			return canonicalWorkRef{WorkID: id, Code: canonicalCode, Known: true}, nil
-		}
-		return canonicalWorkRef{Code: canonicalCode, Known: false}, nil
-	}
-	err = s.db.QueryRowContext(ctx, `
-		SELECT logical.canonical_work_id, logical.canonical_code
-		FROM work_code_alias AS alias
-		INNER JOIN logical_work AS logical ON logical.id = alias.logical_work_id
-		WHERE UPPER(alias.primary_code) = UPPER(?)
-		ORDER BY CASE WHEN alias.source_work_id IS NOT NULL THEN 0 ELSE 1 END, alias.id
-		LIMIT 1
-	`, code).Scan(&canonicalID, &canonicalCode)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return canonicalWorkRef{}, err
-	}
-	if err == nil {
-		canonicalCode = normalizeWorkCode(canonicalCode)
-		if canonicalID.Valid {
-			return canonicalWorkRef{WorkID: canonicalID.Int64, Code: canonicalCode, Known: true}, nil
-		}
-		if id, ok := s.workIDForCode(ctx, canonicalCode); ok {
-			return canonicalWorkRef{WorkID: id, Code: canonicalCode, Known: true}, nil
-		}
-		return canonicalWorkRef{Code: canonicalCode, Known: false}, nil
-	}
-	if id, ok := s.workIDForCode(ctx, code); ok {
-		return canonicalWorkRef{WorkID: id, Code: code, Known: true}, nil
-	}
-	return canonicalWorkRef{Code: code, Known: false}, nil
+// canonicalWorkForCode is LoadCanonicalWorks for one code.
+func (s *Server) canonicalWorkForCode(ctx context.Context, code string) (library.CanonicalWork, error) {
+	works, err := s.libraryStore.LoadCanonicalWorks(ctx, []string{code})
+	return works[code], err
 }
 
 func (s *Server) familyWorkIDsForCode(ctx context.Context, code string) ([]int64, error) {
@@ -125,29 +74,6 @@ func (s *Server) loadWorkEditionMetadata(ctx context.Context, workID int64) (str
 		return "", "", err
 	}
 	return canonicalCode, language, nil
-}
-
-func (s *Server) loadCanonicalWorkForCode(ctx context.Context, code string) (int64, string, error) {
-	var workID sql.NullInt64
-	var codeValue string
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT logical.canonical_work_id, logical.canonical_code
-		FROM work_edition AS edition
-		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-		WHERE UPPER(edition.primary_code) = UPPER(?)
-	`, code).Scan(&workID, &codeValue); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, "", nil
-		}
-		return 0, "", err
-	}
-	if workID.Valid {
-		return workID.Int64, codeValue, nil
-	}
-	if fallbackID, ok := s.workIDForCode(ctx, codeValue); ok {
-		return fallbackID, codeValue, nil
-	}
-	return 0, codeValue, nil
 }
 
 func (s *Server) workEditionVisibleInLibrary(ctx context.Context, workID int64) (bool, error) {

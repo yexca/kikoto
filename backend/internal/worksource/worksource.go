@@ -1,13 +1,11 @@
 // Package worksource reads, for several works in one statement each, what the
-// database records about them on file sources: the canonical work behind an
-// edition code, a source's recorded answer about a code, and the works' files
-// and presences that are available.
+// database records about them on file sources: a source's recorded answer about
+// a code, and the works' files and presences that are available.
 package worksource
 
 import (
 	"context"
 	"database/sql"
-	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -15,55 +13,6 @@ import (
 // Querier is satisfied by *sql.DB, *sql.Tx, *sql.Conn, and *sqlutil.DB.
 type Querier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-// CanonicalWork is the canonical work of a logical work.
-type CanonicalWork struct {
-	WorkID int64
-	Code   string
-}
-
-// CanonicalByEdition returns, by requested code, the canonical work of the
-// logical work whose edition carries that code, compared without case. A code
-// no edition carries, or whose logical work has no canonical work row, is
-// absent.
-func CanonicalByEdition(ctx context.Context, q Querier, codes []string) (map[string]CanonicalWork, error) {
-	result := map[string]CanonicalWork{}
-	if len(codes) == 0 {
-		return result, nil
-	}
-	args := make([]any, len(codes))
-	for index, code := range codes {
-		args[index] = code
-	}
-	// The join order keeps the edition lookup on its UPPER(primary_code) index.
-	rows, err := q.QueryContext(ctx, `WITH requested(code) AS (VALUES `+strings.TrimSuffix(strings.Repeat("(?),", len(codes)), ",")+`)
-		SELECT requested.code, logical.canonical_work_id, logical.canonical_code
-		FROM requested
-		CROSS JOIN work_edition AS edition ON UPPER(edition.primary_code) = UPPER(requested.code)
-		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-	`, args...)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	for rows.Next() {
-		var requested, canonicalCode string
-		var workID sql.NullInt64
-		if err := rows.Scan(&requested, &workID, &canonicalCode); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		// The first edition row of a code decides, as a single-row lookup does.
-		if seen[requested] {
-			continue
-		}
-		seen[requested] = true
-		if workID.Valid {
-			result[requested] = CanonicalWork{WorkID: workID.Int64, Code: canonicalCode}
-		}
-	}
-	return result, sqlutil.CloseRows(rows)
 }
 
 // CodeSource names one source's presence of the work with a primary code.

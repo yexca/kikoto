@@ -46,7 +46,7 @@ func (s *Server) demoWorkEligible(ctx context.Context, workID int64) (bool, erro
 	if !s.cfg.IsDemo() {
 		return true, nil
 	}
-	works, err := s.libraryStore.LoadDemoEligibility(ctx, []int64{workID})
+	works, err := s.libraryStore.LoadDemoEligibleWorks(ctx, []int64{workID})
 	if err != nil {
 		return false, err
 	}

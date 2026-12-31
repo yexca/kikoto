@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/yexca/kikoto/backend/internal/demopresentation"
+	"github.com/yexca/kikoto/backend/internal/library"
 )
 
 // Demo explanations contain display data, without fabricated preference or
@@ -32,15 +33,15 @@ func (s *Server) demoRecommendationScore(ctx context.Context, sessionID, primary
 	return demopresentation.RecommendationScore(sessionID, primaryCode), nil
 }
 
-func (s *Server) demoRecommendationWorkRef(ctx context.Context, primaryCode string) (canonicalWorkRef, error) {
+func (s *Server) demoRecommendationWorkRef(ctx context.Context, primaryCode string) (library.CanonicalWork, error) {
 	identity, err := s.resolveWorkCodeIdentity(ctx, primaryCode)
 	if errors.Is(err, sql.ErrNoRows) {
-		return canonicalWorkRef{}, nil
+		return library.CanonicalWork{}, nil
 	}
 	if err != nil {
-		return canonicalWorkRef{}, err
+		return library.CanonicalWork{}, err
 	}
-	return canonicalWorkRef{WorkID: identity.WorkID, Code: identity.Code, Known: true}, nil
+	return library.CanonicalWork{WorkID: identity.WorkID, Code: identity.Code, Known: true}, nil
 }
 
 func (s *Server) writeDemoRecommendation(w http.ResponseWriter, r *http.Request, workID int64, sessionID string) {

@@ -90,11 +90,12 @@ func (s *Server) resolveRemoteEditionFallback(ctx context.Context, source remote
 	if s.dlsiteClient == nil {
 		return kikoeru.Work{}, errRemoteWorkNotFound
 	}
-	canonical, err := s.localEditionCanonicalCode(ctx, localCode)
+	family, err := s.canonicalWorkForCode(ctx, localCode)
 	if err != nil {
 		return kikoeru.Work{}, err
 	}
-	if canonical == "" || canonical == localCode {
+	canonical := family.Code
+	if !family.ByEdition || canonical == "" || canonical == localCode {
 		return kikoeru.Work{}, errRemoteWorkNotFound
 	}
 	origin, _, err := s.resolveRemoteEditionCandidate(ctx, client, canonical)
@@ -201,21 +202,6 @@ func (s *Server) remoteEditionAliasCodes(ctx context.Context, localCode string) 
 		}
 	}
 	return result, rows.Err()
-}
-
-func (s *Server) localEditionCanonicalCode(ctx context.Context, localCode string) (string, error) {
-	var canonical string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT logical.canonical_code
-		FROM work_edition AS edition
-		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-		WHERE UPPER(edition.primary_code) = UPPER(?)
-		LIMIT 1
-	`, localCode).Scan(&canonical)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return normalizeWorkCode(canonical), err
 }
 
 func (s *Server) persistDLsiteReplacementAlias(ctx context.Context, localCode, candidate string, product dlsite.Product) (bool, error) {

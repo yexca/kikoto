@@ -18,7 +18,9 @@ The backend stack, the internal package map, and the layering rule between HTTP 
 - `backend/internal/accesspolicy`: the stored anonymous-access policy and its
   cached effective value.
 - `backend/internal/library`: persisted work browsing: search parsing, list
-  queries and projection, batch enrichment, and recommendation sessions.
+  queries and projection, batch enrichment, and recommendation sessions. It
+  also finds the canonical work behind a work code and decides from that work
+  whether Demo may show an edition.
 - `backend/internal/record`: the independent record root marker, folder and
   asset scanner, safe path resolution, artwork selection, streaming,
   per-user playback progress, and moving deleted files to the record trash.
@@ -47,9 +49,8 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   uses. A stored setting that does not decode is reported on the record, never
   replaced with defaults; see [File Availability](../data-model/file-availability.md).
 - `backend/internal/worksource`: what the database records about several
-  works on file sources, read in one statement each: the canonical work behind
-  an edition code, a source's recorded answer about a code, and the works'
-  available files and presences.
+  works on file sources, read in one statement each: a source's recorded
+  answer about a code, and the works' available files and presences.
 - `backend/internal/remotemetadata`: remote source metadata ordering,
   bounded snapshot decoding, and reconciliation for the opt-in fallback.
 - `backend/internal/metadatatags`: shared metadata tag concepts, projection,

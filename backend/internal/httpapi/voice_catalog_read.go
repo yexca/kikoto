@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 	"strings"
 	"time"
@@ -243,7 +244,7 @@ func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, 
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	workRefs := map[string]canonicalWorkRef{}
+	workRefs := map[string]library.CanonicalWork{}
 	availabilityBySource := map[string]sourceAvailabilityState{}
 	for _, row := range matchRows {
 		if !row.SourceID.Valid || row.SourceID.Int64 <= 0 {
@@ -309,7 +310,7 @@ func scanVoiceCatalogMatchRow(rows *sql.Rows) (voiceCatalogMatchRow, error) {
 	return row, err
 }
 
-func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatalogMatchRow, code, sourceStatus string, tags []string, workRefs map[string]canonicalWorkRef, availabilityBySource map[string]sourceAvailabilityState) (voiceRemoteWork, error) {
+func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatalogMatchRow, code, sourceStatus string, tags []string, workRefs map[string]library.CanonicalWork, availabilityBySource map[string]sourceAvailabilityState) (voiceRemoteWork, error) {
 	workID := catalogWorkID(row.ItemWorkID)
 	if workID == 0 {
 		known, cached := workRefs[code]
