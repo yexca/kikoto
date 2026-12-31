@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/workflow"
+	"slices"
 	"strings"
 	"time"
 )
@@ -169,6 +169,14 @@ func (s *Server) loadVoiceCatalogMatchesForCodes(ctx context.Context, personID i
 	return sets, nil
 }
 
+// demoVoiceFilter is LoadDemoVoiceFilter in Demo and limits nothing outside it.
+func (s *Server) demoVoiceFilter(ctx context.Context, personIDs []int64) (library.DemoVoiceFilter, error) {
+	if !s.cfg.IsDemo() {
+		return library.DemoVoiceFilter{}, nil
+	}
+	return s.libraryStore.LoadDemoVoiceFilter(ctx, personIDs)
+}
+
 func initialVoiceCatalogSourceSets(sources []remoteSourceForUse, state voiceCatalogRefreshState) ([]voiceRemoteSourceSet, map[int64]int) {
 	sets := make([]voiceRemoteSourceSet, 0, len(sources))
 	setIndexes := map[int64]int{}
@@ -184,29 +192,25 @@ func initialVoiceCatalogSourceSets(sources []remoteSourceForUse, state voiceCata
 }
 
 func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, codes []string, sets []voiceRemoteSourceSet, setIndexes map[int64]int, tagLanguages map[int64][]string) ([]voiceRemoteSourceSet, error) {
-	args := []any{personID}
+	if codes != nil && len(codes) == 0 {
+		return sets, nil
+	}
+	demo, err := s.demoVoiceFilter(ctx, []int64{personID})
+	if err != nil {
+		return nil, err
+	}
+	args := append(slices.Clone(demo.Args), personID)
 	codeWhere := ""
 	if codes != nil {
-		if len(codes) == 0 {
-			return sets, nil
-		}
 		codeWhere = " AND UPPER(TRIM(item.primary_code)) IN (" + sqlPlaceholders(len(codes)) + ")"
 		for _, code := range codes {
 			args = append(args, code)
 		}
 	}
-	demoWhere := ""
-	if s.cfg.IsDemo() {
-		demoWhere = `
-			AND EXISTS (
-				SELECT 1
-				FROM work AS demo_work
-				WHERE (demo_work.id = item.work_id OR UPPER(demo_work.primary_code) = UPPER(item.primary_code))
-					AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)
-		`
-	}
 	rows, err := s.db.QueryContext(ctx, `
+		WITH `+demo.With+`item AS (
+			SELECT * FROM voice_catalog_item WHERE person_id = ?
+		)
 		SELECT
 			item.primary_code, item.work_id, item.title, item.release_date, item.cover_url,
 			item.source_url, item.circle, item.age_rating, item.rating_average,
@@ -215,13 +219,13 @@ func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, 
 			catalog_source.source_url, catalog_source.availability, catalog_source.last_seen_at,
 			file_source.code, file_source.display_name,
 			COALESCE(CASE WHEN json_valid(catalog_source.raw_json) THEN json_extract(catalog_source.raw_json, '$.tags') END, '[]')
-		FROM voice_catalog_item AS item
+		FROM item
 		INNER JOIN voice_catalog_source AS catalog_source ON catalog_source.catalog_item_id = item.id
 		INNER JOIN metadata_provider AS provider ON provider.id = catalog_source.provider_id
 		INNER JOIN file_source ON provider.code = 'kikoeru_source_' || file_source.code
 			AND file_source.source_type IN ('kikoeru_compatible', 'kikoeru_compatible_number178')
-		WHERE item.person_id = ?
-			`+codeWhere+demoWhere+`
+		WHERE 1 = 1
+			`+codeWhere+demo.CatalogItem("item")+`
 		ORDER BY item.primary_code ASC, file_source.id ASC, catalog_source.remote_code ASC
 	`, args...)
 	if err != nil {

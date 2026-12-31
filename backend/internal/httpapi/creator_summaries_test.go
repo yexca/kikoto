@@ -445,7 +445,8 @@ func TestCircleFiltersReturnCompleteCirclesAndTotals(t *testing.T) {
 func TestVoiceSummaryQueryBuildsWorkRootsOnce(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
-	rows, err := db.Query("EXPLAIN QUERY PLAN "+voiceSummaryQuery(false, false), 0)
+	query, args := voiceSummaryQuery(0, 0, library.DemoVoiceFilter{})
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+query, args...)
 	if err != nil {
 		t.Fatal(err)
 	}

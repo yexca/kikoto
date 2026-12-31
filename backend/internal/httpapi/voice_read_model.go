@@ -5,10 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,12 @@ func (s *Server) loadVoiceSummaries(ctx context.Context, userID int64) ([]voiceS
 // after filtering: where their works are, the catalog sync state, and the
 // latest work.
 func (s *Server) loadVoiceSummaryRows(ctx context.Context, userID int64) ([]voiceSummary, error) {
-	rows, err := s.db.QueryContext(ctx, voiceSummaryQuery(false, s.cfg.IsDemo())+" ORDER BY known_works DESC, person.display_name ASC", userID)
+	demo, err := s.demoVoiceFilter(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	query, args := voiceSummaryQuery(userID, 0, demo)
+	rows, err := s.db.QueryContext(ctx, query+" ORDER BY known_works DESC, person.display_name ASC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +90,12 @@ func (s *Server) enrichVoiceSummaries(ctx context.Context, userID int64, summari
 }
 
 func (s *Server) loadVoiceSummary(ctx context.Context, userID int64, personID int64) (voiceSummary, error) {
-	row := s.db.QueryRowContext(ctx, voiceSummaryQuery(true, s.cfg.IsDemo()), userID, personID)
+	demo, err := s.demoVoiceFilter(ctx, []int64{personID})
+	if err != nil {
+		return voiceSummary{}, err
+	}
+	query, args := voiceSummaryQuery(userID, personID, demo)
+	row := s.db.QueryRowContext(ctx, query, args...)
 	item, err := s.scanVoiceSummary(ctx, row, userID)
 	if err != nil {
 		return voiceSummary{}, err
@@ -238,28 +249,17 @@ func setVoiceCatalogSyncState(item *voiceSummary, projection voiceCatalogSyncPro
 	}
 }
 
-// voiceSummaryQuery reads every voice actor, or with onePerson only the one
-// bound as the second parameter. The viewer is the first.
-func voiceSummaryQuery(onePerson, demo bool) string {
-	creditDemoWhere := ""
-	catalogDemoWhere := ""
+// voiceSummaryQuery reads the voice actor with the person id, or every voice
+// actor for 0.
+func voiceSummaryQuery(userID, personID int64, demo library.DemoVoiceFilter) (string, []any) {
+	args := slices.Clone(demo.Args)
 	creditPersonWhere, catalogPersonWhere := "", ""
-	if onePerson {
-		creditPersonWhere, catalogPersonWhere = " AND credit.person_id = ?2", " AND catalog.person_id = ?2"
-	}
-	if demo {
-		creditDemoWhere = " AND " + contentpolicy.DemoEligibleWorkSQL("work")
-		catalogDemoWhere = `
-			AND EXISTS (
-				SELECT 1
-				FROM work AS demo_work
-				WHERE (demo_work.id = catalog.work_id OR UPPER(demo_work.primary_code) = UPPER(catalog.primary_code))
-					AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)
-		`
+	if personID != 0 {
+		creditPersonWhere, catalogPersonWhere = " AND credit.person_id = ?", " AND catalog.person_id = ?"
+		args = append(args, personID, personID)
 	}
 	return `
-		WITH credited_roots AS (
+		WITH ` + demo.With + `credited_roots AS (
 			SELECT
 				credit.person_id,
 				UPPER(COALESCE(logical.canonical_code, work.primary_code)) AS logical_code,
@@ -269,7 +269,7 @@ func voiceSummaryQuery(onePerson, demo bool) string {
 			LEFT JOIN work_edition AS edition ON edition.work_id = work.id
 			LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 			WHERE credit.role = 'voice_actor'
-				` + creditPersonWhere + creditDemoWhere + `
+				` + creditPersonWhere + demo.Work("work") + `
 			GROUP BY credit.person_id, UPPER(COALESCE(logical.canonical_code, work.primary_code))
 		), catalog_roots AS (
 			SELECT
@@ -278,7 +278,7 @@ func voiceSummaryQuery(onePerson, demo bool) string {
 				MAX(catalog.updated_at) AS last_seen_at
 			FROM voice_catalog_item AS catalog
 			WHERE 1 = 1
-				` + catalogPersonWhere + catalogDemoWhere + `
+				` + catalogPersonWhere + demo.CatalogItem("catalog") + `
 			GROUP BY catalog.person_id, UPPER(catalog.primary_code)
 		), voice_work_roots AS MATERIALIZED (
 			-- Materialized so the person join builds one index instead of
@@ -307,9 +307,9 @@ func voiceSummaryQuery(onePerson, demo bool) string {
 			COALESCE(state.favorite, 0) AS favorite
 		FROM person
 		INNER JOIN voice_work_roots AS roots ON roots.person_id = person.id
-		LEFT JOIN user_person_state AS state ON state.person_id = person.id AND state.user_id = ?1
+		LEFT JOIN user_person_state AS state ON state.person_id = person.id AND state.user_id = ?
 		GROUP BY person.id, person.display_name, state.rating, state.note, state.favorite
-	`
+	`, append(args, userID)
 }
 
 type voiceSummaryScanner interface {
@@ -450,21 +450,12 @@ func (s *Server) loadVoiceLatestWorks(ctx context.Context, personIDs []int64, ch
 	if len(personIDs) == 0 {
 		return result, chosen, nil
 	}
-	creditDemoWhere := ""
-	catalogDemoWhere := ""
-	if s.cfg.IsDemo() {
-		creditDemoWhere = " AND " + contentpolicy.DemoEligibleWorkSQL("work")
-		catalogDemoWhere = `
-			AND EXISTS (
-				SELECT 1
-				FROM work AS demo_work
-				WHERE (demo_work.id = catalog.work_id OR UPPER(demo_work.primary_code) = UPPER(catalog.primary_code))
-					AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)
-		`
+	demo, err := s.demoVoiceFilter(ctx, personIDs)
+	if err != nil {
+		return nil, nil, err
 	}
-	err := s.queryInt64Batches(ctx, `
-		WITH chosen AS (`+choice.sql+`), selected_people AS (SELECT id FROM person WHERE id IN (%s)), candidates AS (
+	err = s.queryInt64Batches(ctx, `
+		WITH `+demo.With+`chosen AS (`+choice.sql+`), selected_people AS (SELECT id FROM person WHERE id IN (%s)), candidates AS (
 			SELECT
 				catalog.person_id,
 				UPPER(catalog.primary_code) AS primary_code,
@@ -484,7 +475,7 @@ func (s *Server) loadVoiceLatestWorks(ctx context.Context, personIDs []int64, ch
 			INNER JOIN selected_people ON selected_people.id = catalog.person_id
 			LEFT JOIN work ON work.id = catalog.work_id
 			WHERE 1 = 1
-				`+catalogDemoWhere+`
+				`+demo.CatalogItem("catalog")+`
 			UNION ALL
 			SELECT
 				credit.person_id,
@@ -499,7 +490,7 @@ func (s *Server) loadVoiceLatestWorks(ctx context.Context, personIDs []int64, ch
 			LEFT JOIN work_edition AS edition ON edition.work_id = work.id
 			LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 			WHERE credit.role = 'voice_actor'
-				`+creditDemoWhere+`
+				`+demo.Work("work")+`
 				AND NOT EXISTS (
 					SELECT 1
 					FROM voice_catalog_item AS catalog
@@ -522,7 +513,7 @@ func (s *Server) loadVoiceLatestWorks(ctx context.Context, personIDs []int64, ch
 		SELECT person_id, primary_code, title, release_date, cover_url, cover_source_id, position, chosen_cover
 		FROM ranked
 		WHERE position = 1 OR chosen_cover = 1
-	`, personIDs, choice.args, func(rows *sql.Rows) error {
+	`, personIDs, append(slices.Clone(demo.Args), choice.args...), func(rows *sql.Rows) error {
 		var personID int64
 		var item creatorLatestWork
 		var releaseDate sql.NullString

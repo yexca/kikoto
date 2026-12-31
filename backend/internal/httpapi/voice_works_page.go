@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/dltree"
 	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
@@ -123,25 +123,26 @@ func voiceSourceStatusRankSQL(column string) string {
 // the page.
 //
 // A logical work is the canonical code of a work crediting the voice actor,
-// or the code of a remote catalog work. Its family is every edition of that
-// work Kikoto holds. The availability filter reads the family's available
-// media locations and source presence and the catalog's source rows; the
-// search reads the family's Library search documents and the catalog row.
+// or the code of a remote catalog work. The library package resolves those
+// codes and decides what Demo may show. A logical work's family is every
+// edition of that work Kikoto holds. The availability filter reads the
+// family's available media locations and source presence and the catalog's
+// source rows; the search reads the family's Library search documents and the
+// catalog row.
 func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int64, worksQuery voiceWorksQuery) ([]voiceWorksPageEntry, int, int, error) {
-	creditedDemoWhere, catalogDemoWhere := "", ""
-	if s.cfg.IsDemo() {
-		creditedDemoWhere = `
-			WHERE EXISTS (
-				SELECT 1 FROM work AS demo_work
-				WHERE demo_work.id = resolved.display_work_id AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)`
-		catalogDemoWhere = `
-			AND EXISTS (
-				SELECT 1 FROM work AS demo_work
-				WHERE (demo_work.id = item.work_id OR UPPER(demo_work.primary_code) = UPPER(item.primary_code))
-					AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)`
+	credited, err := s.libraryStore.LoadVoiceCreditedWorks(ctx, personID)
+	if err != nil {
+		return nil, 0, 0, err
 	}
+	creditedJSON, err := json.Marshal(credited)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	demo, err := s.demoVoiceFilter(ctx, []int64{personID})
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	args := append(slices.Clone(demo.Args), string(creditedJSON), personID)
 	// An edition newest by release date, then by code, speaks for its work.
 	firstCredited := func(column, where string) string {
 		return `(SELECT edition.` + column + ` FROM credited AS edition
@@ -150,38 +151,18 @@ func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int
 	}
 	kikoeruSource := `provider.code = 'kikoeru_source_' || source.code
 		AND source.source_type IN ('` + sourceTypeKikoeruCompatible + `', '` + sourceTypeKikoeruCompatible178 + `')`
-	query := `WITH credited_identity AS (
+	query := `WITH ` + demo.With + `credited AS MATERIALIZED (
 		SELECT
 			work.id AS work_id,
 			work.primary_code,
 			COALESCE(work.release_date, '') AS release_date,
 			work.rating_average AS rating,
 			work.sales_count AS sales,
-			COALESCE((
-				SELECT edition.logical_work_id FROM work_edition AS edition
-				WHERE UPPER(edition.primary_code) = UPPER(work.primary_code)
-				LIMIT 1
-			), (
-				SELECT alias.logical_work_id FROM work_code_alias AS alias
-				WHERE UPPER(alias.primary_code) = UPPER(work.primary_code)
-				ORDER BY CASE WHEN alias.source_work_id IS NOT NULL THEN 0 ELSE 1 END, alias.id
-				LIMIT 1
-			)) AS logical_work_id
-		FROM work_credit AS credit
-		INNER JOIN work ON work.id = credit.work_id
-		WHERE credit.person_id = ? AND credit.role = 'voice_actor'
-	), credited AS MATERIALIZED (
-		SELECT * FROM (
-			SELECT
-				identity.work_id, identity.primary_code, identity.release_date, identity.rating, identity.sales,
-				identity.logical_work_id,
-				UPPER(TRIM(COALESCE(logical.canonical_code, identity.primary_code))) AS logical_code,
-				COALESCE(logical.canonical_work_id, (
-					SELECT canonical.id FROM work AS canonical WHERE canonical.primary_code = logical.canonical_code
-				), identity.work_id) AS display_work_id
-			FROM credited_identity AS identity
-			LEFT JOIN logical_work AS logical ON logical.id = identity.logical_work_id
-		) AS resolved` + creditedDemoWhere + `
+			json_extract(entry.value, '$.code') AS logical_code,
+			json_extract(entry.value, '$.displayWorkId') AS display_work_id,
+			json_extract(entry.value, '$.familyId') AS logical_work_id
+		FROM json_each(?) AS entry
+		CROSS JOIN work ON work.id = json_extract(entry.value, '$.workId')` + demo.Work("work") + `
 	), known AS (
 		SELECT logical_code, GROUP_CONCAT(work_id) AS work_ids, MAX(release_date) AS release_date
 		FROM credited
@@ -205,7 +186,7 @@ func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int
 				INNER JOIN metadata_provider AS provider ON provider.id = catalog_source.provider_id
 				INNER JOIN file_source AS source ON ` + kikoeruSource + `
 				WHERE catalog_source.catalog_item_id = item.id
-			)` + catalogDemoWhere + `
+			)` + demo.CatalogItem("item") + `
 	), candidates AS (
 		SELECT
 			known.logical_code,
@@ -249,7 +230,6 @@ func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int
 		INNER JOIN work_edition AS own ON UPPER(own.primary_code) = catalog.logical_code
 		INNER JOIN work_edition AS sibling ON sibling.logical_work_id = own.logical_work_id
 	)`
-	args := []any{personID, personID}
 
 	filtered := worksQuery.Availability != "" && worksQuery.Availability != "all"
 	if filtered {

@@ -64,12 +64,12 @@ func TestCanonicalWorkOfACodeDecidesForDemo(t *testing.T) {
 	store := NewStore(db)
 
 	want := map[string]CanonicalWork{
-		code(2):                  {WorkID: 1, Code: code(1), Known: true, ByEdition: true},
-		strings.ToLower(code(4)): {WorkID: 3, Code: code(3), Known: true, ByEdition: true},
-		code(6):                  {WorkID: 5, Code: code(5), Known: true, ByEdition: true},
-		code(10):                 {Code: code(90), ByEdition: true},
-		code(7):                  {WorkID: 1, Code: code(1), Known: true},
-		code(91):                 {WorkID: 3, Code: code(3), Known: true},
+		code(2):                  {WorkID: 1, Code: code(1), Known: true, ByEdition: true, FamilyID: 1},
+		strings.ToLower(code(4)): {WorkID: 3, Code: code(3), Known: true, ByEdition: true, FamilyID: 2},
+		code(6):                  {WorkID: 5, Code: code(5), Known: true, ByEdition: true, FamilyID: 3},
+		code(10):                 {Code: code(90), ByEdition: true, FamilyID: 4},
+		code(7):                  {WorkID: 1, Code: code(1), Known: true, FamilyID: 1},
+		code(91):                 {WorkID: 3, Code: code(3), Known: true, FamilyID: 2},
 		code(8):                  {WorkID: 8, Code: code(8), Known: true},
 		code(92):                 {Code: code(92)},
 		"not a code":             {},

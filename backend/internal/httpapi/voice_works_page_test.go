@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -168,6 +170,106 @@ func TestVoiceWorksPagePagesOneLogicalWorkPerEditionFamily(t *testing.T) {
 	}
 	if local.Total != 1 || !reflect.DeepEqual(voiceWorkViewCodes(local.Works), []string{"RJ00000001"}) {
 		t.Fatalf("local works = %+v, want the family holding a local edition", local)
+	}
+}
+
+// The canonical work of a code names the voice actor's work, gathers the files
+// of all its editions, and decides whether Demo shows it, for credited works
+// and catalog rows alike, on the page, in the voice list, and in its header.
+func TestVoiceWorksPageFollowsTheCanonicalWorkOfACode(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	execVoiceWorksFixture(t, db,
+		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice'), (2, 'Example Voice 2'), (3, 'Example Voice 3')",
+		// Demo hides work 1 and shows work 3, whatever their translations are.
+		// The titles order the shown works by code, unlike the translations'.
+		`INSERT INTO work (id, primary_code, title, age_rating, is_permanently_free) VALUES
+			(1, 'RJ00000001', 'Title A', 'general', 0), (2, 'RJ00000002', 'Title Z', 'general', 1),
+			(3, 'RJ00000003', 'Title C', 'general', 1), (4, 'RJ00000004', 'Title Z', 'general', 0),
+			(5, 'RJ00000005', 'Title Z', 'general', 0), (6, 'RJ00000006', 'Title F', 'general', 1),
+			(7, 'RJ00000007', 'Title G', 'general', 1), (8, 'RJ00000008', 'Title H', 'general', 1),
+			(9, 'RJ00000009', 'Title Z', 'general', 0),
+			(11, 'RJ00000011', 'Title K', 'general', 1), (12, 'RJ00000012', 'Title L', 'general', 1)`,
+		// Kikoto does not hold the original of works 11 and 12.
+		"INSERT INTO logical_work (id, canonical_work_id, canonical_code) VALUES (1, 1, 'RJ00000001'), (2, 3, 'RJ00000003'), (3, NULL, 'RJ00000020')",
+		`INSERT INTO work_edition (work_id, logical_work_id, primary_code, is_canonical) VALUES
+			(1, 1, 'RJ00000001', 1), (2, 1, 'RJ00000002', 0), (6, 1, 'RJ00000006', 0),
+			(3, 2, 'RJ00000003', 1), (4, 2, 'RJ00000004', 0), (9, 2, 'RJ00000009', 0),
+			(11, 3, 'RJ00000011', 0), (12, 3, 'RJ00000012', 0)`,
+		// Work 5 belongs to work 3 through an alias only.
+		"INSERT INTO metadata_provider (id, code, display_name) VALUES (90, 'kikoeru_source_example_remote_a', 'Example Remote A')",
+		"INSERT INTO work_code_alias (logical_work_id, provider_id, primary_code) VALUES (2, 90, 'RJ00000005')",
+		`INSERT INTO work_credit (work_id, person_id, role) VALUES
+			(2, 1, 'voice_actor'), (4, 1, 'voice_actor'), (5, 1, 'voice_actor'), (7, 1, 'voice_actor'), (11, 1, 'voice_actor'), (12, 1, 'voice_actor'),
+			(2, 2, 'voice_actor'), (4, 3, 'voice_actor')`,
+		"INSERT INTO file_source (id, code, display_name, source_type) VALUES (10, 'example_local', 'Example Local', 'local_scan'), (11, 'example_remote_a', 'Example Remote A', 'kikoeru_compatible')",
+		// Only an edition of work 3 that does not credit the voice actor is local.
+		"INSERT INTO media_item (id, work_id, kind, title) VALUES (21, 9, 'audio', 'Track 1')",
+		"INSERT INTO media_file_location (media_item_id, file_source_id, location_type, path, availability) VALUES (21, 10, 'local', 'RJ00000009/track.mp3', 'available')",
+		// The catalog lists a translation of work 1, a work of its own, and a
+		// work Kikoto does not hold.
+		`INSERT INTO voice_catalog_item (id, person_id, primary_code, work_id, title) VALUES
+			(31, 1, 'RJ00000006', 6, 'Title F'), (32, 1, 'RJ00000008', NULL, 'Title H'), (33, 1, 'RJ00000010', NULL, 'Title J'), (34, 2, 'RJ00000006', 6, 'Title F')`,
+		"INSERT INTO voice_catalog_source (catalog_item_id, provider_id, remote_code, availability) SELECT id, 90, primary_code, 'available' FROM voice_catalog_item",
+	)
+	for _, test := range []struct {
+		mode                config.Mode
+		availability, query string
+		want                []string
+	}{
+		{config.ModeDevelopment, "all", "", []string{"RJ00000001", "RJ00000003", "RJ00000006", "RJ00000007", "RJ00000008", "RJ00000010", "RJ00000012"}},
+		{config.ModeDevelopment, "local", "", []string{"RJ00000003"}},
+		{config.ModeDevelopment, "all", "title f", []string{"RJ00000001", "RJ00000006"}},
+		{config.ModeDemo, "all", "", []string{"RJ00000003", "RJ00000007", "RJ00000008", "RJ00000012"}},
+		{config.ModeDemo, "local", "", []string{"RJ00000003"}},
+		{config.ModeDemo, "all", "title f", []string{}},
+	} {
+		for _, sort := range []string{"code", "title"} {
+			page, err := NewServer(db, config.Config{Mode: test.mode}).loadVoiceWorksPage(context.Background(), 0, 1,
+				voiceWorksQuery{Page: 1, PageSize: 24, Availability: test.availability, Query: test.query, Sort: sort, Direction: "asc"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := voiceWorkViewCodes(page.Works); page.Total != len(test.want) || !reflect.DeepEqual(got, test.want) {
+				t.Errorf("%s %s %q by %s = %v of %d, want %v", test.mode, test.availability, test.query, sort, got, page.Total, test.want)
+			}
+		}
+	}
+
+	demo := NewServer(db, config.Config{Mode: config.ModeDemo})
+	matches, err := demo.loadVoiceCatalogMatches(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := []string{}
+	for _, set := range matches {
+		for _, work := range set.Works {
+			catalog = append(catalog, work.PrimaryCode)
+		}
+	}
+	if !reflect.DeepEqual(catalog, []string{"RJ00000008"}) {
+		t.Errorf("Demo catalog = %v, want only the held work Demo may show", catalog)
+	}
+	// Voice actor 2 has only editions of work 1, and voice actor 3 one of work 3.
+	summaries, err := demo.loadVoiceSummaries(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[int64]voiceSummary{}
+	for _, summary := range summaries {
+		listed[summary.PersonID] = summary
+	}
+	if _, shown := listed[2]; shown || len(listed) != 2 {
+		t.Errorf("Demo voice actors = %+v, want 1 and 3", listed)
+	}
+	if only := listed[3]; only.KnownWorks != 1 || only.LocalWorks != 1 || only.LatestWork == nil || only.LatestWork.PrimaryCode != "RJ00000003" {
+		t.Errorf("Demo voice actor 3 = %+v, want the one local work RJ00000003", only)
+	}
+	if one, err := demo.loadVoiceSummary(context.Background(), 0, 3); err != nil || one.KnownWorks != 1 {
+		t.Errorf("Demo voice actor 3 alone = %+v, %v", one, err)
+	}
+	if _, err := demo.loadVoiceSummary(context.Background(), 0, 2); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("Demo voice actor 2 alone: %v, want no rows", err)
 	}
 }
 

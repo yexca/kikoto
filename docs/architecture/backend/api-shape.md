@@ -104,7 +104,10 @@ Circle and voice actor work pages follow the same shape: one statement selects,
 filters, orders, and counts the logical works, and only the selected page is
 enriched. A voice actor's logical works are the canonical codes of the works
 crediting them plus the codes of their remote catalog, so every edition of a
-work counts once. The availability filter reads the available media locations
+work counts once. `internal/library` resolves those codes before the statement
+runs. In Demo the voice actor list and pages judge a credited work or a catalog
+row by the canonical work behind it, or by the work itself while Kikoto does
+not hold that one. The availability filter reads the available media locations
 and source presence of a work's editions and the catalog's source rows; the
 search reads the editions' Library search documents and the catalog row.
 

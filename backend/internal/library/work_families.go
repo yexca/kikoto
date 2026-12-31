@@ -24,6 +24,8 @@ type CanonicalWork struct {
 	// ByEdition is true when a stored edition has the code, so its family
 	// answered rather than a code alias or the work itself.
 	ByEdition bool
+	// FamilyID is the logical work of the family, or 0 for a code without one.
+	FamilyID int64
 }
 
 // LoadCanonicalWorks finds the canonical work of each code: by the edition
@@ -33,6 +35,7 @@ type CanonicalWork struct {
 // code resolves to the zero value.
 func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[string]CanonicalWork, error) {
 	type family struct {
+		id        int64
 		workID    sql.NullInt64
 		code      string
 		byEdition bool
@@ -42,7 +45,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		return sqlutil.ReadBatches(ctx, s.db, query, nil, codes, func(rows *sql.Rows) error {
 			var code string
 			found := family{byEdition: byEdition}
-			if err := rows.Scan(&code, &found.workID, &found.code); err != nil {
+			if err := rows.Scan(&code, &found.id, &found.workID, &found.code); err != nil {
 				return err
 			}
 			if _, seen := families[code]; !seen {
@@ -58,7 +61,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 	}
 	wanted = uniqueUpperStrings(wanted)
 	if err := readFamilies(`
-		SELECT UPPER(edition.primary_code), logical.canonical_work_id, logical.canonical_code
+		SELECT UPPER(edition.primary_code), logical.id, logical.canonical_work_id, logical.canonical_code
 		FROM work_edition AS edition
 		INNER JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 		WHERE UPPER(edition.primary_code) IN (%s)
@@ -71,7 +74,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		return found
 	})
 	if err := readFamilies(`
-		SELECT UPPER(alias.primary_code), logical.canonical_work_id, logical.canonical_code
+		SELECT UPPER(alias.primary_code), logical.id, logical.canonical_work_id, logical.canonical_code
 		FROM work_code_alias AS alias
 		INNER JOIN logical_work AS logical ON logical.id = alias.logical_work_id
 		WHERE UPPER(alias.primary_code) IN (%s)
@@ -119,7 +122,7 @@ func (s *Store) LoadCanonicalWorks(ctx context.Context, codes []string) (map[str
 		if !known {
 			workID, known = workIDs[found.code]
 		}
-		result[code] = CanonicalWork{WorkID: workID, Code: found.code, Known: known, ByEdition: found.byEdition}
+		result[code] = CanonicalWork{WorkID: workID, Code: found.code, Known: known, ByEdition: found.byEdition, FamilyID: found.id}
 	}
 	return result, nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -25,17 +24,14 @@ const wholeLibraryVoiceActors = 50
 // actor. For a few voice actors it reads the files of their works only, so its
 // cost follows them and not the library.
 func (s *Store) LoadVoiceAvailability(ctx context.Context, personIDs []int64, demo bool) (map[int64]VoiceAvailability, error) {
-	creditDemoWhere, catalogDemoWhere := "", ""
-	if demo {
-		creditDemoWhere = " AND " + contentpolicy.DemoEligibleWorkSQL("work")
-		catalogDemoWhere = ` AND EXISTS (
-				SELECT 1
-				FROM work AS demo_work
-				WHERE (demo_work.id = catalog.work_id OR UPPER(demo_work.primary_code) = UPPER(catalog.primary_code))
-					AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-			)`
-	}
 	personIDs = sqlutil.UniquePositiveInt64s(personIDs)
+	filter := DemoVoiceFilter{}
+	if demo {
+		var err error
+		if filter, err = s.LoadDemoVoiceFilter(ctx, personIDs); err != nil {
+			return nil, err
+		}
+	}
 	placedFrom := `editions
 			CROSS JOIN media_item AS item ON item.work_id = editions.work_id
 			CROSS JOIN media_file_location AS location ON location.media_item_id = item.id`
@@ -45,7 +41,7 @@ func (s *Store) LoadVoiceAvailability(ctx context.Context, personIDs []int64, de
 	}
 	result := map[int64]VoiceAvailability{}
 	err := sqlutil.ReadBatches(ctx, s.db, `
-		WITH selected AS MATERIALIZED (
+		WITH `+filter.With+`selected AS MATERIALIZED (
 			SELECT id FROM person WHERE id IN (%s)
 		), work_codes AS MATERIALIZED (
 			SELECT work.id AS work_id, UPPER(COALESCE(logical.canonical_code, work.primary_code)) AS logical_code
@@ -58,12 +54,12 @@ func (s *Store) LoadVoiceAvailability(ctx context.Context, personIDs []int64, de
 			CROSS JOIN work_credit AS credit ON credit.person_id = selected.id AND credit.role = 'voice_actor'
 			INNER JOIN work ON work.id = credit.work_id
 			INNER JOIN work_codes ON work_codes.work_id = work.id
-			WHERE 1 = 1`+creditDemoWhere+`
+			WHERE 1 = 1`+filter.Work("work")+`
 			UNION
 			SELECT catalog.person_id, UPPER(catalog.primary_code)
 			FROM selected
 			CROSS JOIN voice_catalog_item AS catalog ON catalog.person_id = selected.id
-			WHERE 1 = 1`+catalogDemoWhere+`
+			WHERE 1 = 1`+filter.CatalogItem("catalog")+`
 		), editions AS MATERIALIZED (
 			SELECT work_codes.work_id, work_codes.logical_code
 			FROM (SELECT DISTINCT logical_code FROM roots) AS root
@@ -109,7 +105,7 @@ func (s *Store) LoadVoiceAvailability(ctx context.Context, personIDs []int64, de
 		SELECT person_id, SUM(has_local), SUM(has_remote), SUM(has_cache), SUM(has_local OR has_remote OR has_cache)
 		FROM work_flags
 		GROUP BY person_id
-	`, nil, personIDs, func(rows *sql.Rows) error {
+	`, filter.Args, personIDs, func(rows *sql.Rows) error {
 		var personID int64
 		var counts VoiceAvailability
 		if err := rows.Scan(&personID, &counts.Local, &counts.Remote, &counts.Cached, &counts.Playable); err != nil {
