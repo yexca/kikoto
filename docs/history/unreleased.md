@@ -60,3 +60,25 @@
   refresh, and the page's search finds a tag in any language the source gives.
 
 </details>
+
+<details>
+<summary><strong>Loading speed</strong></summary>
+
+- Circle and voice actor pages open much faster in a large library. They looked
+  up every edition of every work on its own.
+- The Circles and Voice actors lists, the works list, Favorites, and recently
+  played works load faster in a large library. Showing one page went through
+  the files of the whole library.
+- Restoring a play queue with many works is faster: its works load together.
+- The Metadata tag list and the sources in the folder editor load faster, most
+  of all when the database is on a slow disk or a Docker bind mount.
+
+</details>
+
+<details>
+<summary><strong>Circles</strong></summary>
+
+- When a circle's latest work has several language editions, the circle's page
+  and the Circles list name the same one.
+
+</details>

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
@@ -70,19 +71,30 @@ func (s *Server) prepareRemoteFetch(ctx context.Context, requestedCode string) r
 			break
 		}
 	}
+	// The whole family's sources are read once; which storage pools are online
+	// is read once too, after the first edition's folders are discovered.
+	codes := make([]string, len(editions))
+	for index, edition := range editions {
+		codes[index] = strings.ToUpper(strings.TrimSpace(edition.PrimaryCode))
+	}
+	var recorded map[string][]sourceAvailabilitySummary
+	sources, sourcesErr := s.loadRemoteSourcesForAvailability(ctx)
+	if sourcesErr == nil {
+		recorded, sourcesErr = s.recordedSourceAvailability(ctx, sources, codes)
+	}
+	availability := sync.OnceValues(func() (libraryAvailability, error) { return s.loadLibraryAvailability(ctx) })
 	for index := range editions {
 		// A failed read keeps the edition's empty list: the response always
 		// carries an array, never null.
-		if roots, err := s.loadRemoteFetchLocalRoots(ctx, editions[index].WorkID, editions[index].PrimaryCode); err != nil {
+		if roots, err := s.loadRemoteFetchLocalRoots(ctx, editions[index].WorkID, editions[index].PrimaryCode, availability); err != nil {
 			result.Warnings = append(result.Warnings, editions[index].PrimaryCode+" local roots: "+err.Error())
 		} else {
 			editions[index].LocalRoots = roots
 		}
-		availability, checkErr := s.readWorkSourceAvailability(ctx, editions[index].PrimaryCode)
-		if checkErr != nil {
-			result.Warnings = append(result.Warnings, editions[index].PrimaryCode+" sources: "+checkErr.Error())
+		if sourcesErr != nil {
+			result.Warnings = append(result.Warnings, editions[index].PrimaryCode+" sources: "+sourcesErr.Error())
 		} else {
-			editions[index].Sources = availability.Sources
+			editions[index].Sources = recorded[codes[index]]
 		}
 	}
 	result.Editions = editions
@@ -240,7 +252,7 @@ func (s *Server) loadRemoteFetchEditions(ctx context.Context, requestedCode stri
 	return []remoteFetchEdition{item}, nil
 }
 
-func (s *Server) loadRemoteFetchLocalRoots(ctx context.Context, workID int64, code string) ([]remoteFetchLocalRoot, error) {
+func (s *Server) loadRemoteFetchLocalRoots(ctx context.Context, workID int64, code string, libraryState func() (libraryAvailability, error)) ([]remoteFetchLocalRoot, error) {
 	// Demo is read-only, so it lists the roots its scan recorded without
 	// recording the ones its media locations imply.
 	if !s.cfg.IsDemo() {
@@ -248,7 +260,7 @@ func (s *Server) loadRemoteFetchLocalRoots(ctx context.Context, workID int64, co
 			return nil, err
 		}
 	}
-	availability, err := s.loadLibraryAvailability(ctx)
+	availability, err := libraryState()
 	if err != nil {
 		return nil, err
 	}

@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
 func TestPrepareRemoteFetchUsesPersistedMetadata(t *testing.T) {
@@ -64,6 +66,56 @@ func TestPrepareRemoteFetchUsesPersistedMetadata(t *testing.T) {
 	}
 	if after != before {
 		t.Fatalf("metadata snapshots changed from %d to %d during Fetch preparation", before, after)
+	}
+}
+
+// The family's sources are read together: each edition still reports what every
+// source answered about its own code, and what the whole family has on it.
+func TestPrepareRemoteFetchReportsEachEditionsOwnSourceAnswers(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	server := NewServer(db, config.Config{DataRoot: t.TempDir(), CacheRoot: t.TempDir()})
+	origin, translation := testfixture.WorkCode(testfixture.PrefixRJ, 1), testfixture.WorkCode(testfixture.PrefixRJ, 2)
+	originWork := metadataReviewExec(t, db, "INSERT INTO work(primary_code,title) VALUES (?,'Example Work 1')", origin)
+	translationWork := metadataReviewExec(t, db, "INSERT INTO work(primary_code,title) VALUES (?,'Example Work 2')", translation)
+	logical := metadataReviewExec(t, db, "INSERT INTO logical_work(canonical_work_id,canonical_code) VALUES (?,?)", originWork, origin)
+	for _, edition := range []struct {
+		work      int64
+		code      string
+		canonical bool
+	}{{originWork, origin, true}, {translationWork, translation, false}} {
+		metadataReviewExec(t, db, "INSERT INTO work_edition(work_id,logical_work_id,provider_id,primary_code,is_canonical) SELECT ?,?,id,?,? FROM metadata_provider WHERE code='dlsite'", edition.work, logical, edition.code, edition.canonical)
+	}
+	metadataReviewExec(t, db, "INSERT INTO file_source(id,code,display_name,source_type,enabled) VALUES (7,'example_remote_a','Example Remote A','kikoeru_compatible',1),(8,'example_remote_b','Example Remote B','kikoeru_compatible',0)")
+	for _, id := range []int64{7, 8} {
+		metadataReviewExec(t, db, "INSERT INTO file_source_endpoint(file_source_id,api_url,base_url) VALUES (?,'https://source.example.invalid/api','https://source.example.invalid')", id)
+	}
+	// The origin is on the first source; the translation was asked there and is not.
+	metadataReviewExec(t, db, "INSERT INTO work_source_presence(work_id,file_source_id,presence_type,remote_id,remote_code,availability,raw_json) VALUES (?,7,?,'11',?,'available','{}'),(?,7,?,'','','missing','{}')",
+		originWork, sourcePresenceTypeRemoteSource, origin, translationWork, sourcePresenceTypeRemoteSource)
+	// A cache file of the translation belongs to the whole family on that source.
+	item := metadataReviewExec(t, db, "INSERT INTO media_item(work_id,kind,title) VALUES (?,'audio','Track')", translationWork)
+	metadataReviewExec(t, db, "INSERT INTO media_file_location(media_item_id,file_source_id,location_type,path,availability) VALUES (?,7,'cache','example/track.mp3','available')", item)
+
+	preparation := server.prepareRemoteFetch(context.Background(), translation)
+	if len(preparation.Warnings) != 0 || len(preparation.Editions) != 2 {
+		t.Fatalf("preparation = %+v", preparation)
+	}
+	want := map[string][]string{origin: {"available 11 " + origin, "disabled  "}, translation: {"not_found  ", "disabled  "}}
+	for _, edition := range preparation.Editions {
+		got := []string{}
+		for _, source := range edition.Sources {
+			got = append(got, source.Status+" "+source.RemoteID+" "+source.RemoteCode)
+			if source.EditionCode != edition.PrimaryCode || source.WorkID == nil || *source.WorkID != originWork {
+				t.Fatalf("source of %s = %+v", edition.PrimaryCode, source)
+			}
+			if source.HasCache != (source.SourceID == 7) || source.HasLocal || source.HasTracked {
+				t.Fatalf("flags of %s on source %d = %+v", edition.PrimaryCode, source.SourceID, source)
+			}
+		}
+		if !reflect.DeepEqual(got, want[edition.PrimaryCode]) {
+			t.Fatalf("sources of %s = %q, want %q", edition.PrimaryCode, got, want[edition.PrimaryCode])
+		}
 	}
 }
 

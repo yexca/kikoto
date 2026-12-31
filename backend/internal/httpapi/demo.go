@@ -46,25 +46,15 @@ func (s *Server) demoWorkEligible(ctx context.Context, workID int64) (bool, erro
 	if !s.cfg.IsDemo() {
 		return true, nil
 	}
-	var primaryCode string
-	if err := s.db.QueryRowContext(ctx, "SELECT primary_code FROM work WHERE id = ?", workID).Scan(&primaryCode); err != nil {
-		return false, err
-	}
-	ref, err := s.canonicalWorkForCode(ctx, primaryCode)
+	works, err := s.libraryStore.LoadDemoEligibility(ctx, []int64{workID})
 	if err != nil {
 		return false, err
 	}
-	if ref.Known && ref.WorkID > 0 {
-		workID = ref.WorkID
+	eligible, exists := works[workID]
+	if !exists {
+		return false, sql.ErrNoRows
 	}
-	var eligible bool
-	err = s.db.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM work
-			WHERE work.id = ? AND `+contentpolicy.DemoEligibleWorkSQL("work")+`
-		)
-	`, workID).Scan(&eligible)
-	return eligible, err
+	return eligible, nil
 }
 
 func (s *Server) demoWorkWhere(where string, alias string) string {

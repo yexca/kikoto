@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
@@ -52,7 +53,7 @@ func TestCircleProjectionAssignsTranslatedCatalogAndAvailabilityToOriginCircle(t
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	if err := server.upsertAuthoritativeWorkParty(ctx, 2, 2, "dlsite_snapshot"); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestTranslationOnlyCircleWithoutWorkPartyRelationIsHidden(t *testing.T) {
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	visible, err := server.circlePartyVisible(ctx, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +268,7 @@ func TestLoadCircleWorksLimitsLogicalWorksAfterEditionExpansion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	works, err := (&Server{db: db}).loadCircleWorks(ctx, 0, 1)
+	works, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadCircleWorks(ctx, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,28 +282,28 @@ func TestLoadCircleWorksLimitsLogicalWorksAfterEditionExpansion(t *testing.T) {
 	if !seen[testfixture.WorkCodeAt(0)] || !seen[testfixture.WorkCodeAt(101)] {
 		t.Fatalf("projected codes = %v, want canonical and second logical work", seen)
 	}
-	pageOne, total, err := (&Server{db: db}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 1, PageSize: 1, Availability: "all"})
+	pageOne, total, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 1, PageSize: 1, Availability: "all"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if total != 2 || len(pageOne) != 1 {
 		t.Fatalf("page one = %d/%d, want one of two logical works", len(pageOne), total)
 	}
-	pageTwo, total, err := (&Server{db: db}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 2, PageSize: 1, Availability: "all"})
+	pageTwo, total, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 2, PageSize: 1, Availability: "all"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if total != 2 || len(pageTwo) != 1 || pageOne[0].PrimaryCode == pageTwo[0].PrimaryCode {
 		t.Fatalf("page two = %+v/%d, want the other logical work", pageTwo, total)
 	}
-	filtered, total, err := (&Server{db: db}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 1, PageSize: 24, Query: testfixture.WorkCodeAt(101), Availability: "all"})
+	filtered, total, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadCircleWorksPage(ctx, 0, 1, circleWorksQuery{Page: 1, PageSize: 24, Query: testfixture.WorkCodeAt(101), Availability: "all"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if total != 1 || len(filtered) != 1 || filtered[0].PrimaryCode != testfixture.WorkCodeAt(101) {
 		t.Fatalf("filtered page = %+v/%d, want one matching logical work", filtered, total)
 	}
-	detail, err := (&Server{db: db}).loadCircleDetailWithWorksQuery(ctx, 0, "RG00000001", circleWorksQuery{Page: 1, PageSize: 1, Availability: "all", Legacy: true})
+	detail, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadCircleDetailWithWorksQuery(ctx, 0, "RG00000001", circleWorksQuery{Page: 1, PageSize: 1, Availability: "all", Legacy: true})
 	if err != nil {
 		t.Fatal(err)
 	}

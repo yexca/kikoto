@@ -110,14 +110,16 @@ func (s *Server) loadWorksWithLyrics(ctx context.Context, workIDs []int64) (map[
 
 // loadWorkLyricsFiles appends the usable locations of the works' media items
 // of the given kinds: available through an enabled source, and not a cache
-// copy of a file that is already listed at its source.
+// copy of a file that is already listed at its source. The unary plus keeps
+// file_source_id out of index selection: without it SQLite may start at the
+// few sources and read every location in the library.
 func (s *Server) loadWorkLyricsFiles(ctx context.Context, workIDs []int64, kinds string, files map[int64][]workLyricsFile) error {
 	return s.queryInt64Batches(ctx, `
 		SELECT item.work_id, item.id, item.kind, location.location_type, location.file_source_id, location.path,
 			COALESCE(assignment.lyrics_media_item_id, 0)
 		FROM media_item AS item
 		INNER JOIN media_file_location AS location ON location.media_item_id = item.id
-		INNER JOIN file_source AS source ON source.id = location.file_source_id
+		INNER JOIN file_source AS source ON source.id = +location.file_source_id
 		LEFT JOIN media_lyrics_assignment AS assignment ON assignment.audio_media_item_id = item.id
 		WHERE item.work_id IN (%s)
 			AND item.kind IN (`+kinds+`)

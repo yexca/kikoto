@@ -633,14 +633,7 @@ func (s *Server) applyManualOverridesToDetail(ctx context.Context, work *workDet
 	return nil
 }
 
-func (s *Server) applyManualOverridesToCircleWork(ctx context.Context, work *circleCatalogWork) error {
-	if work.WorkID == nil || *work.WorkID <= 0 {
-		return nil
-	}
-	overrides, err := s.loadWorkManualOverrides(ctx, *work.WorkID)
-	if err != nil {
-		return err
-	}
+func applyManualOverridesToCircleWork(work *circleCatalogWork, overrides workManualOverrides) {
 	if overrides.Circle != nil {
 		work.Circle = overrides.Circle.Name
 		work.CircleExternalID = overrides.Circle.ExternalID
@@ -656,17 +649,9 @@ func (s *Server) applyManualOverridesToCircleWork(ctx context.Context, work *cir
 		work.VoiceActors = manualPeopleNames(overrides.VoiceActors)
 		work.VoiceCredits = manualPeopleCredits(overrides.VoiceActors)
 	}
-	return nil
 }
 
-func (s *Server) applyManualOverridesToVoiceWork(ctx context.Context, work *voiceKnownWork) error {
-	if work.WorkID <= 0 {
-		return nil
-	}
-	overrides, err := s.loadWorkManualOverrides(ctx, work.WorkID)
-	if err != nil {
-		return err
-	}
+func applyManualOverridesToVoiceWork(work *voiceKnownWork, overrides workManualOverrides) {
 	if overrides.Circle != nil {
 		work.Circle = overrides.Circle.Name
 		work.CircleExternalID = overrides.Circle.ExternalID
@@ -682,7 +667,6 @@ func (s *Server) applyManualOverridesToVoiceWork(ctx context.Context, work *voic
 		work.VoiceActors = manualPeopleNames(overrides.VoiceActors)
 		work.VoiceCredits = manualPeopleCredits(overrides.VoiceActors)
 	}
-	return nil
 }
 
 func (s *Server) manualCoverOverride(assetPath string, valueJSON string) *manualOverrideCover {

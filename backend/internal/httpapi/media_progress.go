@@ -293,17 +293,6 @@ func (s *Server) loadWorkPlaybackCursor(ctx context.Context, userID int64, workI
 	return &cursor, nil
 }
 
-func (s *Server) workProgressSummary(ctx context.Context, userID int64, workID int64) (workProgressSummary, error) {
-	cursor, err := s.loadWorkPlaybackCursor(ctx, userID, workID)
-	if err != nil {
-		return workProgressSummary{}, err
-	}
-	if cursor == nil {
-		return workProgressSummary{}, nil
-	}
-	return *cursor, nil
-}
-
 func nullableMediaProgress(position sql.NullFloat64, duration sql.NullFloat64, completed sql.NullBool, lastPlayedAt sql.NullString) *mediaProgressDetail {
 	if !position.Valid && !duration.Valid && !completed.Valid && !lastPlayedAt.Valid {
 		return nil

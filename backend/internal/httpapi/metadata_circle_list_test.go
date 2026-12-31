@@ -44,6 +44,14 @@ func TestMetadataCirclesAreOrganizedByMakerCodeWithLatestCover(t *testing.T) {
 	if err := os.WriteFile(coverPath, []byte("synthetic"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	manualPath := filepath.Join(s.cfg.CacheRoot, "manual", "example-cover.jpg")
+	if err := os.MkdirAll(filepath.Dir(manualPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manualPath, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	metadataReviewExec(t, db, "INSERT INTO work_manual_override(work_id,field_name,language,value_json,asset_path) SELECT id,'cover','','null','example-cover.jpg' FROM work WHERE primary_code=?", testfixture.WorkCode(testfixture.PrefixRJ, 1))
 
 	response := metadataReviewRequest(t, s, http.MethodGet, "/api/metadata/circles", "", account.User{ID: 1, Permissions: []string{"library:write"}})
 	if response.Code != http.StatusOK {
@@ -65,8 +73,11 @@ func TestMetadataCirclesAreOrganizedByMakerCodeWithLatestCover(t *testing.T) {
 	if page.Circles[0].ID != ids["Example Circle 3"] || page.Circles[0].CoverURL == "" {
 		t.Fatalf("first circle = %+v, want Example Circle 3 with its work cover", page.Circles[0])
 	}
-	if page.Circles[1].CoverURL != "" {
-		t.Fatalf("circle without a cached cover got %q", page.Circles[1].CoverURL)
+	if page.Circles[1].CoverURL != "/api/assets/manual/example-cover.jpg" {
+		t.Fatalf("circle with a manual work cover got %q", page.Circles[1].CoverURL)
+	}
+	if page.Circles[2].CoverURL != "" {
+		t.Fatalf("circle without a cached cover got %q", page.Circles[2].CoverURL)
 	}
 }
 

@@ -2,14 +2,15 @@ package httpapi
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/localfs"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // A library lyrics assignment declares the language of its lyrics file, from
@@ -106,22 +107,23 @@ func lyricsLanguageOrder(viewer []string, originLanguage string) map[string]int 
 // attachLyricsAssignments gives each audio item its library lyrics files in
 // the order this viewer's playback tries them, and names the first as the
 // item's assigned lyrics.
-func (s *Server) attachLyricsAssignments(ctx context.Context, mediaWorkID int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT assignment.audio_media_item_id, assignment.language, assignment.lyrics_media_item_id
+func (s *Server) attachLyricsAssignments(ctx context.Context, mediaWorkIDs []int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
+	query, args := sqlutil.Int64InQuery(`
+		SELECT item.work_id, assignment.audio_media_item_id, assignment.language, assignment.lyrics_media_item_id
 		FROM media_lyrics_assignment AS assignment
 		INNER JOIN media_item AS item ON item.id = assignment.audio_media_item_id
-		WHERE item.work_id = ?
-	`, mediaWorkID)
+		WHERE item.work_id IN (%s)
+	`, mediaWorkIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
-	assigned := []int{}
+	assigned := map[int64][]int{}
 	for rows.Next() {
-		var audioID int64
+		var workID, audioID int64
 		var assignment mediaLyricsAssignmentDetail
-		if err := rows.Scan(&audioID, &assignment.Language, &assignment.LyricsMediaItemID); err != nil {
+		if err := rows.Scan(&workID, &audioID, &assignment.Language, &assignment.LyricsMediaItemID); err != nil {
 			return err
 		}
 		index, ok := itemIndexes[audioID]
@@ -129,7 +131,7 @@ func (s *Server) attachLyricsAssignments(ctx context.Context, mediaWorkID int64,
 			continue
 		}
 		if len(mediaItems[index].LyricsAssignments) == 0 {
-			assigned = append(assigned, index)
+			assigned[workID] = append(assigned[workID], index)
 		}
 		mediaItems[index].LyricsAssignments = append(mediaItems[index].LyricsAssignments, assignment)
 	}
@@ -142,14 +144,18 @@ func (s *Server) attachLyricsAssignments(ctx context.Context, mediaWorkID int64,
 	if len(assigned) == 0 {
 		return nil
 	}
-	order := lyricsLanguageOrder(s.viewerMetadataLanguages(ctx), s.workOriginLyricsLanguage(ctx, mediaWorkID))
-	for _, index := range assigned {
-		assignments := mediaItems[index].LyricsAssignments
-		sort.SliceStable(assignments, func(i, j int) bool {
-			return order[assignments[i].Language] < order[assignments[j].Language]
-		})
-		first := assignments[0].LyricsMediaItemID
-		mediaItems[index].AssignedLyricsMediaItemID = &first
+	viewer := s.viewerMetadataLanguages(ctx)
+	origins := s.workOriginLyricsLanguages(ctx, slices.Collect(maps.Keys(assigned)))
+	for workID, indexes := range assigned {
+		order := lyricsLanguageOrder(viewer, origins[workID])
+		for _, index := range indexes {
+			assignments := mediaItems[index].LyricsAssignments
+			sort.SliceStable(assignments, func(i, j int) bool {
+				return order[assignments[i].Language] < order[assignments[j].Language]
+			})
+			first := assignments[0].LyricsMediaItemID
+			mediaItems[index].AssignedLyricsMediaItemID = &first
+		}
 	}
 	return nil
 }
@@ -157,25 +163,51 @@ func (s *Server) attachLyricsAssignments(ctx context.Context, mediaWorkID int64,
 // workOriginLyricsLanguage is the declared language of the original edition
 // of the work's family, or empty when it is unknown or not a lyrics language.
 func (s *Server) workOriginLyricsLanguage(ctx context.Context, workID int64) string {
-	var language string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT canonical.metadata_language
+	return s.workOriginLyricsLanguages(ctx, []int64{workID})[workID]
+}
+
+// workOriginLyricsLanguages is workOriginLyricsLanguage of several works. A
+// failed read leaves the languages unknown.
+func (s *Server) workOriginLyricsLanguages(ctx context.Context, workIDs []int64) map[int64]string {
+	languages, err := s.loadOriginEditionLanguages(ctx, workIDs)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("read original edition languages", "work_ids", workIDs, "error", err)
+		}
+		return nil
+	}
+	for workID, language := range languages {
+		languages[workID], _ = normalizeLyricsLanguage(dlsite.EditionMetadataLanguage(language))
+	}
+	return languages
+}
+
+// loadOriginEditionLanguages reads the declared metadata language of the
+// original edition of each work's family.
+func (s *Server) loadOriginEditionLanguages(ctx context.Context, workIDs []int64) (map[int64]string, error) {
+	languages := map[int64]string{}
+	query, args := sqlutil.UniquePositiveInt64InQuery(`
+		SELECT edition.work_id, canonical.metadata_language
 		FROM work_edition AS edition
 		INNER JOIN work_edition AS canonical ON canonical.logical_work_id = edition.logical_work_id
 			AND canonical.is_canonical = 1
-		WHERE edition.work_id = ?
-		ORDER BY canonical.work_id
-		LIMIT 1
-	`, workID).Scan(&language)
+		WHERE edition.work_id IN (%s)
+		ORDER BY edition.work_id, canonical.work_id
+	`, workIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
-			slog.Warn("read original edition language", "work_id", workID, "error", err)
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var workID int64
+		var language string
+		if err := rows.Scan(&workID, &language); err != nil {
+			return nil, err
 		}
-		return ""
+		if _, exists := languages[workID]; !exists {
+			languages[workID] = language
+		}
 	}
-	normalized, ok := normalizeLyricsLanguage(dlsite.EditionMetadataLanguage(language))
-	if !ok {
-		return ""
-	}
-	return normalized
+	return languages, rows.Err()
 }

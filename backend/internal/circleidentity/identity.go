@@ -58,41 +58,82 @@ type Querier interface {
 }
 
 func Load(ctx context.Context, q Querier, id int64) (Circle, error) {
-	var c Circle
-	err := q.QueryRowContext(ctx, "SELECT id,display_name,manual_name,provider_name,COALESCE("+CodeSQL("party.id")+",''),(SELECT COUNT(DISTINCT work_id) FROM work_party WHERE party_id=party.id) FROM party WHERE id=? AND party_type IN ('circle','brand','maker')", id).Scan(&c.ID, &c.DisplayName, &c.ManualName, &c.ProviderName, &c.Code, &c.WorkCount)
+	circles, err := LoadMany(ctx, q, []int64{id})
 	if err != nil {
-		return c, err
+		return Circle{}, err
 	}
-	c.Aliases = []Alias{}
-	c.ExternalIDs = []string{}
-	rows, err := q.QueryContext(ctx, "SELECT id,alias,source FROM party_alias WHERE party_id=? ORDER BY LOWER(alias),id", id)
+	circle, ok := circles[id]
+	if !ok {
+		return Circle{}, sql.ErrNoRows
+	}
+	return circle, nil
+}
+
+// LoadMany reads several circles as Load does, keyed by id, in the same few
+// statements however many there are. An id that names no circle is absent.
+func LoadMany(ctx context.Context, q Querier, ids []int64) (map[int64]Circle, error) {
+	result := map[int64]Circle{}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	query, args := sqlutil.Int64InQuery("SELECT id,display_name,manual_name,provider_name,COALESCE("+CodeSQL("party.id")+",''),(SELECT COUNT(DISTINCT work_id) FROM work_party WHERE party_id=party.id) FROM party WHERE id IN (%s) AND party_type IN ('circle','brand','maker')", ids)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
+	found := []int64{}
 	for rows.Next() {
-		var a Alias
-		if err := rows.Scan(&a.ID, &a.Alias, &a.Source); err != nil {
+		var c Circle
+		if err := rows.Scan(&c.ID, &c.DisplayName, &c.ManualName, &c.ProviderName, &c.Code, &c.WorkCount); err != nil {
 			_ = rows.Close()
-			return c, err
+			return nil, err
 		}
-		c.Aliases = append(c.Aliases, a)
+		c.Aliases, c.ExternalIDs = []Alias{}, []string{}
+		result[c.ID] = c
+		found = append(found, c.ID)
 	}
 	if err := sqlutil.CloseRows(rows); err != nil {
-		return c, err
+		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, "SELECT external_id FROM party_external_id WHERE party_id=? ORDER BY is_primary DESC,id", id)
+	if len(found) == 0 {
+		return result, nil
+	}
+	query, args = sqlutil.Int64InQuery("SELECT party_id,id,alias,source FROM party_alias WHERE party_id IN (%s) ORDER BY party_id,LOWER(alias),id", found)
+	rows, err = q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	for rows.Next() {
-		var e string
-		if err := rows.Scan(&e); err != nil {
+		var id int64
+		var a Alias
+		if err := rows.Scan(&id, &a.ID, &a.Alias, &a.Source); err != nil {
 			_ = rows.Close()
-			return c, err
+			return nil, err
 		}
-		c.ExternalIDs = append(c.ExternalIDs, e)
+		c := result[id]
+		c.Aliases = append(c.Aliases, a)
+		result[id] = c
 	}
-	return c, sqlutil.CloseRows(rows)
+	if err := sqlutil.CloseRows(rows); err != nil {
+		return nil, err
+	}
+	query, args = sqlutil.Int64InQuery("SELECT party_id,external_id FROM party_external_id WHERE party_id IN (%s) ORDER BY party_id,is_primary DESC,id", found)
+	rows, err = q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var external string
+		if err := rows.Scan(&id, &external); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		c := result[id]
+		c.ExternalIDs = append(c.ExternalIDs, external)
+		result[id] = c
+	}
+	return result, sqlutil.CloseRows(rows)
 }
 func RenameTx(ctx context.Context, tx *sql.Tx, id int64, name string) error {
 	name = strings.TrimSpace(name)

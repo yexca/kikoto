@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 type mediaLocationFolder struct {
@@ -16,32 +18,38 @@ type mediaLocationFolder struct {
 // both are on the same file source and the folder's root contains the
 // location's path, by the same normalized, case-sensitive rule the scan and
 // cleanup use; the deepest such root wins, as it does for the scan.
-func (s *Server) attachLocalLocationFolders(ctx context.Context, mediaWorkID int64, mediaItems []mediaItemDetail) error {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, file_source_id, root_path
+func (s *Server) attachLocalLocationFolders(ctx context.Context, works []workMediaItems) error {
+	query, args := sqlutil.Int64InQuery(`
+		SELECT work_id, id, file_source_id, root_path
 		FROM work_folder_location
-		WHERE work_id = ?
-	`, mediaWorkID)
+		WHERE work_id IN (%s)
+	`, mediaWorkIDs(works))
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
-	folders := []mediaLocationFolder{}
+	folders := map[int64][]mediaLocationFolder{}
 	for rows.Next() {
+		var workID int64
 		var folder mediaLocationFolder
-		if err := rows.Scan(&folder.id, &folder.fileSourceID, &folder.root); err != nil {
+		if err := rows.Scan(&workID, &folder.id, &folder.fileSourceID, &folder.root); err != nil {
 			return err
 		}
 		if folder.root = normalizeFolderRootPath(folder.root); folder.root != "" {
-			folders = append(folders, folder)
+			folders[workID] = append(folders[workID], folder)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if len(folders) == 0 {
-		return nil
+	for _, work := range works {
+		nameLocalLocationFolders(work.items, folders[work.workID])
 	}
+	return nil
+}
+
+func nameLocalLocationFolders(mediaItems []mediaItemDetail, folders []mediaLocationFolder) {
 	for itemIndex := range mediaItems {
 		for locationIndex := range mediaItems[itemIndex].Locations {
 			location := &mediaItems[itemIndex].Locations[locationIndex]
@@ -55,7 +63,6 @@ func (s *Server) attachLocalLocationFolders(ctx context.Context, mediaWorkID int
 			}
 		}
 	}
-	return nil
 }
 
 func localLocationFolder(fileSourceID int64, locationPath string, folders []mediaLocationFolder) (mediaLocationFolder, string, bool) {

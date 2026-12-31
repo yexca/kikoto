@@ -10,6 +10,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/circleidentity"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 func circleIdentityError(w http.ResponseWriter, err error) {
@@ -86,19 +87,67 @@ func (s *Server) listMetadataCircles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	circles, err := s.loadMetadataCirclesForRead(r.Context(), ids)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	codes := make([]string, 0, len(latest))
+	for _, work := range latest {
+		codes = append(codes, work.PrimaryCode)
+	}
+	covers, err := s.metadataCircleCoverURLs(r.Context(), codes)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	for _, id := range ids {
-		item, err := s.loadMetadataCircleForRead(r.Context(), id)
-		if err != nil {
-			writeError(w, err)
+		item, ok := circles[id]
+		if !ok {
+			writeError(w, sql.ErrNoRows)
 			return
 		}
 		entry := metadataCircleEntry{Circle: item}
 		if work := latest[id]; work != nil {
-			entry.CoverURL = s.coverURL(work.PrimaryCode)
+			entry.CoverURL = covers[work.PrimaryCode]
 		}
 		result.Circles = append(result.Circles, entry)
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// metadataCircleCoverURLs is coverURL for the works of one list page. Manual
+// covers are rare, so one statement finds the codes that have one and only
+// those are asked about again.
+func (s *Server) metadataCircleCoverURLs(ctx context.Context, codes []string) (map[string]string, error) {
+	upper := make([]string, len(codes))
+	for index, code := range codes {
+		upper[index] = strings.ToUpper(strings.TrimSpace(code))
+	}
+	manual := map[string]bool{}
+	if len(upper) > 0 {
+		query, args := sqlutil.StringInQuery(`SELECT work.primary_code FROM work_manual_override AS override
+ INNER JOIN work ON work.id=override.work_id WHERE work.primary_code IN (%s) AND override.field_name='cover' AND override.asset_path<>''`, upper)
+		if err := s.scanQueryRows(ctx, query, args, func(rows *sql.Rows) error {
+			var code string
+			if err := rows.Scan(&code); err != nil {
+				return err
+			}
+			manual[code] = true
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	result := make(map[string]string, len(codes))
+	for index, code := range codes {
+		if manual[upper[index]] {
+			result[code] = s.coverURL(code)
+		} else {
+			result[code] = s.providerCoverURL(code)
+		}
+	}
+	return result, nil
 }
 
 // metadataCircleEntry is one Metadata circle row: the identity plus the cover

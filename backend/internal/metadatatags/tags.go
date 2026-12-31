@@ -296,50 +296,131 @@ func RefreshNamesTx(ctx context.Context, tx *sql.Tx, priorities []string, ids ..
 	return nil
 }
 func Load(ctx context.Context, q Querier, id int64) (Tag, error) {
-	var t Tag
-	var genre, merged sql.NullInt64
-	var custom bool
-	err := q.QueryRowContext(ctx, `SELECT tag.id,tag.normalized_name,tag.display_name,concept.dlsite_genre_id,concept.merged_into_tag_id,concept.hidden,tag.is_user_defined,
+	tags, err := LoadMany(ctx, q, []int64{id})
+	if err != nil {
+		return Tag{}, err
+	}
+	tag, ok := tags[id]
+	if !ok {
+		return Tag{}, sql.ErrNoRows
+	}
+	return tag, nil
+}
+
+// LoadMany reads several tags as Load does, keyed by id, in the same few
+// statements however many there are. An id that names no tag is absent.
+func LoadMany(ctx context.Context, q Querier, ids []int64) (map[int64]Tag, error) {
+	result := map[int64]Tag{}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	query, args := sqlutil.Int64InQuery(`SELECT tag.id,tag.normalized_name,tag.display_name,concept.dlsite_genre_id,concept.merged_into_tag_id,concept.hidden,tag.is_user_defined,
  (SELECT COUNT(DISTINCT work_id) FROM work_tag WHERE tag_id=tag.id)
- FROM metadata_tag AS concept INNER JOIN tag ON tag.id=concept.tag_id WHERE tag.id=?`, id).Scan(&t.ID, &t.Key, &t.DisplayName, &genre, &merged, &t.Hidden, &custom, &t.WorkCount)
+ FROM metadata_tag AS concept INNER JOIN tag ON tag.id=concept.tag_id WHERE tag.id IN (%s)`, ids)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
-	if genre.Valid {
-		t.GenreID = &genre.Int64
+	found := []int64{}
+	for rows.Next() {
+		var t Tag
+		var genre, merged sql.NullInt64
+		var custom bool
+		if err := rows.Scan(&t.ID, &t.Key, &t.DisplayName, &genre, &merged, &t.Hidden, &custom, &t.WorkCount); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if genre.Valid {
+			t.GenreID = &genre.Int64
+		}
+		if merged.Valid {
+			t.MergedInto = &merged.Int64
+		}
+		t.Source = "dlsite"
+		if custom {
+			t.Source = "manual"
+		}
+		t.Names, t.MergedFrom = []Name{}, []int64{}
+		result[t.ID] = t
+		found = append(found, t.ID)
 	}
-	if merged.Valid {
-		t.MergedInto = &merged.Int64
+	if err := sqlutil.CloseRows(rows); err != nil {
+		return nil, err
 	}
-	_, t.ResolvedHidden, err = resolve(ctx, q, id)
+	if len(found) == 0 {
+		return result, nil
+	}
+	hidden, err := resolvedHidden(ctx, q, found)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
-	t.Source = "dlsite"
-	if custom {
-		t.Source = "manual"
-	}
-	t.Names, err = loadNames(ctx, q, id, genre.Int64)
+	names, err := loadNamesBatch(ctx, q, found)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
-	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_metadata_tag_dirty").Scan(&t.PendingWorkCount); err != nil {
-		return t, err
+	var pending int
+	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_metadata_tag_dirty").Scan(&pending); err != nil {
+		return nil, err
 	}
-	t.MergedFrom = []int64{}
-	rows, err := q.QueryContext(ctx, "SELECT tag_id FROM metadata_tag WHERE merged_into_tag_id=? ORDER BY tag_id", id)
+	for id, t := range result {
+		t.ResolvedHidden, t.PendingWorkCount = hidden[id], pending
+		if named := names[id]; named != nil {
+			t.Names = named
+		}
+		result[id] = t
+	}
+	query, args = sqlutil.Int64InQuery("SELECT merged_into_tag_id,tag_id FROM metadata_tag WHERE merged_into_tag_id IN (%s) ORDER BY merged_into_tag_id,tag_id", found)
+	rows, err = q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
 	for rows.Next() {
-		var source int64
-		if err := rows.Scan(&source); err != nil {
+		var target, source int64
+		if err := rows.Scan(&target, &source); err != nil {
 			_ = rows.Close()
-			return t, err
+			return nil, err
 		}
+		t := result[target]
 		t.MergedFrom = append(t.MergedFrom, source)
+		result[target] = t
 	}
-	return t, sqlutil.CloseRows(rows)
+	return result, sqlutil.CloseRows(rows)
+}
+
+// resolvedHidden reports, per id, whether the tag its merge chain ends at is
+// hidden.
+func resolvedHidden(ctx context.Context, q Querier, ids []int64) (map[int64]bool, error) {
+	query, args := sqlutil.Int64InQuery(`SELECT resolution.source_tag_id,concept.hidden FROM metadata_tag_resolution AS resolution
+ INNER JOIN metadata_tag AS concept ON concept.tag_id=resolution.resolved_tag_id WHERE resolution.source_tag_id IN (%s)`, ids)
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	result := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var hidden bool
+		if err := rows.Scan(&id, &hidden); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		result[id] = hidden
+	}
+	if err := sqlutil.CloseRows(rows); err != nil {
+		return nil, err
+	}
+	// A chain that never ends resolves to nothing; walking it names why.
+	for _, id := range ids {
+		if _, ok := result[id]; ok {
+			continue
+		}
+		_, hidden, err := resolve(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		result[id] = hidden
+	}
+	return result, nil
 }
 func Overrides(ctx context.Context, q Querier, workID int64) ([]Override, error) {
 	rows, err := q.QueryContext(ctx, "SELECT tag_id,action FROM work_tag_override WHERE work_id=? ORDER BY tag_id", workID)

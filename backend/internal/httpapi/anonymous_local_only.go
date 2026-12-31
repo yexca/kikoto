@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/yexca/kikoto/backend/internal/library"
 )
 
 // While anonymous remote-source browsing is off, a visitor without an account
@@ -77,9 +75,8 @@ func (s *Server) localOnlyMediaRefused(r *http.Request) (bool, error) {
 // workFamilyHasLocalFolder reports whether the work, or another edition of its
 // family, has an available local folder.
 func (s *Server) workFamilyHasLocalFolder(ctx context.Context, workID int64) (bool, error) {
-	var local bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM work WHERE work.id = ? AND `+library.LocalPresencePredicateSQL()+`)`, workID).Scan(&local)
-	return local, err
+	local, err := s.libraryStore.WorksWithLocalFolder(ctx, []int64{workID})
+	return local[workID], err
 }
 
 // refuseRemoteOnlyWork answers 401 for a work without a local folder when the

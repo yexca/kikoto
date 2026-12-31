@@ -51,9 +51,13 @@ func (s *Server) loadCircleAvailableWorkCounts(ctx context.Context, partyIDs []i
 			FROM work AS media_work
 			LEFT JOIN work_edition AS media_edition ON media_edition.work_id = media_work.id
 			LEFT JOIN logical_work AS media_logical ON media_logical.id = media_edition.logical_work_id
-			INNER JOIN media_item AS media_item ON media_item.work_id = media_work.id
-			INNER JOIN media_file_location AS media_location ON media_location.media_item_id = media_item.id
-			WHERE media_location.availability = 'available'
+			WHERE UPPER(COALESCE(media_logical.canonical_code, media_work.primary_code)) IN (SELECT code FROM catalog_codes)
+				AND EXISTS (
+					SELECT 1
+					FROM media_item
+					INNER JOIN media_file_location AS media_location ON media_location.media_item_id = media_item.id
+					WHERE media_item.work_id = media_work.id AND media_location.availability = 'available'
+				)
 			`+demoMediaWhere+`
 		), available_presence_codes AS (
 			SELECT DISTINCT UPPER(COALESCE(presence_logical.canonical_code, presence_work.primary_code)) AS code
@@ -183,17 +187,11 @@ func setCircleSyncState(item *circleSummary, freshnessDays int, now time.Time) {
 	item.SyncState, item.SyncReason = catalogFreshnessState(lastSuccessAt, lastAttemptAt, freshnessDays, now)
 }
 
-func (s *Server) fillCircleStatsBatch(ctx context.Context, items []circleSummary, partyIDs []int64) error {
-	if len(items) == 0 {
-		return nil
-	}
-	byID := circleSummaryByID(items)
+// fillCircleWorkCounts counts each circle's catalog works and how many of them
+// a source plays.
+func (s *Server) fillCircleWorkCounts(ctx context.Context, items []*circleSummary) error {
+	partyIDs := circleSummaryIDs(items)
 	catalogCounts, err := s.loadCircleCatalogCounts(ctx, partyIDs)
-	if err != nil {
-		return err
-	}
-	applyCircleSummaryCounts(byID, catalogCounts, func(item *circleSummary, count int) { item.CatalogWorks = count })
-	localCounts, remoteCounts, err := s.loadCircleAvailabilityCounts(ctx, partyIDs)
 	if err != nil {
 		return err
 	}
@@ -201,47 +199,45 @@ func (s *Server) fillCircleStatsBatch(ctx context.Context, items []circleSummary
 	if err != nil {
 		return err
 	}
-	applyCircleSummaryCounts(byID, localCounts, func(item *circleSummary, count int) { item.LocalWorks = count })
-	applyCircleSummaryCounts(byID, remoteCounts, func(item *circleSummary, count int) { item.RemoteWorks = count })
-	finalizeCircleStatsBatch(items, availableCounts, s.catalogFreshnessDays(ctx), time.Now().UTC())
+	for _, item := range items {
+		item.CatalogWorks = catalogCounts[item.ID]
+		item.PlayableWorks = availableCounts[item.ID]
+		item.MissingWorks = max(0, item.CatalogWorks-item.PlayableWorks)
+	}
 	return nil
 }
 
-func circleSummaryByID(items []circleSummary) map[int64]*circleSummary {
-	byID := make(map[int64]*circleSummary, len(items))
-	for index := range items {
-		byID[items[index].ID] = &items[index]
+// fillCircleSourceCounts counts each circle's local and remote works. It reads
+// every media location of the circles, so callers pass as few as they can.
+func (s *Server) fillCircleSourceCounts(ctx context.Context, items []*circleSummary) error {
+	localCounts, remoteCounts, err := s.loadCircleAvailabilityCounts(ctx, circleSummaryIDs(items))
+	if err != nil {
+		return err
 	}
-	return byID
-}
-
-func applyCircleSummaryCounts(byID map[int64]*circleSummary, counts map[int64]int, apply func(*circleSummary, int)) {
-	for partyID, count := range counts {
-		if item := byID[partyID]; item != nil {
-			apply(item, count)
-		}
-	}
-}
-
-func finalizeCircleStatsBatch(items []circleSummary, availableCounts map[int64]int, freshnessDays int, now time.Time) {
-	for index := range items {
-		items[index].PlayableWorks = availableCounts[items[index].ID]
-		items[index].MissingWorks = items[index].CatalogWorks - items[index].PlayableWorks
-		if items[index].MissingWorks < 0 {
-			items[index].MissingWorks = 0
-		}
-		setCircleSyncState(&items[index], freshnessDays, now)
-		if items[index].LocalWorks > 0 {
-			items[index].SourceSummaries = append(items[index].SourceSummaries, circleSourceStat{
-				Key: "local", DisplayName: "Local", Status: "available", Count: items[index].LocalWorks,
+	for _, item := range items {
+		item.LocalWorks = localCounts[item.ID]
+		item.RemoteWorks = remoteCounts[item.ID]
+		item.SourceSummaries = []circleSourceStat{}
+		if item.LocalWorks > 0 {
+			item.SourceSummaries = append(item.SourceSummaries, circleSourceStat{
+				Key: "local", DisplayName: "Local", Status: "available", Count: item.LocalWorks,
 			})
 		}
-		if items[index].RemoteWorks > 0 {
-			items[index].SourceSummaries = append(items[index].SourceSummaries, circleSourceStat{
-				Key: "remote", DisplayName: "Remote", Status: "available", Count: items[index].RemoteWorks,
+		if item.RemoteWorks > 0 {
+			item.SourceSummaries = append(item.SourceSummaries, circleSourceStat{
+				Key: "remote", DisplayName: "Remote", Status: "available", Count: item.RemoteWorks,
 			})
 		}
 	}
+	return nil
+}
+
+func circleSummaryIDs(items []*circleSummary) []int64 {
+	partyIDs := make([]int64, len(items))
+	for index, item := range items {
+		partyIDs[index] = item.ID
+	}
+	return partyIDs
 }
 
 func (s *Server) loadCircleCatalogCounts(ctx context.Context, partyIDs []int64) (map[int64]int, error) {
@@ -297,21 +293,38 @@ func circleAvailabilityDemoWhere(isDemo bool) string {
 	return " AND " + contentpolicy.DemoEligibleWorkSQL("work")
 }
 
+// circlePageMaxSize is the most circles one list page shows.
+const circlePageMaxSize = 100
+
+// loadCircleMediaAvailabilityCounts counts works by location type. A read for
+// one page starts at the circles' works: CROSS JOIN keeps the locations as the
+// inner loop, where SQLite would otherwise read every location in the library.
+// A read for more circles reaches most locations anyway, so it leaves the order
+// to SQLite and reduces them to one row per work and type before joining the
+// rest. Both count the same works.
 func (s *Server) loadCircleMediaAvailabilityCounts(ctx context.Context, partyIDs []int64, demoWhere string) (map[int64]int, map[int64]int, error) {
+	selectWorks, locationJoin := "SELECT", "CROSS JOIN"
+	if len(partyIDs) > circlePageMaxSize {
+		selectWorks, locationJoin = "SELECT DISTINCT", "INNER JOIN"
+	}
 	localCounts := map[int64]int{}
 	remoteCounts := map[int64]int{}
 	err := s.queryInt64Batches(ctx, `
-		SELECT relation.party_id, location.location_type, COUNT(DISTINCT COALESCE(logical.canonical_code, work.primary_code))
-		FROM work_primary_circle AS relation
-		INNER JOIN work ON work.id = relation.work_id
+		SELECT media.party_id, media.location_type, COUNT(DISTINCT COALESCE(logical.canonical_code, work.primary_code))
+		FROM (
+			`+selectWorks+` relation.party_id, relation.work_id, location.location_type
+			FROM work_primary_circle AS relation
+			INNER JOIN media_item AS item ON item.work_id = relation.work_id
+			`+locationJoin+` media_file_location AS location ON location.media_item_id = item.id
+			WHERE relation.party_id IN (%s)
+				AND location.availability = 'available'
+		) AS media
+		CROSS JOIN work ON work.id = media.work_id
 		LEFT JOIN work_edition AS edition ON edition.work_id = work.id
 		LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-		INNER JOIN media_item AS item ON item.work_id = work.id
-		INNER JOIN media_file_location AS location ON location.media_item_id = item.id
-		WHERE relation.party_id IN (%s)
-			AND location.availability = 'available'
+		WHERE 1 = 1
 			`+demoWhere+`
-		GROUP BY relation.party_id, location.location_type
+		GROUP BY media.party_id, media.location_type
 	`, partyIDs, nil, func(rows *sql.Rows) error {
 		var partyID int64
 		var locationType string
@@ -412,6 +425,9 @@ func (s *Server) circleSourceStats(ctx context.Context, partyID int64) ([]circle
 	return finalizeCircleSourceStats(combined), nil
 }
 
+// loadCircleMediaSourceStats counts one circle's available works per source.
+// The unary plus keeps file_source_id out of index selection, so the read
+// starts at the circle's works instead of every location of every source.
 func (s *Server) loadCircleMediaSourceStats(ctx context.Context, partyID int64) (map[string]circleSourceStat, error) {
 	demoWhere := ""
 	if s.cfg.IsDemo() {
@@ -425,7 +441,7 @@ func (s *Server) loadCircleMediaSourceStats(ctx context.Context, partyID int64) 
 		LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 		INNER JOIN media_item AS item ON item.work_id = work.id
 		INNER JOIN media_file_location AS location ON location.media_item_id = item.id
-		INNER JOIN file_source AS source ON source.id = location.file_source_id
+		INNER JOIN file_source AS source ON source.id = +location.file_source_id
 		WHERE relation.party_id = ?
 			AND location.availability = 'available'
 			`+demoWhere+`

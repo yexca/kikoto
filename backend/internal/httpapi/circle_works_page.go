@@ -3,12 +3,12 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"sort"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 	"github.com/yexca/kikoto/backend/internal/dltree"
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/personal"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -230,13 +230,7 @@ func (s *Server) loadCircleWorksPage(ctx context.Context, userID int64, partyID 
 			work.current_price,
 			COALESCE(work.price_currency, ''),
 			work.is_permanently_free,
-			COALESCE((
-				SELECT snapshot_json
-				FROM metadata_snapshot
-				WHERE metadata_snapshot.work_id = work.id
-				ORDER BY fetched_at DESC, id DESC
-				LIMIT 1
-			), '') AS snapshot_json,
+			`+latestSnapshotCardColumnsAnyProviderSQL+`,
 			COALESCE(user_work_state.listening_status, 'none'),
 			COALESCE(user_work_state.favorite, 0),
 			COALESCE((
@@ -294,16 +288,13 @@ func (s *Server) loadCircleWorksPage(ctx context.Context, userID int64, partyID 
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
+	items, err := s.buildCircleCatalogWorks(ctx, catalogRows, userID, partyID)
+	if err != nil {
+		return nil, 0, err
+	}
 	works := []circleCatalogWork{}
 	seen := map[string]int{}
-	for _, row := range catalogRows {
-		item, include, err := s.buildCircleCatalogWork(ctx, row, userID, partyID)
-		if err != nil {
-			return nil, 0, err
-		}
-		if !include {
-			continue
-		}
+	for _, item := range items {
 		key := strings.ToUpper(strings.TrimSpace(item.PrimaryCode))
 		if index, ok := seen[key]; ok {
 			mergeCircleCatalogWork(&works[index], item)
@@ -358,36 +349,60 @@ func (s *Server) loadCircleWorksPage(ctx context.Context, userID int64, partyID 
 	return works, total, nil
 }
 
-func (s *Server) buildCircleCatalogWork(ctx context.Context, row circleCatalogWorkRow, userID, partyID int64) (circleCatalogWork, bool, error) {
-	item, metadata, err := s.readCircleCatalogWork(ctx, row)
+// buildCircleCatalogWorks turns the rows of a page into works, one for each
+// edition Demo may show. Everything the rows do not hold is read for all of
+// them together.
+func (s *Server) buildCircleCatalogWorks(ctx context.Context, rows []circleCatalogWorkRow, userID, partyID int64) ([]circleCatalogWork, error) {
+	codes := make([]string, 0, len(rows))
+	for _, row := range rows {
+		codes = append(codes, row.item.PrimaryCode)
+	}
+	canonical, err := s.libraryStore.LoadCanonicalWorks(ctx, codes)
 	if err != nil {
-		return circleCatalogWork{}, false, err
+		return nil, err
 	}
-	if s.cfg.IsDemo() {
-		if item.WorkID == nil {
-			return item, false, nil
-		}
-		eligible, err := s.demoWorkEligible(ctx, *item.WorkID)
-		if err != nil {
-			return item, false, err
-		}
-		if !eligible {
-			return item, false, nil
+	refs := make([]creatorWorkRef, len(rows))
+	for index := range rows {
+		rows[index].resolve(canonical[codes[index]])
+		refs[index].Code = rows[index].item.PrimaryCode
+		if rows[index].item.WorkID != nil {
+			refs[index].WorkID = *rows[index].item.WorkID
 		}
 	}
-	item.CoverURL = s.coverURL(item.PrimaryCode)
-	item.DLsiteURL = firstNonBlankTrimmed(s.dlsiteURL(item.PrimaryCode), item.DLsiteURL)
-	item.Circle, item.CircleExternalID = metadata.Circle, metadata.CircleExternalID
-	if err := s.populateCircleCatalogWorkRelations(ctx, &item, userID, partyID); err != nil {
-		return item, false, err
+	eligible, err := s.demoEligibleRefs(ctx, refs)
+	if err != nil {
+		return nil, err
 	}
-	if err := s.applyManualOverridesToCircleWork(ctx, &item); err != nil {
-		return item, false, err
+	shown, shownRefs, projected := []circleCatalogWorkRow{}, []creatorWorkRef{}, []int64{}
+	for index, row := range rows {
+		if eligible != nil && !eligible[refs[index].WorkID] {
+			continue
+		}
+		shown, shownRefs = append(shown, row), append(shownRefs, refs[index])
+		projected = append(projected, row.canonicalID)
 	}
-	if err := s.fillVoiceCreditRouteKeys(ctx, item.VoiceCredits); err != nil {
-		return item, false, err
+	cards, err := s.libraryStore.LoadWorkCards(ctx, projected)
+	if err != nil {
+		return nil, err
 	}
-	return item, true, nil
+	data, err := s.loadCreatorWorkData(ctx, userID, shownRefs)
+	if err != nil {
+		return nil, err
+	}
+	catalogs, err := s.libraryStore.LoadCircleCatalogSources(ctx, partyID, data.families)
+	if err != nil {
+		return nil, err
+	}
+	items, credits := make([]circleCatalogWork, len(shown)), make([][]voiceCredit, len(shown))
+	for index, row := range shown {
+		var canonicalCard *library.WorkCard
+		if card, ok := cards[row.canonicalID]; ok {
+			canonicalCard = &card
+		}
+		items[index] = s.newCircleCatalogWork(row, canonicalCard, data, catalogs[strings.ToUpper(row.item.PrimaryCode)])
+		credits[index] = items[index].VoiceCredits
+	}
+	return items, s.fillVoiceCreditRouteKeys(ctx, credits...)
 }
 
 // circleCatalogWorkRow is one scanned catalog row before any enrichment query.
@@ -396,8 +411,35 @@ type circleCatalogWorkRow struct {
 	workID          sql.NullInt64
 	dlsiteAvailable int
 	favorite        int
+	cardSummary     string
 	snapshot        string
 	seriesLink      string
+	// canonicalID is the work whose card the row takes over, 0 for a row that
+	// already is the canonical work.
+	canonicalID int64
+}
+
+// resolve points the row at the canonical work its code stands for.
+func (row *circleCatalogWorkRow) resolve(ref library.CanonicalWork) {
+	originalCode := row.item.PrimaryCode
+	row.item.WorkID = sqlutil.Int64(row.workID)
+	if !ref.Known {
+		return
+	}
+	otherEdition := !strings.EqualFold(originalCode, ref.Code)
+	if otherEdition {
+		row.canonicalID = ref.WorkID
+	}
+	if ref.Code == "" {
+		return
+	}
+	row.item.PrimaryCode = ref.Code
+	if otherEdition {
+		row.item.RemoteCode = originalCode
+	}
+	if ref.WorkID > 0 {
+		row.item.WorkID = &ref.WorkID
+	}
 }
 
 func scanCircleCatalogWorkRow(rows *sql.Rows) (circleCatalogWorkRow, error) {
@@ -409,7 +451,7 @@ func scanCircleCatalogWorkRow(rows *sql.Rows) (circleCatalogWorkRow, error) {
 	var permanentlyFree sql.NullBool
 	if err := rows.Scan(&item.PrimaryCode, &item.Title, &release, &item.DLsiteURL, &item.CatalogStatus, &row.dlsiteAvailable, &row.workID, &item.AgeRating,
 		&rating, &sales, &regularPrice, &currentPrice, &item.PriceCurrency, &permanentlyFree,
-		&row.snapshot, &item.ListeningMark, &row.favorite, &row.seriesLink); err != nil {
+		&row.cardSummary, &row.snapshot, &item.ListeningMark, &row.favorite, &row.seriesLink); err != nil {
 		return row, err
 	}
 	item.Rating = sqlutil.Float64(rating)
@@ -426,150 +468,73 @@ func scanCircleCatalogWorkRow(rows *sql.Rows) (circleCatalogWorkRow, error) {
 	return row, nil
 }
 
-func (s *Server) readCircleCatalogWork(ctx context.Context, row circleCatalogWorkRow) (circleCatalogWork, dlsiteSnapshotMetadata, error) {
+func (s *Server) newCircleCatalogWork(row circleCatalogWorkRow, canonical *library.WorkCard, data creatorWorkData, catalog []library.CatalogSource) circleCatalogWork {
 	item := row.item
-	originalCode := item.PrimaryCode
-	ref, err := s.canonicalWorkForCode(ctx, item.PrimaryCode)
-	if err != nil {
-		return item, dlsiteSnapshotMetadata{}, err
-	}
-	if ref.Known && ref.Code != "" {
-		item.PrimaryCode = ref.Code
-		if !strings.EqualFold(originalCode, ref.Code) {
-			item.RemoteCode = originalCode
-		}
-		if ref.WorkID > 0 {
-			item.WorkID = &ref.WorkID
-		}
-	}
 	item.Series, item.SeriesTitleID = parseSeriesLink(row.seriesLink)
-	metadata := parseDLsiteSnapshot(row.snapshot)
-	if ref.Known && ref.WorkID > 0 && !strings.EqualFold(originalCode, ref.Code) {
-		if err := s.projectCircleCatalogWorkToCanonical(ctx, &item, &metadata, ref.WorkID); err != nil {
-			return item, dlsiteSnapshotMetadata{}, err
-		}
+	metadata := dlsiteCardMetadata(row.cardSummary, row.snapshot)
+	if canonical != nil {
+		projectCircleCatalogWorkToCanonical(&item, &metadata, *canonical)
 	}
 	item.RatingCount, item.Tags, item.VoiceActors = metadata.RatingCount, metadata.Tags, metadata.VoiceActors
 	if item.Series == "" {
 		item.Series = metadata.Series
 	}
-	if item.WorkID == nil {
-		item.WorkID = sqlutil.Int64(row.workID)
-	}
-	if item.WorkID != nil {
-		if tags, projected, err := s.loadProjectedDLsiteTags(ctx, *item.WorkID); err != nil {
-			return item, dlsiteSnapshotMetadata{}, err
-		} else {
-			item.Tags = presentProjectedTags(item.Tags, tags, projected)
-		}
-	}
 	item.Favorite = row.favorite != 0
 	item.DLsiteAvailable = row.dlsiteAvailable != 0
-	return item, metadata, nil
-}
-
-func (s *Server) projectCircleCatalogWorkToCanonical(ctx context.Context, item *circleCatalogWork, metadata *dlsiteSnapshotMetadata, workID int64) error {
-	var title, ageRating, snapshot string
-	var release sql.NullString
-	var rating sql.NullFloat64
-	var sales, regularPrice, currentPrice sql.NullInt64
-	var currency sql.NullString
-	var permanentlyFree sql.NullBool
-	err := s.db.QueryRowContext(ctx, `
-		SELECT
-			work.title,
-			work.release_date,
-			work.age_rating,
-			work.rating_average,
-			work.sales_count,
-			work.regular_price,
-			work.current_price,
-			work.price_currency,
-			work.is_permanently_free,
-			COALESCE((
-				SELECT snapshot_json
-				FROM metadata_snapshot
-				INNER JOIN metadata_provider AS provider ON provider.id = metadata_snapshot.provider_id
-				WHERE metadata_snapshot.work_id = work.id AND provider.code = 'dlsite'
-				ORDER BY metadata_snapshot.fetched_at DESC, metadata_snapshot.id DESC
-				LIMIT 1
-			), '')
-		FROM work
-		WHERE work.id = ?
-	`, workID).Scan(&title, &release, &ageRating, &rating, &sales, &regularPrice, &currentPrice, &currency, &permanentlyFree, &snapshot)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if title != "" {
-		item.Title = title
-	}
-	if release.Valid {
-		item.ReleaseDate = &release.String
-		item.UpdatedAt = release.String
-	}
-	if ageRating != "" {
-		item.AgeRating = ageRating
-	}
-	item.Rating = sqlutil.Float64(rating)
-	item.Sales = sqlutil.Int64(sales)
-	item.RegularPrice = sqlutil.Int64(regularPrice)
-	item.Price = sqlutil.Int64(currentPrice)
-	if currency.Valid {
-		item.PriceCurrency = currency.String
-	}
-	if permanentlyFree.Valid {
-		item.PermanentlyFree = &permanentlyFree.Bool
-	}
-	if snapshot != "" {
-		canonicalMetadata := parseDLsiteSnapshot(snapshot)
-		if canonicalMetadata.Circle != "" {
-			metadata.Circle = canonicalMetadata.Circle
-			metadata.CircleExternalID = canonicalMetadata.CircleExternalID
-		}
-		if canonicalMetadata.RatingCount != nil {
-			metadata.RatingCount = canonicalMetadata.RatingCount
-		}
-		if len(canonicalMetadata.Tags) > 0 {
-			metadata.Tags = canonicalMetadata.Tags
-		}
-		if len(canonicalMetadata.VoiceActors) > 0 {
-			metadata.VoiceActors = canonicalMetadata.VoiceActors
-		}
-		if metadata.Series == "" {
-			metadata.Series = canonicalMetadata.Series
-		}
-	}
-	if metadata.CircleExternalID == "" {
-		_ = s.db.QueryRowContext(ctx, `
-			SELECT display_name, external_id
-			FROM work_primary_circle
-			WHERE work_id = ?
-		`, workID).Scan(&metadata.Circle, &metadata.CircleExternalID)
-	}
-	return nil
-}
-
-func (s *Server) populateCircleCatalogWorkRelations(ctx context.Context, item *circleCatalogWork, userID, partyID int64) error {
-	tags, err := s.workSourceTags(ctx, partyID, item.PrimaryCode)
-	if err != nil {
-		return err
-	}
-	item.SourceTags = tags
-	item.Local, item.Remote = circleCatalogSourceFlags(tags)
+	item.CoverURL = data.cover(item.PrimaryCode)
+	item.DLsiteURL = firstNonBlankTrimmed(s.dlsiteURL(item.PrimaryCode), item.DLsiteURL)
+	item.Circle, item.CircleExternalID = metadata.Circle, metadata.CircleExternalID
+	item.SourceTags = circleWorkSourceTags(data.source(item.PrimaryCode), catalog)
+	item.Local, item.Remote = circleCatalogSourceFlags(item.SourceTags)
 	if item.WorkID != nil {
-		item.VoiceCredits, err = s.voiceCreditsForWork(ctx, *item.WorkID)
-		if err != nil {
-			return err
-		}
-		item.Progress, err = s.workProgressSummary(ctx, userID, *item.WorkID)
-		if err != nil {
-			return err
-		}
+		tags := data.tags[*item.WorkID]
+		item.Tags = presentProjectedTags(item.Tags, tags.Names, tags.Projected)
+		item.VoiceCredits = data.credits[*item.WorkID]
+		item.Progress = data.progress[*item.WorkID]
+		applyManualOverridesToCircleWork(&item, data.overrides[*item.WorkID])
 	}
-	return nil
+	return item
+}
+
+func projectCircleCatalogWorkToCanonical(item *circleCatalogWork, metadata *dlsiteSnapshotMetadata, card library.WorkCard) {
+	if card.Title != "" {
+		item.Title = card.Title
+	}
+	if card.ReleaseDate != nil {
+		item.ReleaseDate = card.ReleaseDate
+		item.UpdatedAt = *card.ReleaseDate
+	}
+	if card.AgeRating != "" {
+		item.AgeRating = card.AgeRating
+	}
+	item.Rating, item.Sales = card.Rating, card.Sales
+	item.RegularPrice, item.Price = card.RegularPrice, card.CurrentPrice
+	if card.PriceCurrency != nil {
+		item.PriceCurrency = *card.PriceCurrency
+	}
+	if card.PermanentlyFree != nil {
+		item.PermanentlyFree = card.PermanentlyFree
+	}
+	canonical := dlsiteCardMetadata(card.CardSummary, card.Snapshot)
+	if canonical.Circle != "" {
+		metadata.Circle = canonical.Circle
+		metadata.CircleExternalID = canonical.CircleExternalID
+	}
+	if canonical.RatingCount != nil {
+		metadata.RatingCount = canonical.RatingCount
+	}
+	if len(canonical.Tags) > 0 {
+		metadata.Tags = canonical.Tags
+	}
+	if len(canonical.VoiceActors) > 0 {
+		metadata.VoiceActors = canonical.VoiceActors
+	}
+	if metadata.Series == "" {
+		metadata.Series = canonical.Series
+	}
+	if metadata.CircleExternalID == "" && card.Circle != nil {
+		metadata.Circle, metadata.CircleExternalID = card.Circle.DisplayName, card.Circle.ExternalID
+	}
 }
 
 func circleCatalogSourceFlags(tags []circleSourceStat) (bool, bool) {

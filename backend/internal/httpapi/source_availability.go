@@ -16,6 +16,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/runfailure"
 	"github.com/yexca/kikoto/backend/internal/workflow"
+	"github.com/yexca/kikoto/backend/internal/worksource"
 )
 
 type sourceAvailabilityResponse struct {
@@ -303,26 +304,53 @@ func (s *Server) readWorkSourceAvailability(ctx context.Context, code string) (s
 	if err != nil {
 		return sourceAvailabilityResponse{}, err
 	}
-	results := make([]sourceAvailabilitySummary, 0, len(sources))
-	for _, source := range sources {
-		result := sourceAvailabilitySummary{
-			SourceID: source.ID, SourceCode: source.Code, DisplayName: source.DisplayName, Status: "unknown", EditionCode: code,
-		}
-		if !isRemoteSourceType(source.SourceType) {
-			result.Status = "unavailable"
-			result.Error = "source is not a supported kikoeru source"
-		} else if !source.Enabled {
-			result.Status = "disabled"
-		}
-		if err := s.attachCachedSourcePresence(ctx, &result, source.ID, code); err != nil {
-			return sourceAvailabilityResponse{}, err
-		}
-		if err := s.attachSourceAvailabilityFlags(ctx, &result, source.ID, code); err != nil {
-			return sourceAvailabilityResponse{}, err
-		}
-		results = append(results, result)
+	recorded, err := s.recordedSourceAvailability(ctx, sources, []string{code})
+	if err != nil {
+		return sourceAvailabilityResponse{}, err
 	}
-	return sourceAvailabilityResponse{WorkCode: code, CheckedAt: checkedAt, Sources: results}, nil
+	return sourceAvailabilityResponse{WorkCode: code, CheckedAt: checkedAt, Sources: recorded[code]}, nil
+}
+
+// recordedSourceAvailability reports, for each of codes, what the database
+// records about it on each of sources. The codes are upper case. Reading takes
+// the same few statements for one code as for a whole edition family.
+func (s *Server) recordedSourceAvailability(ctx context.Context, sources []remoteSourceForUse, codes []string) (map[string][]sourceAvailabilitySummary, error) {
+	byCode := make(map[string][]sourceAvailabilitySummary, len(codes))
+	if len(sources) == 0 {
+		for _, code := range codes {
+			byCode[code] = []sourceAvailabilitySummary{}
+		}
+		return byCode, nil
+	}
+	presences, err := worksource.RecordedPresences(ctx, s.db, codes, sourcePresenceTypeRemoteSource)
+	if err != nil {
+		return nil, err
+	}
+	library, err := s.loadSourceAvailabilityLibrary(ctx, codes)
+	if err != nil {
+		return nil, err
+	}
+	for _, code := range codes {
+		results := make([]sourceAvailabilitySummary, 0, len(sources))
+		for _, source := range sources {
+			result := sourceAvailabilitySummary{
+				SourceID: source.ID, SourceCode: source.Code, DisplayName: source.DisplayName, Status: "unknown", EditionCode: code,
+			}
+			if !isRemoteSourceType(source.SourceType) {
+				result.Status = "unavailable"
+				result.Error = "source is not a supported kikoeru source"
+			} else if !source.Enabled {
+				result.Status = "disabled"
+			}
+			if presence, ok := presences[worksource.CodeSource{Code: code, SourceID: source.ID}]; ok {
+				applyRecordedSourcePresence(&result, presence)
+			}
+			library.flags(code, source.ID).apply(&result)
+			results = append(results, result)
+		}
+		byCode[code] = results
+	}
+	return byCode, nil
 }
 
 func (s *Server) latestSourceAvailabilityCheckedAt(ctx context.Context, code string) (string, error) {
@@ -343,23 +371,9 @@ func (s *Server) latestSourceAvailabilityCheckedAt(ctx context.Context, code str
 	return checkedAt.String, nil
 }
 
-func (s *Server) attachCachedSourcePresence(ctx context.Context, result *sourceAvailabilitySummary, sourceID int64, workCode string) error {
-	var availability, remoteID, remoteCode, rawJSON sql.NullString
-	err := s.db.QueryRowContext(ctx, `
-		SELECT presence.availability, presence.remote_id, presence.remote_code, presence.raw_json
-		FROM work_source_presence AS presence
-		INNER JOIN work ON work.id = presence.work_id
-		WHERE work.primary_code = ?
-			AND presence.file_source_id = ?
-			AND presence.presence_type = ?
-	`, workCode, sourceID, sourcePresenceTypeRemoteSource).Scan(&availability, &remoteID, &remoteCode, &rawJSON)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-	switch availability.String {
+// applyRecordedSourcePresence reports what a source last answered about a code.
+func applyRecordedSourcePresence(result *sourceAvailabilitySummary, presence worksource.Presence) {
+	switch presence.Availability {
 	case "available":
 		result.Status = "available"
 	case "missing":
@@ -373,27 +387,24 @@ func (s *Server) attachCachedSourcePresence(ctx context.Context, result *sourceA
 			result.Status = "unknown"
 		}
 	}
-	result.RemoteID = remoteID.String
-	if rawJSON.Valid {
-		var cached struct {
-			PrimaryCode string `json:"primary_code"`
-			Title       string `json:"title"`
-			CoverURL    string `json:"cover_url"`
-			Error       string `json:"error"`
-			ElapsedMS   int64  `json:"elapsed_ms"`
-		}
-		if json.Unmarshal([]byte(rawJSON.String), &cached) == nil {
-			result.PrimaryCode = cached.PrimaryCode
-			result.RemoteCode = cached.PrimaryCode
-			result.Title = cached.Title
-			result.CoverURL = cached.CoverURL
-			result.Error = cached.Error
-			result.ElapsedMS = cached.ElapsedMS
-		}
+	result.RemoteID = presence.RemoteID
+	var cached struct {
+		PrimaryCode string `json:"primary_code"`
+		Title       string `json:"title"`
+		CoverURL    string `json:"cover_url"`
+		Error       string `json:"error"`
+		ElapsedMS   int64  `json:"elapsed_ms"`
 	}
-	result.RemoteCode = firstNonBlankTrimmed(remoteCode.String, result.PrimaryCode)
+	if json.Unmarshal([]byte(presence.RawJSON), &cached) == nil {
+		result.PrimaryCode = cached.PrimaryCode
+		result.RemoteCode = cached.PrimaryCode
+		result.Title = cached.Title
+		result.CoverURL = cached.CoverURL
+		result.Error = cached.Error
+		result.ElapsedMS = cached.ElapsedMS
+	}
+	result.RemoteCode = firstNonBlankTrimmed(presence.RemoteCode, result.PrimaryCode)
 	result.PrimaryCode = result.RemoteCode
-	return nil
 }
 
 func (s *Server) attachSourceAvailabilityFlags(ctx context.Context, result *sourceAvailabilitySummary, sourceID int64, workCode string) error {
@@ -401,11 +412,7 @@ func (s *Server) attachSourceAvailabilityFlags(ctx context.Context, result *sour
 	if err != nil {
 		return err
 	}
-	result.WorkID = flags.WorkID
-	result.HasRemote = flags.HasRemote
-	result.HasTracked = flags.HasTracked
-	result.HasCache = flags.HasCache
-	result.HasLocal = flags.HasLocal
+	flags.apply(result)
 	return nil
 }
 
@@ -445,64 +452,102 @@ type sourceAvailabilityState struct {
 	HasLocal   bool
 }
 
+func (state sourceAvailabilityState) apply(result *sourceAvailabilitySummary) {
+	result.WorkID = state.WorkID
+	result.HasRemote = state.HasRemote
+	result.HasTracked = state.HasTracked
+	result.HasCache = state.HasCache
+	result.HasLocal = state.HasLocal
+}
+
 func (s *Server) sourceAvailabilityFlags(ctx context.Context, sourceID int64, workCode string) (sourceAvailabilityState, error) {
-	var flags sourceAvailabilityState
-	ref, err := s.canonicalWorkForCode(ctx, workCode)
+	library, err := s.loadSourceAvailabilityLibrary(ctx, []string{workCode})
 	if err != nil {
-		return flags, err
+		return sourceAvailabilityState{}, err
 	}
+	return library.flags(workCode, sourceID), nil
+}
+
+// sourceAvailabilityLibrary is what the library has of the edition families of
+// some codes.
+type sourceAvailabilityLibrary struct {
+	refs     map[string]canonicalWorkRef
+	families map[string][]int64 // by canonical code
+	holdings worksource.Holdings
+}
+
+func (s *Server) loadSourceAvailabilityLibrary(ctx context.Context, codes []string) (sourceAvailabilityLibrary, error) {
+	refs, err := s.canonicalWorksForCodes(ctx, codes)
+	if err != nil {
+		return sourceAvailabilityLibrary{}, err
+	}
+	library := sourceAvailabilityLibrary{refs: refs, families: map[string][]int64{}}
+	workIDs := []int64{}
+	for _, code := range codes {
+		ref := refs[code]
+		if !ref.Known || ref.WorkID <= 0 {
+			continue
+		}
+		if _, loaded := library.families[ref.Code]; loaded {
+			continue
+		}
+		family, err := s.familyWorkIDsForCode(ctx, ref.Code)
+		if err != nil {
+			return sourceAvailabilityLibrary{}, err
+		}
+		library.families[ref.Code] = family
+		workIDs = append(workIDs, family...)
+	}
+	library.holdings, err = worksource.LoadHoldings(ctx, s.db, workIDs)
+	return library, err
+}
+
+// flags reports what the library has of a code's family: files and presences
+// of the source, and local files of any source.
+func (library sourceAvailabilityLibrary) flags(code string, sourceID int64) sourceAvailabilityState {
+	var state sourceAvailabilityState
+	ref := library.refs[code]
 	if !ref.Known || ref.WorkID <= 0 {
-		return flags, nil
+		return state
 	}
-	flags.WorkID = &ref.WorkID
-	ids, err := s.familyWorkIDsForCode(ctx, ref.Code)
+	state.WorkID = &ref.WorkID
+	holdings := library.holdings
+	for _, workID := range library.families[ref.Code] {
+		state.HasRemote = state.HasRemote || holdings.HasFile(workID, sourceID, "remote_stream") || holdings.HasPresence(workID, sourceID, sourcePresenceTypeRemoteSource)
+		state.HasTracked = state.HasTracked || holdings.HasPresence(workID, sourceID, "tracked")
+		state.HasCache = state.HasCache || holdings.HasFile(workID, sourceID, "cache")
+		state.HasLocal = state.HasLocal || holdings.HasFile(workID, worksource.AnySource, "local") || holdings.HasPresence(workID, worksource.AnySource, "local")
+	}
+	return state
+}
+
+// canonicalWorksForCodes is canonicalWorkForCode for several codes. One
+// statement answers the editions of a logical work; any other code is resolved
+// on its own.
+func (s *Server) canonicalWorksForCodes(ctx context.Context, codes []string) (map[string]canonicalWorkRef, error) {
+	normalized := make([]string, 0, len(codes))
+	for _, code := range codes {
+		if value := normalizeWorkCode(code); value != "" {
+			normalized = append(normalized, value)
+		}
+	}
+	editions, err := worksource.CanonicalByEdition(ctx, s.db, normalized)
 	if err != nil {
-		return flags, err
+		return nil, err
 	}
-	for _, workID := range ids {
-		flags.HasRemote = flags.HasRemote || s.workHasLocationType(ctx, workID, sourceID, "remote_stream") || s.workHasSourcePresence(ctx, workID, sourceID, sourcePresenceTypeRemoteSource, "available")
-		flags.HasTracked = flags.HasTracked || s.workHasSourcePresence(ctx, workID, sourceID, "tracked", "available")
-		flags.HasCache = flags.HasCache || s.workHasLocationType(ctx, workID, sourceID, "cache")
-		flags.HasLocal = flags.HasLocal || s.workHasLocationType(ctx, workID, 0, "local") || s.workHasSourcePresence(ctx, workID, 0, "local", "available")
+	refs := make(map[string]canonicalWorkRef, len(codes))
+	for _, code := range codes {
+		if work, ok := editions[normalizeWorkCode(code)]; ok {
+			refs[code] = canonicalWorkRef{WorkID: work.WorkID, Code: normalizeWorkCode(work.Code), Known: true}
+			continue
+		}
+		ref, err := s.canonicalWorkForCode(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		refs[code] = ref
 	}
-	return flags, nil
-}
-
-func (s *Server) workHasLocationType(ctx context.Context, workID int64, sourceID int64, locationType string) bool {
-	query := `
-		SELECT 1
-		FROM media_file_location AS location
-		INNER JOIN media_item AS item ON item.id = location.media_item_id
-		WHERE item.work_id = ?
-			AND location.location_type = ?
-			AND location.availability = 'available'
-	`
-	args := []any{workID, locationType}
-	if sourceID > 0 {
-		query += " AND location.file_source_id = ?"
-		args = append(args, sourceID)
-	}
-	query += " LIMIT 1"
-	var found int
-	return s.db.QueryRowContext(ctx, query, args...).Scan(&found) == nil
-}
-
-func (s *Server) workHasSourcePresence(ctx context.Context, workID int64, sourceID int64, presenceType string, availability string) bool {
-	query := `
-		SELECT 1
-		FROM work_source_presence
-		WHERE work_id = ?
-			AND presence_type = ?
-			AND availability = ?
-	`
-	args := []any{workID, presenceType, availability}
-	if sourceID > 0 {
-		query += " AND file_source_id = ?"
-		args = append(args, sourceID)
-	}
-	query += " LIMIT 1"
-	var found int
-	return s.db.QueryRowContext(ctx, query, args...).Scan(&found) == nil
+	return refs, nil
 }
 
 func (s *Server) recordAvailabilityPresence(ctx context.Context, tx *sql.Tx, code string, results []sourceAvailabilitySummary) error {

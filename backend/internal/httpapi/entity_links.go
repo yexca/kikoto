@@ -334,26 +334,3 @@ func (s *Server) workCircleIdentity(ctx context.Context, code string) (int64, st
 	}
 	return partyID, makerID, err
 }
-
-func (s *Server) voiceCreditsForWork(ctx context.Context, workID int64) ([]voiceCredit, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT person.id, person.display_name
-		FROM work_credit AS credit
-		INNER JOIN person ON person.id = credit.person_id
-		WHERE credit.work_id = ? AND credit.role = 'voice_actor'
-		ORDER BY person.display_name ASC, person.id ASC
-	`, workID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	credits := []voiceCredit{}
-	for rows.Next() {
-		var credit voiceCredit
-		if err := rows.Scan(&credit.PersonID, &credit.DisplayName); err != nil {
-			return nil, err
-		}
-		credits = append(credits, credit)
-	}
-	return credits, rows.Err()
-}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
@@ -53,7 +54,7 @@ func TestCircleDetailCountsMetadataMissingWorksAcrossTheCatalog(t *testing.T) {
 	catalog(4, "2026-01-01", "catalog_only")
 	const wantMissing = 3
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	profile, err := server.loadCircleProfileForRefresh(ctx, 1, "RG00000001")
 	if err != nil {
 		t.Fatal(err)

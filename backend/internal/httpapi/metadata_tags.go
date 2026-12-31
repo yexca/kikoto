@@ -111,18 +111,27 @@ func (s *Server) listMetadataTags(w http.ResponseWriter, r *http.Request) {
 		writeError(w, closeErr)
 		return
 	}
-	for _, id := range ids {
-		tag, err := s.loadMetadataTagForRead(r.Context(), id)
+	tags, err := s.loadMetadataTagsForRead(r.Context(), ids)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var searchNames map[int64][]metadatatags.Name
+	if resolveMerged {
+		searchNames, err = metadatatags.SearchNamesMany(r.Context(), s.db, ids)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
+	}
+	for _, id := range ids {
+		tag, ok := tags[id]
+		if !ok {
+			writeError(w, sql.ErrNoRows)
+			return
+		}
 		if resolveMerged {
-			tag.Names, err = metadatatags.SearchNames(r.Context(), s.db, id)
-			if err != nil {
-				writeError(w, err)
-				return
-			}
+			tag.Names = searchNames[id]
 		}
 		result.Tags = append(result.Tags, tag)
 	}

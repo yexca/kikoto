@@ -183,12 +183,19 @@ func (s *Server) loadWorkMetadataPresentation(ctx context.Context, workID int64)
 
 // presentEditionTags names one edition's tags for the viewer.
 func (s *Server) presentEditionTags(ctx context.Context, workID int64, edition metasync.DLsiteMetadataVariant, tagLanguages []string) ([]string, error) {
-	var legacy []string
-	if err := json.Unmarshal([]byte(edition.TagsJSON), &legacy); err != nil {
+	legacy, err := editionTagNames(edition)
+	if err != nil {
 		return nil, err
 	}
 	tags, err := metadatatags.Presentation(ctx, s.db, workID, edition.WorkID, legacy, tagLanguages)
 	return cleanProjectedTags(tags), err
+}
+
+// editionTagNames are the names an edition's provider snapshot lists.
+func editionTagNames(edition metasync.DLsiteMetadataVariant) ([]string, error) {
+	var names []string
+	err := json.Unmarshal([]byte(edition.TagsJSON), &names)
+	return names, err
 }
 
 // hasLanguageDescription reports a manual description saved for one language,
@@ -234,41 +241,10 @@ func orderWorkMetadataVariants(variants []workMetadataVariant, priorities []stri
 	})
 }
 
-// loadProjectedDLsiteTags returns a work family's shared tags named for the
-// viewer. The canonical work row is normally kept in sync by the projection
-// writer, but catalog and voice pages can arrive through a non-canonical
-// edition and therefore read the fixed tag source edition directly as well.
+// loadProjectedDLsiteTags is loadProjectedWorkTags for one work.
 func (s *Server) loadProjectedDLsiteTags(ctx context.Context, workID int64) ([]string, bool, error) {
-	tagLanguages := s.viewerTagLanguages(ctx)
-	selected, ok, err := metasync.SelectDLsiteTagSourceVariant(ctx, s.db, workID)
-	if err != nil {
-		return nil, false, err
-	}
-	if ok {
-		tags, err := s.presentEditionTags(ctx, workID, selected, tagLanguages)
-		return tags, true, err
-	}
-	tags, err := metadatatags.Read(ctx, s.db, workID)
-	if err != nil {
-		return nil, false, err
-	}
-	if tagLanguages != nil {
-		if tags, err = metadatatags.Localize(ctx, s.db, tags, tagLanguages); err != nil {
-			return nil, false, err
-		}
-	}
-	names := []string{}
-	for _, tag := range tags {
-		names = append(names, tag.DisplayName)
-	}
-	projected, err := metadatatags.Projected(ctx, s.db, workID)
-	if err != nil {
-		return nil, false, err
-	}
-	if !projected && len(names) == 0 {
-		return nil, false, nil
-	}
-	return cleanProjectedTags(names), projected, nil
+	tags, err := s.loadProjectedWorkTags(ctx, []int64{workID})
+	return tags[workID].Names, tags[workID].Projected, err
 }
 
 func (s *Server) loadProjectedDLsiteTagsBatch(ctx context.Context, workIDs []int64, legacy map[int64][]string) (map[int64][]string, error) {

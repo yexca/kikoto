@@ -115,6 +115,9 @@ func (s *Server) demoCircleEligible(ctx context.Context, partyID int64) (bool, e
 	return eligible, err
 }
 
+// loadCircleSeries lists a circle's series with how many of each series' works
+// are local and remote. Local files are looked up per series work, so the read
+// does not grow with the rest of the library.
 func (s *Server) loadCircleSeries(ctx context.Context, partyID int64) ([]circleSeries, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
@@ -124,19 +127,19 @@ func (s *Server) loadCircleSeries(ctx context.Context, partyID int64) ([]circleS
 			series.url,
 			series.declared_works,
 			COUNT(series_work.primary_code),
-			COALESCE(SUM(CASE WHEN local_presence.primary_code IS NOT NULL THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN EXISTS (
+				SELECT 1
+				FROM work
+				INNER JOIN media_item AS item ON item.work_id = work.id
+				INNER JOIN media_file_location AS location ON location.media_item_id = item.id
+				WHERE UPPER(work.primary_code) = UPPER(series_work.primary_code)
+					AND location.location_type IN ('local', 'cache')
+					AND location.availability = 'available'
+			) THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN remote_presence.primary_code IS NOT NULL THEN 1 ELSE 0 END), 0),
 			GROUP_CONCAT(series_work.primary_code, ',')
 		FROM party_series AS series
 		LEFT JOIN party_series_work AS series_work ON series_work.series_id = series.id
-		LEFT JOIN (
-			SELECT DISTINCT UPPER(work.primary_code) AS primary_code
-			FROM work
-			INNER JOIN media_item AS item ON item.work_id = work.id
-			INNER JOIN media_file_location AS location ON location.media_item_id = item.id
-			WHERE location.location_type IN ('local', 'cache')
-				AND location.availability = 'available'
-		) AS local_presence ON local_presence.primary_code = UPPER(series_work.primary_code)
 		LEFT JOIN (
 			SELECT DISTINCT UPPER(code.primary_code) AS primary_code
 			FROM (

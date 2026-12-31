@@ -117,6 +117,30 @@ func (s *Server) coverURL(primaryCode string) string {
 	return s.providerCoverURL(code)
 }
 
+// loadCoverURLs is coverURL for many codes, keyed by the uppercase code.
+func (s *Server) loadCoverURLs(ctx context.Context, primaryCodes []string) (map[string]string, error) {
+	manual, err := s.libraryStore.LoadManualCoverPaths(ctx, primaryCodes)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]string, len(primaryCodes))
+	for _, code := range primaryCodes {
+		code = strings.ToUpper(strings.TrimSpace(code))
+		if _, done := result[code]; done {
+			continue
+		}
+		coverURL := ""
+		if assetPath, ok := manual[code]; ok {
+			coverURL = s.manualCoverAssetURL(assetPath)
+		}
+		if coverURL == "" {
+			coverURL = s.providerCoverURL(code)
+		}
+		result[code] = coverURL
+	}
+	return result, nil
+}
+
 // providerCoverURL is the metadata cover cached for a code, ignoring any
 // manual cover, so the editor can offer it as a choice beside local images.
 func (s *Server) providerCoverURL(primaryCode string) string {
@@ -198,6 +222,12 @@ func (s *Server) manualCoverURL(primaryCode string) string {
 	`, primaryCode).Scan(&assetPath); err != nil {
 		return ""
 	}
+	return s.manualCoverAssetURL(assetPath)
+}
+
+// manualCoverAssetURL is "" once the file is gone, so the work shows its
+// provider cover again.
+func (s *Server) manualCoverAssetURL(assetPath string) string {
 	file := filepath.Base(assetPath)
 	if file == "." || file == string(filepath.Separator) || strings.Contains(file, "..") {
 		return ""

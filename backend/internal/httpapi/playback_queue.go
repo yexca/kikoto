@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // maxPlaybackQueueResolveItems bounds one queue resolve request; the player
@@ -15,9 +19,9 @@ import (
 const maxPlaybackQueueResolveItems = 1000
 
 // maxPlaybackQueueResolveWorks bounds the distinct works one queue resolve
-// request names. Each work loads its files and details one after another, so
-// the bound keeps a request, which anonymous visitors may also send, from
-// costing more than a page of works; the player starts a new part at it.
+// request names. The files of every work are loaded together, so the bound
+// keeps a request, which anonymous visitors may also send, from costing more
+// than a page of works; the player starts a new part at it.
 const maxPlaybackQueueResolveWorks = 100
 
 const (
@@ -120,7 +124,6 @@ type workResumeQueue struct {
 // queuedWorkMedia is a work's media as the player queues it.
 type queuedWorkMedia struct {
 	workID int64
-	code   string
 	items  []mediaItemDetail
 	byID   map[int64]*mediaItemDetail
 	tree   workPlaybackTree
@@ -132,8 +135,8 @@ type localLyricsFile struct {
 	location fileLocationDetail
 }
 
-func newQueuedWorkMedia(workID int64, code string, items []mediaItemDetail) *queuedWorkMedia {
-	media := &queuedWorkMedia{workID: workID, code: code, items: items, byID: map[int64]*mediaItemDetail{}, local: map[int64]localLyricsFile{}}
+func newQueuedWorkMedia(workID int64, items []mediaItemDetail) *queuedWorkMedia {
+	media := &queuedWorkMedia{workID: workID, items: items, byID: map[int64]*mediaItemDetail{}, local: map[int64]localLyricsFile{}}
 	for index := range media.items {
 		item := &media.items[index]
 		media.byID[item.ID] = item
@@ -247,21 +250,6 @@ func mediaItemDisplayTitle(item mediaItemDetail, locationID int64) string {
 	return shown
 }
 
-func playbackQueueWorkFrom(work workDetail) playbackQueueWork {
-	voiceActors := work.VoiceActors
-	if voiceActors == nil {
-		voiceActors = []string{}
-	}
-	return playbackQueueWork{
-		ID:          work.ID,
-		PrimaryCode: work.PrimaryCode,
-		Title:       work.Title,
-		CoverURL:    work.CoverURL,
-		Circle:      work.Circle,
-		VoiceActors: voiceActors,
-	}
-}
-
 // playbackQueueResolveRequest is a read despite its POST transport: it names
 // the queued items in its body and stores nothing, so Demo and anonymous
 // visitors resolve their queues like any other read.
@@ -306,24 +294,27 @@ func (s *Server) resolvePlaybackQueue(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) resolvePlaybackQueueItems(ctx context.Context, userID int64, items []playbackQueueResolveItem, titlesOnly bool) (playbackQueueResolveResponse, error) {
 	response := playbackQueueResolveResponse{Items: make([]playbackQueueResolvedItem, 0, len(items)), Works: []playbackQueueWork{}}
-	media := map[int64]*queuedWorkMedia{}
+	workIDs := make([]int64, 0, len(items))
 	for _, requested := range items {
-		if requested.WorkID <= 0 {
-			continue
-		}
-		if _, loaded := media[requested.WorkID]; loaded {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return playbackQueueResolveResponse{}, err
-		}
-		workMedia, work, err := s.loadQueuedWorkMedia(ctx, userID, requested.WorkID, !titlesOnly)
+		workIDs = append(workIDs, requested.WorkID)
+	}
+	workIDs, err := s.queueableWorkIDs(ctx, sqlutil.UniquePositiveInt64s(workIDs))
+	if err != nil {
+		return playbackQueueResolveResponse{}, err
+	}
+	media, err := s.loadQueuedWorksMedia(ctx, userID, workIDs)
+	if err != nil {
+		return playbackQueueResolveResponse{}, err
+	}
+	if !titlesOnly {
+		works, err := s.loadPlaybackQueueWorks(ctx, workIDs)
 		if err != nil {
 			return playbackQueueResolveResponse{}, err
 		}
-		media[requested.WorkID] = workMedia
-		if work != nil {
-			response.Works = append(response.Works, *work)
+		for _, workID := range workIDs {
+			if work, ok := works[workID]; ok {
+				response.Works = append(response.Works, work)
+			}
 		}
 	}
 	for _, requested := range items {
@@ -348,52 +339,47 @@ func (s *Server) resolvePlaybackQueueItems(ctx context.Context, userID int64, it
 	return response, nil
 }
 
-// loadQueuedWorkMedia loads the media a work's queued tracks come from, the
-// same media its work page plays, and its work information when asked. It
-// returns nil media for a work that does not exist or that this viewer may
-// not open.
-func (s *Server) loadQueuedWorkMedia(ctx context.Context, userID int64, workID int64, withWork bool) (*queuedWorkMedia, *playbackQueueWork, error) {
-	eligible, err := s.demoWorkEligible(ctx, workID)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && !eligible {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if localOnlyRequest(ctx) {
-		local, err := s.workFamilyHasLocalFolder(ctx, workID)
-		if err != nil || !local {
-			return nil, nil, err
-		}
-	}
-	var code string
-	if err := s.db.QueryRowContext(ctx, "SELECT primary_code FROM work WHERE id = ?", workID).Scan(&code); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, nil
-		}
-		return nil, nil, err
-	}
-	mediaWorkID, err := s.resolveMediaWorkIDForRequest(ctx, workID)
-	if err != nil {
-		return nil, nil, err
-	}
-	items, err := s.loadWorkMediaItems(ctx, userID, mediaWorkID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if localOnlyRequest(ctx) {
-		localMediaLocations(items)
-	}
-	var work *playbackQueueWork
-	if withWork {
-		detail, err := s.loadWorkDetail(ctx, userID, workID, false)
+// queueableWorkIDs keeps, in order, the works this viewer may open. A work
+// that does not exist may stay in the list; it has no media to queue.
+func (s *Server) queueableWorkIDs(ctx context.Context, workIDs []int64) ([]int64, error) {
+	if s.cfg.IsDemo() {
+		eligible, err := s.libraryStore.LoadDemoEligibility(ctx, workIDs)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		presented := playbackQueueWorkFrom(detail)
-		work = &presented
+		workIDs = slices.DeleteFunc(workIDs, func(workID int64) bool { return !eligible[workID] })
 	}
-	return newQueuedWorkMedia(workID, code, items), work, nil
+	if localOnlyRequest(ctx) {
+		local, err := s.libraryStore.WorksWithLocalFolder(ctx, workIDs)
+		if err != nil {
+			return nil, err
+		}
+		workIDs = slices.DeleteFunc(workIDs, func(workID int64) bool { return !local[workID] })
+	}
+	return workIDs, nil
+}
+
+// loadQueuedWorksMedia loads the media the works' queued tracks come from, the
+// same media each work page plays. A work that does not exist has no entry.
+func (s *Server) loadQueuedWorksMedia(ctx context.Context, userID int64, workIDs []int64) (map[int64]*queuedWorkMedia, error) {
+	mediaWorkIDs, err := s.libraryStore.LoadMediaWorkIDs(ctx, workIDs)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.loadMediaItemsOfWorks(ctx, userID, slices.Collect(maps.Values(mediaWorkIDs)))
+	if err != nil {
+		return nil, err
+	}
+	if localOnlyRequest(ctx) {
+		for _, workItems := range items {
+			localMediaLocations(workItems)
+		}
+	}
+	media := make(map[int64]*queuedWorkMedia, len(mediaWorkIDs))
+	for workID, mediaWorkID := range mediaWorkIDs {
+		media[workID] = newQueuedWorkMedia(workID, items[mediaWorkID])
+	}
+	return media, nil
 }
 
 // getWorkResumeQueue answers the queue Resume plays for a work's saved
@@ -439,12 +425,13 @@ func (s *Server) buildWorkResumeQueue(ctx context.Context, userID int64, cursor 
 	} else if err != nil {
 		return nil, err
 	}
-	detail, err := s.loadWorkDetail(ctx, userID, mediaWorkID, false)
+	works, err := s.loadPlaybackQueueWorks(ctx, []int64{mediaWorkID})
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
 		return nil, err
+	}
+	work, exists := works[mediaWorkID]
+	if !exists {
+		return nil, nil
 	}
 	items, err := s.loadWorkMediaItems(ctx, userID, mediaWorkID)
 	if err != nil {
@@ -453,14 +440,14 @@ func (s *Server) buildWorkResumeQueue(ctx context.Context, userID int64, cursor 
 	if localOnlyRequest(ctx) {
 		localMediaLocations(items)
 	}
-	media := newQueuedWorkMedia(mediaWorkID, detail.PrimaryCode, items)
+	media := newQueuedWorkMedia(mediaWorkID, items)
 	files := media.tree.playableFiles()
 	resume := &workResumeQueue{
 		MediaWorkID:     mediaWorkID,
 		StartIndex:      -1,
 		PositionSeconds: cursor.PositionSeconds,
 		Tracks:          make([]playbackQueueTrack, 0, len(files)),
-		Work:            playbackQueueWorkFrom(detail),
+		Work:            work,
 	}
 	for index, file := range files {
 		location := playbackLocation{

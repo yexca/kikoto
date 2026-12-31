@@ -22,10 +22,12 @@ func (s *Server) loadVoiceSummaries(ctx context.Context, userID int64) ([]voiceS
 	return summaries, s.enrichVoiceSummaries(ctx, userID, summaries)
 }
 
-// loadVoiceSummaryRows reads every voice actor's counts, user state, and user
-// tags; enrichVoiceSummaries adds the catalog sync state and latest work.
+// loadVoiceSummaryRows reads every voice actor's work count, user state, and
+// user tags; enrichVoiceSummaries adds what is read for the voice actors left
+// after filtering: where their works are, the catalog sync state, and the
+// latest work.
 func (s *Server) loadVoiceSummaryRows(ctx context.Context, userID int64) ([]voiceSummary, error) {
-	rows, err := s.db.QueryContext(ctx, voiceSummaryQuery("", s.cfg.IsDemo())+" ORDER BY known_works DESC, person.display_name ASC", userID)
+	rows, err := s.db.QueryContext(ctx, voiceSummaryQuery(false, s.cfg.IsDemo())+" ORDER BY known_works DESC, person.display_name ASC", userID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +62,9 @@ func (s *Server) loadVoiceSummaryRows(ctx context.Context, userID int64) ([]voic
 }
 
 func (s *Server) enrichVoiceSummaries(ctx context.Context, userID int64, summaries []voiceSummary) error {
+	if err := s.fillVoiceAvailability(ctx, summaries); err != nil {
+		return err
+	}
 	if err := s.fillVoiceCatalogSyncStates(ctx, summaries); err != nil {
 		return err
 	}
@@ -79,24 +84,38 @@ func (s *Server) enrichVoiceSummaries(ctx context.Context, userID int64, summari
 }
 
 func (s *Server) loadVoiceSummary(ctx context.Context, userID int64, personID int64) (voiceSummary, error) {
-	row := s.db.QueryRowContext(ctx, voiceSummaryQuery("WHERE person.id = ?", s.cfg.IsDemo()), userID, personID)
+	row := s.db.QueryRowContext(ctx, voiceSummaryQuery(true, s.cfg.IsDemo()), userID, personID)
 	item, err := s.scanVoiceSummary(ctx, row, userID)
 	if err != nil {
 		return voiceSummary{}, err
 	}
-	syncedItems := []voiceSummary{item}
-	if err := s.fillVoiceCatalogSyncStates(ctx, syncedItems); err != nil {
+	items := []voiceSummary{item}
+	if err := s.enrichVoiceSummaries(ctx, userID, items); err != nil {
 		return voiceSummary{}, err
 	}
-	item = syncedItems[0]
-	latestByPerson, coverByPerson, err := s.loadVoiceLatestWorks(ctx, []int64{personID}, savedCreatorCoverChoice("user_person_state", "person_id", userID))
-	if err != nil {
-		return voiceSummary{}, err
-	}
-	item.LatestWork = latestByPerson[personID]
-	item.coverWork = coverByPerson[personID]
+	item = items[0]
 	s.presentVoiceCover(ctx, &item)
 	return item, nil
+}
+
+// fillVoiceAvailability counts where the works of the summaries are.
+func (s *Server) fillVoiceAvailability(ctx context.Context, summaries []voiceSummary) error {
+	personIDs := make([]int64, 0, len(summaries))
+	for _, summary := range summaries {
+		personIDs = append(personIDs, summary.PersonID)
+	}
+	counts, err := s.libraryStore.LoadVoiceAvailability(ctx, personIDs, s.cfg.IsDemo())
+	if err != nil {
+		return err
+	}
+	for index := range summaries {
+		item := &summaries[index]
+		found := counts[item.PersonID]
+		item.LocalWorks, item.RemoteWorks = found.Local, found.Remote
+		item.CachedWorks, item.PlayableWorks = found.Cached, found.Playable
+		item.SourceSummaries = voiceSourceSummaries(item.LocalWorks, item.RemoteWorks, item.CachedWorks)
+	}
+	return nil
 }
 
 // presentVoiceCover resolves the covers a summary shows.
@@ -219,9 +238,15 @@ func setVoiceCatalogSyncState(item *voiceSummary, projection voiceCatalogSyncPro
 	}
 }
 
-func voiceSummaryQuery(where string, demo bool) string {
+// voiceSummaryQuery reads every voice actor, or with onePerson only the one
+// bound as the second parameter. The viewer is the first.
+func voiceSummaryQuery(onePerson, demo bool) string {
 	creditDemoWhere := ""
 	catalogDemoWhere := ""
+	creditPersonWhere, catalogPersonWhere := "", ""
+	if onePerson {
+		creditPersonWhere, catalogPersonWhere = " AND credit.person_id = ?2", " AND catalog.person_id = ?2"
+	}
 	if demo {
 		creditDemoWhere = " AND " + contentpolicy.DemoEligibleWorkSQL("work")
 		catalogDemoWhere = `
@@ -244,7 +269,7 @@ func voiceSummaryQuery(where string, demo bool) string {
 			LEFT JOIN work_edition AS edition ON edition.work_id = work.id
 			LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
 			WHERE credit.role = 'voice_actor'
-				` + creditDemoWhere + `
+				` + creditPersonWhere + creditDemoWhere + `
 			GROUP BY credit.person_id, UPPER(COALESCE(logical.canonical_code, work.primary_code))
 		), catalog_roots AS (
 			SELECT
@@ -253,7 +278,7 @@ func voiceSummaryQuery(where string, demo bool) string {
 				MAX(catalog.updated_at) AS last_seen_at
 			FROM voice_catalog_item AS catalog
 			WHERE 1 = 1
-				` + catalogDemoWhere + `
+				` + catalogPersonWhere + catalogDemoWhere + `
 			GROUP BY catalog.person_id, UPPER(catalog.primary_code)
 		), voice_work_roots AS MATERIALIZED (
 			-- Materialized so the person join builds one index instead of
@@ -265,39 +290,6 @@ func voiceSummaryQuery(where string, demo bool) string {
 				SELECT person_id, logical_code, last_seen_at FROM catalog_roots
 			)
 			GROUP BY person_id, logical_code
-		), work_location_flags AS (
-			SELECT
-				UPPER(COALESCE(logical.canonical_code, work.primary_code)) AS logical_code,
-				MAX(CASE WHEN location.location_type = 'local' AND location.availability = 'available' THEN 1 ELSE 0 END) AS has_local,
-				MAX(CASE WHEN location.location_type IN ('remote_stream', 'remote_download') AND location.availability = 'available' THEN 1 ELSE 0 END) AS has_remote,
-				MAX(CASE WHEN location.location_type = 'cache' AND location.availability = 'available' THEN 1 ELSE 0 END) AS has_cache
-			FROM work
-			LEFT JOIN work_edition AS availability_edition ON availability_edition.work_id = work.id
-			LEFT JOIN logical_work AS logical ON logical.id = availability_edition.logical_work_id
-			LEFT JOIN media_item AS item ON item.work_id = work.id
-			LEFT JOIN media_file_location AS location ON location.media_item_id = item.id
-			GROUP BY UPPER(COALESCE(logical.canonical_code, work.primary_code))
-		), work_presence_flags AS (
-			SELECT
-				UPPER(COALESCE(logical.canonical_code, work.primary_code)) AS logical_code,
-				MAX(CASE WHEN presence.availability = 'available' AND source.enabled = 1 THEN 1 ELSE 0 END) AS has_remote
-			FROM work_source_presence AS presence
-			INNER JOIN work ON work.id = presence.work_id
-			INNER JOIN file_source AS source ON source.id = presence.file_source_id
-			LEFT JOIN work_edition AS edition ON edition.work_id = work.id
-			LEFT JOIN logical_work AS logical ON logical.id = edition.logical_work_id
-			WHERE presence.presence_type = 'source'
-			GROUP BY UPPER(COALESCE(logical.canonical_code, work.primary_code))
-		), catalog_location_flags AS (
-			SELECT
-				catalog.person_id,
-				UPPER(catalog.primary_code) AS logical_code,
-				MAX(CASE WHEN catalog_source.availability = 'available' AND source.enabled = 1 THEN 1 ELSE 0 END) AS has_remote
-			FROM voice_catalog_item AS catalog
-			LEFT JOIN voice_catalog_source AS catalog_source ON catalog_source.catalog_item_id = catalog.id
-			LEFT JOIN metadata_provider AS provider ON provider.id = catalog_source.provider_id
-			LEFT JOIN file_source AS source ON provider.code = 'kikoeru_source_' || source.code
-			GROUP BY catalog.person_id, UPPER(catalog.primary_code)
 		)
 		SELECT
 			person.id,
@@ -309,26 +301,13 @@ func voiceSummaryQuery(where string, demo bool) string {
 				WHERE alias.person_id = person.id
 			), '') AS aliases,
 			COUNT(DISTINCT roots.logical_code) AS known_works,
-			COUNT(DISTINCT CASE WHEN locations.has_local = 1 THEN roots.logical_code END) AS local_works,
-			COUNT(DISTINCT CASE WHEN locations.has_remote = 1 OR presence.has_remote = 1 OR catalog_flags.has_remote = 1 THEN roots.logical_code END) AS remote_works,
-			COUNT(DISTINCT CASE WHEN locations.has_cache = 1 THEN roots.logical_code END) AS cached_works,
-			COUNT(DISTINCT CASE
-				WHEN locations.has_local = 1 OR locations.has_remote = 1 OR locations.has_cache = 1
-					OR presence.has_remote = 1 OR catalog_flags.has_remote = 1
-				THEN roots.logical_code
-			END) AS playable_works,
 			MAX(roots.last_seen_at) AS last_seen_at,
 			state.rating,
 			COALESCE(state.note, '') AS note,
 			COALESCE(state.favorite, 0) AS favorite
 		FROM person
 		INNER JOIN voice_work_roots AS roots ON roots.person_id = person.id
-		LEFT JOIN work_location_flags AS locations ON locations.logical_code = roots.logical_code
-		LEFT JOIN work_presence_flags AS presence ON presence.logical_code = roots.logical_code
-		LEFT JOIN catalog_location_flags AS catalog_flags
-			ON catalog_flags.person_id = person.id AND catalog_flags.logical_code = roots.logical_code
-		LEFT JOIN user_person_state AS state ON state.person_id = person.id AND state.user_id = ?
-		` + where + `
+		LEFT JOIN user_person_state AS state ON state.person_id = person.id AND state.user_id = ?1
 		GROUP BY person.id, person.display_name, state.rating, state.note, state.favorite
 	`
 }
@@ -362,10 +341,6 @@ func scanVoiceSummaryRow(scanner voiceSummaryScanner) (voiceSummary, error) {
 		&item.DisplayName,
 		&aliasesRaw,
 		&item.KnownWorks,
-		&item.LocalWorks,
-		&item.RemoteWorks,
-		&item.CachedWorks,
-		&item.PlayableWorks,
 		&lastSeen,
 		&rating,
 		&item.Note,
@@ -380,7 +355,6 @@ func scanVoiceSummaryRow(scanner voiceSummaryScanner) (voiceSummary, error) {
 		item.Rating = &value
 	}
 	item.Favorite = favorite != 0
-	item.SourceSummaries = voiceSourceSummaries(item.LocalWorks, item.RemoteWorks, item.CachedWorks)
 	return item, nil
 }
 
@@ -694,20 +668,29 @@ func (s *Server) loadVoiceWorkRows(ctx context.Context, userID int64, personID i
 // into its newest row. groupOf names the work a row belongs to; nil groups by
 // the canonical code. The second result names each work's group.
 func (s *Server) buildVoiceKnownWorks(ctx context.Context, userID int64, workRows []voiceWorkRow, groupOf func(voiceWorkRow) string) ([]voiceKnownWork, []string, error) {
+	workRows, refs, err := s.voiceKnownWorkRefs(ctx, workRows)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := s.loadCreatorWorkData(ctx, userID, refs)
+	if err != nil {
+		return nil, nil, err
+	}
+	items, credits := make([]voiceKnownWork, len(workRows)), make([][]voiceCredit, len(workRows))
+	for index, row := range workRows {
+		items[index] = s.newVoiceKnownWork(row, refs[index], data)
+		credits[index] = items[index].VoiceCredits
+	}
+	if err := s.fillVoiceCreditRouteKeys(ctx, credits...); err != nil {
+		return nil, nil, err
+	}
 	works := []voiceKnownWork{}
 	groups := []string{}
 	seen := map[string]int{}
-	for _, row := range workRows {
-		item, include, err := s.buildVoiceKnownWork(ctx, userID, row)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !include {
-			continue
-		}
+	for index, item := range items {
 		key := strings.ToUpper(strings.TrimSpace(item.PrimaryCode))
 		if groupOf != nil {
-			key = groupOf(row)
+			key = groupOf(workRows[index])
 		}
 		if index, ok := seen[key]; ok {
 			mergeVoiceKnownWork(&works[index], item)
@@ -743,104 +726,73 @@ func (s *Server) buildVoiceKnownWorks(ctx context.Context, userID int64, workRow
 	return works, groups, nil
 }
 
-func (s *Server) buildVoiceKnownWork(ctx context.Context, userID int64, row voiceWorkRow) (voiceKnownWork, bool, error) {
-	displayCode, displayWorkID, remoteCode, err := s.voiceKnownWorkIdentity(ctx, row)
+// voiceKnownWorkRefs returns the rows Demo may show with the canonical work
+// each one's code stands for.
+func (s *Server) voiceKnownWorkRefs(ctx context.Context, rows []voiceWorkRow) ([]voiceWorkRow, []creatorWorkRef, error) {
+	codes := make([]string, 0, len(rows))
+	for _, row := range rows {
+		codes = append(codes, row.PrimaryCode)
+	}
+	canonical, err := s.libraryStore.LoadCanonicalWorks(ctx, codes)
 	if err != nil {
-		return voiceKnownWork{}, false, err
+		return nil, nil, err
 	}
-	if s.cfg.IsDemo() {
-		eligible, err := s.demoWorkEligible(ctx, displayWorkID)
-		if err != nil {
-			return voiceKnownWork{}, false, err
-		}
-		if !eligible {
-			return voiceKnownWork{}, false, nil
+	refs := make([]creatorWorkRef, len(rows))
+	for index, row := range rows {
+		refs[index] = creatorWorkRef{WorkID: row.ID, Code: row.PrimaryCode}
+		if ref := canonical[row.PrimaryCode]; ref.Known && ref.Code != "" {
+			refs[index].Code = ref.Code
+			if ref.WorkID > 0 {
+				refs[index].WorkID = ref.WorkID
+			}
 		}
 	}
+	eligible, err := s.demoEligibleRefs(ctx, refs)
+	if err != nil || eligible == nil {
+		return rows, refs, err
+	}
+	shown, shownRefs := []voiceWorkRow{}, []creatorWorkRef{}
+	for index, row := range rows {
+		if eligible[refs[index].WorkID] {
+			shown, shownRefs = append(shown, row), append(shownRefs, refs[index])
+		}
+	}
+	return shown, shownRefs, nil
+}
+
+func (s *Server) newVoiceKnownWork(row voiceWorkRow, ref creatorWorkRef, data creatorWorkData) voiceKnownWork {
 	metadata := dlsiteCardMetadata(row.CardSummary, row.Snapshot)
-	if tags, projected, err := s.loadProjectedDLsiteTags(ctx, displayWorkID); err != nil {
-		return voiceKnownWork{}, false, err
-	} else {
-		metadata.Tags = presentProjectedTags(metadata.Tags, tags, projected)
-	}
-	sourceTags, remoteObservations, err := s.workSourceStateByCode(ctx, displayCode)
-	if err != nil {
-		return voiceKnownWork{}, false, err
-	}
-	progress, err := s.workProgressSummary(ctx, userID, displayWorkID)
-	if err != nil {
-		return voiceKnownWork{}, false, err
-	}
-	item, err := s.newVoiceKnownWork(ctx, row, displayCode, displayWorkID, remoteCode, metadata, sourceTags, remoteObservations, progress)
-	if err != nil {
-		return voiceKnownWork{}, false, err
-	}
-	return item, true, nil
-}
-
-func (s *Server) voiceKnownWorkIdentity(ctx context.Context, row voiceWorkRow) (string, int64, string, error) {
-	ref, err := s.canonicalWorkForCode(ctx, row.PrimaryCode)
-	if err != nil {
-		return "", 0, "", err
-	}
-	displayCode, displayWorkID, remoteCode := row.PrimaryCode, row.ID, ""
-	if ref.Known && ref.Code != "" {
-		displayCode = ref.Code
-		if !strings.EqualFold(row.PrimaryCode, ref.Code) {
-			remoteCode = row.PrimaryCode
-		}
-		if ref.WorkID > 0 {
-			displayWorkID = ref.WorkID
-		}
-	}
-	return displayCode, displayWorkID, remoteCode, nil
-}
-
-func (s *Server) newVoiceKnownWork(
-	ctx context.Context,
-	row voiceWorkRow,
-	displayCode string,
-	displayWorkID int64,
-	remoteCode string,
-	metadata dlsiteSnapshotMetadata,
-	sourceTags []circleSourceStat,
-	remoteObservations []voiceRemoteObservation,
-	progress workProgressSummary,
-) (voiceKnownWork, error) {
+	tags := data.tags[ref.WorkID]
+	metadata.Tags = presentProjectedTags(metadata.Tags, tags.Names, tags.Projected)
 	if row.CircleLink.Valid {
 		if name, externalID := parsePartyLink(row.CircleLink.String); name != "" {
 			metadata.Circle, metadata.CircleExternalID = name, externalID
 		}
+	}
+	remoteCode := ""
+	if !strings.EqualFold(row.PrimaryCode, ref.Code) {
+		remoteCode = row.PrimaryCode
 	}
 	releaseDate := sqlutil.String(row.ReleaseDate)
 	updatedAt := ""
 	if releaseDate != nil {
 		updatedAt = *releaseDate
 	}
+	sourceTags, remoteObservations := voiceWorkSourceState(data.source(ref.Code))
 	item := voiceKnownWork{
-		WorkID: displayWorkID, PrimaryCode: displayCode, RemoteCode: remoteCode, Title: row.Title,
-		ReleaseDate: releaseDate, UpdatedAt: updatedAt, CoverURL: s.coverURL(displayCode), DLsiteURL: s.dlsiteURL(displayCode),
+		WorkID: ref.WorkID, PrimaryCode: ref.Code, RemoteCode: remoteCode, Title: row.Title,
+		ReleaseDate: releaseDate, UpdatedAt: updatedAt, CoverURL: data.cover(ref.Code), DLsiteURL: s.dlsiteURL(ref.Code),
 		Circle: metadata.Circle, CircleExternalID: metadata.CircleExternalID, AgeRating: row.AgeRating, Rating: row.Rating,
 		RatingCount: metadata.RatingCount, Sales: row.Sales, RegularPrice: row.RegularPrice, Price: row.Price,
 		PriceCurrency: row.PriceCurrency, PermanentlyFree: row.PermanentlyFree, Tags: metadata.Tags,
-		VoiceActors: metadata.VoiceActors, Series: metadata.Series, SeriesTitleID: row.SeriesTitleID,
+		VoiceActors: metadata.VoiceActors, VoiceCredits: data.credits[ref.WorkID], Series: metadata.Series, SeriesTitleID: row.SeriesTitleID,
 		ListeningMark: row.ListeningStatus, Favorite: row.Favorite,
 		Local: row.HasLocal || sourceStatsContain(sourceTags, "local"), Remote: row.HasRemote || sourceStatsContain(sourceTags, "remote"),
 		Cache: row.HasCache || sourceStatsContain(sourceTags, "cache"), SourceTags: sourceTags,
-		RemoteObservations: remoteObservations, Progress: progress,
+		RemoteObservations: remoteObservations, Progress: data.progress[ref.WorkID],
 	}
-	voiceCredits, err := s.voiceCreditsForWork(ctx, displayWorkID)
-	if err != nil {
-		return voiceKnownWork{}, err
-	}
-	item.VoiceCredits = voiceCredits
-	if err := s.applyManualOverridesToVoiceWork(ctx, &item); err != nil {
-		return voiceKnownWork{}, err
-	}
-	if err := s.fillVoiceCreditRouteKeys(ctx, item.VoiceCredits); err != nil {
-		return voiceKnownWork{}, err
-	}
-	return item, nil
+	applyManualOverridesToVoiceWork(&item, data.overrides[ref.WorkID])
+	return item
 }
 
 func mergeVoiceKnownWork(target *voiceKnownWork, item voiceKnownWork) {

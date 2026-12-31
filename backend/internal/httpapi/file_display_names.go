@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
 // Display names change only what the directory shows for local files and
@@ -388,23 +389,31 @@ func (s *Server) localDisplayNameEntries(ctx context.Context, mediaWorkID int64)
 // localWorkRoots are the folders a work's local files lie in, as the scan
 // records them.
 func (s *Server) localWorkRoots(ctx context.Context, workID int64) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT source_url FROM work_source_presence WHERE work_id = ? AND presence_type = 'local'
+	roots, err := s.localRootsOfWorks(ctx, []int64{workID})
+	return roots[workID], err
+}
+
+func (s *Server) localRootsOfWorks(ctx context.Context, workIDs []int64) (map[int64][]string, error) {
+	query, args := sqlutil.Int64InQuery(`
+		WITH requested AS (SELECT id FROM work WHERE id IN (%s))
+		SELECT work_id, source_url FROM work_source_presence WHERE work_id IN (SELECT id FROM requested) AND presence_type = 'local'
 		UNION
-		SELECT root_path FROM work_folder_location WHERE work_id = ?
-	`, workID, workID)
+		SELECT work_id, root_path FROM work_folder_location WHERE work_id IN (SELECT id FROM requested)
+	`, workIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	roots := []string{}
+	roots := map[int64][]string{}
 	for rows.Next() {
+		var workID int64
 		var root string
-		if err := rows.Scan(&root); err != nil {
+		if err := rows.Scan(&workID, &root); err != nil {
 			return nil, err
 		}
 		if root = normalizeFolderRootPath(root); root != "" {
-			roots = append(roots, root)
+			roots[workID] = append(roots[workID], root)
 		}
 	}
 	return roots, rows.Err()
@@ -421,13 +430,16 @@ func localWorkRelativePath(locationPath string, roots []string) string {
 	return strings.TrimPrefix(normalized, root+"/")
 }
 
-func (s *Server) mediaItemDisplayNames(ctx context.Context, mediaWorkID int64) (map[int64]map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
+// mediaItemDisplayNames reads the display names of the works' files by media
+// item id and language.
+func (s *Server) mediaItemDisplayNames(ctx context.Context, mediaWorkIDs ...int64) (map[int64]map[string]string, error) {
+	query, args := sqlutil.Int64InQuery(`
 		SELECT name.media_item_id, name.language, name.name
 		FROM media_item_display_name AS name
 		INNER JOIN media_item AS item ON item.id = name.media_item_id
-		WHERE item.work_id = ?
-	`, mediaWorkID)
+		WHERE item.work_id IN (%s)
+	`, mediaWorkIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -447,24 +459,39 @@ func (s *Server) mediaItemDisplayNames(ctx context.Context, mediaWorkID int64) (
 	return names, rows.Err()
 }
 
-func (s *Server) workFolderDisplayNames(ctx context.Context, mediaWorkID int64) (map[string]map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT path, language, name FROM work_folder_display_name WHERE work_id = ?", mediaWorkID)
+// folderDisplayNames are a work's folder display names by folder path and
+// language.
+type folderDisplayNames map[string]map[string]string
+
+func (s *Server) workFolderDisplayNames(ctx context.Context, mediaWorkID int64) (folderDisplayNames, error) {
+	names, err := s.folderDisplayNamesOfWorks(ctx, []int64{mediaWorkID})
+	return names[mediaWorkID], err
+}
+
+func (s *Server) folderDisplayNamesOfWorks(ctx context.Context, mediaWorkIDs []int64) (map[int64]folderDisplayNames, error) {
+	query, args := sqlutil.Int64InQuery("SELECT work_id, path, language, name FROM work_folder_display_name WHERE work_id IN (%s)", mediaWorkIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	names := map[string]map[string]string{}
+	works := map[int64]folderDisplayNames{}
 	for rows.Next() {
+		var workID int64
 		var folder, language, name string
-		if err := rows.Scan(&folder, &language, &name); err != nil {
+		if err := rows.Scan(&workID, &folder, &language, &name); err != nil {
 			return nil, err
 		}
+		if works[workID] == nil {
+			works[workID] = folderDisplayNames{}
+		}
+		names := works[workID]
 		if names[folder] == nil {
 			names[folder] = map[string]string{}
 		}
 		names[folder][language] = name
 	}
-	return names, rows.Err()
+	return works, rows.Err()
 }
 
 // displayNameLanguages are the languages of a viewer's priority that come
@@ -493,26 +520,34 @@ func preferredDisplayName(names map[string]string, languages []string) (string, 
 // attachLocalDisplayPaths gives each local location whose file or folders have
 // a name in the viewer's languages a display path: its path with those names
 // in place of the real ones, segment for segment.
-func (s *Server) attachLocalDisplayPaths(ctx context.Context, mediaWorkID int64, mediaItems []mediaItemDetail) error {
+func (s *Server) attachLocalDisplayPaths(ctx context.Context, works []workMediaItems) error {
 	languages := displayNameLanguages(s.viewerMetadataLanguages(ctx))
 	if len(languages) == 0 {
 		return nil
 	}
-	fileNames, err := s.mediaItemDisplayNames(ctx, mediaWorkID)
+	workIDs := mediaWorkIDs(works)
+	fileNames, err := s.mediaItemDisplayNames(ctx, workIDs...)
 	if err != nil {
 		return err
 	}
-	folderNames, err := s.workFolderDisplayNames(ctx, mediaWorkID)
+	folderNames, err := s.folderDisplayNamesOfWorks(ctx, workIDs)
 	if err != nil {
 		return err
 	}
 	if len(fileNames) == 0 && len(folderNames) == 0 {
 		return nil
 	}
-	roots, err := s.localWorkRoots(ctx, mediaWorkID)
+	roots, err := s.localRootsOfWorks(ctx, workIDs)
 	if err != nil {
 		return err
 	}
+	for _, work := range works {
+		nameLocalDisplayPaths(work.items, roots[work.workID], fileNames, folderNames[work.workID], languages)
+	}
+	return nil
+}
+
+func nameLocalDisplayPaths(mediaItems []mediaItemDetail, roots []string, fileNames map[int64]map[string]string, folderNames folderDisplayNames, languages []string) {
 	for itemIndex := range mediaItems {
 		item := &mediaItems[itemIndex]
 		fileName, hasFileName := preferredDisplayName(fileNames[item.ID], languages)
@@ -545,7 +580,6 @@ func (s *Server) attachLocalDisplayPaths(ctx context.Context, mediaWorkID int64,
 			}
 		}
 	}
-	return nil
 }
 
 // pruneWorkFolderDisplayNames removes the names of folders that no local media

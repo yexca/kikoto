@@ -242,8 +242,8 @@ func TestWorkResumeQueueFollowsTheDirectoryOrderAndTheCursorLocation(t *testing.
 }
 
 // One resolve request names at most maxPlaybackQueueResolveWorks works, so a
-// request, which anonymous visitors may also send, never loads more works
-// than that one after another.
+// request, which anonymous visitors may also send, never loads the files of
+// more works than that.
 func TestResolvePlaybackQueueRefusesTooManyWorks(t *testing.T) {
 	t.Parallel()
 	server := NewServer(openMigratedTestDB(t), config.Config{DataRoot: t.TempDir()})

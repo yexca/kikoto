@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/yexca/kikoto/backend/internal/library"
 )
 
 func TestLoadVoiceSummariesSerializesMissingUserTagsAsArray(t *testing.T) {
@@ -23,7 +25,7 @@ func TestLoadVoiceSummariesSerializesMissingUserTagsAsArray(t *testing.T) {
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	summaries, err := server.loadVoiceSummaries(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +59,7 @@ func TestLoadVoiceSummariesCountsPlayableWorksAsAvailabilityUnion(t *testing.T) 
 		}
 	}
 
-	summaries, err := (&Server{db: db}).loadVoiceSummaries(context.Background(), 0)
+	summaries, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadVoiceSummaries(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func TestLoadVoiceKnownWorksProjectsAvailableSourcePresenceWithoutMediaLocation(
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	works, err := server.loadVoiceKnownWorks(context.Background(), 0, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +137,7 @@ func TestLoadVoiceKnownWorksProjectsExactRemoteCodeForEveryPersistedSource(t *te
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	works, err := server.loadVoiceKnownWorks(context.Background(), 0, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +170,7 @@ func TestLoadVoiceKnownWorksKeepsNoObservationDistinctFromNotFound(t *testing.T)
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	works, err := server.loadVoiceKnownWorks(context.Background(), 0, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +208,7 @@ func TestLoadVoiceKnownWorksPrefersConcreteAvailableLocationOverStaleNegativePre
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	works, err := server.loadVoiceKnownWorks(context.Background(), 0, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +259,7 @@ func TestLoadVoiceAliasCandidatesAttachesAliasesAfterReleasingCursor(t *testing.
 	// cursor into a deadline failure instead of a hang.
 	ctx, cancel := context.WithTimeout(context.Background(), testHangTimeout)
 	defer cancel()
-	candidates, err := (&Server{db: db}).loadVoiceAliasCandidates(ctx, 1, "")
+	candidates, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadVoiceAliasCandidates(ctx, 1, "")
 	if err != nil {
 		t.Fatalf("load alias candidates: %v", err)
 	}
@@ -298,7 +300,7 @@ func TestVoiceSnapshotSyncKeepsMergedPersonMerged(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	ctx := context.Background()
 	if err := server.projectChangedVoiceCredits(ctx); err != nil {
 		t.Fatal(err)
@@ -354,7 +356,7 @@ func TestVoiceMergeMovesProviderIdentityAndUndoRestoresIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	ctx := context.Background()
 	merged, err := server.mergeVoicePeople(ctx, 1, 2)
 	if err != nil {

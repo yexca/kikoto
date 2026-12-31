@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -39,7 +40,7 @@ func TestVoiceRouteKeyUsesCanonicalDLsiteIDOrLocalFallback(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	ctx := context.Background()
 
 	keys, err := server.voiceRouteKeys(ctx, []int64{1, 2, 3, 4, 1})
@@ -63,10 +64,11 @@ func TestVoiceRouteKeyUsesCanonicalDLsiteIDOrLocalFallback(t *testing.T) {
 		}
 	}
 
-	credits, err := server.voiceCreditsForWork(ctx, 10)
+	workCredits, err := server.loadWorkVoiceCredits(ctx, []int64{10})
 	if err != nil {
 		t.Fatal(err)
 	}
+	credits := workCredits[10]
 	if err := server.fillVoiceCreditRouteKeys(ctx, credits); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +83,7 @@ func TestResolveVoiceRouteKey(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	ctx := context.Background()
 
 	for _, test := range []struct {
@@ -122,7 +124,7 @@ func TestVoiceRouteKeyFollowsIdentityChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	ctx := context.Background()
 	resolve := func(key string) voiceRoute {
 		t.Helper()
@@ -185,7 +187,7 @@ func TestGetVoiceRouteReportsUnknownKeyAsNotFound(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
 	seedVoiceRouteKeyFixture(t, db)
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	get := func(key string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, "/api/voice-routes/"+key, nil)
 		request.SetPathValue("routeKey", key)

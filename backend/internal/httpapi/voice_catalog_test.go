@@ -15,6 +15,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
+	"github.com/yexca/kikoto/backend/internal/library"
 )
 
 func TestVoiceCatalogDiscoversEveryPageAndConfirmedAliasWithoutCreatingWorks(t *testing.T) {
@@ -756,7 +757,7 @@ func TestVoiceCatalogContributesToSummaryAndLatestWorkWithoutCredit(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	summaries, err := (&Server{db: db}).loadVoiceSummaries(context.Background(), 0)
+	summaries, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadVoiceSummaries(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -770,7 +771,7 @@ func TestVoiceCatalogContributesToSummaryAndLatestWorkWithoutCredit(t *testing.T
 	if item.LatestWork == nil || item.LatestWork.PrimaryCode != "RJ00000006" || item.LatestWork.CoverURL != "https://example.invalid/cover.jpg" {
 		t.Fatalf("latest work = %+v, want persisted catalog projection and cover", item.LatestWork)
 	}
-	demoSummaries, err := (&Server{db: db, cfg: config.Config{Mode: config.ModeDemo}}).loadVoiceSummaries(context.Background(), 0)
+	demoSummaries, err := (&Server{db: db, libraryStore: library.NewStore(db), cfg: config.Config{Mode: config.ModeDemo}}).loadVoiceSummaries(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

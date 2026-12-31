@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yexca/kikoto/backend/internal/library"
 	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
@@ -66,7 +67,7 @@ func TestCircleWorksPageFollowsTheRequestedOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	for _, test := range []struct {
 		name      string
 		sort      string

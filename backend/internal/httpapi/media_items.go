@@ -12,39 +12,71 @@ import (
 )
 
 func (s *Server) resolveMediaWorkIDForRequest(ctx context.Context, workID int64) (int64, error) {
-	var primaryCode string
-	if err := s.db.QueryRowContext(ctx, "SELECT primary_code FROM work WHERE id = ?", workID).Scan(&primaryCode); err != nil {
-		return 0, err
-	}
-	translations, err := s.loadLogicalWorkTranslations(ctx, primaryCode)
+	mediaWorkIDs, err := s.libraryStore.LoadMediaWorkIDs(ctx, []int64{workID})
 	if err != nil {
 		return 0, err
 	}
-	return s.resolveMediaWorkID(ctx, workID, translations)
+	mediaWorkID, exists := mediaWorkIDs[workID]
+	if !exists {
+		return 0, sql.ErrNoRows
+	}
+	return mediaWorkID, nil
+}
+
+// workMediaItems are the media items of one work, in media order.
+type workMediaItems struct {
+	workID int64
+	items  []mediaItemDetail
+}
+
+func mediaWorkIDs(works []workMediaItems) []int64 {
+	ids := make([]int64, 0, len(works))
+	for _, work := range works {
+		ids = append(ids, work.workID)
+	}
+	return ids
 }
 
 func (s *Server) loadWorkMediaItems(ctx context.Context, userID int64, mediaWorkID int64) ([]mediaItemDetail, error) {
-	mediaItems, itemIndexes, err := s.loadMediaItemRows(ctx, userID, mediaWorkID)
+	items, err := s.loadMediaItemsOfWorks(ctx, userID, []int64{mediaWorkID})
+	if err != nil {
+		return nil, err
+	}
+	return items[mediaWorkID], nil
+}
+
+// loadMediaItemsOfWorks loads the media items of several works with the same
+// number of queries as one. Every requested work has an entry, empty when it
+// has no media.
+func (s *Server) loadMediaItemsOfWorks(ctx context.Context, userID int64, workIDs []int64) (map[int64][]mediaItemDetail, error) {
+	result := make(map[int64][]mediaItemDetail, len(workIDs))
+	for _, workID := range workIDs {
+		result[workID] = []mediaItemDetail{}
+	}
+	works, mediaItems, itemIndexes, err := s.loadMediaItemRows(ctx, userID, workIDs)
 	if err != nil {
 		return nil, err
 	}
 	if len(mediaItems) == 0 {
-		return mediaItems, nil
+		return result, nil
 	}
-	if err := s.loadMediaLocationRows(ctx, mediaWorkID, mediaItems, itemIndexes); err != nil {
+	if err := s.loadMediaLocationRows(ctx, mediaWorkIDs(works), mediaItems, itemIndexes); err != nil {
 		return nil, err
 	}
 	inferMediaItemKinds(mediaItems)
 	s.presentRemoteMediaLocations(ctx, mediaItems)
-	if err := s.attachLocalDisplayPaths(ctx, mediaWorkID, mediaItems); err != nil {
+	if err := s.attachLocalDisplayPaths(ctx, works); err != nil {
 		return nil, err
 	}
-	if err := s.attachLocalLocationFolders(ctx, mediaWorkID, mediaItems); err != nil {
+	if err := s.attachLocalLocationFolders(ctx, works); err != nil {
 		return nil, err
 	}
-	attachMediaLyricsChoices(mediaItems)
 	attachPlaybackLocations(mediaItems)
-	return mediaItems, nil
+	for _, work := range works {
+		attachMediaLyricsChoices(work.items)
+		result[work.workID] = work.items
+	}
+	return result, nil
 }
 
 // presentRemoteMediaLocations replaces the stored upstream URLs of remote
@@ -75,10 +107,13 @@ func (s *Server) presentRemoteMediaLocations(ctx context.Context, mediaItems []m
 	}
 }
 
-func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, mediaWorkID int64) ([]mediaItemDetail, map[int64]int, error) {
-	mediaItems := []mediaItemDetail{}
-	rows, err := s.db.QueryContext(ctx, `
+// loadMediaItemRows loads the items of several works into one slice, work by
+// work. The returned works that have media share that slice, and the indexes
+// find an item in it by id.
+func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, workIDs []int64) ([]workMediaItems, []mediaItemDetail, map[int64]int, error) {
+	query, args := sqlutil.UniquePositiveInt64InQuery(`
 		SELECT
+			media_item.work_id,
 			media_item.id,
 			media_item.parent_id,
 			media_item.kind,
@@ -108,20 +143,26 @@ func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, mediaWorkI
 		FROM media_item
 		LEFT JOIN user_work_playback_cursor AS playback_cursor ON playback_cursor.media_item_id = media_item.id
 			AND playback_cursor.user_id = ?
-		WHERE media_item.work_id = ?
+		WHERE media_item.work_id IN (%s)
 		ORDER BY
+			media_item.work_id ASC,
 			COALESCE(media_item.disc_no, 0) ASC,
 			COALESCE(media_item.track_no, 0) ASC,
 			media_item.title ASC,
 			media_item.id ASC
-	`, userID, userID, userID, mediaWorkID)
+	`, workIDs)
+	rows, err := s.db.QueryContext(ctx, query, append([]any{userID, userID, userID}, args...)...)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
+	mediaItems := []mediaItemDetail{}
 	itemIndexes := map[int64]int{}
+	works := []workMediaItems{}
+	counts := []int{}
 	for rows.Next() {
+		var workID int64
 		var item mediaItemDetail
 		var parentID sql.NullInt64
 		var discNo sql.NullInt64
@@ -135,6 +176,7 @@ func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, mediaWorkI
 		var progressLastPlayedAt sql.NullString
 		var preferredLyricsMediaItemID sql.NullInt64
 		if err := rows.Scan(
+			&workID,
 			&item.ID,
 			&parentID,
 			&item.Kind,
@@ -152,8 +194,7 @@ func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, mediaWorkI
 			&preferredLyricsMediaItemID,
 			&item.LyricsOffsetMs,
 		); err != nil {
-			_ = rows.Close()
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		item.ParentID = sqlutil.Int64(parentID)
 		item.DiscNo = sqlutil.Int64(discNo)
@@ -166,31 +207,40 @@ func (s *Server) loadMediaItemRows(ctx context.Context, userID int64, mediaWorkI
 		item.Locations = []fileLocationDetail{}
 		itemIndexes[item.ID] = len(mediaItems)
 		mediaItems = append(mediaItems, item)
+		if len(works) == 0 || works[len(works)-1].workID != workID {
+			works, counts = append(works, workMediaItems{workID: workID}), append(counts, 0)
+		}
+		counts[len(counts)-1]++
 	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, nil, err
+	if err := sqlutil.CloseRows(rows); err != nil {
+		return nil, nil, nil, err
 	}
-	if err := rows.Close(); err != nil {
-		return nil, nil, err
+	if len(works) == 0 {
+		return works, mediaItems, itemIndexes, nil
 	}
-	if err := s.attachLyricsAssignments(ctx, mediaWorkID, mediaItems, itemIndexes); err != nil {
-		return nil, nil, err
+	start := 0
+	for index, count := range counts {
+		works[index].items = mediaItems[start : start+count : start+count]
+		start += count
 	}
-	if err := s.attachLyricsAISources(ctx, mediaWorkID, mediaItems, itemIndexes); err != nil {
-		return nil, nil, err
+	if err := s.attachLyricsAssignments(ctx, mediaWorkIDs(works), mediaItems, itemIndexes); err != nil {
+		return nil, nil, nil, err
 	}
-	return mediaItems, itemIndexes, nil
+	if err := s.attachLyricsAISources(ctx, mediaWorkIDs(works), mediaItems, itemIndexes); err != nil {
+		return nil, nil, nil, err
+	}
+	return works, mediaItems, itemIndexes, nil
 }
 
 // attachLyricsAISources names the models behind each AI-made lyrics file.
-func (s *Server) attachLyricsAISources(ctx context.Context, mediaWorkID int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Server) attachLyricsAISources(ctx context.Context, workIDs []int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
+	query, args := sqlutil.Int64InQuery(`
 		SELECT source.lyrics_media_item_id, source.asr_model, source.llm_model
 		FROM media_lyrics_ai_source AS source
 		INNER JOIN media_item AS item ON item.id = source.lyrics_media_item_id
-		WHERE item.work_id = ?
-	`, mediaWorkID)
+		WHERE item.work_id IN (%s)
+	`, workIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -208,12 +258,12 @@ func (s *Server) attachLyricsAISources(ctx context.Context, mediaWorkID int64, m
 	return rows.Err()
 }
 
-func (s *Server) loadMediaLocationRows(ctx context.Context, mediaWorkID int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
+func (s *Server) loadMediaLocationRows(ctx context.Context, workIDs []int64, mediaItems []mediaItemDetail, itemIndexes map[int64]int) error {
 	availability, err := s.loadLibraryAvailability(ctx)
 	if err != nil {
 		return err
 	}
-	locationRows, err := s.db.QueryContext(ctx, `
+	query, args := sqlutil.Int64InQuery(`
 		SELECT
 			location.id,
 			location.media_item_id,
@@ -235,12 +285,15 @@ func (s *Server) loadMediaLocationRows(ctx context.Context, mediaWorkID int64, m
 				THEN location.loudness_peak_dbfs END,
 			CASE WHEN location.loudness_version = location.file_version AND location.file_version <> ''
 				THEN location.loudness_peak_kind END
-		FROM media_file_location AS location
+		-- CROSS JOIN keeps the works' items as the outer loop; with many works
+		-- the planner would otherwise read every location of the library.
+		FROM media_item AS item
+		CROSS JOIN media_file_location AS location ON location.media_item_id = item.id
 		INNER JOIN file_source AS source ON source.id = location.file_source_id
-		INNER JOIN media_item AS item ON item.id = location.media_item_id
-		WHERE item.work_id = ?
+		WHERE item.work_id IN (%s)
 		ORDER BY source.priority ASC, location.id ASC
-	`, mediaWorkID)
+	`, workIDs)
+	locationRows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

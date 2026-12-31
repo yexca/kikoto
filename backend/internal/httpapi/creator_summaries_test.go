@@ -3,11 +3,14 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/library"
+	"github.com/yexca/kikoto/backend/internal/testfixture"
 )
 
 func TestListCirclesPagesSummariesWithLatestKnownWork(t *testing.T) {
@@ -28,7 +31,7 @@ func TestListCirclesPagesSummariesWithLatestKnownWork(t *testing.T) {
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	request := httptest.NewRequest(http.MethodGet, "/api/circles?page=1&pageSize=1", nil)
 	response := httptest.NewRecorder()
 	server.listCircles(response, request)
@@ -73,7 +76,7 @@ func TestListCirclesLoadsMoreCirclesThanOneStatementCanBind(t *testing.T) {
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	request := httptest.NewRequest(http.MethodGet, "/api/circles?pageSize=1", nil)
 	request = request.WithContext(context.WithValue(request.Context(), currentUserKey, currentUser{ID: 1}))
 	response := httptest.NewRecorder()
@@ -132,15 +135,21 @@ func TestCircleDetailReadDoesNotQueueARefreshWorkflow(t *testing.T) {
 	}
 }
 
-func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
-	t.Parallel()
-	db := openMigratedTestDB(t)
-	server := &Server{db: db}
-
-	tags, err := server.workSourceTags(context.Background(), 0, "RJ00000000")
+func circleSourceTagsOf(t *testing.T, server *Server, code string) []circleSourceStat {
+	t.Helper()
+	data, err := server.loadCreatorWorkData(context.Background(), 0, []creatorWorkRef{{Code: code}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return circleWorkSourceTags(data.source(code), nil)
+}
+
+func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
+
+	tags := circleSourceTagsOf(t, server, "RJ00000000")
 	if tags == nil {
 		t.Fatal("source tags = nil, want an empty slice")
 	}
@@ -151,7 +160,7 @@ func TestCircleWorkSourceTagsUsesAnEmptyArrayWhenNoSourceExists(t *testing.T) {
 
 func TestCircleWorkSourceTagsKeepNotFoundAnswersWithoutMarkingRemote(t *testing.T) {
 	db := openMigratedTestDB(t)
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	for _, statement := range []string{
 		`INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES
 			(1, 'example_remote', 'Example Remote', 'kikoeru_compatible', 1),
@@ -167,10 +176,7 @@ func TestCircleWorkSourceTagsKeepNotFoundAnswersWithoutMarkingRemote(t *testing.
 		}
 	}
 
-	missing, err := server.workSourceTags(context.Background(), 0, "RJ00000030")
-	if err != nil {
-		t.Fatal(err)
-	}
+	missing := circleSourceTagsOf(t, server, "RJ00000030")
 	statuses := map[int64]string{}
 	for _, tag := range missing {
 		if tag.SourceID != nil {
@@ -184,10 +190,7 @@ func TestCircleWorkSourceTagsKeepNotFoundAnswersWithoutMarkingRemote(t *testing.
 		t.Fatal("a work no source has is marked remote")
 	}
 
-	found, err := server.workSourceTags(context.Background(), 0, "RJ00000031")
-	if err != nil {
-		t.Fatal(err)
-	}
+	found := circleSourceTagsOf(t, server, "RJ00000031")
 	if _, remote := circleCatalogSourceFlags(found); !remote {
 		t.Fatalf("source tags = %+v, want the available source to mark the work remote", found)
 	}
@@ -207,7 +210,7 @@ func TestLoadVoiceSummariesIncludesLatestKnownWork(t *testing.T) {
 		}
 	}
 
-	summaries, err := (&Server{db: db}).loadVoiceSummaries(context.Background(), 0)
+	summaries, err := (&Server{db: db, libraryStore: library.NewStore(db)}).loadVoiceSummaries(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +244,7 @@ func TestLoadCircleAvailableWorksCountsCanonicalUnionOnce(t *testing.T) {
 		}
 	}
 
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	available, err := server.loadCircleAvailableWorks(context.Background(), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +299,7 @@ func TestFavoriteCreatorFiltersStillSummarizeTheSelectedCreators(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := &Server{db: db}
+	server := &Server{db: db, libraryStore: library.NewStore(db)}
 	get := func(path string, handler func(http.ResponseWriter, *http.Request), out any) {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -341,12 +344,108 @@ func TestFavoriteCreatorFiltersStillSummarizeTheSelectedCreators(t *testing.T) {
 	}
 }
 
+// The circle list reads counts and latest works only for the circles a step
+// needs, and reads media locations differently for a page than for the whole
+// library. Every filter must still page over the right circles, total all of
+// them, and return each one complete.
+func TestCircleFiltersReturnCompleteCirclesAndTotals(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO file_source (id, code, display_name, source_type) VALUES (1, 'example_local', 'Example Local', 'local_folder'), (2, 'example_remote_a', 'Example Remote A', 'kikoeru_compatible')")
+	// Each circle has one work, and the kinds repeat every four circles: a
+	// local work, a cached one, one a remote source lists, and a missing one.
+	const circles = circlePageMaxSize + 8
+	for id := 1; id <= circles; id++ {
+		code, title := testfixture.WorkCodeAt(id), fmt.Sprintf("Example Work %03d", id)
+		exec("INSERT INTO party (id, display_name) VALUES (?, ?)", id, fmt.Sprintf("Example Circle %03d", id))
+		exec("INSERT INTO party_external_id (party_id, provider_id, id_type, external_id) SELECT ?, id, 'maker_id', ? FROM metadata_provider WHERE code = 'dlsite'", id, fmt.Sprintf("RG%08d", id))
+		exec("INSERT INTO work (id, primary_code, title, release_date) VALUES (?, ?, ?, '2025-02-03')", id, code, title)
+		exec("INSERT INTO work_party (work_id, party_id, role, source) VALUES (?, ?, 'circle', 'dlsite_snapshot')", id, id)
+		exec("INSERT INTO party_catalog_item (party_id, provider_id, primary_code, title, release_date) SELECT ?, id, ?, ?, '2025-02-03' FROM metadata_provider WHERE code = 'dlsite'", id, code, title)
+		switch id % 4 {
+		case 1, 2:
+			locationType := map[int]string{1: "local", 2: "cache"}[id%4]
+			for track := range 2 {
+				mediaID := id*10 + track
+				exec("INSERT INTO media_item (id, work_id, kind, title) VALUES (?, ?, 'audio', 'Example Track')", mediaID, id)
+				exec("INSERT INTO media_file_location (media_item_id, file_source_id, location_type, path, availability) VALUES (?, 1, ?, ?, 'available')", mediaID, locationType, fmt.Sprintf("Library/%s/track-%d.mp3", code, track))
+			}
+		case 3:
+			exec("INSERT INTO work_source_presence (work_id, file_source_id, presence_type, availability) VALUES (?, 2, 'source', 'available')", id)
+		}
+	}
+	// Only circle 5 was ever pulled, too long ago to be fresh.
+	exec("INSERT INTO party_catalog_refresh_state (party_id, provider_code, last_success_at) VALUES (5, 'dlsite', '2020-01-01 00:00:00')")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	server := &Server{db: db}
+	for _, test := range []struct {
+		query     string
+		total     int
+		available int
+		first     int
+	}{
+		{"", 108, 81, 1},
+		{"filter=available", 81, 81, 1},
+		{"filter=local", 27, 27, 1},
+		{"filter=remote", 54, 54, 2},
+		{"filter=missing", 27, 0, 4},
+		{"filter=attention", 1, 1, 5},
+		{"q=Example%20Circle%20107", 1, 1, 107},
+		{"q=Example%20Work%20106", 1, 1, 106},
+		{"q=Example%20Work%2010&filter=local", 2, 2, 101},
+	} {
+		response := httptest.NewRecorder()
+		server.listCircles(response, httptest.NewRequest(http.MethodGet, "/api/circles?pageSize=3&"+test.query, nil))
+		var page circleSummaryPage
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Total != test.total || page.CatalogWorks != test.total || page.AvailableWorks != test.available {
+			t.Errorf("%q totals = %d circles, %d catalog, %d available; want %d, %d, %d", test.query, page.Total, page.CatalogWorks, page.AvailableWorks, test.total, test.total, test.available)
+		}
+		if len(page.Circles) != min(3, test.total) || page.Circles[0].ID != int64(test.first) {
+			t.Fatalf("%q circles = %+v, want a page starting at circle %d", test.query, page.Circles, test.first)
+		}
+		for _, circle := range page.Circles {
+			local, remote, missing := 0, 0, 0
+			switch circle.ID % 4 {
+			case 1:
+				local = 1
+			case 2, 3:
+				remote = 1
+			default:
+				missing = 1
+			}
+			if circle.LocalWorks != local || circle.RemoteWorks != remote || circle.MissingWorks != missing || circle.PlayableWorks != 1-missing || len(circle.SourceSummaries) != local+remote {
+				t.Errorf("%q circle %d = %+v, want local %d, remote %d, missing %d", test.query, circle.ID, circle, local, remote, missing)
+			}
+			if circle.LatestWork == nil || circle.LatestWork.PrimaryCode != testfixture.WorkCodeAt(int(circle.ID)) {
+				t.Errorf("%q circle %d latest work = %+v, want its own work", test.query, circle.ID, circle.LatestWork)
+			}
+		}
+	}
+}
+
 // The voice list reads every voice actor in one statement. Its union of credited
 // and catalog works must be built once, not re-run for each person.
 func TestVoiceSummaryQueryBuildsWorkRootsOnce(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)
-	rows, err := db.Query("EXPLAIN QUERY PLAN "+voiceSummaryQuery("", false), 0)
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+voiceSummaryQuery(false, false), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

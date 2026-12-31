@@ -46,6 +46,10 @@ The backend stack, the internal package map, and the layering rule between HTTP 
   `config_json` and allowed host patterns, and the API URL fallback a client
   uses. A stored setting that does not decode is reported on the record, never
   replaced with defaults; see [File Availability](../data-model/file-availability.md).
+- `backend/internal/worksource`: what the database records about several
+  works on file sources, read in one statement each: the canonical work behind
+  an edition code, a source's recorded answer about a code, and the works'
+  available files and presences.
 - `backend/internal/remotemetadata`: remote source metadata ordering,
   bounded snapshot decoding, and reconciliation for the opt-in fallback.
 - `backend/internal/metadatatags`: shared metadata tag concepts, projection,

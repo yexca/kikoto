@@ -1,23 +1,22 @@
 package httpapi
 
 import (
-	"context"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"slices"
 	"strings"
+
+	"github.com/yexca/kikoto/backend/internal/library"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
-func (s *Server) workSourceStateByCode(ctx context.Context, code string) ([]circleSourceStat, []voiceRemoteObservation, error) {
-	tags, err := s.availableVoiceSourceTags(ctx, code)
-	if err != nil {
-		return nil, nil, err
-	}
-	observedTags, remoteObservations, err := s.observedVoiceSourceTags(ctx, code)
-	if err != nil {
-		return nil, nil, err
-	}
+// voiceWorkSourceState lists the sources a voice actor page shows for one
+// work, in source priority order, and every answer a remote source gave.
+func voiceWorkSourceState(sources library.FamilySources) ([]circleSourceStat, []voiceRemoteObservation) {
+	tags := availableVoiceSourceTags(sources.Media)
+	observedTags, remoteObservations := observedVoiceSourceTags(sources.Presence)
 	tagIndexes := make(map[string]int, len(tags)+len(observedTags))
 	for index, tag := range tags {
 		tagIndexes[circleSourceStatKey(tag)] = index
@@ -28,105 +27,57 @@ func (s *Server) workSourceStateByCode(ctx context.Context, code string) ([]circ
 	if sourceStatsContain(tags, "remote") {
 		tags = append([]circleSourceStat{{Key: "remote", DisplayName: "Remote", Status: "available", Count: 1}}, tags...)
 	}
-	return tags, remoteObservations, nil
+	return tags, remoteObservations
 }
 
-func (s *Server) availableVoiceSourceTags(ctx context.Context, code string) ([]circleSourceStat, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT source.id, source.display_name, location.location_type, COUNT(*)
-		FROM media_file_location AS location
-		INNER JOIN media_item AS item ON item.id = location.media_item_id
-		INNER JOIN file_source AS source ON source.id = location.file_source_id
-		WHERE item.work_id IN (
-				SELECT work.id
-				FROM work
-				WHERE UPPER(work.primary_code) = UPPER(?)
-				UNION
-				SELECT sibling.work_id
-				FROM work AS current_work
-				INNER JOIN work_edition AS current_edition ON current_edition.work_id = current_work.id
-				INNER JOIN work_edition AS sibling ON sibling.logical_work_id = current_edition.logical_work_id
-				WHERE UPPER(current_work.primary_code) = UPPER(?)
-			)
-			AND location.availability = 'available'
-		GROUP BY source.id, source.display_name, location.location_type
-		ORDER BY source.priority ASC, source.display_name ASC
-	`, code, code)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
+func compareSourcePriority(left, right library.WorkSource) int {
+	return cmp.Or(cmp.Compare(left.Priority, right.Priority), strings.Compare(left.DisplayName, right.DisplayName))
+}
+
+func availableVoiceSourceTags(media []library.SourceMedia) []circleSourceStat {
+	media = slices.Clone(media)
+	slices.SortStableFunc(media, func(left, right library.SourceMedia) int {
+		return compareSourcePriority(left.WorkSource, right.WorkSource)
+	})
 	tags := []circleSourceStat{}
 	tagIndexes := map[string]int{}
-	for rows.Next() {
-		var sourceID int64
-		var name, locationType string
-		var count int
-		if err := rows.Scan(&sourceID, &name, &locationType, &count); err != nil {
-			return nil, err
-		}
-		switch locationType {
+	for _, item := range media {
+		sourceID := item.ID
+		switch item.LocationType {
 		case "local":
-			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: "local", DisplayName: "Local", Status: "available", Count: count})
+			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: "local", DisplayName: "Local", Status: "available", Count: item.Count})
 		case "cache":
-			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: "cache", SourceID: &sourceID, DisplayName: "Cache", Status: "available", Count: count})
+			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: "cache", SourceID: &sourceID, DisplayName: "Cache", Status: "available", Count: item.Count})
 		case "remote_stream", "remote_download":
-			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: fmt.Sprintf("source:%d", sourceID), SourceID: &sourceID, DisplayName: name, Status: "available", Count: count})
+			mergeAvailableVoiceSourceTag(&tags, tagIndexes, circleSourceStat{Key: fmt.Sprintf("source:%d", sourceID), SourceID: &sourceID, DisplayName: item.DisplayName, Status: "available", Count: item.Count})
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	return tags, nil
+	return tags
 }
 
 // Source presence is a work-level availability observation. It can make the
 // remote source available without implying that concrete media rows exist.
-func (s *Server) observedVoiceSourceTags(ctx context.Context, code string) ([]circleSourceStat, []voiceRemoteObservation, error) {
-	presenceRows, err := s.db.QueryContext(ctx, `
-		SELECT source.id, source.code, source.display_name, presence.remote_code, presence.availability, COUNT(*)
-		FROM work_source_presence AS presence
-		INNER JOIN file_source AS source ON source.id = presence.file_source_id
-		WHERE presence.work_id IN (
-				SELECT work.id
-				FROM work
-				WHERE UPPER(work.primary_code) = UPPER(?)
-				UNION
-				SELECT sibling.work_id
-				FROM work AS current_work
-				INNER JOIN work_edition AS current_edition ON current_edition.work_id = current_work.id
-				INNER JOIN work_edition AS sibling ON sibling.logical_work_id = current_edition.logical_work_id
-				WHERE UPPER(current_work.primary_code) = UPPER(?)
-			)
-			AND presence.presence_type = ?
-		GROUP BY source.id, source.code, source.display_name, source.priority, presence.remote_code, presence.availability
-		ORDER BY source.priority ASC, source.display_name ASC, presence.availability ASC, presence.remote_code ASC
-	`, code, code, sourcePresenceTypeRemoteSource)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = presenceRows.Close() }()
+func observedVoiceSourceTags(presence []library.SourcePresence) ([]circleSourceStat, []voiceRemoteObservation) {
+	presence = slices.Clone(presence)
+	slices.SortStableFunc(presence, func(left, right library.SourcePresence) int {
+		return cmp.Or(
+			compareSourcePriority(left.WorkSource, right.WorkSource),
+			strings.Compare(left.Availability, right.Availability), strings.Compare(left.RemoteCode, right.RemoteCode),
+		)
+	})
 	observedStats := map[int64]circleSourceStat{}
 	observedSourceOrder := []int64{}
 	remoteObservations := []voiceRemoteObservation{}
-	for presenceRows.Next() {
-		var sourceID int64
-		var sourceCode, name, remoteCode, availability string
-		var count int
-		if err := presenceRows.Scan(&sourceID, &sourceCode, &name, &remoteCode, &availability, &count); err != nil {
-			return nil, nil, err
-		}
-		status := voiceSourceAvailabilityStatus(availability)
+	for _, observed := range presence {
+		sourceID, count := observed.ID, observed.Count
+		status := voiceSourceAvailabilityStatus(observed.Availability)
 		if status != "available" {
 			count = 0
 		}
 		item := circleSourceStat{
 			Key:         fmt.Sprintf("source:%d", sourceID),
 			SourceID:    &sourceID,
-			DisplayName: name,
+			DisplayName: observed.DisplayName,
 			Status:      status,
 			Count:       count,
 		}
@@ -140,25 +91,21 @@ func (s *Server) observedVoiceSourceTags(ctx context.Context, code string) ([]ci
 			existing.Count += item.Count
 			observedStats[sourceID] = existing
 		}
-		remoteCode = strings.TrimSpace(remoteCode)
-		if remoteCode != "" {
+		if remoteCode := strings.TrimSpace(observed.RemoteCode); remoteCode != "" {
 			remoteObservations = mergeVoiceRemoteObservations(remoteObservations, []voiceRemoteObservation{{
 				SourceID:   sourceID,
-				SourceCode: sourceCode,
-				SourceName: name,
+				SourceCode: observed.Code,
+				SourceName: observed.DisplayName,
 				RemoteCode: remoteCode,
 				Status:     status,
 			}})
 		}
 	}
-	if err := presenceRows.Err(); err != nil {
-		return nil, nil, err
-	}
 	observedTags := make([]circleSourceStat, 0, len(observedSourceOrder))
 	for _, sourceID := range observedSourceOrder {
 		observedTags = append(observedTags, observedStats[sourceID])
 	}
-	return observedTags, remoteObservations, nil
+	return observedTags, remoteObservations
 }
 
 func mergeAvailableVoiceSourceTag(tags *[]circleSourceStat, indexes map[string]int, item circleSourceStat) {
