@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/panicguard"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -39,7 +40,9 @@ type Card struct {
 	Circle      string
 	ReleaseDate string
 	AgeRating   string
-	Tags        []string
+	// Tags are named for a viewer by TagNames. A stored card keeps each tag's
+	// name as DLsite gave it and its genre id.
+	Tags        []metadatatags.SourceTag
 	VoiceActors []string
 	Rating      *float64
 	RatingCount *int64
@@ -62,7 +65,7 @@ func Lookup(ctx context.Context, db *sqlutil.DB, codes []string) (map[string]Car
 	for start := 0; start < len(normalized); start += lookupBatch {
 		chunk := normalized[start:min(start+lookupBatch, len(normalized))]
 		query, args := sqlutil.StringInQuery(`
-			SELECT primary_code, status, title, circle, release_date, age_rating, tags_json, voice_actors_json,
+			SELECT primary_code, status, title, circle, release_date, age_rating, tags_json, COALESCE(genre_ids_json, ''), voice_actors_json,
 				rating, rating_count, sales, price, cover_cached
 			FROM code_card WHERE primary_code IN (%s)`, chunk)
 		rows, err := db.QueryContext(ctx, query, args...)
@@ -71,15 +74,15 @@ func Lookup(ctx context.Context, db *sqlutil.DB, codes []string) (map[string]Car
 		}
 		for rows.Next() {
 			var card Card
-			var tagsJSON, voicesJSON string
+			var tagsJSON, genresJSON, voicesJSON string
 			var rating sql.NullFloat64
 			var ratingCount, sales, price sql.NullInt64
 			if err := rows.Scan(&card.Code, &card.Status, &card.Title, &card.Circle, &card.ReleaseDate, &card.AgeRating,
-				&tagsJSON, &voicesJSON, &rating, &ratingCount, &sales, &price, &card.CoverCached); err != nil {
+				&tagsJSON, &genresJSON, &voicesJSON, &rating, &ratingCount, &sales, &price, &card.CoverCached); err != nil {
 				_ = rows.Close()
 				return nil, err
 			}
-			card.Tags = decodeNames(tagsJSON)
+			card.Tags = decodeTags(tagsJSON, genresJSON)
 			card.VoiceActors = decodeNames(voicesJSON)
 			card.Rating = nullFloat(rating)
 			card.RatingCount, card.Sales, card.Price = nullInt(ratingCount), nullInt(sales), nullInt(price)
@@ -95,6 +98,32 @@ func Lookup(ctx context.Context, db *sqlutil.DB, codes []string) (map[string]Car
 	return cards, nil
 }
 
+// TagNames names each card's tags, by the cards' keys, in the priority of
+// languages, as the tags of a library work are named (see
+// metadatatags.ResolveSourceTags). A name two of a card's tags share is listed
+// once.
+func TagNames(ctx context.Context, db *sqlutil.DB, cards map[string]Card, languages []string) (map[string][]string, error) {
+	codes := make([]string, 0, len(cards))
+	tags := []metadatatags.SourceTag{}
+	for code, card := range cards {
+		codes = append(codes, code)
+		tags = append(tags, card.Tags...)
+	}
+	resolved, err := metadatatags.ResolveSourceTags(ctx, db, tags, languages)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]string, len(cards))
+	for _, code := range codes {
+		names := []string{}
+		for range cards[code].Tags {
+			names, resolved = append(names, resolved[0].DisplayName), resolved[1:]
+		}
+		result[code] = uniqueNames(names)
+	}
+	return result, nil
+}
+
 // Save stores a card, replacing the code's earlier one, with its folded
 // search text.
 func Save(ctx context.Context, db *sqlutil.DB, card Card, now time.Time) error {
@@ -105,21 +134,26 @@ func Save(ctx context.Context, db *sqlutil.DB, card Card, now time.Time) error {
 	if card.Status != StatusFound && card.Status != StatusNotFound {
 		return fmt.Errorf("code card status %q", card.Status)
 	}
-	folded := foldCard(card.Title, card.Circle, card.Tags, card.VoiceActors)
-	_, err := db.ExecContext(ctx, `
-		INSERT INTO code_card (primary_code, status, title, circle, release_date, age_rating, tags_json, voice_actors_json,
+	tagNames, genreIDs := splitTags(card.Tags)
+	genresJSON, err := json.Marshal(genreIDs)
+	if err != nil {
+		return err
+	}
+	folded := foldCard(card.Title, card.Circle, tagNames, card.VoiceActors)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO code_card (primary_code, status, title, circle, release_date, age_rating, tags_json, genre_ids_json, voice_actors_json,
 			rating, rating_count, sales, price, cover_cached, fetched_at, search_title, search_circle, search_tags, search_voices)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(primary_code) DO UPDATE SET
 			status = excluded.status, title = excluded.title, circle = excluded.circle,
 			release_date = excluded.release_date, age_rating = excluded.age_rating,
-			tags_json = excluded.tags_json, voice_actors_json = excluded.voice_actors_json,
+			tags_json = excluded.tags_json, genre_ids_json = excluded.genre_ids_json, voice_actors_json = excluded.voice_actors_json,
 			rating = excluded.rating, rating_count = excluded.rating_count, sales = excluded.sales,
 			price = excluded.price, cover_cached = excluded.cover_cached, fetched_at = excluded.fetched_at,
 			search_title = excluded.search_title, search_circle = excluded.search_circle,
 			search_tags = excluded.search_tags, search_voices = excluded.search_voices`,
 		code, card.Status, strings.TrimSpace(card.Title), strings.TrimSpace(card.Circle), strings.TrimSpace(card.ReleaseDate),
-		strings.TrimSpace(card.AgeRating), encodeNames(card.Tags), encodeNames(card.VoiceActors),
+		strings.TrimSpace(card.AgeRating), encodeNames(tagNames), string(genresJSON), encodeNames(card.VoiceActors),
 		card.Rating, card.RatingCount, card.Sales, card.Price, card.CoverCached, formatStamp(now),
 		folded.title, folded.circle, folded.tags, folded.voices)
 	return err
@@ -174,12 +208,15 @@ const foldBatch = 500
 
 // FoldPending folds the search text of every card stored before cards kept
 // one, in batches, and returns how many it folded. A card not folded yet is
-// one a search cannot match by its text. It runs ahead of the search index
-// worker, so a panic is an error.
+// one a search cannot match by its text. It also links the tags of a card
+// stored before cards kept genre ids to the genres DLsite's learned names say
+// they are; a name nothing has taught stays without one. It runs ahead of the
+// search index worker, so a panic is an error.
 func FoldPending(ctx context.Context, db *sqlutil.DB) (total int, err error) {
 	defer panicguard.Recover("fold code card search text", &err)
+	var genres map[string]int64
 	for {
-		folded, err := foldPendingBatch(ctx, db)
+		folded, err := foldPendingBatch(ctx, db, &genres)
 		total += folded
 		if err != nil || folded < foldBatch {
 			return total, err
@@ -187,7 +224,9 @@ func FoldPending(ctx context.Context, db *sqlutil.DB) (total int, err error) {
 	}
 }
 
-func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
+// foldPendingBatch folds one batch. It reads the learned genre names into
+// genres before the first card it folds.
+func foldPendingBatch(ctx context.Context, db *sqlutil.DB, genres *map[string]int64) (int, error) {
 	rows, err := db.QueryContext(ctx, `SELECT primary_code, title, circle, tags_json, voice_actors_json
 		FROM code_card WHERE search_title IS NULL ORDER BY primary_code LIMIT ?`, foldBatch)
 	if err != nil {
@@ -196,6 +235,7 @@ func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
 	defer func() { _ = rows.Close() }()
 	type pending struct {
 		code   string
+		tags   []string
 		folded foldedCard
 	}
 	batch := []pending{}
@@ -205,10 +245,16 @@ func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
 			_ = rows.Close()
 			return 0, err
 		}
-		batch = append(batch, pending{code: code, folded: foldCard(title, circle, decodeNames(tagsJSON), decodeNames(voicesJSON))})
+		tags := decodeNames(tagsJSON)
+		batch = append(batch, pending{code: code, tags: tags, folded: foldCard(title, circle, tags, decodeNames(voicesJSON))})
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(batch) == 0 {
 		return 0, err
+	}
+	if *genres == nil {
+		if *genres, err = metadatatags.GenreIDsByName(ctx, db); err != nil {
+			return 0, err
+		}
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -216,9 +262,17 @@ func foldPendingBatch(ctx context.Context, db *sqlutil.DB) (int, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, card := range batch {
-		if _, err := tx.ExecContext(ctx, `UPDATE code_card SET search_title = ?, search_circle = ?, search_tags = ?, search_voices = ?
-			WHERE primary_code = ? AND search_title IS NULL`,
-			card.folded.title, card.folded.circle, card.folded.tags, card.folded.voices, card.code); err != nil {
+		ids := make([]int64, len(card.tags))
+		for index, name := range card.tags {
+			ids[index] = (*genres)[metadatatags.GenreNameKey(name)]
+		}
+		genresJSON, err := json.Marshal(ids)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE code_card SET search_title = ?, search_circle = ?, search_tags = ?, search_voices = ?,
+			genre_ids_json = COALESCE(genre_ids_json, ?) WHERE primary_code = ? AND search_title IS NULL`,
+			card.folded.title, card.folded.circle, card.folded.tags, card.folded.voices, string(genresJSON), card.code); err != nil {
 			return 0, err
 		}
 	}
@@ -289,7 +343,38 @@ func uniqueCodes(codes []string) []string {
 	return result
 }
 
-func encodeNames(names []string) string {
+// splitTags returns the distinct names of tags and, at the same index, the
+// genre id of each.
+func splitTags(tags []metadatatags.SourceTag) ([]string, []int64) {
+	names, ids := []string{}, []int64{}
+	seen := map[string]bool{}
+	for _, tag := range tags {
+		name := strings.TrimSpace(tag.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		names, ids = append(names, name), append(ids, tag.GenreID)
+	}
+	return names, ids
+}
+
+// decodeTags reads stored tag names with their genre ids. Ids that do not
+// pair with the names are ignored.
+func decodeTags(namesJSON, idsJSON string) []metadatatags.SourceTag {
+	names := decodeNames(namesJSON)
+	var ids []int64
+	if json.Unmarshal([]byte(idsJSON), &ids) != nil || len(ids) != len(names) {
+		ids = make([]int64, len(names))
+	}
+	tags := make([]metadatatags.SourceTag, len(names))
+	for index, name := range names {
+		tags[index] = metadatatags.SourceTag{ProviderTag: metadatatags.ProviderTag{Name: name}, GenreID: ids[index]}
+	}
+	return tags
+}
+
+func uniqueNames(names []string) []string {
 	cleaned := []string{}
 	seen := map[string]bool{}
 	for _, name := range names {
@@ -300,7 +385,11 @@ func encodeNames(names []string) string {
 		seen[name] = true
 		cleaned = append(cleaned, name)
 	}
-	data, err := json.Marshal(cleaned)
+	return cleaned
+}
+
+func encodeNames(names []string) string {
+	data, err := json.Marshal(uniqueNames(names))
 	if err != nil {
 		return "[]"
 	}

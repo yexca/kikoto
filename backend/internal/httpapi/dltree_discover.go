@@ -175,6 +175,10 @@ func (s *Server) dltreeWorkItems(ctx context.Context, user currentUser, codes []
 	if err != nil {
 		return nil, err
 	}
+	cardTags, err := codecard.TagNames(ctx, s.db, cards, s.viewerMetadataLanguages(ctx))
+	if err != nil {
+		return nil, err
+	}
 	watched := map[string]bool{}
 	if userHasPermission(user, "workflows:run") {
 		if watched, err = s.activeAvailabilityWatchCodes(ctx, codes); err != nil {
@@ -214,7 +218,7 @@ func (s *Server) dltreeWorkItems(ctx context.Context, user currentUser, codes []
 			if len(card.VoiceActors) > 0 {
 				item.Fallback.VoiceActors = card.VoiceActors
 			}
-			item.Fallback.Tags = nonNilStrings(card.Tags)
+			item.Fallback.Tags = nonNilStrings(cardTags[code])
 			item.Fallback.SaleDate = firstNonBlankTrimmed(normalizeGraphReleaseDate(card.ReleaseDate), item.Fallback.SaleDate)
 			item.Fallback.Rating, item.Fallback.RatingCount, item.Fallback.Sales = card.Rating, card.RatingCount, card.Sales
 		case workDescribed:

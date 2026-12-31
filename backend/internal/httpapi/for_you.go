@@ -62,6 +62,7 @@ func (s *Server) drawForYou(w http.ResponseWriter, r *http.Request) {
 	request := library.ForYouRequest{
 		UserID: user.ID, Exclude: payload.Exclude,
 		ClientReportsImpressions: r.URL.Query().Get("reportImpressions") == "true",
+		TagLanguages:             s.viewerTagLanguages(r.Context()),
 	}
 	seenColumns := map[library.ForYouColumn]bool{}
 	for _, raw := range payload.Columns {

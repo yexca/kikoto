@@ -1,1 +1,46 @@
 # Unreleased
+
+> [!NOTE]
+> Databases from v0.13.3 advance from schema 116 through migration 117. Right
+> after the upgrade, the cards of works outside the library are linked to their
+> tags in the background. Until that is done, a search in Listed or an OpenList
+> source can miss some of them.
+
+<details>
+<summary><strong>Tag languages</strong></summary>
+
+- Works outside the library, in **Listed** and in an OpenList source, show
+  their tags in your preferred metadata language, and searching for a tag finds
+  them by its name in any language. They showed the names DLsite answered with,
+  and the search matched only those. A tag no library work has keeps DLsite's
+  name.
+- **Fetch for edit** shows the fetched tags in your preferred metadata
+  language, as it shows the current ones. A tag from a remote source could
+  appear in the source's own language, and merging listed it twice.
+- A For you reason, also in **Maybe like**, names a tag in your preferred
+  metadata language, as the card below it does.
+
+</details>
+
+<details>
+<summary><strong>Metadata editor</strong></summary>
+
+- Saving **Fetch for edit** with the current or merged tags keeps your own tags
+  and applies them at once. Tags DLsite gives were saved as added by you, a tag
+  of yours could be lost when its number matched a DLsite tag's, and the kept
+  tags appeared only after a later refresh.
+- Keeping the current tags there keeps the tags you removed removed. They came
+  back with the next refresh.
+
+</details>
+
+<details>
+<summary><strong>Voice actors</strong></summary>
+
+- Remote works on a voice actor's page show their tags in your preferred
+  metadata language, or in the source's fallback language with **Origin**, as
+  remote browsing and work detail do. They showed the source's own tag names,
+  such as Chinese ones. Works already found show the right names without a
+  refresh, and the page's search finds a tag in any language the source gives.
+
+</details>

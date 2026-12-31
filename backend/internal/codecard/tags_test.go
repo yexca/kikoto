@@ -1,0 +1,143 @@
+package codecard
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
+	"github.com/yexca/kikoto/backend/internal/sqlutil"
+	"github.com/yexca/kikoto/backend/internal/storage/storagetest"
+)
+
+// seedCardGenres teaches three genres their Japanese names and the first two
+// their Chinese ones, and merges the third's tag into the second's.
+func seedCardGenres(t *testing.T, db *sqlutil.DB) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := db.Exec(`INSERT INTO dlsite_genre_name (genre_id, language, name) VALUES
+		(1, 'ja-jp', '合成日本語タグ'), (1, 'zh-cn', '合成中文标签'), (2, 'ja-jp', '統合先タグ'), (2, 'zh-cn', '合并目标标签'), (3, 'ja-jp', '統合元タグ')`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, genre := range []int64{1, 2, 3} {
+		if _, err := metadatatags.EnsureGenreTx(ctx, tx, genre); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(`UPDATE metadata_tag SET merged_into_tag_id = (SELECT tag_id FROM metadata_tag WHERE dlsite_genre_id = 2) WHERE dlsite_genre_id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedTagNames(t *testing.T, db *sqlutil.DB, code string, languages ...string) string {
+	t.Helper()
+	cards, err := Lookup(context.Background(), db, []string{code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := TagNames(context.Background(), db, cards, languages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(names[code], ",")
+}
+
+// A stored card names its tags for each viewer as library works do, and a
+// search finds it by a tag's name in any language, not only the one DLsite
+// answered in.
+func TestCardTagsFollowTheViewerAndAreFoundInAnyLanguage(t *testing.T) {
+	db := storagetest.Open(t)
+	seedCardGenres(t, db)
+	genre := func(id int64, name string) metadatatags.SourceTag {
+		return metadatatags.SourceTag{ProviderTag: metadatatags.ProviderTag{Name: name}, GenreID: id}
+	}
+	for _, card := range []Card{
+		{Code: "RJ01000001", Status: StatusFound, Title: "One", Tags: []metadatatags.SourceTag{genre(1, "合成日本語タグ"), genre(9, "未知タグ")}},
+		{Code: "RJ01000002", Status: StatusFound, Title: "Two", Tags: []metadatatags.SourceTag{genre(3, "統合元タグ"), genre(2, "統合先タグ")}},
+	} {
+		if err := Save(context.Background(), db, card, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct{ code, language, want string }{
+		{"RJ01000001", "origin", "合成日本語タグ,未知タグ"},
+		{"RJ01000001", "zh-cn", "合成中文标签,未知タグ"},
+		{"RJ01000002", "origin", "統合先タグ"},
+		{"RJ01000002", "zh-cn", "合并目标标签"},
+	} {
+		if got := storedTagNames(t, db, test.code, test.language); got != test.want {
+			t.Errorf("%s tags of %s = %s, want %s", test.language, test.code, got, test.want)
+		}
+	}
+	for name, test := range map[string]struct {
+		term Term
+		want string
+	}{
+		"the stored name":           {Term{Kind: TermTag, Value: "合成日本語"}, "RJ01000001"},
+		"another language":          {Term{Kind: TermTag, Value: "合成中文标签"}, "RJ01000001"},
+		"another language, as text": {Term{Kind: TermText, Value: "合成中文"}, "RJ01000001"},
+		"the merge target's name":   {Term{Kind: TermTag, Value: "合并目标标签"}, "RJ01000002"},
+		"excluding a language":      {Term{Kind: TermTag, Value: "合成中文标签", Exclude: true}, "RJ01000002,RJ01000003,RJ01000004"},
+		"a name no genre has":       {Term{Kind: TermTag, Value: "別のタグ"}, ""},
+	} {
+		if got := strings.Join(browseCodes(t, db, BrowseQuery{Terms: []Term{test.term}}), ","); got != test.want {
+			t.Errorf("%s: codes %s, want %s", name, got, test.want)
+		}
+	}
+}
+
+// A card stored before cards kept genre ids gets them from its tag names in
+// the background, so it needs no new answer from DLsite.
+func TestFoldPendingLinksTheTagsOfACardStoredBeforeGenreIDs(t *testing.T) {
+	db := storagetest.Open(t)
+	seedCardGenres(t, db)
+	if _, err := db.Exec(`INSERT INTO code_card (primary_code, status, title, tags_json, fetched_at)
+		VALUES ('RJ01000001', 'found', 'One', '["未知タグ","合成日本語タグ"]', '2026-01-02T03:04:05Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if folded, err := FoldPending(context.Background(), db); err != nil || folded != 1 {
+		t.Fatalf("folded %d, %v", folded, err)
+	}
+	if got := browseCodes(t, db, BrowseQuery{Terms: []Term{{Kind: TermTag, Value: "合成中文标签"}}}); !slices.Equal(got, []string{"RJ01000001"}) {
+		t.Fatalf("codes by the Chinese name = %v", got)
+	}
+	if got := storedTagNames(t, db, "RJ01000001", "zh-cn"); got != "未知タグ,合成中文标签" {
+		t.Fatalf("tags = %s", got)
+	}
+}
+
+// A code only a voice actor's catalog describes names its tags from the
+// source's own localized names, not from the names an earlier crawl stored.
+func TestCatalogCardTagsFollowTheViewer(t *testing.T) {
+	db := storagetest.Open(t)
+	for _, statement := range []string{
+		`INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')`,
+		`INSERT INTO voice_catalog_item (id, person_id, primary_code, title, tags_json) VALUES (1, 1, 'RJ01000001', 'One', '["来源标签"]')`,
+		`INSERT INTO voice_catalog_source (catalog_item_id, provider_id, remote_code, raw_json) VALUES (1, 2, 'RJ01000001',
+			'{"tags":[{"id":1,"name":"来源标签","i18n":{"ja-jp":{"name":"日本語名"},"zh-cn":{"name":"中文名"}}}]}')`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cards, err := CatalogCards(context.Background(), db, []string{"RJ01000001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for language, want := range map[string]string{"origin": "日本語名", "zh-cn": "中文名"} {
+		names, err := TagNames(context.Background(), db, cards, []string{language})
+		if err != nil || !slices.Equal(names["RJ01000001"], []string{want}) {
+			t.Errorf("%s tags = %v, %v; want %s", language, names, err, want)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/dlsite"
 	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/metadatatags"
+	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/remotemetadata"
 )
 
@@ -42,6 +43,8 @@ type workMetadataPreviewValues struct {
 	Family           []workMetadataPreviewFamilyEdition `json:"family"`
 }
 
+// workMetadataPreviewTag is a shared tag. Both sides of a preview name tags by
+// the library's tag id, whatever ids the provider uses, so they compare.
 type workMetadataPreviewTag struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
@@ -167,11 +170,11 @@ func (s *Server) createWorkMetadataPreview(w http.ResponseWriter, r *http.Reques
 		previewRecord.SourceID = source.ID
 	} else {
 		product, productErr := s.newDLsiteMetadataSyncer(previewCtx).FetchProductForEdition(previewCtx, current.PrimaryCode)
-		if productErr == nil {
-			fetched = previewValuesFromDLsiteProduct(product)
+		err = productErr
+		if err == nil {
+			fetched, err = s.previewValuesFromDLsiteProduct(previewCtx, product)
 			previewRecord.Product = &product
 		}
-		err = productErr
 	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
@@ -462,6 +465,7 @@ func (s *Server) applyPreviewManualOverrides(ctx context.Context, workID, userID
 	if len(fields) == 0 {
 		return nil
 	}
+	priorities := s.instanceMetadataLanguages(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -477,20 +481,33 @@ func (s *Server) applyPreviewManualOverrides(ctx context.Context, workID, userID
 	}
 	if fields["tags"] {
 		overrides := []metadatatags.Override{}
-		if payload.Selections["tags"] != "fetched" {
-			fetchedIDs := map[int64]bool{}
-			for _, tag := range payload.FetchedTags {
-				if tag.ID > 0 {
-					fetchedIDs[tag.ID] = true
+		settled := map[int64]bool{}
+		if payload.Selections["tags"] == "current" {
+			// Tags removed by hand are not among the current ones to keep.
+			existing, err := metadatatags.Overrides(ctx, tx, workID)
+			if err != nil {
+				return err
+			}
+			for _, override := range existing {
+				if override.Action == "remove" {
+					overrides, settled[override.TagID] = append(overrides, override), true
 				}
 			}
+		}
+		if payload.Selections["tags"] != "fetched" {
+			for _, tag := range payload.FetchedTags {
+				settled[tag.ID] = true
+			}
 			for _, tag := range payload.CurrentTags {
-				if tag.ID > 0 && !fetchedIDs[tag.ID] {
+				if tag.ID > 0 && !settled[tag.ID] {
 					overrides = append(overrides, metadatatags.Override{TagID: tag.ID, Action: "add"})
 				}
 			}
 		}
 		if err := metadatatags.SetOverridesTx(ctx, tx, workID, overrides, userID); err != nil {
+			return err
+		}
+		if err := metasync.ProjectWorkMetadataTagsTx(ctx, tx, workID, priorities); err != nil {
 			return err
 		}
 	}
@@ -521,7 +538,29 @@ func previewValuesFromWork(work workDetail) workMetadataPreviewValues {
 	}
 }
 
-func previewValuesFromDLsiteProduct(product dlsite.Product) workMetadataPreviewValues {
+// previewSourceTags are the names of fetched tags in the viewer's languages, as
+// the current ones are named, and the shared tags among them. A tag the
+// library does not have yet has only a name: no current tag can be it.
+func (s *Server) previewSourceTags(ctx context.Context, tags []metadatatags.SourceTag) ([]string, []workMetadataPreviewTag, error) {
+	resolved, err := metadatatags.ResolveSourceTags(ctx, s.db, tags, s.viewerMetadataLanguages(ctx))
+	if err != nil {
+		return nil, nil, err
+	}
+	names, items := []string{}, []workMetadataPreviewTag{}
+	for _, tag := range resolved {
+		names = append(names, tag.DisplayName)
+		if tag.ID > 0 {
+			items = append(items, workMetadataPreviewTag{ID: tag.ID, Name: tag.DisplayName})
+		}
+	}
+	return uniqueFoldedStrings(names), items, nil
+}
+
+func (s *Server) previewValuesFromDLsiteProduct(ctx context.Context, product dlsite.Product) (workMetadataPreviewValues, error) {
+	tags, tagItems, err := s.previewSourceTags(ctx, productSourceTags(product))
+	if err != nil {
+		return workMetadataPreviewValues{}, err
+	}
 	title := strings.TrimSpace(product.ProductName)
 	if title == "" {
 		title = strings.TrimSpace(product.WorkName)
@@ -555,30 +594,6 @@ func previewValuesFromDLsiteProduct(product dlsite.Product) workMetadataPreviewV
 		seenActors[key] = true
 		actors = append(actors, name)
 	}
-	tags := []string{}
-	seenTags := map[string]bool{}
-	for _, genre := range product.Genres {
-		name := strings.TrimSpace(genre.Name)
-		if name == "" {
-			name = strings.TrimSpace(genre.NameBase)
-		}
-		key := strings.ToLower(name)
-		if name == "" || seenTags[key] {
-			continue
-		}
-		seenTags[key] = true
-		tags = append(tags, name)
-	}
-	tagItems := []workMetadataPreviewTag{}
-	for _, genre := range product.Genres {
-		name := strings.TrimSpace(genre.Name)
-		if name == "" {
-			name = strings.TrimSpace(genre.NameBase)
-		}
-		if name != "" && genre.ID > 0 {
-			tagItems = append(tagItems, workMetadataPreviewTag{ID: int64(genre.ID), Name: name})
-		}
-	}
 	language := previewProductLanguage(product)
 	originCode := previewOriginCode(product.LanguageEditions)
 	family := make([]workMetadataPreviewFamilyEdition, 0, len(product.LanguageEditions))
@@ -599,7 +614,7 @@ func previewValuesFromDLsiteProduct(product dlsite.Product) workMetadataPreviewV
 		PriceCurrency: "JPY", PermanentlyFree: product.IsPermanentlyFree(),
 		Circle: strings.TrimSpace(product.MakerName), CircleExternalID: strings.ToUpper(strings.TrimSpace(product.MakerID)),
 		Tags: tags, TagItems: tagItems, VoiceActors: actors, CoverAvailable: strings.TrimSpace(product.ImageMain.URL) != "", Family: family,
-	}
+	}, nil
 }
 
 func previewProductLanguage(product dlsite.Product) string {
@@ -663,16 +678,18 @@ func (s *Server) previewRemoteWorkMetadataRaw(ctx context.Context, code string, 
 		}
 		return workMetadataPreviewValues{}, nil, err
 	}
+	sourceTags := make([]metadatatags.SourceTag, 0, len(remote.Tags))
+	for _, tag := range remote.Tags {
+		sourceTags = append(sourceTags, metadatatags.SourceTag{ProviderTag: tag})
+	}
+	tags, tagItems, err := s.previewSourceTags(ctx, sourceTags)
+	if err != nil {
+		return workMetadataPreviewValues{}, nil, err
+	}
 	work := workMetadataPreviewValues{
 		Title: remote.Title, TitleLanguage: "", Description: "", AgeRating: remote.AgeRating,
 		ReleaseDate: previewStringPointer(remote.Release), Circle: remote.Circle,
-		CoverAvailable: remote.CoverURL != "", Tags: []string{}, VoiceActors: []string{}, Family: []workMetadataPreviewFamilyEdition{},
-	}
-	for _, tag := range remote.Tags {
-		name := strings.TrimSpace(tag.Name)
-		if name != "" {
-			work.Tags = append(work.Tags, name)
-		}
+		CoverAvailable: remote.CoverURL != "", Tags: tags, TagItems: tagItems, VoiceActors: []string{}, Family: []workMetadataPreviewFamilyEdition{},
 	}
 	return work, append([]byte(nil), raw...), nil
 }

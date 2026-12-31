@@ -18,6 +18,7 @@ import (
 	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/config"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/metasync"
 	"github.com/yexca/kikoto/backend/internal/openlist"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
@@ -343,7 +344,7 @@ func TestOpenListSearchMatchesFolderNamesAndWhatDescribesEachCode(t *testing.T) 
 	for _, card := range []codecard.Card{
 		{Code: "RJ00000001", Status: codecard.StatusFound, Title: "Card Title One", Circle: "Example Circle"},
 		{Code: "RJ00000002", Status: codecard.StatusFound, Title: "Card Title Two", Circle: "Example Circle", ReleaseDate: "2026-02-01",
-			Tags: []string{"Whisper"}, VoiceActors: []string{"Example Voice"}},
+			Tags: []metadatatags.SourceTag{{ProviderTag: metadatatags.ProviderTag{Name: "Whisper"}}}, VoiceActors: []string{"Example Voice"}},
 	} {
 		if err := codecard.Save(ctx, server.db, card, time.Now()); err != nil {
 			t.Fatal(err)

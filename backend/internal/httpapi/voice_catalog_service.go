@@ -532,7 +532,6 @@ func (s *Server) refreshVoiceCatalogSources(ctx context.Context, progress voiceC
 func (s *Server) discoverVoiceCatalogSources(ctx context.Context, runID int64, sources []remoteSourceForUse, payload voiceCatalogRefreshPayload, previous []voiceCatalogSourceStatus) []voiceCatalogSourceResult {
 	previousBySource := voiceCatalogSourceStatusByID(previous)
 	results := make([]voiceCatalogSourceResult, len(sources))
-	projector := s.remoteCatalogProjector(ctx)
 	semaphore := make(chan struct{}, 3)
 	var wait sync.WaitGroup
 	for index, source := range sources {
@@ -542,7 +541,7 @@ func (s *Server) discoverVoiceCatalogSources(ctx context.Context, runID int64, s
 			defer wait.Done()
 			semaphore <- struct{}{}
 			defer func() { <-semaphore }()
-			results[index] = s.discoverVoiceCatalogSource(ctx, runID, source, payload.Queries, payload.Mode, prior, projector)
+			results[index] = s.discoverVoiceCatalogSource(ctx, runID, source, payload.Queries, payload.Mode, prior)
 		}(index, source, prior)
 	}
 	wait.Wait()

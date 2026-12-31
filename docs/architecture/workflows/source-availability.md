@@ -55,7 +55,8 @@ work's metadata when a work with a metadata snapshot has the code, otherwise
 its `found` code card (see
 [File Availability](../data-model/file-availability.md)). Each word matches
 on its own a work's code, its folder name, or the description's title,
-circle, tags, or voice actors; `tag:`, `circle:`, and `va:` clauses, their
+circle, tags, in any language their shared tags have a name in, or voice
+actors; `tag:`, `circle:`, and `va:` clauses, their
 exclusions, and rating and sales minimums match the description, so a code
 nothing describes matches none of them and no exclusion removes it.
 Library-only clauses such as `mytag:` filter pages read from the index up to

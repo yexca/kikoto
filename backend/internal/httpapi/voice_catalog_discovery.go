@@ -15,7 +15,7 @@ import (
 // discoverVoiceCatalogSource reads one source's catalog of a voice actor. It
 // runs beside the job's other sources, so a panic is this source's error and
 // the refresh settles as with any other failed source.
-func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, source remoteSourceForUse, queries []string, mode string, previous voiceCatalogSourceStatus, projector remoteCatalogProjector) (result voiceCatalogSourceResult) {
+func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, source remoteSourceForUse, queries []string, mode string, previous voiceCatalogSourceStatus) (result voiceCatalogSourceResult) {
 	defer func() {
 		if errors.Is(result.Err, panicguard.ErrPanicked) {
 			result.Complete = false
@@ -49,6 +49,7 @@ func (s *Server) discoverVoiceCatalogSource(ctx context.Context, runID int64, so
 	sourceCtx, cancel := context.WithTimeout(ctx, voiceCatalogSourceTimeout)
 	defer cancel()
 	client := s.remoteCrawlClientForSource(ctx, source)
+	projector := s.remoteCatalogProjector(ctx, source)
 	candidates := map[string]voiceCatalogCandidate{}
 	queryCursors := make([]voiceCatalogQueryCursor, 0, len(queries))
 	fullSnapshot := true

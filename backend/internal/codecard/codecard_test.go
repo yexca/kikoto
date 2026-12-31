@@ -158,7 +158,7 @@ func TestClearDeletesEveryCardAndNamesTheCoversNoWorkShows(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	rating := 4.5
 	for _, card := range []Card{
-		{Code: "rj00000001", Status: StatusFound, Title: "Synthetic Work", Tags: []string{"Tag", "Tag", " "}, Rating: &rating, CoverCached: true},
+		{Code: "rj00000001", Status: StatusFound, Title: "Synthetic Work", Tags: namedTags("Tag", "Tag", " "), Rating: &rating, CoverCached: true},
 		{Code: "RJ00000002", Status: StatusFound, CoverCached: true},
 		{Code: "RJ00000003", Status: StatusNotFound},
 	} {
@@ -173,7 +173,7 @@ func TestClearDeletesEveryCardAndNamesTheCoversNoWorkShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first := cards["RJ00000001"]; len(cards) != 2 || first.Title != "Synthetic Work" || !slices.Equal(first.Tags, []string{"Tag"}) ||
+	if first := cards["RJ00000001"]; len(cards) != 2 || first.Title != "Synthetic Work" || storedTagNames(t, db, "RJ00000001", "origin") != "Tag" ||
 		first.Rating == nil || *first.Rating != rating || cards["RJ00000003"].Status != StatusNotFound {
 		t.Fatalf("cards = %+v", cards)
 	}

@@ -87,6 +87,19 @@ search folds text (`search_title`, `search_circle`, `search_tags`, and
 search index worker folds a card whose folded columns are still empty, in
 batches of 500.
 
+`tags_json` holds the tag names as DLsite answered them, and
+`genre_ids_json` the DLsite genre id of each, in the same order, with 0 for a
+tag without one. A card names its tags when it is shown: by the
+[shared tag](metadata-tags.md#shared-metadata-tags) of the genre id in the
+viewer's language priority, for a tag without an id by the shared tag that has
+its name, and otherwise by the stored name. Cards only read shared tags and
+the genre dictionary; they never add to them, so a genre no Library work has
+taught keeps the stored name. A tag or text search also matches a card by the
+genre ids whose shared tag has a matching name in any language. A card whose
+`genre_ids_json` is empty gets its ids from the learned genre names when the
+search index worker folds it. A card read from a voice actor's catalog has no
+ids and is named by the localized names in the source's stored answer.
+
 Cards are filled one code at a time by one in-memory worker with two lanes, so DLsite sees one card request at a
 time, each request with metadata sync's request delay: a code DLsite does not
 list is asked of every candidate site in every language, and each of those

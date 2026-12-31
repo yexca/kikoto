@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -26,6 +27,9 @@ type ForYouRequest struct {
 	// ClientReportsImpressions says the client reports a column's works once
 	// it shows the column, so the draw records none.
 	ClientReportsImpressions bool
+	// TagLanguages is the viewer's priority for the tag a reason names; nil
+	// keeps the stored names.
+	TagLanguages []string
 }
 
 type ForYouPick struct {
@@ -139,7 +143,7 @@ func (s *Store) DrawForYou(ctx context.Context, request ForYouRequest) (ForYouDr
 	}
 	rng := mathrand.New(mathrand.NewPCG(uint64(request.Seed), 0x666f72796f75))
 	drawn := forYouAssemble(pools, columns, exclude, settings, rng)
-	if err := s.nameForYouReasons(ctx, drawn); err != nil {
+	if err := s.nameForYouReasons(ctx, drawn, request.TagLanguages); err != nil {
 		return ForYouDraw{}, err
 	}
 	result := ForYouDraw{Temperature: request.Temperature, Seed: request.Seed}
@@ -347,8 +351,9 @@ func (s *Store) loadForYouRotation(ctx context.Context, userID int64, candidates
 	return rows.Err()
 }
 
-// nameForYouReasons fills in the display name of each reason's feature.
-func (s *Store) nameForYouReasons(ctx context.Context, drawn map[ForYouColumn][]forYouScored) error {
+// nameForYouReasons fills in the display name of each reason's feature, a
+// tag's by tagLanguages when given, as the card beside the reason names it.
+func (s *Store) nameForYouReasons(ctx context.Context, drawn map[ForYouColumn][]forYouScored, tagLanguages []string) error {
 	ids := map[string][]int64{}
 	for _, items := range drawn {
 		for _, item := range items {
@@ -380,6 +385,15 @@ func (s *Store) nameForYouReasons(ctx context.Context, drawn map[ForYouColumn][]
 		}
 		if err := rows.Close(); err != nil {
 			return err
+		}
+	}
+	if tagLanguages != nil {
+		localized, err := metadatatags.LocalizedNames(ctx, s.db, ids["tag"], tagLanguages)
+		if err != nil {
+			return err
+		}
+		for id, name := range localized {
+			names[recommendationFeature{Kind: "tag", ID: id}.key()] = name
 		}
 	}
 	for _, items := range drawn {

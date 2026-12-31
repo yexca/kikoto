@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 	"github.com/yexca/kikoto/backend/internal/storage/storagetest"
 )
@@ -18,6 +19,15 @@ var browseFolders = FolderSet{Query: `SELECT column1 AS code, column2 AS name, c
 	('RJ01000003', 'RJ01000003 Folder Three', '/a/3', '2026-01-03'),
 	('RJ01000004', 'RJ01000004 Folder Four', '/a/4', '2026-01-04'))`}
 
+// namedTags are tags DLsite gave without a genre id.
+func namedTags(names ...string) []metadatatags.SourceTag {
+	tags := []metadatatags.SourceTag{}
+	for _, name := range names {
+		tags = append(tags, metadatatags.SourceTag{ProviderTag: metadatatags.ProviderTag{Name: name}})
+	}
+	return tags
+}
+
 // seedBrowseDescriptions stores cards for RJ01000001 and RJ01000002, a
 // not-found card for RJ01000003, and a library work a provider describes for
 // RJ01000004, whose stale card says something else.
@@ -28,7 +38,7 @@ func seedBrowseDescriptions(t *testing.T, db *sqlutil.DB) {
 	high, low := 4.8, 3.1
 	for _, card := range []Card{
 		{Code: "RJ01000001", Status: StatusFound, Title: "Ｓｙｎｔｈｅｔｉｃ ササヤキ", Circle: "Example Circle", ReleaseDate: "2026-03-01",
-			Tags: []string{"Binaural", "Whisper"}, VoiceActors: []string{"Example Voice"}, Rating: &high},
+			Tags: namedTags("Binaural", "Whisper"), VoiceActors: []string{"Example Voice"}, Rating: &high},
 		{Code: "RJ01000002", Status: StatusFound, Title: "Another Title", Circle: "Other Circle", ReleaseDate: "2025-12-01", Rating: &low},
 		{Code: "RJ01000003", Status: StatusNotFound},
 		{Code: "RJ01000004", Status: StatusFound, Title: "Stale Card Title", Circle: "Example Circle", ReleaseDate: "2020-01-01"},

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yexca/kikoto/backend/internal/contentpolicy"
+	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/workflow"
 	"strings"
 	"time"
@@ -155,7 +156,11 @@ func (s *Server) loadVoiceCatalogMatchesForCodes(ctx context.Context, personID i
 		return nil, err
 	}
 	sets, setIndexes := initialVoiceCatalogSourceSets(sources, state)
-	sets, err = s.loadVoiceCatalogMatchRows(ctx, personID, codes, sets, setIndexes)
+	tagLanguages := make(map[int64][]string, len(sources))
+	for _, source := range sources {
+		tagLanguages[source.ID] = s.remoteSourceLanguages(ctx, source)
+	}
+	sets, err = s.loadVoiceCatalogMatchRows(ctx, personID, codes, sets, setIndexes, tagLanguages)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +182,7 @@ func initialVoiceCatalogSourceSets(sources []remoteSourceForUse, state voiceCata
 	return sets, setIndexes
 }
 
-func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, codes []string, sets []voiceRemoteSourceSet, setIndexes map[int64]int) ([]voiceRemoteSourceSet, error) {
+func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, codes []string, sets []voiceRemoteSourceSet, setIndexes map[int64]int, tagLanguages map[int64][]string) ([]voiceRemoteSourceSet, error) {
 	args := []any{personID}
 	codeWhere := ""
 	if codes != nil {
@@ -207,7 +212,8 @@ func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, 
 			item.rating_count, item.sales_count, item.current_price, item.tags_json,
 			item.voice_actors_json, file_source.id, catalog_source.remote_id, catalog_source.remote_code,
 			catalog_source.source_url, catalog_source.availability, catalog_source.last_seen_at,
-			file_source.code, file_source.display_name
+			file_source.code, file_source.display_name,
+			COALESCE(CASE WHEN json_valid(catalog_source.raw_json) THEN json_extract(catalog_source.raw_json, '$.tags') END, '[]')
 		FROM voice_catalog_item AS item
 		INNER JOIN voice_catalog_source AS catalog_source ON catalog_source.catalog_item_id = item.id
 		INNER JOIN metadata_provider AS provider ON provider.id = catalog_source.provider_id
@@ -256,7 +262,8 @@ func (s *Server) loadVoiceCatalogMatchRows(ctx context.Context, personID int64, 
 		if code == "" {
 			continue
 		}
-		remoteWork, err := s.buildVoiceCatalogRemoteWork(ctx, row, code, sets[index].Status, workRefs, availabilityBySource)
+		tags := voiceCatalogRowTags(row, tagLanguages[row.SourceID.Int64])
+		remoteWork, err := s.buildVoiceCatalogRemoteWork(ctx, row, code, sets[index].Status, tags, workRefs, availabilityBySource)
 		if err != nil {
 			return nil, err
 		}
@@ -285,7 +292,7 @@ type voiceCatalogMatchRow struct {
 	PrimaryCode, Title, CoverURL, ItemSourceURL, Circle, AgeRating string
 	TagsJSON, VoiceActorsJSON                                      string
 	RemoteID, RemoteCode, SourceURL, Availability, LastSeen        string
-	SourceCode, SourceName                                         string
+	SourceCode, SourceName, SourceTagsJSON                         string
 	ItemWorkID, SourceID                                           sql.NullInt64
 	ReleaseDate                                                    sql.NullString
 	Rating, RatingCount, Sales, Price                              sql.NullFloat64
@@ -297,11 +304,12 @@ func scanVoiceCatalogMatchRow(rows *sql.Rows) (voiceCatalogMatchRow, error) {
 		&row.PrimaryCode, &row.ItemWorkID, &row.Title, &row.ReleaseDate, &row.CoverURL, &row.ItemSourceURL, &row.Circle,
 		&row.AgeRating, &row.Rating, &row.RatingCount, &row.Sales, &row.Price, &row.TagsJSON, &row.VoiceActorsJSON,
 		&row.SourceID, &row.RemoteID, &row.RemoteCode, &row.SourceURL, &row.Availability, &row.LastSeen, &row.SourceCode, &row.SourceName,
+		&row.SourceTagsJSON,
 	)
 	return row, err
 }
 
-func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatalogMatchRow, code, sourceStatus string, workRefs map[string]canonicalWorkRef, availabilityBySource map[string]sourceAvailabilityState) (voiceRemoteWork, error) {
+func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatalogMatchRow, code, sourceStatus string, tags []string, workRefs map[string]canonicalWorkRef, availabilityBySource map[string]sourceAvailabilityState) (voiceRemoteWork, error) {
 	workID := catalogWorkID(row.ItemWorkID)
 	if workID == 0 {
 		known, cached := workRefs[code]
@@ -317,7 +325,6 @@ func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatal
 			workID = known.WorkID
 		}
 	}
-	tags := decodeVoiceCatalogStrings(row.TagsJSON)
 	if workID > 0 {
 		projected, ok, err := s.loadProjectedDLsiteTags(ctx, workID)
 		if err != nil {
@@ -357,6 +364,19 @@ func (s *Server) buildVoiceCatalogRemoteWork(ctx context.Context, row voiceCatal
 		WorkID: nullableWorkID(workID), HasLocal: flags.HasLocal, HasCache: flags.HasCache,
 		HasRemote: flags.HasRemote || status == "available", Availability: status,
 	}, nil
+}
+
+// voiceCatalogRowTags names a catalog row's tags in the first of languages the
+// source's stored answer describes, as browsing that source does. The row's
+// shared names stand in when that answer holds no readable tags.
+func voiceCatalogRowTags(row voiceCatalogMatchRow, languages []string) []string {
+	var tags []kikoeru.Tag
+	if len(languages) > 0 && json.Unmarshal([]byte(row.SourceTagsJSON), &tags) == nil {
+		if names := remoteTagNames(tags, languages); len(names) > 0 {
+			return names
+		}
+	}
+	return decodeVoiceCatalogStrings(row.TagsJSON)
 }
 
 func decodeVoiceCatalogStrings(raw string) []string {

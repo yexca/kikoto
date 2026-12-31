@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
+	"github.com/yexca/kikoto/backend/internal/remotemetadata"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -34,11 +36,15 @@ func CatalogCards(ctx context.Context, db *sqlutil.DB, codes []string) (map[stri
 	return cards, nil
 }
 
-// voiceCatalogCards reads the newest voice catalog entry of each code.
+// voiceCatalogCards reads the newest voice catalog entry of each code, with
+// the localized tag names of the source that saw it last.
 func voiceCatalogCards(ctx context.Context, db *sqlutil.DB, codes []string, cards map[string]Card) error {
 	query, args := sqlutil.StringInQuery(`
 		SELECT UPPER(primary_code), title, COALESCE(release_date, ''), circle, age_rating, tags_json, voice_actors_json,
-			rating_average, rating_count, sales_count, current_price
+			rating_average, rating_count, sales_count, current_price,
+			COALESCE((SELECT json_extract(source.raw_json, '$.tags') FROM voice_catalog_source AS source
+				WHERE source.catalog_item_id = voice_catalog_item.id AND json_type(source.raw_json, '$.tags') = 'array'
+				ORDER BY source.last_seen_at DESC, source.id DESC LIMIT 1), '[]')
 		FROM voice_catalog_item
 		WHERE UPPER(primary_code) IN (%s) AND title <> ''
 		ORDER BY last_seen_at DESC, id DESC`, codes)
@@ -49,23 +55,37 @@ func voiceCatalogCards(ctx context.Context, db *sqlutil.DB, codes []string, card
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var card Card
-		var tagsJSON, voicesJSON string
+		var tagsJSON, voicesJSON, sourceTagsJSON string
 		var rating sql.NullFloat64
 		var ratingCount, sales, price sql.NullInt64
 		if err := rows.Scan(&card.Code, &card.Title, &card.ReleaseDate, &card.Circle, &card.AgeRating, &tagsJSON, &voicesJSON,
-			&rating, &ratingCount, &sales, &price); err != nil {
+			&rating, &ratingCount, &sales, &price, &sourceTagsJSON); err != nil {
 			return err
 		}
 		if _, ok := cards[card.Code]; ok {
 			continue
 		}
 		card.Status = StatusFound
-		card.Tags, card.VoiceActors = decodeNames(tagsJSON), decodeNames(voicesJSON)
+		card.Tags, card.VoiceActors = catalogTags(sourceTagsJSON, tagsJSON), decodeNames(voicesJSON)
 		card.Rating = nullFloat(rating)
 		card.RatingCount, card.Sales, card.Price = nullInt(ratingCount), nullInt(sales), nullInt(price)
 		cards[card.Code] = card
 	}
 	return rows.Err()
+}
+
+// catalogTags are the tags of a source's answer with every name it gives
+// them, or the catalog entry's stored names when the answer has none.
+func catalogTags(sourceTagsJSON, tagsJSON string) []metadatatags.SourceTag {
+	declared, err := remotemetadata.DecodeTags([]byte(sourceTagsJSON))
+	if err != nil || len(declared) == 0 {
+		return decodeTags(tagsJSON, "")
+	}
+	tags := make([]metadatatags.SourceTag, 0, len(declared))
+	for _, tag := range declared {
+		tags = append(tags, metadatatags.SourceTag{ProviderTag: tag})
+	}
+	return tags
 }
 
 // circleCatalogCards reads the newest circle catalog entry of each code.
@@ -89,7 +109,7 @@ func circleCatalogCards(ctx context.Context, db *sqlutil.DB, codes []string, car
 			continue
 		}
 		card.Status = StatusFound
-		card.Tags, card.VoiceActors = []string{}, []string{}
+		card.VoiceActors = []string{}
 		cards[card.Code] = card
 	}
 	return rows.Err()

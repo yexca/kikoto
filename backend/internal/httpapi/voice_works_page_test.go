@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/config"
+	"github.com/yexca/kikoto/backend/internal/kikoeru"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
 
@@ -292,6 +293,84 @@ func TestVoiceWorksEndpointPagesKnownAndRemoteCatalogWorks(t *testing.T) {
 	get("/api/voices/1/works", &localOnly)
 	if localOnly.Total != 0 || len(localOnly.Works) != 0 {
 		t.Fatalf("anonymous local-only voice works = %+v, want none", localOnly)
+	}
+}
+
+// A source's own tag names may be in any language. The shared names of a
+// catalog work use the source fallback language, and each viewer reads and
+// searches them in their own, as when browsing the source.
+func TestVoiceCatalogTagsFollowTheViewerThenTheSourceFallback(t *testing.T) {
+	t.Parallel()
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(kikoeru.WorksPage{
+			Works: []kikoeru.Work{{ID: 1, SourceID: "RJ00000001", Title: "Example Work", Tags: []kikoeru.Tag{{
+				ID: 1, Name: "Source name", I18n: map[string]kikoeru.LocalizedTag{
+					"ja-jp": {Name: "Japanese name"}, "en-us": {Name: "English name"}, "zh-cn": {Name: "Chinese name"},
+				},
+			}}}},
+			Pagination: kikoeru.Pagination{CurrentPage: 1, PageSize: voiceRemotePageSize, TotalCount: 1},
+		})
+	}))
+	defer remote.Close()
+	db := openMigratedTestDB(t)
+	execVoiceWorksFixture(t, db,
+		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice')",
+		"INSERT INTO file_source (id, code, display_name, source_type, enabled) VALUES (11, 'example_remote', 'Example Remote', 'kikoeru_compatible', 1)",
+		"INSERT INTO file_source_endpoint (file_source_id, base_url, api_url) VALUES (11, '"+remote.URL+"', '"+remote.URL+"')",
+		"INSERT INTO user_account (id, username, role) VALUES (1, 'synthetic-user', 'user')",
+		`INSERT INTO user_preference (user_id, metadata_languages) VALUES (1, '["zh-cn","origin"]')`,
+	)
+	server := NewServer(db, config.Config{})
+	source, err := server.loadRemoteSourceForUse(context.Background(), 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discover := func(source remoteSourceForUse) voiceCatalogSourceResult {
+		t.Helper()
+		result := server.discoverVoiceCatalogSource(context.Background(), 0, source, []string{"Example Voice"}, "full", voiceCatalogSourceStatus{})
+		if !result.Complete || len(result.Candidates) != 1 {
+			t.Fatalf("discovery = %+v, want one work", result)
+		}
+		return result
+	}
+	english := source
+	english.Config.RequestLanguage = "en-US"
+	if got := discover(english).Candidates[0].Projection.Tags; !reflect.DeepEqual(got, []string{"English name"}) {
+		t.Fatalf("shared tags = %v, want the source's own fallback language", got)
+	}
+	result := discover(source)
+	if got := result.Candidates[0].Projection.Tags; !reflect.DeepEqual(got, []string{"Japanese name"}) {
+		t.Fatalf("shared tags = %v, want the default fallback language", got)
+	}
+	if _, err := server.persistVoiceCatalogSource(context.Background(), 1, 1, result, true); err != nil {
+		t.Fatal(err)
+	}
+	// A row whose shared names are in another language still reads correctly.
+	execVoiceWorksFixture(t, db, `UPDATE voice_catalog_item SET tags_json = '["Source name"]'`)
+
+	viewer := context.WithValue(context.Background(), currentUserKey, currentUser{ID: 1, Role: "user"})
+	for _, test := range []struct {
+		name, query string
+		ctx         context.Context
+		want        []string
+	}{
+		{"original language", "", context.Background(), []string{"Japanese name"}},
+		{"original language search", "japanese name", context.Background(), []string{"Japanese name"}},
+		{"preferred language", "", viewer, []string{"Chinese name"}},
+		{"preferred language search", "chinese name", viewer, []string{"Chinese name"}},
+		{"no such tag", "korean name", viewer, nil},
+	} {
+		page, err := server.loadVoiceWorksPage(test.ctx, 0, 1, voiceWorksQuery{Page: 1, PageSize: 24, Availability: "all", Query: test.query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, work := range page.Works {
+			got = append(got, work.Remote.Tags...)
+		}
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: tags = %v, want %v", test.name, got, test.want)
+		}
 	}
 }
 

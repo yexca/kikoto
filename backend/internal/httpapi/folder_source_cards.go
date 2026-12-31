@@ -11,6 +11,7 @@ import (
 
 	"github.com/yexca/kikoto/backend/internal/codecard"
 	"github.com/yexca/kikoto/backend/internal/dlsite"
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 )
 
 // codeCardPause is how long card fills wait after DLsite refused or failed to
@@ -76,6 +77,16 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, works []remoteWo
 	if err != nil {
 		return nil, nil, err
 	}
+	cards := catalogs
+	for code, card := range stored {
+		if card.Status == codecard.StatusFound {
+			cards[code] = card
+		}
+	}
+	tags, err := codecard.TagNames(ctx, s.db, cards, s.viewerMetadataLanguages(ctx))
+	if err != nil {
+		return nil, nil, err
+	}
 	result := append(make([]remoteWorkSummary, 0, len(works)), works...)
 	for index := range result {
 		if summary, ok := described[index]; ok {
@@ -83,10 +94,8 @@ func (s *Server) describeFolderSourceCards(ctx context.Context, works []remoteWo
 			continue
 		}
 		code := folderSourceCardCode(result[index])
-		if card, ok := stored[code]; ok && card.Status == codecard.StatusFound {
-			applyCodeCard(&result[index], card)
-		} else if card, ok := catalogs[code]; ok {
-			applyCodeCard(&result[index], card)
+		if card, ok := cards[code]; ok {
+			applyCodeCard(&result[index], card, tags[code])
 		}
 		if result[index].CoverURL == "" {
 			result[index].CoverURL = s.coverURL(code)
@@ -156,13 +165,13 @@ func applyLibraryCard(work *remoteWorkSummary, summary libraryWorkSummary) {
 	work.VoiceActors = nonNilStrings(summary.VoiceActors)
 }
 
-func applyCodeCard(work *remoteWorkSummary, card codecard.Card) {
+func applyCodeCard(work *remoteWorkSummary, card codecard.Card, tags []string) {
 	work.Title = firstNonBlankTrimmed(card.Title, work.Title)
 	work.Circle = card.Circle
 	work.AgeRating = card.AgeRating
 	work.ReleaseDate = normalizeGraphReleaseDate(card.ReleaseDate)
 	work.Rating, work.RatingCount, work.Sales, work.Price = card.Rating, card.RatingCount, card.Sales, card.Price
-	work.Tags = nonNilStrings(card.Tags)
+	work.Tags = nonNilStrings(tags)
 	work.VoiceActors = nonNilStrings(card.VoiceActors)
 }
 
@@ -249,11 +258,21 @@ func (s *Server) codeCardStored(err error) error {
 	return err
 }
 
-func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
-	tags := make([]string, 0, len(product.Genres))
+// productSourceTags are the product's genres, one for one.
+func productSourceTags(product dlsite.Product) []metadatatags.SourceTag {
+	tags := make([]metadatatags.SourceTag, 0, len(product.Genres))
 	for _, genre := range product.Genres {
-		tags = append(tags, firstNonBlankTrimmed(genre.Name, genre.NameBase))
+		tags = append(tags, metadatatags.SourceTag{
+			ProviderTag: metadatatags.ProviderTag{
+				Name: firstNonBlankTrimmed(genre.Name, genre.NameBase), Names: map[string]string{"ja-jp": genre.NameBase},
+			},
+			GenreID: int64(genre.ID),
+		})
 	}
+	return tags
+}
+
+func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
 	voices := make([]string, 0, len(product.Creators["voice_by"]))
 	for _, creator := range product.Creators["voice_by"] {
 		voices = append(voices, creator.Name)
@@ -264,7 +283,7 @@ func codeCardFromProduct(code string, product dlsite.Product) codecard.Card {
 		Circle:      strings.TrimSpace(product.MakerName),
 		ReleaseDate: normalizeGraphReleaseDate(product.RegistDate),
 		AgeRating:   strings.TrimSpace(product.AgeCategoryString),
-		Tags:        tags, VoiceActors: voices,
+		Tags:        productSourceTags(product), VoiceActors: voices,
 		Rating: product.RateAverage2DP, Sales: product.SalesCount, Price: product.CurrentPrice,
 	}
 }

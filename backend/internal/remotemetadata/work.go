@@ -95,20 +95,38 @@ func Decode(raw []byte) (Work, error) {
 	}
 	if _, declared := fields["tags"]; declared {
 		work.TagsDeclared = true
-		if len(remote.Tags) > maxTags {
-			return Work{}, ErrInvalidWork
-		}
-		for _, tag := range remote.Tags {
-			decoded, err := decodeTag(tag)
-			if err != nil {
-				return Work{}, err
-			}
-			if decoded.Name != "" {
-				work.Tags = append(work.Tags, decoded)
-			}
+		if work.Tags, err = decodeTags(remote.Tags); err != nil {
+			return Work{}, err
 		}
 	}
 	return work, nil
+}
+
+// DecodeTags reads the tags field of a remote work, within the bounds Decode
+// holds it to.
+func DecodeTags(raw []byte) ([]metadatatags.ProviderTag, error) {
+	var tags []kikoeru.Tag
+	if len(raw) > MaxSnapshotBytes || json.Unmarshal(raw, &tags) != nil {
+		return nil, ErrInvalidWork
+	}
+	return decodeTags(tags)
+}
+
+func decodeTags(tags []kikoeru.Tag) ([]metadatatags.ProviderTag, error) {
+	if len(tags) > maxTags {
+		return nil, ErrInvalidWork
+	}
+	var result []metadatatags.ProviderTag
+	for _, tag := range tags {
+		decoded, err := decodeTag(tag)
+		if err != nil {
+			return nil, err
+		}
+		if decoded.Name != "" {
+			result = append(result, decoded)
+		}
+	}
+	return result, nil
 }
 
 func decodeTag(tag kikoeru.Tag) (metadatatags.ProviderTag, error) {

@@ -342,10 +342,19 @@ func (s *Server) voiceWorksLogicalPage(ctx context.Context, userID, personID int
 						FROM json_each(CASE WHEN json_valid(catalog.tags_json) THEN catalog.tags_json ELSE '[]' END) AS tag
 						WHERE instr(`+fold("tag.value")+`, ?) > 0
 					)
+					OR EXISTS (
+						-- Each viewer sees the tags in their own language, so
+						-- every name the source gave them matches.
+						SELECT 1
+						FROM voice_catalog_source AS tag_source
+						CROSS JOIN json_tree(CASE WHEN json_valid(tag_source.raw_json) THEN tag_source.raw_json ELSE '{}' END, '$.tags') AS tag_name
+						WHERE tag_source.catalog_item_id = catalog.item_id AND tag_name.key = 'name'
+							AND instr(`+fold("tag_name.value")+`, ?) > 0
+					)
 				)
 			))`)
 		args = append(args, textArgs...)
-		args = append(args, needle, needle)
+		args = append(args, needle, needle, needle)
 	}
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")

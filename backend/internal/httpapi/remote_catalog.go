@@ -33,8 +33,10 @@ type remoteCatalogWorkProjection struct {
 	DurationSeconds *int64
 }
 
-func (s *Server) remoteCatalogProjector(ctx context.Context) remoteCatalogProjector {
-	return newRemoteCatalogProjectorWithLanguages(s.instanceMetadataLanguages(ctx))
+// remoteCatalogProjector projects source's works for storage. Sources may have
+// different fallback languages, so each needs its own projector.
+func (s *Server) remoteCatalogProjector(ctx context.Context, source remoteSourceForUse) remoteCatalogProjector {
+	return newRemoteCatalogProjectorWithLanguages(s.instanceRemoteSourceLanguages(ctx, source))
 }
 
 func newRemoteCatalogProjectorWithLanguages(languages []string) remoteCatalogProjector {

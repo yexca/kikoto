@@ -61,6 +61,13 @@ func (s *Server) remoteSourceLanguages(ctx context.Context, source remoteSourceF
 	return remoteSourceLanguageTokens(remoteSourceLanguageList(s.viewerMetadataLanguages(ctx), source.Config.RequestLanguage))
 }
 
+// instanceRemoteSourceLanguages is the naming priority of data from source
+// that is stored for every user: the source fallback, since the original
+// language names nothing in a source's answer.
+func (s *Server) instanceRemoteSourceLanguages(ctx context.Context, source remoteSourceForUse) []string {
+	return remoteSourceLanguageTokens(remoteSourceLanguageList(s.instanceMetadataLanguages(ctx), source.Config.RequestLanguage))
+}
+
 func remoteSourceLanguageTokens(languages []remoteSourceLanguage) []string {
 	result := make([]string, 0, len(languages))
 	for _, language := range languages {

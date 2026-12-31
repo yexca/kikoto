@@ -103,7 +103,7 @@ func (s *Server) listDLTreePicks(w http.ResponseWriter, r *http.Request) {
 			Rating: candidate.Rating, Sales: candidate.Sales,
 		})
 	}
-	picks, err := s.libraryStore.DrawListedPicks(ctx, profile, listedCandidates, count, temperature, 0)
+	picks, err := s.libraryStore.DrawListedPicks(ctx, profile, listedCandidates, count, temperature, 0, s.viewerTagLanguages(ctx))
 	if err != nil {
 		writeError(w, err)
 		return

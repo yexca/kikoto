@@ -140,6 +140,9 @@ that many draws may hold, so one liked circle leaves room for others. A work
 counts under each of its circles. A work without a known circle is never
 limited: the voice fallback of the Library's creator diversity does not apply.
 
+A reason that names a tag uses the viewer's language priority, as the card
+does; voice actors and circles have one name.
+
 A shown work is a `recommendation_event` impression with
 `surface = 'for_you'` and the column as `context_id`; opens report the same
 surface. Impressions of the last three days not followed by an open or play

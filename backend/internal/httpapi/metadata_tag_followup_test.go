@@ -116,8 +116,8 @@ func TestRemoteCatalogTagsAndManualSharedTagsAreCombined(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	row := voiceCatalogMatchRow{ItemWorkID: sql.NullInt64{Int64: work, Valid: true}, TagsJSON: `["Example remote tag","Example manual tag"]`}
-	item, err := s.buildVoiceCatalogRemoteWork(ctx, row, "RJ00000000", "ok", nil, nil)
+	row := voiceCatalogMatchRow{ItemWorkID: sql.NullInt64{Int64: work, Valid: true}}
+	item, err := s.buildVoiceCatalogRemoteWork(ctx, row, "RJ00000000", "ok", []string{"Example remote tag", "Example manual tag"}, nil, nil)
 	want := []string{"Example remote tag", "Example manual tag"}
 	if err != nil || !reflect.DeepEqual(item.Tags, want) {
 		t.Fatalf("remote catalog tags: %v %v", item.Tags, err)

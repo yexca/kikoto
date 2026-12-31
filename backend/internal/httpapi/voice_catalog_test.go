@@ -82,7 +82,7 @@ func TestVoiceCatalogDiscoversEveryPageAndConfirmedAliasWithoutCreatingWorks(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], queries, "full", voiceCatalogSourceStatus{}, server.remoteCatalogProjector(context.Background()))
+	result := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], queries, "full", voiceCatalogSourceStatus{})
 	if !result.Complete || result.Status.Pages != 3 || result.Status.Matches != 3 || len(result.Candidates) != 3 {
 		t.Fatalf("discovery = %+v, want three canonical works across three fetched pages", result)
 	}
@@ -220,7 +220,7 @@ func TestVoiceCatalogCanonicalizesMetadataOnlyWorkAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := NewServer(db, config.Config{})
-	projector := server.remoteCatalogProjector(context.Background())
+	projector := server.remoteCatalogProjector(context.Background(), remoteSourceForUse{})
 	origin, ok, err := server.voiceCatalogCandidate(context.Background(), 11, kikoeru.Work{ID: 10, SourceID: "RJ00000010", Title: "Canonical Work"}, projector)
 	if err != nil || !ok {
 		t.Fatalf("origin candidate = %+v, %t, %v", origin, ok, err)
@@ -547,7 +547,7 @@ func TestVoiceCatalogIncrementalRefreshStopsAtRecentAddedFrontier(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], []string{"Example Voice"}, "full", voiceCatalogSourceStatus{}, server.remoteCatalogProjector(context.Background()))
+	initial := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], []string{"Example Voice"}, "full", voiceCatalogSourceStatus{})
 	if !initial.Complete || !initial.Full || len(initial.Status.Cursors) != 1 || len(initial.Status.Cursors[0].Frontier) == 0 {
 		t.Fatalf("initial discovery = %+v, want a complete full snapshot with a recent-added frontier", initial)
 	}
@@ -557,7 +557,7 @@ func TestVoiceCatalogIncrementalRefreshStopsAtRecentAddedFrontier(t *testing.T) 
 	mu.Lock()
 	phase = 1
 	mu.Unlock()
-	incremental := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], []string{"Example Voice"}, "incremental", initial.Status, server.remoteCatalogProjector(context.Background()))
+	incremental := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], []string{"Example Voice"}, "incremental", initial.Status)
 	if !incremental.Complete || incremental.Full || incremental.Status.Pages != 1 {
 		t.Fatalf("incremental discovery = %+v, want one bounded page without a full snapshot", incremental)
 	}
@@ -616,7 +616,7 @@ func TestVoiceCatalogIncrementalRefreshFallsBackToFullWhenSortIsUnavailable(t *t
 	}
 	result := server.discoverVoiceCatalogSource(context.Background(), 0, sources[0], []string{"Example Voice"}, "incremental", voiceCatalogSourceStatus{
 		Cursors: []voiceCatalogQueryCursor{{Query: "Example Voice", Frontier: []string{"id:1"}}},
-	}, server.remoteCatalogProjector(context.Background()))
+	})
 	if !result.Complete || !result.Full {
 		t.Fatalf("fallback discovery = %+v, want a complete full snapshot", result)
 	}
@@ -890,7 +890,7 @@ func TestVoiceCatalogDiscoveryHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan voiceCatalogSourceResult, 1)
 	go func() {
-		result <- server.discoverVoiceCatalogSource(ctx, 0, sources[0], []string{"Example Voice"}, "full", voiceCatalogSourceStatus{}, server.remoteCatalogProjector(ctx))
+		result <- server.discoverVoiceCatalogSource(ctx, 0, sources[0], []string{"Example Voice"}, "full", voiceCatalogSourceStatus{})
 	}()
 	select {
 	case <-started:

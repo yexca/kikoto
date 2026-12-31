@@ -166,8 +166,8 @@ func (profile ListedPickProfile) features(candidate ListedCandidate) []recommend
 // DrawListedPicks draws up to count candidates as For you's Maybe like draws
 // a column: each scored by its affinity, or by rating and sales on a cold
 // start, then sampled at the temperature within the circle limit. seed 0 draws
-// a fresh seed.
-func (s *Store) DrawListedPicks(ctx context.Context, profile ListedPickProfile, candidates []ListedCandidate, count int, temperature ForYouTemperature, seed int64) ([]ListedPick, error) {
+// a fresh seed. A reason names its tag by tagLanguages, or as stored when nil.
+func (s *Store) DrawListedPicks(ctx context.Context, profile ListedPickProfile, candidates []ListedCandidate, count int, temperature ForYouTemperature, seed int64, tagLanguages []string) ([]ListedPick, error) {
 	if seed == 0 {
 		var raw [8]byte
 		if _, err := rand.Read(raw[:]); err != nil {
@@ -194,7 +194,7 @@ func (s *Store) DrawListedPicks(ctx context.Context, profile ListedPickProfile, 
 	rng := mathrand.New(mathrand.NewPCG(uint64(seed), 0x6c6973746564))
 	order := forYouSample(pool, temperature.settings(), rng)
 	drawn := forYouFill(nil, order, count, forYouCircleLimit)
-	if err := s.nameForYouReasons(ctx, map[ForYouColumn][]forYouScored{ForYouMaybeLike: drawn}); err != nil {
+	if err := s.nameForYouReasons(ctx, map[ForYouColumn][]forYouScored{ForYouMaybeLike: drawn}, tagLanguages); err != nil {
 		return nil, err
 	}
 	picks := make([]ListedPick, 0, len(drawn))

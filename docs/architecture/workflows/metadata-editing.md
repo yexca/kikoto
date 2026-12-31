@@ -25,15 +25,24 @@ state. The preview is retained privately for a short period and is bound to
 the requesting user, work, and the work's update timestamp. Applying it fails
 when the work changed after the preview was opened.
 
-The comparison presents current, fetched, and expected values. Selecting a
+The comparison presents current, fetched, and expected values. Fetched tags
+are named in the viewer's language priority as the current ones are: by the
+shared tag with the same DLsite genre id or a name the provider gives, else by
+the provider's own localized names. Selecting a
 fetched value accepts provider metadata and clears an older manual override
 for that field. Editing the expected value creates a manual override. Keeping
 the current value while accepting another fetched field pins that current
-value as a manual override so the provider update cannot replace it. Shared
-tag overrides are cleared only when fetched tags are explicitly accepted.
-The comparison can merge current and fetched tag concepts by stable tag id; the
-result keeps current concepts as explicit additions to the fetched provider
-set. A fetched DLsite family is accepted by a separate action and uses the
+value as a manual override so the provider update cannot replace it.
+
+Both sides identify a tag by its shared tag id, whatever ids the provider
+uses; a fetched tag the library does not have yet is listed by name only.
+Accepting the fetched tags clears the work's manual tag additions and
+removals. Merging or keeping the current tags adds by hand only those the
+provider does not give. Keeping them also keeps tags removed by hand removed,
+while a merge brings back the removed tags the provider gives. The save applies
+the resulting tags to the work.
+
+A fetched DLsite family is accepted by a separate action and uses the
 bounded family sync path, so ordinary field acceptance never materializes
 sibling editions.
 

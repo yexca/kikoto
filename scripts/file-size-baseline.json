@@ -2,7 +2,7 @@
   "backend/internal/httpapi/local_work_cleanup.go": 817,
   "backend/internal/httpapi/manual_overrides.go": 1001,
   "backend/internal/httpapi/media_cleanup.go": 1038,
-  "backend/internal/httpapi/voice_catalog_service.go": 803,
+  "backend/internal/httpapi/voice_catalog_service.go": 802,
   "backend/internal/httpapi/voice_read_model.go": 978,
   "backend/internal/httpapi/work_folder_edit_job.go": 1310,
   "backend/internal/httpapi/work_folder_edit_merge.go": 820,

@@ -2,10 +2,12 @@ package codecard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 	"github.com/yexca/kikoto/backend/internal/sqlutil"
 )
@@ -178,9 +180,54 @@ func (joins browseJoins) from(set FolderSet) string {
 	return from
 }
 
+// termGenres returns, for each tag or text term, the DLsite genre ids it
+// matches by any name the library knows them by, as a JSON array, and "" for a
+// term that matches none. A card keeps its tags' names in one language only.
+func termGenres(ctx context.Context, db *sqlutil.DB, terms []Term) ([]string, error) {
+	result := make([]string, len(terms))
+	var names map[int64]string
+	for index, term := range terms {
+		needle := searchtext.Fold(term.Value)
+		if (term.Kind != TermTag && term.Kind != TermText) || needle == "" {
+			continue
+		}
+		if names == nil {
+			known, err := metadatatags.GenreSearchNames(ctx, db)
+			if err != nil {
+				return nil, err
+			}
+			names = make(map[int64]string, len(known))
+			for genre, genreNames := range known {
+				names[genre] = foldNames(genreNames)
+			}
+		}
+		matched := []int64{}
+		for genre, folded := range names {
+			if strings.Contains(folded, needle) {
+				matched = append(matched, genre)
+			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		slices.Sort(matched)
+		encoded, err := json.Marshal(matched)
+		if err != nil {
+			return nil, err
+		}
+		result[index] = string(encoded)
+	}
+	return result, nil
+}
+
+// cardGenreMatch is the condition that the card has one of the genre ids of a
+// JSON array.
+const cardGenreMatch = `EXISTS (SELECT 1 FROM json_each(card.genre_ids_json) AS genre WHERE genre.value IN (SELECT value FROM json_each(?)))`
+
 // termCondition is a term's condition, its arguments, and what it reads. A
-// term with nothing to match returns "".
-func termCondition(term Term, fallback bool) (string, []any, browseJoins) {
+// term with nothing to match returns "". genres is what termGenres found for
+// it.
+func termCondition(term Term, genres string, fallback bool) (string, []any, browseJoins) {
 	text := browseJoins{document: true, card: true}
 	needle := strings.ToLower(strings.TrimSpace(term.Value))
 	folded := searchtext.Fold(term.Value)
@@ -199,7 +246,11 @@ func termCondition(term Term, fallback bool) (string, []any, browseJoins) {
 		target := describedText([]string{"title", "circle", "voice_actor", "tag"}, []string{"search_title", "search_circle", "search_tags", "search_voices"},
 			fallbackColumns, fallback)
 		text.fallback = fallbackColumns
-		return `(` + nameMatch + ` OR COALESCE(instr(` + target + `, ?), 0) > 0)`, []any{needle, needle, folded}, text
+		condition, args := nameMatch+` OR COALESCE(instr(`+target+`, ?), 0) > 0`, []any{needle, needle, folded}
+		if genres != "" {
+			condition, args = condition+` OR `+cardGenreMatch, append(args, genres)
+		}
+		return `(` + condition + `)`, args, text
 	case TermTag, TermCircle, TermVoice:
 		if folded == "" {
 			return "", nil, browseJoins{}
@@ -216,7 +267,14 @@ func termCondition(term Term, fallback bool) (string, []any, browseJoins) {
 		if term.Kind != TermTag {
 			text.fallback = []string{fallbackColumn}
 		}
-		return `COALESCE(instr(` + target + `, ?), 0) ` + comparison, []any{folded}, text
+		condition, args := `COALESCE(instr(`+target+`, ?), 0) `+comparison, []any{folded}
+		switch {
+		case genres != "" && term.Exclude:
+			condition, args = `(`+condition+` AND NOT `+cardGenreMatch+`)`, append(args, genres)
+		case genres != "":
+			condition, args = `(`+condition+` OR `+cardGenreMatch+`)`, append(args, genres)
+		}
+		return condition, args, text
 	case TermRatingMin:
 		return describedValue("rating_average", "rating") + ` >= ?`, []any{term.Number}, browseJoins{described: true, card: true}
 	case TermSalesMin:
@@ -259,8 +317,12 @@ func Browse(ctx context.Context, db *sqlutil.DB, set FolderSet, query BrowseQuer
 	conditions := []string{}
 	args := append([]any{}, set.Args...)
 	var joins browseJoins
-	for _, term := range query.Terms {
-		condition, termArgs, termJoins := termCondition(term, set.Fallback)
+	genres, err := termGenres(ctx, db, query.Terms)
+	if err != nil {
+		return nil, 0, err
+	}
+	for index, term := range query.Terms {
+		condition, termArgs, termJoins := termCondition(term, genres[index], set.Fallback)
 		if condition == "" {
 			continue
 		}

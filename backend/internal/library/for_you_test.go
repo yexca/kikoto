@@ -420,7 +420,7 @@ func TestListedPicksHoldTwoWorksOfAListedCircle(t *testing.T) {
 	}
 	for _, count := range []int{6, 12} {
 		for seed := int64(1); seed <= 10; seed++ {
-			picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates, count, 1, seed)
+			picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates, count, 1, seed, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -434,7 +434,7 @@ func TestListedPicksHoldTwoWorksOfAListedCircle(t *testing.T) {
 		}
 	}
 	// One circle alone still fills the draw.
-	picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates[:30], 6, 1, 1)
+	picks, err := (&Store{}).DrawListedPicks(context.Background(), profile, candidates[:30], 6, 1, 1, nil)
 	if err != nil || len(picks) != 6 {
 		t.Fatalf("one circle drew %d picks, %v", len(picks), err)
 	}

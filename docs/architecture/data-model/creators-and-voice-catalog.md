@@ -69,7 +69,12 @@ Important tables:
 `primary_code`. It lets a voice actor page retain remote discoveries before a
 corresponding `work` exists. A remote-only catalog item does not create a work,
 credit, logical work, or second identity. When the canonical work already
-exists, `work_id` links the projection to that same work.
+exists, `work_id` links the projection to that same work. `tags_json` holds the
+names shared by every user, in the fallback language of the source that
+described the work. A voice actor page names the tags in the viewer's metadata
+languages, then that fallback, from the localized names in
+`voice_catalog_source.raw_json`, and its search matches a tag in every language
+the source gave.
 
 `voice_catalog_source` records the exact remote code and catalog availability
 observed through a `metadata_provider`, using the same source-derived provider

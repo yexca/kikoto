@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yexca/kikoto/backend/internal/codecard"
+	"github.com/yexca/kikoto/backend/internal/metadatatags"
 	"github.com/yexca/kikoto/backend/internal/searchtext"
 )
 
@@ -247,7 +248,8 @@ func TestBrowseMatchesAListedCodeByItsCardElseItsMirror(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := codecard.Save(ctx, db, codecard.Card{
-		Code: "RJ00000001", Status: codecard.StatusFound, Title: "Carded", Circle: "Card Circle", Tags: []string{"Example Tag"},
+		Code: "RJ00000001", Status: codecard.StatusFound, Title: "Carded", Circle: "Card Circle",
+		Tags: []metadatatags.SourceTag{{ProviderTag: metadatatags.ProviderTag{Name: "Example Tag"}}},
 	}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
