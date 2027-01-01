@@ -23,7 +23,7 @@ httpapi composition -> domain packages -> shared helpers -> primitives
 - A package with several outside consumers exposes a small explicit entry.
 - `make backend-sql-ratchet`, part of `ci-backend-static`, counts the SQL
   statements `internal/httpapi` runs itself (`database/sql` exec, query and
-  prepare calls, and `sqlutil.InsertID`/`SelectID`) against
+  prepare calls, and `sqlutil.InsertID`/`SelectID`/`ReadBatches`) against
   `scripts/httpapi-sql-baseline.json`. A package function or named closure
   that passes one of its string parameters into a statement, such as
   `execBestEffort`, counts once per call instead, so a wrapper hides no

@@ -45,7 +45,7 @@ var sqlMethods = map[string]bool{
 }
 
 // sqlutilHelpers run the statement they are given.
-var sqlutilHelpers = map[string]bool{"InsertID": true, "SelectID": true}
+var sqlutilHelpers = map[string]bool{"InsertID": true, "SelectID": true, "ReadBatches": true}
 
 // ownedTables names, per internal package, the tables internal/httpapi may
 // reach only through that package. Add a domain's tables here when its last

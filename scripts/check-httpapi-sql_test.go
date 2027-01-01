@@ -36,6 +36,10 @@ func (s *Server) touch(ctx context.Context, where string) {
 	s.execQuietly(ctx, "touch", "UPDATE item SET seen = 1 WHERE "+where)
 }
 
+func (s *Server) readItems(ctx context.Context, template string, ids []int64, scan func(*sql.Rows) error) error {
+	return sqlutil.ReadBatches(ctx, s.db, template, nil, ids, scan)
+}
+
 func (s *Server) handler(ctx context.Context, tx *sql.Tx, link *url.URL) {
 	s.execQuietly(ctx, "one", "DELETE FROM item")
 	s.execQuietly(ctx, "two", "DELETE FROM other")
@@ -46,6 +50,9 @@ func (s *Server) handler(ctx context.Context, tx *sql.Tx, link *url.URL) {
 	exec("UPDATE item SET b = 1")
 	_ = s.db.QueryRowContext(ctx, "SELECT 1")
 	_, _ = sqlutil.InsertID(ctx, tx, "INSERT INTO item DEFAULT VALUES")
+	_ = sqlutil.ReadBatches(ctx, s.db, "SELECT code FROM item WHERE code IN (%s)", nil, []string{"a"}, nil)
+	_ = s.readItems(ctx, "SELECT id FROM item WHERE id IN (%s)", []int64{1}, nil)
+	_ = s.readItems(ctx, "SELECT id FROM other WHERE id IN (%s)", []int64{1}, nil)
 	_ = link.Query()
 	_ = func(name string) string { return name }("not a statement")
 }
@@ -61,18 +68,18 @@ func (s *Server) handler(ctx context.Context, tx *sql.Tx, link *url.URL) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two execQuietly calls, two touch calls, two exec calls, the row query
-	// and the insert.
-	if got := counts[filepath.ToSlash(filepath.Join(dir, "api.go"))]; got != 8 {
-		t.Fatalf("statements = %d (%v), want 8", got, counts)
+	// Two execQuietly calls, two touch calls, two exec calls, the row query,
+	// the insert, the batch read and two readItems calls.
+	if got := counts[filepath.ToSlash(filepath.Join(dir, "api.go"))]; got != 11 {
+		t.Fatalf("statements = %d (%v), want 11", got, counts)
 	}
-	for name, position := range map[string]int{"execQuietly": 2, "touch": 1, "exec": 0} {
+	for name, position := range map[string]int{"execQuietly": 2, "touch": 1, "exec": 0, "readItems": 1} {
 		if got, ok := helpers[name]; !ok || got != position {
 			t.Fatalf("helper %s = %d, %t; want statement argument %d (helpers %v)", name, got, ok, position, helpers)
 		}
 	}
-	if len(helpers) != 3 {
-		t.Fatalf("helpers = %v, want execQuietly, touch, and exec", helpers)
+	if len(helpers) != 4 {
+		t.Fatalf("helpers = %v, want execQuietly, touch, exec, and readItems", helpers)
 	}
 }
 
