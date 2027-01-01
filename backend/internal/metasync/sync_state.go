@@ -135,7 +135,7 @@ func (s *DLsiteSyncer) recordCodeOutcome(ctx context.Context, code, component st
 		return err
 	}
 	status := "succeeded"
-	if errors.Is(outcome, dlsite.ErrNoProduct) {
+	if errors.Is(outcome, dlsite.ErrNoProduct) || errors.Is(outcome, dlsite.ErrNoCover) {
 		status = "unavailable"
 	} else if outcome != nil {
 		status = "failed"
@@ -186,6 +186,14 @@ func recordSyncOutcome(ctx context.Context, tx *sql.Tx, workID, providerID int64
 	if status == "unavailable" {
 		providerStatus = "not_found"
 		message = "Metadata product not found"
+		// No later attempt reaches the cover of a product that is gone, so its
+		// earlier failure would stay pending beside an outcome that settles both.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_metadata_sync_state
+			WHERE work_id = ? AND provider_id = ? AND component = 'cover' AND status != 'succeeded' AND attempt_id <= ? AND EXISTS (
+				SELECT 1 FROM work_metadata_sync_state WHERE work_id = ? AND provider_id = ? AND component = 'metadata' AND attempt_id = ?)`,
+			workID, providerID, id, workID, providerID, id); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO work_metadata_provider_state (work_id, provider_id, status, message)
 		SELECT ?, ?, ?, ? WHERE EXISTS (

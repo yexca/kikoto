@@ -17,7 +17,11 @@ can recheck a provider's `not_found` observation without erasing it first.
 Normal bulk and work-detail refreshes skip unavailable products.
 DLsite records `not_found` only when every candidate site and locale returned
 an empty product list. If any request failed, the attempt is recorded as a
-retryable failure.
+retryable failure. A cover DLsite answers with 404 or 410 is a not-found
+outcome of its own, since DLsite can keep a delisted product's metadata after
+its images are gone; any other cover error is a retryable failure. A product's
+not-found outcome also removes its earlier cover failure, which no later
+attempt could settle.
 
 A pending metadata issue is a failed attempt, or a not-found outcome for a work
 that no remote source has filled and no operator has dismissed. A work a
@@ -25,7 +29,7 @@ that no remote source has filled and no operator has dismissed. A work a
 DLsite not-found outcome stays recorded, but it leaves the issue list, run
 pending counts, and the run lists' Needs attention. `POST /api/metadata/issues/dismiss`
 (`metadata:sync`, refused in Demo) dismisses the selected works' not-found
-outcomes, such as delisted products, with the same effect; it skips works
+outcomes, such as delisted products and missing covers, with the same effect; it skips works
 without one and never dismisses a retryable failure. A dismissal survives a
 repeated not-found result, and an outcome with another status clears it. A
 catalog family is not synced while none of its editions has a DLsite attempt

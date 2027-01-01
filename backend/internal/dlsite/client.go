@@ -20,6 +20,11 @@ import (
 
 var ErrNoProduct = errors.New("dlsite product not found")
 
+// ErrNoCover marks a cover image DLsite answers it does not have. Product data
+// can outlive its images: a product no longer on sale may keep its metadata
+// while the cover is gone, and then no retry gets it.
+var ErrNoCover = errors.New("dlsite cover not found")
+
 // IsTimeout distinguishes an exhausted request deadline from user cancellation.
 func IsTimeout(err error) bool {
 	var networkErr net.Error
@@ -216,7 +221,11 @@ func (c *Client) DownloadCover(ctx context.Context, product Product, cacheRoot s
 	defer func() { _ = response.Body.Close() }()
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", HTTPStatusError{Operation: "cover download", Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
+		statusErr := HTTPStatusError{Operation: "cover download", Status: response.Status, StatusCode: response.StatusCode, RetryAfter: response.Header.Get("Retry-After")}
+		if response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusGone {
+			return "", fmt.Errorf("%w: %w", ErrNoCover, statusErr)
+		}
+		return "", statusErr
 	}
 
 	staging, err := os.MkdirTemp(filepath.Dir(targetPath), ".provider-cover-")

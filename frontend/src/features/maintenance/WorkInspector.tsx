@@ -17,17 +17,27 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { ageRatingPresentation } from "@/lib/ageRating";
 import { assetURL, type LibrarySource, type MaintenanceWork } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
-import { MetadataIssueDetails } from "./MetadataIssueDetails";
-import { MetadataStatus, SourceStatus, canRetryMetadata, metadataRetryWorkId } from "./WorkMaintenanceStatus";
+import { MetadataIssueList } from "./MetadataIssueDetails";
+import {
+  MetadataStatus,
+  SourceStatus,
+  canRetryMetadata,
+  compactActionClassName,
+  metadataRetryWorkId,
+} from "./WorkMaintenanceStatus";
 
 const VISIBLE_TAGS = 16;
+
+// States and facts share these columns, so every value starts on one line.
+const factsClassName = "grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-4 text-sm";
 
 /**
  * One work's saved metadata at a glance, beside the Metadata work table on
  * wide screens and in a sheet on narrower ones: identity, metadata and source
  * state with their recovery actions, the facts and tags a reader decides by,
- * and the way into the editor and the work page. It reads only the table row,
- * so opening it makes no request.
+ * and the way into the editor and the work page. The identity and the way out
+ * stay in place while what lies between them scrolls. It reads only the table
+ * row, so opening it makes no request.
  */
 export function WorkInspector({
   work,
@@ -111,8 +121,8 @@ export function WorkInspector({
   const tags = work.tags.filter(Boolean);
 
   return (
-    <div className="flex min-h-0 flex-col">
-      <div className="flex items-start gap-3 p-4 pb-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-start gap-3 border-b p-4">
         <div className="grid aspect-square w-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/5">
           {work.coverUrl ? (
             <img src={assetURL(work.coverUrl)} alt="" className="h-full w-full object-cover" />
@@ -141,85 +151,87 @@ export function WorkInspector({
         </Button>
       </div>
 
-      <dl className="mx-4 divide-y rounded-lg border text-sm">
-        <StateLine label={t("workMaintenance.metadataColumn")}>
-          <MetadataStatus work={work} known={canSyncMetadata} />
-          {retryId !== null && canRetryMetadata(work) && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto h-7 px-2 text-xs"
-              disabled={disabled || retrying}
-              onClick={() => onRetry([retryId])}
-            >
-              <RotateCcw className={cn("h-3.5 w-3.5", retrying && "animate-spin")} />
-              {t("workMaintenance.retry")}
-            </Button>
-          )}
-        </StateLine>
-        <StateLine label={t("workMaintenance.sourceColumn")}>
-          <SourceStatus tier={work.sourceTier} />
-          {onCheckSources && canManageSources && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto h-7 px-2 text-xs"
-              disabled={disabled || checking}
-              onClick={onCheckSources}
-            >
-              <SearchCheck className={cn("h-3.5 w-3.5", checking && "animate-pulse")} />
-              {t("unlinked.checkSources")}
-            </Button>
-          )}
-        </StateLine>
-      </dl>
-      {work.metadataIssues.length > 0 && (
-        <div className="mx-4">
-          <MetadataIssueDetails
-            items={work.metadataIssues}
-            disabled={disabled || retrying || dismissing}
-            defaultOpen
-            remoteSources={remoteSources}
-            onRetry={onRetry}
-            onDismiss={onDismiss}
-            onOpenProxySettings={onOpenProxySettings}
-          />
-        </div>
-      )}
-
-      {facts.length > 0 && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 pt-4 text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-xs leading-5 text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 break-words leading-5">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      <section className="px-4 pt-4" aria-label={t("workMaintenance.inspector.tags")}>
-        <h4 className="text-xs text-muted-foreground">{t("workMaintenance.inspector.tags")}</h4>
-        {tags.length > 0 ? (
-          <ul className="mt-1.5 flex flex-wrap gap-1.5">
-            {tags.slice(0, VISIBLE_TAGS).map((tag) => (
-              <li
-                key={tag}
-                className="max-w-full truncate rounded-[var(--badge-radius)] bg-muted px-2 text-xs leading-6 text-muted-foreground"
-              >
-                {tag}
-              </li>
-            ))}
-            {tags.length > VISIBLE_TAGS && (
-              <li className="px-1 text-xs leading-6 text-muted-foreground">+{tags.length - VISIBLE_TAGS}</li>
+      <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-3.5">
+        <dl className={cn(factsClassName, "gap-y-3.5")}>
+          <InspectorFact label={t("workMaintenance.metadataColumn")}>
+            {work.metadataIssues.length > 0 ? (
+              <MetadataIssueList
+                items={work.metadataIssues}
+                workCode={work.primaryCode}
+                disabled={disabled || retrying || dismissing}
+                remoteSources={remoteSources}
+                onRetry={onRetry}
+                onDismiss={onDismiss}
+                onOpenProxySettings={onOpenProxySettings}
+              />
+            ) : (
+              <>
+                <MetadataStatus work={work} known={canSyncMetadata} />
+                {retryId !== null && canRetryMetadata(work) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={cn(compactActionClassName, "mt-2")}
+                    disabled={disabled || retrying}
+                    onClick={() => onRetry([retryId])}
+                  >
+                    <RotateCcw className={cn("h-3.5 w-3.5", retrying && "animate-spin")} />
+                    {t("workMaintenance.retry")}
+                  </Button>
+                )}
+              </>
             )}
-          </ul>
-        ) : (
-          <p className="mt-1 text-xs text-muted-foreground">{t("workMaintenance.inspector.noTags")}</p>
-        )}
-      </section>
+          </InspectorFact>
+          <InspectorFact label={t("workMaintenance.sourceColumn")}>
+            <SourceStatus tier={work.sourceTier} />
+            {onCheckSources && canManageSources && (
+              <Button
+                size="sm"
+                variant="outline"
+                className={cn(compactActionClassName, "mt-2")}
+                disabled={disabled || checking}
+                onClick={onCheckSources}
+              >
+                <SearchCheck className={cn("h-3.5 w-3.5", checking && "animate-pulse")} />
+                {t("unlinked.checkSources")}
+              </Button>
+            )}
+          </InspectorFact>
+        </dl>
 
-      <div className="mt-4 flex items-center gap-2 border-t p-3">
+        {facts.length > 0 && (
+          <dl className={cn(factsClassName, "mt-3.5 border-t pt-3.5")}>
+            {facts.map(([label, value]) => (
+              <InspectorFact key={label} label={label}>
+                {value}
+              </InspectorFact>
+            ))}
+          </dl>
+        )}
+
+        <section className="mt-3.5 border-t px-4 pt-3.5" aria-label={t("workMaintenance.inspector.tags")}>
+          <h4 className="text-xs text-muted-foreground">{t("workMaintenance.inspector.tags")}</h4>
+          {tags.length > 0 ? (
+            <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              {tags.slice(0, VISIBLE_TAGS).map((tag) => (
+                <li
+                  key={tag}
+                  className="max-w-full truncate rounded-[var(--badge-radius)] bg-muted px-2 text-xs leading-6 text-muted-foreground"
+                >
+                  {tag}
+                </li>
+              ))}
+              {tags.length > VISIBLE_TAGS && (
+                <li className="px-1 text-xs leading-6 text-muted-foreground">+{tags.length - VISIBLE_TAGS}</li>
+              )}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">{t("workMaintenance.inspector.noTags")}</p>
+          )}
+        </section>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2 border-t p-3">
         {onEdit && (
           <Button size="sm" className="flex-1" disabled={editing} onClick={onEdit}>
             {editing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
@@ -255,11 +267,11 @@ export function WorkInspector({
   );
 }
 
-function StateLine({ label, children }: { label: string; children: ReactNode }) {
+function InspectorFact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-11 items-center gap-3 px-3 py-1.5">
-      <dt className="w-16 shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</dd>
+    <div className="contents">
+      <dt className="break-words text-xs leading-5 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words leading-5">{children}</dd>
     </div>
   );
 }

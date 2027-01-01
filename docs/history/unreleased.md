@@ -52,6 +52,22 @@
 </details>
 
 <details>
+<summary><strong>Metadata page</strong></summary>
+
+- A missing cover can be dismissed. DLsite can keep a delisted work's metadata
+  after its cover is gone, and that work stayed in **Needs attention** as
+  **Cover update failed**, which no retry fixed and nothing could dismiss. It
+  reads **Cover unavailable** after the next sync or **Retry**, and then offers
+  **Dismiss**.
+- The panel beside the work list lines every value up in one column, with each
+  action below the state it belongs to. Long buttons such as **Fetch from** were
+  cut off at its edge, and one failure offered the same retry twice.
+- On a phone, **Edit metadata** and **Open work** stay in reach in that panel. A
+  work with several issues pushed them out of the screen.
+
+</details>
+
+<details>
 <summary><strong>Metadata editor</strong></summary>
 
 - Saving **Fetch for edit** with the current or merged tags keeps your own tags

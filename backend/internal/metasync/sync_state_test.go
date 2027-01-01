@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/yexca/kikoto/backend/internal/dlsite"
@@ -173,4 +175,63 @@ func TestMetadataFailuresDoNotMaterializeUnknownWorksOrRecordCancellation(t *tes
 	if works != 1 || issues != 0 {
 		t.Fatalf("works=%d issues=%d", works, issues)
 	}
+}
+
+// A product no longer on sale can keep its metadata after its cover is gone. The
+// missing cover can be dismissed, and a product that is gone too leaves no
+// cover failure of its own behind.
+func TestMissingCoverIsDismissedOrLeavesWithItsProduct(t *testing.T) {
+	db := openTestDB(t)
+	s := NewDLsiteSyncer(db, fakeDLsiteClient{})
+	code := testfixture.WorkCode(testfixture.PrefixRJ, 4)
+	var workID int64
+	if err := db.QueryRow("SELECT id FROM work WHERE primary_code = ?", code).Scan(&workID); err != nil {
+		t.Fatal(err)
+	}
+	store := NewIssueStore(db)
+	record := func(component string, outcome error) {
+		t.Helper()
+		if err := s.recordCodeOutcome(context.Background(), code, component, outcome); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertPending := func(want ...string) {
+		t.Helper()
+		page, err := store.List(context.Background(), IssueQuery{Page: 1, PageSize: 25})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, item := range page.Items {
+			for _, issue := range item.Issues {
+				got = append(got, issue.Component+" "+issue.Status)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("pending issues = %v, want %v", got, want)
+		}
+	}
+	dismiss := func(want bool) {
+		t.Helper()
+		if dismissed, err := store.DismissNotFound(context.Background(), workID); err != nil || dismissed != want {
+			t.Fatalf("dismissed = %t, %v; want %t", dismissed, err, want)
+		}
+	}
+	missing := fmt.Errorf("%w: synthetic response", dlsite.ErrNoCover)
+
+	record("metadata", nil)
+	record("cover", missing)
+	assertPending("cover unavailable")
+	dismiss(true)
+	assertPending()
+	record("cover", missing)
+	assertPending()
+
+	record("cover", errors.New("synthetic timeout"))
+	assertPending("cover failed")
+	dismiss(false)
+	record("metadata", dlsite.ErrNoProduct)
+	assertPending("metadata unavailable")
+	dismiss(true)
+	assertPending()
 }

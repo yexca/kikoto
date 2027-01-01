@@ -686,9 +686,10 @@ export function WorkMaintenance({
           <WorkCollectionPagination {...paginationProps} placement="bottom" />
         </div>
         {inspector && inspectorBeside && (
+          // Sized from where the table starts on an unscrolled page, so the footer shows above the player.
           <aside
             aria-labelledby={inspectorTitleId}
-            className="theme-card-surface sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border bg-card"
+            className="theme-card-surface sticky top-20 flex max-h-[calc(100dvh-13.5rem-var(--app-content-bottom-clearance))] flex-col overflow-hidden rounded-lg border bg-card"
             onKeyDown={(event) => {
               if (event.key === "Escape") setInspectedWorkId(null);
             }}

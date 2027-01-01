@@ -113,7 +113,10 @@ actions in the shared work selection bar, which replaces the upper
 pagination while works are selected, and opens the inspector for a
 pressed row from the loaded row alone: an `aside` beside the table from
 1280px and a sheet below it. A row names what its work needs under the
-title, so the table has no status column. The row's inspect button is
+title, so the table has no status column. The inspector's identity and footer
+stay in place while its states, facts, and tags scroll between them; each
+state's recovery sits below it in the value column, and a metadata issue takes
+the place of the metadata state. The row's inspect button is
 visually hidden until keyboard focus. The work, tag, circle, and voice actor
 tables share one unframed look: a plain header and
 divided rows, with the pinned actions column on the page background. Their

@@ -1,8 +1,10 @@
-import { CheckCircle2, Cloud, CloudDownload, HardDrive, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Cloud, CloudDownload, HardDrive, RefreshCw, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
 import type { MaintenanceWork } from "@/lib/api";
+import { cn } from "@/lib/tailwindClassNames";
 
 /** Whether a metadata retry can be queued for a row: an issue not already retrying, or a first sync. */
 export function canRetryMetadata(work: MaintenanceWork) {
@@ -32,46 +34,56 @@ export function workNeedsAttention(work: MaintenanceWork) {
 }
 
 const attentionBadgeClassName = "px-1.5 py-0 text-[11px]";
-const quietClassName = "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground";
+
+/** A recovery button under the state or issue it settles, taller on a phone. */
+export const compactActionClassName = "h-7 gap-1.5 px-2 max-sm:h-9 max-sm:px-3";
+
+/** One inspector state as an icon and its text; only the icon takes the attention color. */
+function InspectorState({
+  icon: Icon,
+  attention,
+  children,
+}: {
+  icon: LucideIcon;
+  attention?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-start gap-1.5 leading-5">
+      <Icon
+        className={cn("mt-[3px] h-3.5 w-3.5 shrink-0", attention ? "text-warning" : "text-muted-foreground")}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 break-words">{children}</span>
+    </span>
+  );
+}
 
 /**
- * Whether the row's metadata is complete. Complete metadata, including what a
- * remote source filled, reads as quiet text so attention stands out; a missing
- * or failed sync takes the attention color. Without metadata access the state
- * is unknown and shows a dash.
+ * The inspected work's metadata state while no provider reported an issue:
+ * never synced, filled by a remote source, or complete, with a running sync
+ * below. Without metadata access the state is unknown and shows a dash.
  */
 export function MetadataStatus({ work, known }: { work: MaintenanceWork; known: boolean }) {
   const { t } = useTranslation();
   if (!known) return <span className="text-muted-foreground">—</span>;
-  const retrying = work.metadataIssues.some((issue) => issue.retrying);
-  const remoteMetadata = work.remoteMetadataSource
-    ? t("workMaintenance.remoteMetadata", { source: work.remoteMetadataSource })
-    : "";
   return (
     <>
-      {work.metadataIssues.length > 0 ? (
-        <Badge variant="warning" className={attentionBadgeClassName}>
-          {t("workMaintenance.metadata")}
-        </Badge>
-      ) : work.metadataNotSynced ? (
-        <Badge variant="warning" className={attentionBadgeClassName}>
+      {work.metadataNotSynced ? (
+        <InspectorState icon={AlertTriangle} attention>
           {t("workMaintenance.notSynced")}
-        </Badge>
-      ) : remoteMetadata ? (
-        <span className={quietClassName} title={remoteMetadata}>
-          <CloudDownload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{remoteMetadata}</span>
-        </span>
+        </InspectorState>
+      ) : work.remoteMetadataSource ? (
+        <InspectorState icon={CloudDownload}>
+          {t("workMaintenance.remoteMetadata", { source: work.remoteMetadataSource })}
+        </InspectorState>
       ) : (
-        <span className={quietClassName}>
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {t("workMaintenance.statusComplete")}
-        </span>
+        <InspectorState icon={CheckCircle2}>{t("workMaintenance.statusComplete")}</InspectorState>
       )}
-      {(retrying || work.metadataSyncing) && (
-        <span role="status" className="flex items-center gap-1.5 text-xs text-primary">
-          <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
-          {t(retrying ? "metadataIssues.retrying" : "workMaintenance.syncing")}
+      {work.metadataSyncing && (
+        <span role="status" className="mt-1 flex items-center gap-1.5 text-xs leading-5 text-primary">
+          <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          {t("workMaintenance.syncing")}
         </span>
       )}
     </>
@@ -119,20 +131,18 @@ export function WorkAttentionStatus({ work, metadataKnown }: { work: Maintenance
   );
 }
 
-/** The best source the family is available from: local before remote, both quiet; none needs attention. */
+/** The best source the inspected family is available from: local before remote; none needs attention. */
 export function SourceStatus({ tier }: { tier: MaintenanceWork["sourceTier"] }) {
   const { t } = useTranslation();
   if (tier === "none")
     return (
-      <Badge variant="warning" className={attentionBadgeClassName}>
+      <InspectorState icon={AlertTriangle} attention>
         {t("workMaintenance.noSource")}
-      </Badge>
+      </InspectorState>
     );
-  const Icon = tier === "local" ? HardDrive : Cloud;
   return (
-    <span className={quietClassName}>
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    <InspectorState icon={tier === "local" ? HardDrive : Cloud}>
       {t(tier === "local" ? "workMaintenance.sourceLocal" : "workMaintenance.sourceRemote")}
-    </span>
+    </InspectorState>
   );
 }

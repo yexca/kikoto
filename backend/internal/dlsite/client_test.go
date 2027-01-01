@@ -776,3 +776,22 @@ func TestFetchVoiceRankingAllTimeTakesOnlyTheOrder(t *testing.T) {
 		t.Fatal("an unsupported order was accepted")
 	}
 }
+
+// A cover DLsite answers it does not have is told apart from a failed
+// download, which a retry may still get.
+func TestDownloadCoverMarksAMissingImage(t *testing.T) {
+	status := http.StatusNotFound
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+	defer server.Close()
+	product := Product{WorkNo: "RJ00000001", ImageMain: Image{URL: server.URL + "/cover.jpg"}}
+	for code, missing := range map[int]bool{http.StatusNotFound: true, http.StatusGone: true, http.StatusForbidden: false, http.StatusServiceUnavailable: false} {
+		status = code
+		_, err := newTestClient(server).DownloadCover(context.Background(), product, t.TempDir())
+		var statusErr HTTPStatusError
+		if !errors.As(err, &statusErr) || statusErr.StatusCode != code || errors.Is(err, ErrNoCover) != missing {
+			t.Fatalf("status %d: DownloadCover() error = %v, want missing = %t", code, err, missing)
+		}
+	}
+}

@@ -160,7 +160,7 @@ test("metadata operators fetch an issue from an enabled metadata source", async 
   const list = page.getByRole("region", { name: "Metadata records" });
   await list.getByText("Affected editions and providers (1)").click();
   const fetchEdition = (source: string) =>
-    list.getByRole("button", { name: `Fetch ${syntheticWorkCode("RJ", 0)} from ${source}`, exact: true });
+    list.getByRole("button", { name: `Fetch from ${source} for ${syntheticWorkCode("RJ", 0)}`, exact: true });
   await expect(fetchEdition("Example Remote B")).toHaveCount(0);
   await expect(fetchEdition("Example Remote C")).toHaveCount(0);
   await fetchEdition("Example Remote A").click();
@@ -228,6 +228,72 @@ test("metadata operators dismiss products reported as not found", async ({ page 
   await expect(list.getByRole("link", { name: /Synthetic work 0/ })).toHaveCount(0);
   await expect(list.getByRole("link", { name: /Synthetic work 1/ })).toBeVisible();
 });
+
+for (const viewport of ["mobile", "@desktop"]) {
+  test(`${viewport} work inspector keeps every recovery in reach and dismisses a missing cover`, async ({ page }) => {
+    await mockApplication(page, undefined, false, 1, 0, [], undefined, {
+      authenticated: true,
+      permissions: ["library:read", "library:write", "metadata:sync"],
+      librarySources: [librarySourceFixture({ id: 4, displayName: "Example Remote With A Long Display Name" })],
+    });
+    const code = syntheticWorkCode("RJ", 0);
+    const edition = (index: number, status: "failed" | "unavailable") =>
+      metadataIssueWorkFixture({
+        workId: index + 1,
+        primaryCode: syntheticWorkCode("RJ", index),
+        title: "Example inspected work",
+        issues: [
+          {
+            component: "cover",
+            status,
+            failureCount: 1,
+            firstFailedAt: "2026-01-01 00:00:00",
+            checkedAt: "2026-01-02 00:00:00",
+          },
+        ],
+      });
+    let issues = [edition(0, "unavailable"), edition(1, "failed"), edition(2, "failed"), edition(3, "failed")];
+    await page.route("**/api/maintenance/works?*", (route) =>
+      route.fulfill({
+        json: {
+          works: [{ ...asMaintenanceWork(edition(0, "unavailable")), metadataIssues: issues }],
+          page: 1,
+          pageSize: 25,
+          total: 1,
+        } satisfies MaintenanceWorkPage,
+      }),
+    );
+    const dismissals: number[][] = [];
+    await page.route("**/api/metadata/issues/dismiss", async (route) => {
+      dismissals.push((route.request().postDataJSON() as { workIds: number[] }).workIds);
+      issues = issues.slice(1);
+      await route.fulfill({ json: { dismissed: 1, skipped: 0 } satisfies ApiResponse<"dismissMetadataIssues"> });
+    });
+    await page.goto("/metadata?reason=all");
+    const list = page.getByRole("region", { name: "Metadata records", exact: true });
+    await list.getByRole("button", { name: `Inspect ${code}`, exact: true }).focus();
+    await page.keyboard.press("Enter");
+    const inspector = page.getByRole(viewport === "mobile" ? "dialog" : "complementary", {
+      name: "Example inspected work",
+    });
+    await expect(inspector.getByText("Cover unavailable", { exact: true })).toBeVisible();
+    // A long source name is cut inside its button, and the footer never scrolls away.
+    const reachable = { ratio: 1 };
+    await expect(
+      inspector.getByRole("button", {
+        name: `Fetch from Example Remote With A Long Display Name for ${code}`,
+        exact: true,
+      }),
+    ).toBeInViewport(reachable);
+    await expect(inspector.getByRole("link", { name: "Open work", exact: true })).toBeInViewport(reachable);
+    // Only the not-found cover can be dismissed; the failed ones can be retried.
+    await expect(inspector.getByRole("button", { name: /^Dismiss/ })).toHaveCount(1);
+    await expect(inspector.getByRole("button", { name: /^Retry/ })).toHaveCount(4);
+    await inspector.getByRole("button", { name: `Dismiss ${code}`, exact: true }).click();
+    await expect(inspector.getByText("Cover unavailable", { exact: true })).toHaveCount(0);
+    expect(dismissals).toEqual([[1]]);
+  });
+}
 
 test("metadata rows name only what a work needs", async ({ page }) => {
   await mockApplication(page, undefined, false, 1, 0, [], undefined, {
