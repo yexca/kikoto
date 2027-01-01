@@ -35,25 +35,7 @@ func (s *Server) loadCircleSummaries(ctx context.Context, userID int64) ([]circl
 func (s *Server) loadCircleSummaryRows(ctx context.Context, userID int64) ([]circleSummary, error) {
 	demoWhere := ""
 	if s.cfg.IsDemo() {
-		demoWhere = `
-			AND (
-				EXISTS (
-					SELECT 1
-					FROM work_party AS demo_relation
-					INNER JOIN work AS demo_work ON demo_work.id = demo_relation.work_id
-					WHERE demo_relation.party_id = party.id
-						AND demo_relation.role = 'circle'
-						AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-				)
-				OR EXISTS (
-					SELECT 1
-					FROM ` + circleCatalogProjection + ` AS demo_catalog
-					INNER JOIN work AS demo_work ON UPPER(demo_work.primary_code) = UPPER(demo_catalog.primary_code)
-					WHERE demo_catalog.party_id = party.id
-						AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
-				)
-			)
-		`
+		demoWhere = " AND " + demoCircleSQL("party.id")
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT

@@ -156,18 +156,20 @@ func (s *Server) getVoiceRemoteMatches(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid voice person id", false)
 		return
 	}
-	if _, err := s.loadPersonName(r.Context(), personID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			writeAPIError(w, http.StatusNotFound, "not_found", "voice actor not found", false)
-			return
-		}
-		writeError(w, err)
+	if !s.requireShownVoice(w, r, personID) {
 		return
 	}
 	state, err := s.currentVoiceCatalogRefreshState(r.Context(), personID)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if s.cfg.IsDemo() {
+		// The searched names and the codes found may belong to what Demo hides.
+		state.Queries = []string{}
+		for index := range state.Sources {
+			state.Sources[index].Cursors = nil
+		}
 	}
 	matches, err := s.loadVoiceCatalogMatches(r.Context(), personID)
 	if err != nil {
@@ -183,6 +185,26 @@ func (s *Server) getVoiceRemoteMatches(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"personId": personID, "remoteMatches": matches, "refresh": state})
 }
 
+// requireShownVoice answers 404 for a voice actor who does not exist or whose
+// page Demo hides.
+func (s *Server) requireShownVoice(w http.ResponseWriter, r *http.Request, personID int64) bool {
+	var err error
+	if s.cfg.IsDemo() {
+		_, err = s.loadVoiceSummary(r.Context(), 0, personID)
+	} else {
+		_, err = s.loadPersonName(r.Context(), personID)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		writeAPIError(w, http.StatusNotFound, "not_found", "voice actor not found", false)
+		return false
+	}
+	if err != nil {
+		writeError(w, err)
+		return false
+	}
+	return true
+}
+
 func (s *Server) listVoiceAliasCandidates(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePermission(w, r, "library:read"); !ok {
 		return
@@ -192,12 +214,7 @@ func (s *Server) listVoiceAliasCandidates(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid voice person id", false)
 		return
 	}
-	if _, err := s.loadPersonName(r.Context(), personID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			writeAPIError(w, http.StatusNotFound, "not_found", "voice actor not found", false)
-			return
-		}
-		writeError(w, err)
+	if !s.requireShownVoice(w, r, personID) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -324,6 +341,14 @@ func (s *Server) listVoiceMergeReviews(w http.ResponseWriter, r *http.Request) {
 	personID, err := parseInt64PathValue(r, "personId")
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid voice person id", false)
+		return
+	}
+	if s.cfg.IsDemo() {
+		// A merge record names both people, and an undone one may name a voice
+		// actor Demo hides, so Demo lists none, as for circles.
+		if s.requireShownVoice(w, r, personID) {
+			writeJSON(w, http.StatusOK, []voiceMergeReview{})
+		}
 		return
 	}
 	items, err := s.loadVoiceMergeReviews(r.Context(), personID)

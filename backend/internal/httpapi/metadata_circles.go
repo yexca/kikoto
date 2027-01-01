@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/circleidentity"
-	"github.com/yexca/kikoto/backend/internal/contentpolicy"
 )
 
 func circleIdentityError(w http.ResponseWriter, err error) {
@@ -36,8 +35,7 @@ func (s *Server) listMetadataCircles(w http.ResponseWriter, r *http.Request) {
  OR EXISTS(SELECT 1 FROM party_external_id WHERE party_id=party.id AND INSTR(LOWER(external_id),LOWER(?))>0))`
 	where += " AND " + circlePartyVisibilityPredicate("party.id")
 	if s.cfg.IsDemo() {
-		where += ` AND (EXISTS(SELECT 1 FROM work_party AS relation JOIN work AS demo_work ON demo_work.id=relation.work_id WHERE relation.party_id=party.id AND relation.role='circle' AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `)
- OR EXISTS(SELECT 1 FROM ` + circleCatalogProjection + ` AS catalog JOIN work AS demo_work ON UPPER(demo_work.primary_code)=UPPER(catalog.primary_code) WHERE catalog.party_id=party.id AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `))`
+		where += " AND " + demoCircleSQL("party.id")
 	}
 	args := []any{query, query, query, query}
 	result := struct {

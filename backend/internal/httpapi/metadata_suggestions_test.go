@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -187,5 +188,60 @@ func TestMetadataSuggestionQueryBoundsRequestedLimit(t *testing.T) {
 				t.Fatalf("query = %q, limit = %d, ok = %v; want %%example%%, %d, true", query, limit, ok, test.want)
 			}
 		})
+	}
+}
+
+// Demo suggests only the circles and voice actors whose pages it shows, and the
+// series of such circles.
+func TestMetadataSuggestionsInDemoFollowThePagesItShows(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	const dlsite = "(SELECT id FROM metadata_provider WHERE code = 'dlsite')"
+	execVoiceWorksFixture(t, db,
+		// Demo hides work 2 only.
+		`INSERT INTO work (id, primary_code, title, age_rating, is_permanently_free) VALUES
+			(1, 'RJ00000001', 'Example Work 1', 'general', 1), (2, 'RJ00000002', 'Example Work 2', 'general', 0),
+			(3, 'RJ00000003', 'Example Work 3', 'general', 1), (4, 'RJ00000004', 'Example Work 4', 'general', 1)`,
+		`INSERT INTO party (id, party_type, display_name) VALUES
+			(1, 'circle', 'Example Circle A'), (2, 'circle', 'Example Circle B'), (3, 'circle', 'Example Circle C'), (4, 'circle', 'Example Circle D')`,
+		// Circle 3 has only a catalog row. Circle 4 has one too, but translated
+		// that work, and a translator has no circle page.
+		"INSERT INTO work_party (work_id, party_id, role) VALUES (1, 1, 'circle'), (2, 2, 'circle'), (4, 4, 'translator_circle')",
+		"INSERT INTO party_catalog_item (party_id, provider_id, primary_code, title) VALUES (3, "+dlsite+", 'RJ00000003', 'Example Work 3'), (4, "+dlsite+", 'RJ00000004', 'Example Work 4')",
+		"INSERT INTO party_series (party_id, provider_id, title_id, name) VALUES (1, "+dlsite+", 'SRI0000000001', 'Example Series A'), (2, "+dlsite+", 'SRI0000000002', 'Example Series B')",
+		"INSERT INTO person (id, display_name) VALUES (1, 'Example Voice A'), (2, 'Example Voice B')",
+		"INSERT INTO person_alias (person_id, alias, source) VALUES (1, 'Stage Name A', 'manual'), (2, 'Stage Name B', 'manual')",
+		"INSERT INTO work_credit (work_id, person_id, role) VALUES (1, 1, 'voice_actor'), (2, 2, 'voice_actor')",
+	)
+	actor := account.User{ID: 1, Permissions: []string{"library:read"}}
+	for _, test := range []struct {
+		mode  config.Mode
+		route string
+		query string
+		want  []string
+	}{
+		{config.ModeDemo, "circles", "example", []string{"Example Circle A", "Example Circle C"}},
+		{config.ModeDemo, "voices", "example", []string{"Example Voice A"}},
+		{config.ModeDemo, "voices", "stage", []string{"Example Voice A"}},
+		{config.ModeDemo, "series", "example", []string{"Example Series A"}},
+		{config.ModeDevelopment, "circles", "example", []string{"Example Circle A", "Example Circle B", "Example Circle C", "Example Circle D"}},
+		{config.ModeDevelopment, "voices", "stage", []string{"Example Voice A", "Example Voice B"}},
+		{config.ModeDevelopment, "series", "example", []string{"Example Series A", "Example Series B"}},
+	} {
+		server := NewServer(db, config.Config{Mode: test.mode})
+		handler := map[string]http.HandlerFunc{"circles": server.suggestCircles, "voices": server.suggestVoices, "series": server.suggestSeries}[test.route]
+		response := httptest.NewRecorder()
+		handler(response, metadataSuggestionRequest("/api/metadata-suggestions/"+test.route+"?q="+test.query, &actor))
+		var body metadataSuggestionResponse[struct{ Name string }]
+		if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, item := range body.Items {
+			names = append(names, item.Name)
+		}
+		if response.Code != http.StatusOK || !slices.Equal(names, test.want) {
+			t.Errorf("%s %s %q = %d %v, want %v", test.mode, test.route, test.query, response.Code, names, test.want)
+		}
 	}
 }

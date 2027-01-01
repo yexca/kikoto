@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,15 @@ type seriesSuggestion struct {
 	CircleName       string `json:"circleName"`
 }
 
+// demoCircleSuggestionSQL limits suggestions to the circles whose page Demo
+// shows, and is empty outside Demo.
+func (s *Server) demoCircleSuggestionSQL() string {
+	if !s.cfg.IsDemo() {
+		return ""
+	}
+	return " AND " + circlePartyVisibilityPredicate("party.id") + " AND " + demoCircleSQL("party.id")
+}
+
 func (s *Server) suggestCircles(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePermission(w, r, "library:read"); !ok {
 		return
@@ -56,6 +66,7 @@ func (s *Server) suggestCircles(w http.ResponseWriter, r *http.Request) {
 				OR LOWER(COALESCE(external.external_id, '')) LIKE ?
 				OR EXISTS(SELECT 1 FROM party_alias WHERE party_id=party.id AND `+searchtext.SQLFoldFunction+`(alias) LIKE ?)
 			)
+			`+s.demoCircleSuggestionSQL()+`
 		ORDER BY party.display_name ASC, party.id ASC
 		LIMIT ?
 	`, q, q, q, limit+1)
@@ -88,16 +99,26 @@ func (s *Server) suggestVoices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	demo, err := s.demoVoiceFilter(r.Context(), nil)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT person.id, person.display_name
-		FROM person
-		LEFT JOIN person_alias AS alias ON alias.person_id = person.id
-		WHERE `+searchtext.SQLFoldFunction+`(person.display_name) LIKE ?
-			OR `+searchtext.SQLFoldFunction+`(COALESCE(alias.alias, '')) LIKE ?
-		GROUP BY person.id
-		ORDER BY person.display_name ASC, person.id ASC
+		WITH `+demo.With+`matched AS (
+			SELECT person.id, person.display_name
+			FROM person
+			LEFT JOIN person_alias AS alias ON alias.person_id = person.id
+			WHERE (`+searchtext.SQLFoldFunction+`(person.display_name) LIKE ?
+				OR `+searchtext.SQLFoldFunction+`(COALESCE(alias.alias, '')) LIKE ?)
+				`+demo.VoiceActor("person")+`
+			GROUP BY person.id
+		)
+		SELECT id, display_name
+		FROM matched
+		ORDER BY display_name ASC, id ASC
 		LIMIT ?
-	`, q, q, limit+1)
+	`, append(slices.Clone(demo.Args), q, q, limit+1)...)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -146,7 +167,7 @@ func (s *Server) suggestSeries(w http.ResponseWriter, r *http.Request) {
 		INNER JOIN party ON party.id = series.party_id
 		LEFT JOIN party_external_id AS external ON external.party_id = party.id
 			AND external.is_primary = 1
-		`+where+`
+		`+where+s.demoCircleSuggestionSQL()+`
 		ORDER BY series.name ASC, series.id ASC
 		LIMIT ?
 	`, args...)

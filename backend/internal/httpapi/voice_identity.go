@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yexca/kikoto/backend/internal/searchtext"
@@ -585,9 +586,16 @@ func (s *Server) loadVoiceAliases(ctx context.Context, personID int64) ([]voiceA
 	return aliases, rows.Err()
 }
 
+// loadVoiceAliasCandidates reads the people a voice actor may be merged with.
+// In Demo these are the voice actors its list shows, counted by the works it
+// shows.
 func (s *Server) loadVoiceAliasCandidates(ctx context.Context, personID int64, query string) ([]voiceAliasCandidate, error) {
+	demo, err := s.demoVoiceFilter(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
 	pattern := "%" + searchtext.Fold(query) + "%"
-	args := []any{personID}
+	args := append(slices.Clone(demo.Args), personID)
 	filter := ""
 	if query != "" {
 		filter = `AND (
@@ -601,24 +609,29 @@ func (s *Server) loadVoiceAliasCandidates(ctx context.Context, personID int64, q
 		args = append(args, pattern, pattern)
 	}
 	rows, err := s.db.QueryContext(ctx, `
+		WITH `+demo.With+`candidate AS (
+			SELECT person.id, person.display_name
+			FROM person
+			WHERE person.id <> ?
+			`+filter+demo.VoiceActor("person")+`
+		)
 		SELECT
 			person.id,
 			person.display_name,
-			COUNT(DISTINCT credit.work_id) AS known_works,
+			COUNT(DISTINCT work.id) AS known_works,
 			COUNT(DISTINCT CASE WHEN EXISTS (
 				SELECT 1 FROM media_file_location AS location
 				INNER JOIN media_item AS item ON item.id = location.media_item_id
-				WHERE item.work_id = credit.work_id AND location.location_type = 'local' AND location.availability = 'available'
-			) THEN credit.work_id END) AS local_works,
+				WHERE item.work_id = work.id AND location.location_type = 'local' AND location.availability = 'available'
+			) THEN work.id END) AS local_works,
 			COUNT(DISTINCT CASE WHEN EXISTS (
 				SELECT 1 FROM media_file_location AS location
 				INNER JOIN media_item AS item ON item.id = location.media_item_id
-				WHERE item.work_id = credit.work_id AND location.location_type IN ('remote_stream', 'remote_download') AND location.availability = 'available'
-			) THEN credit.work_id END) AS remote_works
-		FROM person
+				WHERE item.work_id = work.id AND location.location_type IN ('remote_stream', 'remote_download') AND location.availability = 'available'
+			) THEN work.id END) AS remote_works
+		FROM candidate AS person
 		LEFT JOIN work_credit AS credit ON credit.person_id = person.id AND credit.role = 'voice_actor'
-		WHERE person.id <> ?
-		`+filter+`
+		LEFT JOIN work ON work.id = credit.work_id`+demo.Work("work")+`
 		GROUP BY person.id, person.display_name
 		ORDER BY
 			CASE WHEN ? = '' THEN 0 ELSE 1 END,

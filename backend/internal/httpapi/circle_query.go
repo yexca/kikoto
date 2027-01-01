@@ -94,25 +94,30 @@ func (s *Server) demoCircleEligible(ctx context.Context, partyID int64) (bool, e
 		return true, nil
 	}
 	var eligible bool
-	err := s.db.QueryRowContext(ctx, `
-		SELECT
-			EXISTS (
-				SELECT 1
-				FROM work_party AS relation
-				INNER JOIN work AS demo_work ON demo_work.id = relation.work_id
-				WHERE relation.party_id = ?
-					AND relation.role = 'circle'
-					AND `+contentpolicy.DemoEligibleWorkSQL("demo_work")+`
-			)
-			OR EXISTS (
-				SELECT 1
-				FROM `+circleCatalogProjection+` AS catalog
-				INNER JOIN work AS demo_work ON UPPER(demo_work.primary_code) = UPPER(catalog.primary_code)
-				WHERE catalog.party_id = ?
-					AND `+contentpolicy.DemoEligibleWorkSQL("demo_work")+`
-			)
-	`, partyID, partyID).Scan(&eligible)
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM party WHERE party.id = ? AND "+demoCircleSQL("party.id")+")", partyID).Scan(&eligible)
 	return eligible, err
+}
+
+// demoCircleSQL matches a circle with a work or a catalog row Demo shows.
+// partyRef is a trusted SQL reference to the circle's id.
+func demoCircleSQL(partyRef string) string {
+	return `(
+		EXISTS (
+			SELECT 1
+			FROM work_party AS demo_relation
+			INNER JOIN work AS demo_work ON demo_work.id = demo_relation.work_id
+			WHERE demo_relation.party_id = ` + partyRef + `
+				AND demo_relation.role = 'circle'
+				AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
+		)
+		OR EXISTS (
+			SELECT 1
+			FROM ` + circleCatalogProjection + ` AS demo_catalog
+			INNER JOIN work AS demo_work ON UPPER(demo_work.primary_code) = UPPER(demo_catalog.primary_code)
+			WHERE demo_catalog.party_id = ` + partyRef + `
+				AND ` + contentpolicy.DemoEligibleWorkSQL("demo_work") + `
+		)
+	)`
 }
 
 // loadCircleSeries lists a circle's series with how many of each series' works

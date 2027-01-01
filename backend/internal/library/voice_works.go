@@ -92,6 +92,19 @@ func (f DemoVoiceFilter) CatalogItem(alias string) string {
 	return " AND +" + alias + ".id IN (SELECT id FROM demo_catalog_item)"
 }
 
+// VoiceActor is the condition on a person read under the alias: a voice actor
+// with a credited work or a catalog row Demo shows.
+func (f DemoVoiceFilter) VoiceActor(alias string) string {
+	if f.With == "" {
+		return ""
+	}
+	return " AND " + alias + `.id IN (
+		SELECT person_id FROM work_credit WHERE role = 'voice_actor' AND work_id IN (SELECT id FROM demo_work)
+		UNION
+		SELECT person_id FROM voice_catalog_item WHERE id IN (SELECT id FROM demo_catalog_item)
+	)`
+}
+
 // LoadDemoVoiceFilter judges the works of the voice actors; nil means every
 // voice actor. A catalog row needs a work Kikoto holds.
 func (s *Store) LoadDemoVoiceFilter(ctx context.Context, personIDs []int64) (DemoVoiceFilter, error) {
