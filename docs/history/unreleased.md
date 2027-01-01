@@ -52,6 +52,14 @@
 </details>
 
 <details>
+<summary><strong>Notifications</strong></summary>
+
+- Many unread messages scroll in one list, with **Open Workflows** fixed below
+  it. The panel had a second scrollbar that led to a long blank space.
+
+</details>
+
+<details>
 <summary><strong>Metadata page</strong></summary>
 
 - A missing cover can be dismissed. DLsite can keep a delisted work's metadata

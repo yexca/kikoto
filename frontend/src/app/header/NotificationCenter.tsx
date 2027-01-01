@@ -193,10 +193,11 @@ export function NotificationCenter({
     >
       <div className="flex min-h-0 w-[min(24rem,calc(100vw-1rem))] max-w-full flex-col">
         <PopoverHeader title={t("notifications.title")} />
+        {/* Positioned, so the hidden "unread" texts scroll with the list instead of stretching the popover. */}
         <div
           ref={bodyRef}
           tabIndex={-1}
-          className="app-scroll min-h-0 flex-1 space-y-1 overflow-auto p-1.5 focus:outline-none"
+          className="app-scroll relative min-h-0 flex-1 space-y-1 overflow-auto p-1.5 focus:outline-none"
         >
           {empty &&
             (!loaded && loadError !== null ? (

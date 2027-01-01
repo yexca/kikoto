@@ -23,6 +23,7 @@ import type {
   WorkflowRunsPage,
   WorkflowTrigger,
 } from "../../src/lib/api";
+import { syntheticWorkCode } from "../../src/test-support/workCode";
 import {
   authenticatedStateFixture,
   bellNewsFixture,
@@ -684,6 +685,42 @@ test("mobile notification center reads its messages and settles entries in place
 
   await news.getByRole("button", { name: /^4 new works in your subscriptions/ }).click();
   await expect(page).toHaveURL(/\/discover$/);
+});
+
+test("notification center scrolls many unread messages above its fixed footer", async ({ page }) => {
+  const news = bellNewsFixture(
+    ...Array.from({ length: 50 }, (_, index) => ({
+      id: 50 - index,
+      type: "remote_fetch",
+      workflowCode: "remote_work_fetch",
+      subject: syntheticWorkCode("RJ", index),
+      unread: true,
+    })),
+  );
+  await mockWorkflows(page, undefined, () => ({ news }));
+  await page.route("**/api/notifications/read", (route) =>
+    route.fulfill({ json: { ok: true, read: 50 } satisfies ApiResponse<"markNotificationsRead"> }),
+  );
+  await page.goto("/workflows");
+
+  await page.getByRole("button", { name: "Notifications, new messages", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const messages = panel.getByRole("region", { name: "Messages", exact: true }).getByRole("listitem");
+  const footer = panel.getByRole("button", { name: "Open Workflows", exact: true });
+  await expect(messages).toHaveCount(50);
+  await expect(messages.first()).toContainText("New");
+  await expect(messages.last()).not.toBeInViewport();
+  await expect(footer).toBeInViewport({ ratio: 1 });
+
+  // Only the list scrolls. The panel around it has nowhere to go, so no blank space follows the footer.
+  const scrolled = await panel.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  });
+  expect(scrolled).toBe(0);
+  await messages.last().scrollIntoViewIfNeeded();
+  await expect(messages.last()).toBeInViewport({ ratio: 1 });
+  await expect(footer).toBeInViewport({ ratio: 1 });
 });
 
 test("notification center marks messages read once per opening while the server refuses it", async ({ page }) => {
