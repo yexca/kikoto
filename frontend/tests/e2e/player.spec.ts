@@ -863,6 +863,40 @@ test("failed prepared audio retries without repeated compatibility conversion or
     .toBe(true);
 });
 
+test("Retry answers a press during which the page behind it finishes loading", async ({ page }) => {
+  await mockApplication(page);
+  await seedPlayer(page);
+  let fail = true;
+  await page.route("**/api/media/1/stream?*", (route) =>
+    fail
+      ? route.fulfill({ status: 503, headers: { "X-Kikoto-Playback-Delivery": "transcoded" } })
+      : servePreparedAudio(route, silentWav(180)),
+  );
+  // The Library toolbar arrives with its page and takes the place the notice stands in.
+  let showPage!: () => void;
+  const pageHeld = new Promise<void>((resolve) => {
+    showPage = resolve;
+  });
+  await page.route("**/src/pages/LibraryPage.tsx*", async (route) => {
+    await pageHeld;
+    await route.continue();
+  });
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  fail = false;
+  await retry.hover();
+  await page.mouse.down();
+  showPage();
+  await expect(page.getByText(work.title, { exact: true })).toBeVisible();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve)))),
+  );
+  await page.mouse.up();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+});
+
 test("replaying the same audio cancels stale failure diagnostics", async ({ page }) => {
   await mockApplication(page);
   await seedPlayer(page);

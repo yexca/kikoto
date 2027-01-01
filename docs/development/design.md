@@ -417,6 +417,8 @@ to do. What it is decides the place:
 - A failure's toast stays until it is closed. Others leave by themselves, and
   wait while the pointer or keyboard focus is on them. Raising the same notice
   again updates the one on screen.
+- Toasts start below the page's toolbar and move when it appears or resizes,
+  except while one is pressed, so the press still reaches its button.
 - A toast's one action sits on its own line under the message, so the message
   keeps the toast's full width; its action and Dismiss stay 36 px tall.
 - Every toast sits on the popover surface in the normal text color; only its

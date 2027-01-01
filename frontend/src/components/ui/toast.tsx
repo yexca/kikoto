@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -278,6 +279,11 @@ function ToastNotice({ toast, onClose }: { toast: ToastItem; onClose: () => void
   );
 }
 
+/**
+ * Where the notices start, below the marked controls. They stay put while one
+ * is pressed: a page that finishes loading between the press and the release
+ * would otherwise move the button away and lose the click.
+ */
 function useToastTopOffset(active: boolean) {
   const [top, setTop] = useState(76);
 
@@ -285,32 +291,55 @@ function useToastTopOffset(active: boolean) {
     if (!active) return;
     let frame = 0;
     let resizeObserver: ResizeObserver | null = null;
+    let pressed = false;
+    let releaseTimer = 0;
     const measure = () => {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
+        if (pressed) return;
         const avoid = Array.from(document.querySelectorAll<HTMLElement>("[data-toast-avoid]"));
-        setTop(
-          toastTopOffset(
-            avoid.map((element) => element.getBoundingClientRect()),
-            { width: window.innerWidth, height: window.innerHeight },
-          ),
+        const next = toastTopOffset(
+          avoid.map((element) => element.getBoundingClientRect()),
+          { width: window.innerWidth, height: window.innerHeight },
         );
+        // Within this frame, so a press cannot begin between the measurement and the move.
+        flushSync(() => setTop(next));
         resizeObserver?.disconnect();
         resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
         avoid.forEach((element) => resizeObserver?.observe(element));
       });
     };
+    const press = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest("[data-app-toast-region]")) return;
+      window.clearTimeout(releaseTimer);
+      pressed = true;
+    };
+    const release = () => {
+      if (!pressed) return;
+      window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(() => {
+        pressed = false;
+        measure();
+      }, TOAST_RELEASE_MS);
+    };
     const mutationObserver = new MutationObserver(measure);
     mutationObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
     measure();
     return () => {
       window.cancelAnimationFrame(frame);
+      window.clearTimeout(releaseTimer);
       resizeObserver?.disconnect();
       mutationObserver.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
     };
   }, [active]);
 
@@ -319,6 +348,8 @@ function useToastTopOffset(active: boolean) {
 
 type ToastAvoidRect = Pick<DOMRect, "top" | "bottom" | "left" | "right">;
 
+// The click of a touch follows its release a moment later.
+const TOAST_RELEASE_MS = 100;
 const TOAST_GAP = 12;
 const TOAST_MIN_TOP = 64 + TOAST_GAP;
 // One short notice with its countdown; longer or stacked notices may extend past it.

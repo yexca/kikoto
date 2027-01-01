@@ -56,6 +56,9 @@
 
 - Many unread messages scroll in one list, with **Open Workflows** fixed below
   it. The panel had a second scrollbar that led to a long blank space.
+- **Retry** and the other buttons on a pop-up notice answer a tap while the page
+  behind it is still loading. The notice could move aside during the tap, and
+  nothing happened.
 
 </details>
 
