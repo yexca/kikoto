@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { NAVIGATION_EVENT, navigateBackOr } from "@/lib/browserHistory";
 
-import { readRecordsLocation, type RecordsLocation, type RecordsNavigation } from "./recordsLocation";
+import {
+  overShrunkOverlay,
+  readRecordsLocation,
+  type RecordsLocation,
+  type RecordsNavigation,
+} from "./recordsLocation";
 
 function snapshot() {
   return { location: readRecordsLocation(window.location.search), state: window.history.state as unknown };
@@ -42,7 +47,7 @@ export function useRecordsLocation(): {
 
   const navigate = useCallback((build: (location: RecordsLocation, state: unknown) => RecordsNavigation) => {
     const { location, state } = snapshot();
-    applyRecordsNavigation(build(location, state));
+    applyRecordsNavigation(overShrunkOverlay(build(location, state), location, state));
   }, []);
 
   return { location: current.location, historyState: current.state, navigate };

@@ -38,7 +38,7 @@ const SOUND_START_TOLERANCE_SECONDS = 2;
 
 type Source = { mode: PlaybackMode; playback: VideoPlaybackInfo | null };
 
-type RecordMediaPlayerProps = {
+export type RecordMediaPlayerProps = {
   asset: RecordAsset;
   subtitle?: RecordAsset;
   /** Null until the video's place in the folder is known. */
@@ -63,6 +63,8 @@ type RecordMediaPlayerProps = {
   onInfo: () => void;
   /** Reviews deleting the video, which pauses; absent for a viewer who may not delete files. */
   onDelete?: () => void;
+  /** The player left the screen while its video still sounds, or came back to it. */
+  onAwayChange?: (away: boolean) => void;
   onClose: () => void;
   onProgressSaved: (id: number, progress: RecordProgress) => void;
 };
@@ -77,11 +79,12 @@ type RecordMediaPlayerProps = {
  */
 export function RecordMediaPlayer(props: RecordMediaPlayerProps) {
   const { t } = useTranslation();
-  const { asset, returned, onClose } = props;
+  const { asset, returned, onAwayChange, onClose } = props;
   return (
     <VideoPlayerFrame
       label={t("videoPlayback.playerLabel", { name: baseName(asset.name) })}
       returned={returned !== undefined}
+      onAwayChange={onAwayChange}
       onClose={onClose}
     >
       <RecordVideoView key={asset.id} {...props} />

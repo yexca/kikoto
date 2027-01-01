@@ -111,7 +111,10 @@ the pages read opens without a position. A file outside the
 listed folder, which only an edited address opens, offers no favorite action. The
 photo viewer steps through photos by button, arrow key, or touch swipe and
 shows each photo in the shared zoomable stage of the work file viewer. Both
-overlays are modal dialogs over authenticated asset routes; a record video that
+overlays are modal dialogs over authenticated asset routes, named by the
+address. A video that moves its sound to the global player leaves the address
+at once (`RecordPageVideo`), so Back never opens it again, and its history entry
+goes when its player closes or passes to what opens next; a record video that
 starts playing pauses the global audio player, and pauses when that player
 starts again.
 

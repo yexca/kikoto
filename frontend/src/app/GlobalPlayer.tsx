@@ -22,19 +22,21 @@ const { Dialog: QueuedRecordVideo } = lazyDialog<WatchedVideo>(
 /** The global player, and the video it opens over any page when the sound it plays is a video's. */
 export function GlobalPlayer({ keyboardOpen, offline }: { keyboardOpen: boolean; offline: boolean }) {
   const player = usePlayer();
-  const [watched, setWatched] = useState<Omit<WatchedVideo, "onClose"> | null>(null);
+  // Each opening has a number, so a video never takes over the player of one that still leaves the screen.
+  const [watched, setWatched] = useState<{ opening: number; video: Omit<WatchedVideo, "onClose"> } | null>(null);
   const watchVideo = () => {
     const track = player.currentTrack;
     // A video still leaving the screen comes back itself.
     if (!track || recallVideo()) return;
-    setWatched({ track, start: { position: player.queueSnapshot().positionSeconds, playing: player.isPlaying } });
+    const start = { position: player.queueSnapshot().positionSeconds, playing: player.isPlaying };
+    setWatched((current) => ({ opening: (current?.opening ?? 0) + 1, video: { track, start } }));
   };
-  const QueuedVideo = watched?.track.record ? QueuedRecordVideo : QueuedWorkVideo;
+  const QueuedVideo = watched?.video.track.record ? QueuedRecordVideo : QueuedWorkVideo;
 
   return (
     <>
       {!keyboardOpen && <PlayerDock onWatchVideo={offline ? undefined : watchVideo} />}
-      {watched && <QueuedVideo {...watched} onClose={() => setWatched(null)} />}
+      {watched && <QueuedVideo key={watched.opening} {...watched.video} onClose={() => setWatched(null)} />}
     </>
   );
 }

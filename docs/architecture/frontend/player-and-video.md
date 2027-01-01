@@ -164,8 +164,13 @@ than 0.75 seconds apart. **Play as audio** moves it to the full view. On a phone
 held upright, dragging the picture or the bar down (`useVideoCollapseDrag`), or
 the bar's handle, moves it to the Compact bar. Either way the frame goes
 `away`, out of view and out of the focus order, until the sound has moved, and
-then leaves. A video without a sound closes instead, and a paused or muted one
-leaves the queue paused.
+then leaves. The server converts the sound of a video first, so it starts some
+tenths of a second later, or seconds on a busy server; the video sounds on
+meanwhile, for ten seconds at most. Another track in the global player ends it
+at once, and a file opened from the page gets a player of its own instead of
+the one that is `away`. Selecting the Compact bar before the sound has moved
+brings that player back. A video without a sound closes instead, and a paused
+or muted one leaves the queue paused.
 
 The queue a shrunk video made carries `collapsedVideo`, the queue it replaced.
 While it does, and the current track is a video, the Compact bar and its swipe

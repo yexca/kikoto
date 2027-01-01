@@ -90,7 +90,7 @@ export function historyStateWithRecordTrail(state: unknown, trail: readonly Reco
   return { ...stateRecord(state), [trailStateKey]: trail.slice(-maxTrailLength) };
 }
 
-/** Whether this entry was pushed to open an overlay over its folder. */
+/** Whether this entry was pushed to open an overlay over its folder; a video that shrank has left it since. */
 export function isRecordOverlayEntry(state: unknown) {
   return stateRecord(state)[overlayStateKey] === true;
 }
@@ -177,6 +177,25 @@ export function stepOverlayNavigation(current: RecordsLocation, state: unknown, 
     href: recordsHref({ ...current, overlay: { ...current.overlay, assetId } }),
     state: stateRecord(state),
   };
+}
+
+/**
+ * Takes a video that shrinks out of the address, while its player finishes
+ * off the screen. The entry stays, showing the folder alone, until the player
+ * closes or something else opens.
+ */
+export function shrinkOverlayNavigation(current: RecordsLocation, state: unknown): RecordsNavigation {
+  return { mode: "replace", href: recordsHref({ ...current, overlay: null }), state: stateRecord(state) };
+}
+
+/** What opens from the entry of a shrunk video takes that entry's place, so Back does not pass it. */
+export function overShrunkOverlay(
+  navigation: RecordsNavigation,
+  current: RecordsLocation,
+  state: unknown,
+): RecordsNavigation {
+  if (navigation.mode !== "push" || current.overlay || !isRecordOverlayEntry(state)) return navigation;
+  return { ...navigation, mode: "replace" };
 }
 
 /**

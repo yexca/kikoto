@@ -140,6 +140,12 @@ export function useVideoSound({
   });
   useEffect(() => onSoundStart(soundStarted), [onSoundStart, soundStarted]);
 
+  const playerLocationId = player.currentTrack?.locationId;
+  useEffect(() => {
+    // The listener went on to another track before this video's sound took over.
+    if (ownerRef.current === "toPlayer" && playerLocationId !== locationId) depart();
+  }, [depart, locationId, playerLocationId]);
+
   useEffect(() => {
     // The global player started something, such as from a headset button.
     if (isPlaying && ownerRef.current === "video") stage.current?.pause();
@@ -169,6 +175,8 @@ export function useVideoSound({
   const comeBack = useStableCallback(() => {
     const owner = ownerRef.current;
     if (owner !== "toPlayer" && owner !== "left") return false;
+    // The player has moved on to another track, whose video is a different one.
+    if (player.currentTrack?.locationId !== locationId) return false;
     window.clearTimeout(timerRef.current);
     returnedRef.current = true;
     caughtUpRef.current = false;

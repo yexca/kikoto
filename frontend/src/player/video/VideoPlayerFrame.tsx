@@ -66,12 +66,15 @@ export function useVideoPlayerFrame() {
 export function VideoPlayerFrame({
   label,
   returned = false,
+  onAwayChange,
   onClose,
   children,
 }: {
   label: string;
   /** The video came back from the global player, over whichever page shows; going to another page closes it. */
   returned?: boolean;
+  /** The player left the screen while its video still sounds, or came back to it. */
+  onAwayChange?: (away: boolean) => void;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -82,7 +85,11 @@ export function VideoPlayerFrame({
   const stacked = upright && !fullscreen;
   const keys = useRef<VideoPlayerKeys | null>(null);
   const exits = useRef<VideoPlayerExits | null>(null);
-  const [away, setAway] = useState(false);
+  const [away, setAwayState] = useState(false);
+  const setAway = useStableCallback((value: boolean) => {
+    setAwayState(value);
+    onAwayChange?.(value);
+  });
   const leave = useStableCallback(onClose);
   const close = useStableCallback(() => (exits.current ? exits.current.close() : leave()));
   const collapse = useStableCallback(() => exits.current?.collapse());
@@ -123,7 +130,7 @@ export function VideoPlayerFrame({
       setAway,
       leave,
     }),
-    [close, collapse, fullscreen, leave, root, stacked],
+    [close, collapse, fullscreen, leave, root, setAway, stacked],
   );
 
   return (

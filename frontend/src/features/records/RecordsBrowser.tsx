@@ -18,7 +18,8 @@ import { recordPlaylistItem } from "./recordPlaylist";
 import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordItems, type RecordItemHandlers } from "./RecordItems";
 import { RECORD_FOLDER_CHANGED_EVENT } from "./QueuedRecordVideo";
-import { RecordMediaPlayer } from "./RecordMediaPlayer";
+import type { RecordMediaPlayerProps } from "./RecordMediaPlayer";
+import { RecordPageVideo } from "./RecordPageVideo";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
 import { RecordPhoneTitle, RecordPhoneToolbar } from "./RecordPhoneHeader";
 import { RecordEmptyNotice, RecordLoading, RecordRetryNotice, RecordSetupNotice } from "./RecordStates";
@@ -31,6 +32,7 @@ import {
   openFolderNavigation,
   openFolderVideoNavigation,
   openOverlayNavigation,
+  shrinkOverlayNavigation,
   stepOverlayNavigation,
 } from "./recordsLocation";
 import { recordPlayerTrack, recordTrackLocationId } from "./recordPlayerTrack";
@@ -158,6 +160,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     navigate((at, state) => stepOverlayNavigation(at, state, id));
   };
   const closeOverlay = () => navigate((at, state) => closeOverlayNavigation(at, state));
+  const shrinkVideo = () => navigate((at, state) => shrinkOverlayNavigation(at, state));
   const rememberProgress = useStableCallback((id: number, value: RecordProgress) => {
     remember(id, value);
     setSavedToken((token) => token + 1);
@@ -409,6 +412,41 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     ) : null;
   };
 
+  const videoPlayer: RecordMediaPlayerProps | null =
+    overlayVideo && overlaySiblings
+      ? {
+          asset: overlayVideo,
+          subtitle: overlayVideo.subtitle,
+          index: overlaySiblings.index,
+          total: overlaySiblings.total,
+          previousId: overlaySiblings.previousId,
+          nextId: overlaySiblings.nextId,
+          playlist:
+            overlaySection &&
+            overlaySection.items.length > 1 &&
+            overlaySection.items[0].folderId === overlayVideo.folderId
+              ? {
+                  items: overlaySection.items.map((item) =>
+                    recordPlaylistItem(item, progress.get(item.id) ?? item.progress, t),
+                  ),
+                  current: String(overlayVideo.id),
+                  onSelect: (key) => stepOverlay(Number(key)),
+                  more: more("videos"),
+                }
+              : undefined,
+          knownProgress: progress.get(overlayVideo.id) ?? overlayVideo.progress,
+          canSaveProgress,
+          favorite: favoriteIds.files.has(overlayVideo.id),
+          onFavorite: favoriteOverlay,
+          onStep: stepOverlay,
+          onListen: (start) => playSection("videos", overlayVideo.id, start),
+          onInfo: () => inspectAsset(overlayVideo),
+          onDelete: canDelete ? () => reviewDelete(overlayVideo) : undefined,
+          onClose: closeOverlay,
+          onProgressSaved: rememberProgress,
+        }
+      : null;
+
   const items = {
     viewMode,
     phone,
@@ -518,40 +556,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
         </div>
       )}
 
-      {overlayVideo && overlaySiblings && (
-        <RecordMediaPlayer
-          asset={overlayVideo}
-          subtitle={overlayVideo.subtitle}
-          index={overlaySiblings.index}
-          total={overlaySiblings.total}
-          previousId={overlaySiblings.previousId}
-          nextId={overlaySiblings.nextId}
-          playlist={
-            overlaySection &&
-            overlaySection.items.length > 1 &&
-            overlaySection.items[0].folderId === overlayVideo.folderId
-              ? {
-                  items: overlaySection.items.map((item) =>
-                    recordPlaylistItem(item, progress.get(item.id) ?? item.progress, t),
-                  ),
-                  current: String(overlayVideo.id),
-                  onSelect: (key) => stepOverlay(Number(key)),
-                  more: more("videos"),
-                }
-              : undefined
-          }
-          knownProgress={progress.get(overlayVideo.id) ?? overlayVideo.progress}
-          canSaveProgress={canSaveProgress}
-          favorite={favoriteIds.files.has(overlayVideo.id)}
-          onFavorite={favoriteOverlay}
-          onStep={stepOverlay}
-          onListen={(start) => playSection("videos", overlayVideo.id, start)}
-          onInfo={() => inspectAsset(overlayVideo)}
-          onDelete={canDelete ? () => reviewDelete(overlayVideo) : undefined}
-          onClose={closeOverlay}
-          onProgressSaved={rememberProgress}
-        />
-      )}
+      <RecordPageVideo video={videoPlayer} overlayOpen={overlay !== null} onShrink={shrinkVideo} onReturn={openVideo} />
       {overlayPhoto && overlaySiblings && (
         <RecordPhotoViewer
           photo={overlayPhoto}

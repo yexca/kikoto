@@ -94,7 +94,6 @@ export function useRestoredQueueRevalidation(
           );
           if (resume && resume.positionSeconds > 0) {
             refs.pendingPlaybackStartRef.current = resume;
-            refs.restoredMediaItemRef.current = null;
             requestStartPosition();
             setRestoredAtStart(false);
           }

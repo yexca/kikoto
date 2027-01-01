@@ -7,9 +7,11 @@ import {
   openFolderNavigation,
   openFolderVideoNavigation,
   openOverlayNavigation,
+  overShrunkOverlay,
   readRecordsLocation,
   recordTrailFromState,
   recordsHref,
+  shrinkOverlayNavigation,
   stepOverlayNavigation,
   type RecordCrumb,
 } from "./recordsLocation";
@@ -102,5 +104,23 @@ describe("Record location", () => {
       mode: "replace",
       href: "/records?folder=7&play=23",
     });
+  });
+
+  it("keeps the entry of a shrunk video until it closes or something opens in its place", () => {
+    const folder = readRecordsLocation("?folder=3");
+    const opened = openOverlayNavigation(folder, {}, { kind: "video", assetId: 4 });
+    if (opened.mode === "back") throw new Error("expected a push");
+    const shrunk = shrinkOverlayNavigation(readRecordsLocation("?folder=3&play=4"), opened.state);
+    if (shrunk.mode === "back") throw new Error("expected a replacement");
+    expect(shrunk).toMatchObject({ mode: "replace", href: "/records?folder=3" });
+    expect(closeOverlayNavigation(folder, shrunk.state)).toMatchObject({ mode: "back" });
+
+    const photo = openOverlayNavigation(folder, shrunk.state, { kind: "photo", assetId: 9 });
+    expect(overShrunkOverlay(photo, folder, shrunk.state)).toMatchObject({
+      mode: "replace",
+      href: "/records?folder=3&photo=9",
+    });
+    // A video from a pasted link has no entry of its own, so its folder stays in the history.
+    expect(overShrunkOverlay(photo, folder, {})).toBe(photo);
   });
 });

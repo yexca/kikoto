@@ -46,6 +46,35 @@ async function swipePicture(page: Page, { x = 0, y = 0 }: { x?: number; y?: numb
   await session.detach();
 }
 
+/**
+ * Serves a file's sound apart from its picture, and keeps it back until the
+ * returned function is called, as a slow conversion does.
+ */
+async function holdSound(page: Page, file: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const serveSound = serveRanges(silentWav(180));
+  const isSound = (url: URL, action: string) =>
+    url.pathname === `${file}/${action}` && url.searchParams.get("profile") === "audio";
+  await page.route(
+    (url) => isSound(url, "playback"),
+    (route) =>
+      route.fulfill({
+        json: { delivery: "direct", url: `${file}/stream?profile=audio`, durationSeconds: 180, seekable: true },
+      }),
+  );
+  await page.route(
+    (url) => isSound(url, "stream"),
+    async (route) => {
+      await held;
+      await serveSound(route);
+    },
+  );
+  return release;
+}
+
 test("a phone swipes a playing video down into the Compact bar, which leads back to it", async ({ page }) => {
   await mockLocalVideo(page, [
     videoFixture(5, "second.avi"),
@@ -138,13 +167,80 @@ test("a video continues from where its sound was left", async ({ page }) => {
   await expect.poll(() => reopened.evaluate(time)).toBeGreaterThanOrEqual(120);
 });
 
+test("the next track ends a shrunk video whose sound has not started", async ({ page }) => {
+  await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
+  await mockDirectPlayback(page);
+  await holdSound(page, "/api/media/1");
+  await openVideo(page);
+  await playFrom(page, 42);
+  await swipePicture(page, { y: 260 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("video")).toHaveJSProperty("paused", false);
+
+  await compactBar(page).getByRole("button", { name: "Next", exact: true }).click();
+  // Sooner than the video gives up on its own sound, after ten seconds.
+  await expect(page.locator("video")).toHaveCount(0, { timeout: 5_000 });
+  await expect(compactBar(page)).toContainText("second.avi");
+  await expect(page.locator("audio")).toHaveJSProperty("paused", false);
+});
+
+test("a video opened while another one leaves plays on the screen", async ({ page }) => {
+  await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
+  await mockDirectPlayback(page);
+  await holdSound(page, "/api/media/1");
+  await openVideo(page);
+  await playFrom(page, 42);
+  await swipePicture(page, { y: 260 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByText("second.avi", { exact: true }).click();
+  await expect(videoPlayer(page, "second")).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(1);
+  await expect(page.locator("video")).toHaveJSProperty("paused", false);
+  await expect(page.locator("audio")).toHaveJSProperty("paused", true);
+});
+
+test("a paused video that shrinks before its sound has loaded keeps its place", async ({ page }) => {
+  await mockLocalVideo(page, [videoFixture(5, "second.avi")]);
+  await mockDirectPlayback(page);
+  const releaseSound = await holdSound(page, "/api/media/5");
+  await openVideo(page);
+  await playFrom(page, 42);
+  await swipePicture(page, { y: 260 });
+  await expect(page.locator("video")).toHaveCount(0);
+
+  // The next video's sound starts at its beginning, and the video itself is then watched further.
+  await compactBar(page).getByRole("button", { name: "Next", exact: true }).click();
+  await compactBar(page).getByText("second.avi").click();
+  await expect(videoPlayer(page, "second")).toBeVisible();
+  await playFrom(page, 90);
+  await page.locator("video").evaluate((element: HTMLVideoElement) => element.pause());
+  await swipePicture(page, { y: 260 });
+  await expect(page.locator("video")).toHaveCount(0);
+
+  releaseSound();
+  const audio = page.locator("audio");
+  await expect.poll(() => audio.evaluate(time)).toBeGreaterThanOrEqual(90);
+  await expect(audio).toHaveJSProperty("paused", true);
+});
+
 const evening: RecordFolder = {
   id: 4,
   name: "Evening",
   relativePath: "Evening",
   depth: 1,
+  childCount: 1,
+  assetCount: 3,
+  artwork: {},
+};
+const morning: RecordFolder = {
+  id: 5,
+  parentId: evening.id,
+  name: "Morning",
+  relativePath: "Evening/Morning",
+  depth: 2,
   childCount: 0,
-  assetCount: 2,
+  assetCount: 0,
   artwork: {},
 };
 
@@ -159,6 +255,17 @@ const recordVideo = (id: number, name: string): RecordAsset => ({
   availability: "available",
   streamUrl: `/api/records/assets/${id}/stream`,
 });
+
+const recordPhoto: RecordAsset = {
+  id: 9,
+  folderId: evening.id,
+  name: "Harbor.jpg",
+  relativePath: `${evening.relativePath}/Harbor.jpg`,
+  kind: "image",
+  mimeType: "image/jpeg",
+  availability: "available",
+  streamUrl: "/api/records/assets/9/stream",
+};
 
 async function openRecordFolder(page: Page) {
   const videos = [recordVideo(1, "Example clip.mp4"), recordVideo(2, "Second clip.mp4")];
@@ -184,8 +291,12 @@ async function openRecordFolder(page: Page) {
     if (url.pathname === "/api/records") return route.fulfill({ json: { root } });
     if (url.pathname === "/api/records/continue") return route.fulfill({ json: { assets: [] } });
     if (url.pathname === "/api/records/tree") {
-      const tree = recordTreeResponse(url, [], videos);
-      return route.fulfill({ json: { ...tree, trail: [evening], favorites: favorites() } });
+      const inside = url.searchParams.get("folderId") === String(morning.id);
+      const tree = inside
+        ? recordTreeResponse(url, [], [])
+        : recordTreeResponse(url, [morning], [...videos, recordPhoto]);
+      const trail = inside ? [evening, morning] : [evening];
+      return route.fulfill({ json: { ...tree, trail, favorites: favorites() } });
     }
     const [, id, action] = /^\/api\/records\/assets\/(\d+)\/(\w+)$/.exec(url.pathname) ?? [];
     if (action === "playback") {
@@ -193,7 +304,10 @@ async function openRecordFolder(page: Page) {
         json: { delivery: "direct", url: `/api/records/assets/${id}/stream`, durationSeconds: 180, seekable: true },
       });
     }
-    if (action === "siblings") return route.fulfill({ json: recordSiblingsResponse(videos, Number(id)) });
+    if (action === "siblings") {
+      const section = Number(id) === recordPhoto.id ? [recordPhoto] : videos;
+      return route.fulfill({ json: recordSiblingsResponse(section, Number(id)) });
+    }
     if (action === "stream") return serveMedia(route);
     if (action === "favorite") {
       if ((route.request().postDataJSON() as { favorite: boolean }).favorite) marked.add(Number(id));
@@ -238,5 +352,55 @@ test("a Record video shrinks into the Compact bar and comes back over another pa
   await swipePicture(page, { y: 260 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(compactBar(page)).toContainText("Second clip.mp4");
+  await expect(audio).toHaveJSProperty("paused", false);
+});
+
+test("a shrunk Record video gives way to the next file opened and stays out of the history", async ({ page }) => {
+  await openRecordFolder(page);
+  await holdSound(page, "/api/records/assets/1");
+  const releaseSound = await holdSound(page, "/api/records/assets/2");
+  const inFolder = new RegExp(`folder=${evening.id}$`);
+  await page.getByRole("button", { name: /Example clip$/ }).click();
+  await playFrom(page, 42);
+  await swipePicture(page, { y: 260 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(inFolder);
+
+  // Called back before its sound has started, the same player returns, to the address too.
+  await compactBar(page).getByText("Example clip.mp4").click();
+  await expect(videoPlayer(page, "Example clip")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`folder=${evening.id}&play=1$`));
+  await expect(page.locator("video")).toHaveJSProperty("paused", false);
+  await videoPlayer(page, "Example clip").getByRole("button", { name: "Collapse player", exact: true }).click();
+  await expect(page).toHaveURL(inFolder);
+
+  await page.getByRole("button", { name: /Second clip$/ }).click();
+  await expect(videoPlayer(page, "Second clip")).toBeVisible();
+  await playFrom(page, 42);
+  await swipePicture(page, { y: 260 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Harbor", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`folder=${evening.id}&photo=${recordPhoto.id}$`));
+  await expect(page.locator("video")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(inFolder);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Another folder leaves the sound on its way, and Back leads to the folder alone.
+  await page.getByRole("button", { name: /Second clip$/ }).click();
+  await playFrom(page, 90);
+  await swipePicture(page, { y: 260 });
+  await page.getByRole("button", { name: /^Morning/ }).click();
+  await expect(page).toHaveURL(new RegExp(`folder=${morning.id}$`));
+  releaseSound();
+  const audio = page.locator("audio");
+  await expect.poll(() => audio.evaluate(time)).toBeGreaterThan(90);
+  await expect(page.locator("video")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(inFolder);
+  await expect(page.getByRole("button", { name: /^Morning/ })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(audio).toHaveJSProperty("paused", false);
 });

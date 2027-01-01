@@ -122,6 +122,12 @@ export function FilePreviewDialog({
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [index, setIndex] = useState(request.index);
+  // A file opened while a video still leaves the screen starts over in a player of its own.
+  const [opened, setOpened] = useState({ request, count: 0 });
+  if (opened.request !== request) {
+    setOpened({ request, count: opened.count + 1 });
+    setIndex(request.index);
+  }
   const [zoom, setZoom] = useState<ImageZoom>("fit");
   const [details, setDetails] = useState("");
   const [textContent, setTextContent] = useState<string | null>(null);
@@ -132,7 +138,6 @@ export function FilePreviewDialog({
   const canPrevious = current > 0;
   const canNext = current < items.length - 1;
 
-  useEffect(() => setIndex(request.index), [request]);
   useEffect(() => {
     setZoom("fit");
     setDetails("");
@@ -184,6 +189,7 @@ export function FilePreviewDialog({
     const { listening } = request;
     return (
       <WorkVideoPlayer
+        key={opened.count}
         videos={videos}
         index={videos.findIndex((item) => samePreview(item, preview))}
         onSelect={(position) => setIndex(items.findIndex((item) => samePreview(item, videos[position])))}

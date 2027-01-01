@@ -201,7 +201,11 @@ export function usePlaybackEngine(queue: PlayerTrack[], currentIndex: number) {
     [refs, updatePlayingState],
   );
 
-  const requestStartPosition = useCallback(() => setStartPositionRequest((value) => value + 1), []);
+  /** Applies the pending start position to the current playback instance, also after one was applied before. */
+  const requestStartPosition = useCallback(() => {
+    refs.restoredMediaItemRef.current = null;
+    setStartPositionRequest((value) => value + 1);
+  }, [refs]);
   const reloadPlayback = useCallback(() => setPlaybackReloadToken((value) => value + 1), []);
 
   /**
