@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type RecordProgress } from "@/lib/api";
 import { apiSessionForPrincipal, apiSessionVersion } from "@/lib/apiSession";
+import { localStore } from "@/lib/clientStorage";
 import { currentClientStorageScope, type ClientPrincipalID } from "@/lib/clientStorageScope";
 
 import { canPersistPlaybackProgress } from "./playbackStart";
@@ -12,6 +13,7 @@ import {
 import { useListeningSessionRecorder } from "./useListeningSessionRecorder";
 import { usePlaybackReportScheduler } from "./usePlaybackReportScheduler";
 import type { PlaybackEngine } from "./usePlaybackEngine";
+import { videoResumeStorageKey, writeVideoResumePosition } from "./video/videoResume";
 
 function writeRecordProgress(assetId: number, progress: RecordProgress) {
   void api
@@ -30,7 +32,9 @@ function writeRecordProgress(assetId: number, progress: RecordProgress) {
 /**
  * Captures eligible Resume checkpoints locally. HTTP cadence belongs to the
  * scheduler. A Record file saves its position to the Record library instead,
- * when the listener may play, and never enters listening history.
+ * when the listener may play, and never enters listening history. The sound of
+ * a work's video also moves the position its video player continues from,
+ * which this browser keeps.
  */
 export function usePlaybackProgress(
   engine: PlaybackEngine,
@@ -56,10 +60,11 @@ export function usePlaybackProgress(
     const scheduler = schedulerRef.current;
     const record = currentTrack?.record;
     if (!audio || !currentTrack) return;
-    if (
-      record ? !canSaveRecordProgress : !scheduler || !currentTrack.progressRecordable || currentTrack.mediaItemId <= 0
-    )
-      return;
+    const reports = record
+      ? canSaveRecordProgress
+      : scheduler !== null && currentTrack.progressRecordable && currentTrack.mediaItemId > 0;
+    const movesVideo = currentTrack.kind === "video" && !record;
+    if (!reports && !movesVideo) return;
     if (currentPlaybackInstanceKey !== refs.currentPlaybackInstanceKeyRef.current) return;
     if (
       !canPersistPlaybackProgress(
@@ -82,6 +87,11 @@ export function usePlaybackProgress(
     if (!Number.isFinite(position) || position < 0) return;
     lastStageRef.current = now;
     lastInstanceRef.current = currentPlaybackInstanceKey;
+    if (movesVideo) {
+      const storageKey = videoResumeStorageKey(principalID);
+      writeVideoResumePosition(localStore, storageKey, currentTrack.locationId, position, durationValue ?? 0);
+    }
+    if (!reports) return;
     if (record) {
       recordSaver.save(record.assetId, position, durationValue, completed, force);
       return;

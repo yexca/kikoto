@@ -14,6 +14,8 @@ export type PlayerTrack = {
   /** The name the directory showed for the file when it was queued, when that differs from the real one. */
   displayTitle?: string;
   kind: "audio" | "video";
+  /** The file's path in its source, which finds the subtitle files beside a video. */
+  sourcePath?: string;
   folderPath: string;
   locationType: string;
   streamUrl: string;
@@ -58,6 +60,28 @@ export type PlayerTrackRecord = {
   assetId: number;
   folderId: number;
 };
+
+/** Where a queue starts, for a caller with more to say than a position. */
+export type QueueStart = {
+  positionSeconds: number;
+  /** False leaves the queue paused at the position. */
+  playing?: boolean;
+  /** A video player is already playing this sound, so the speaker needs no confirmation. */
+  sounding?: boolean;
+  /** A video player shrank into the Compact bar, which opens the video again. */
+  collapsedVideo?: boolean;
+};
+
+/** A queue, its current item, and where playback stood in it, for restoreQueue. */
+export type QueueSnapshot = {
+  queue: PlayerTrack[];
+  currentIndex: number;
+  positionSeconds: number;
+  collapsedVideo: CollapsedVideo | null;
+};
+
+/** A queue a video player shrank into, with the queue it replaced. */
+export type CollapsedVideo = { before: QueueSnapshot | null };
 
 export type LyricsPreferenceTarget = {
   mediaItemId: number;

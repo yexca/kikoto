@@ -2468,6 +2468,7 @@ export const surfaceHant = {
     collapse: "收合播放器",
     openWork: "開啟作品詳情",
     openWorkTitle: "按兩下開啟作品詳情",
+    watchVideo: "看影片",
     openRecordFolder: "開啟記錄資料夾",
     openRecordFolderTitle: "按兩下開啟記錄資料夾",
     chooseSource: "選擇播放來源",

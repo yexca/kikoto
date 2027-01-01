@@ -7,6 +7,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { api } from "@/lib/api";
 
 import type { LyricsChoice } from "./lyricsMatching";
+import { isOnlyFromVideo, nextCollapsedVideo } from "./collapsedVideo";
 import {
   applyLyricsChoiceToTrack,
   applyLyricsOffsetOverride,
@@ -17,15 +18,19 @@ import {
 } from "./lyricsPreference";
 import { normalizePlaybackStartPosition } from "./playbackStart";
 import { withQueueIdentity } from "./playbackIdentity";
-import type { LyricsPreferenceTarget, PlayerTrack, PlayMode } from "./playerTypes";
+import type {
+  CollapsedVideo,
+  LyricsPreferenceTarget,
+  PlayerTrack,
+  PlayMode,
+  QueueSnapshot,
+  QueueStart,
+} from "./playerTypes";
 import { moveQueueItemToIndex, removeQueueItemsById, stepQueueIndex } from "./queueOrder";
 import { switchTrackLocation } from "./trackLocations";
 import type { PlaybackEngine } from "./usePlaybackEngine";
 
 const LYRICS_OFFSET_SAVE_DELAY_MS = 700;
-
-/** A queue, its current item, and where playback stood in it, for restoreQueue. */
-export type QueueSnapshot = { queue: PlayerTrack[]; currentIndex: number; positionSeconds: number };
 
 /**
  * Queue and lyrics-preference operations. Every operation keeps a stable
@@ -44,6 +49,7 @@ export function usePlayerQueueActions({
   resetLocationFailures,
   resetTransientPlaybackMode,
   clearSleepTimer,
+  seekTo,
 }: {
   engine: PlaybackEngine;
   queue: PlayerTrack[];
@@ -55,10 +61,22 @@ export function usePlayerQueueActions({
   resetLocationFailures: () => void;
   resetTransientPlaybackMode: () => void;
   clearSleepTimer: () => void;
+  seekTo: (seconds: number) => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { refs, currentTrack, carriedPlaybackPosition, invalidatePlaybackRequests, updatePlayingState } = engine;
+  const {
+    refs,
+    currentTrack,
+    carriedPlaybackPosition,
+    invalidatePlaybackRequests,
+    requestStartPosition,
+    setEndedQueueItemId,
+    setRestoredAtStart,
+    updatePlayingState,
+  } = engine;
+  // Set while the queue came from a video player that shrank into the Compact bar.
+  const [collapsedVideo, setCollapsedVideo] = useState<CollapsedVideo | null>(null);
   const [lyricsPreferenceOverrides, setLyricsPreferenceOverrides] = useState<Record<string, number | null>>({});
   const lyricsPreferenceOverridesRef = useRef(lyricsPreferenceOverrides);
   lyricsPreferenceOverridesRef.current = lyricsPreferenceOverrides;
@@ -78,8 +96,55 @@ export function usePlayerQueueActions({
       ),
     );
 
-  const playQueue = useStableCallback((tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => {
+  /** The queue as it stands now, to put back later with restoreQueue. */
+  const queueSnapshot = useStableCallback((): QueueSnapshot => ({
+    queue,
+    currentIndex,
+    positionSeconds: carriedPlaybackPosition(),
+    collapsedVideo,
+  }));
+
+  /** Plays or pauses an item of the queue at a position; the source that is loaded only seeks. */
+  const moveInQueue = (index: number, positionSeconds: number, playing: boolean) => {
+    const track = queue[index];
+    if (!track) return;
+    const loaded =
+      index === currentIndex &&
+      refs.unappliedStartRef.current === null &&
+      (refs.audioRef.current?.readyState ?? 0) >= HTMLMediaElement.HAVE_METADATA;
+    if (loaded) {
+      seekTo(positionSeconds);
+    } else {
+      if (index !== currentIndex) {
+        flushProgress();
+        invalidatePlaybackRequests();
+      }
+      refs.pendingPlaybackStartRef.current = track.queueItemId
+        ? { queueItemId: track.queueItemId, positionSeconds: normalizePlaybackStartPosition(positionSeconds) }
+        : null;
+      setCurrentIndex(index);
+      requestStartPosition();
+    }
+    updatePlayingState(playing);
+  };
+
+  /**
+   * Plays tracks from one of them, at a position or as `from` describes. The
+   * current queue itself moves to that track without loading it again.
+   */
+  const playQueue = useStableCallback((tracks: PlayerTrack[], locationId: number, from?: number | QueueStart) => {
     if (tracks.length === 0) return;
+    const start: QueueStart = typeof from === "object" ? from : { positionSeconds: from ?? 0 };
+    const playing = start.playing ?? true;
+    if (start.sounding) refs.acceptSpeakerRef.current();
+    setCollapsedVideo(
+      start.collapsedVideo ? nextCollapsedVideo(collapsedVideo, tracks === queue ? null : queueSnapshot()) : null,
+    );
+    const queued = tracks === queue ? queue.findIndex((track) => track.locationId === locationId) : -1;
+    if (queued >= 0) {
+      moveInQueue(queued, start.positionSeconds, playing);
+      return;
+    }
     resetTransientPlaybackMode();
     invalidatePlaybackRequests();
     resetLocationFailures();
@@ -93,12 +158,16 @@ export function usePlayerQueueActions({
     refs.pendingPlaybackStartRef.current = startTrack?.queueItemId
       ? {
           queueItemId: startTrack.queueItemId,
-          positionSeconds: normalizePlaybackStartPosition(startPositionSeconds),
+          positionSeconds: normalizePlaybackStartPosition(start.positionSeconds),
         }
       : null;
     setQueue(normalizedTracks);
     setCurrentIndex(nextIndex);
-    updatePlayingState(true);
+    if (!playing) {
+      setEndedQueueItemId(null);
+      setRestoredAtStart(false);
+    }
+    updatePlayingState(playing);
   });
 
   const selectTrack = useStableCallback((index: number) => {
@@ -193,22 +262,22 @@ export function usePlayerQueueActions({
     invalidatePlaybackRequests();
     setQueue([]);
     setCurrentIndex(0);
+    setCollapsedVideo(null);
     updatePlayingState(false);
     clearSleepTimer();
   });
-
-  /** The queue as it stands now, to put back later with restoreQueue. */
-  const queueSnapshot = useStableCallback((): QueueSnapshot => ({
-    queue,
-    currentIndex,
-    positionSeconds: carriedPlaybackPosition(),
-  }));
 
   /** Puts back a queue from queueSnapshot, paused at its item and position. */
   const restoreQueue = useStableCallback((snapshot: QueueSnapshot) => {
     const track = snapshot.queue[snapshot.currentIndex];
     if (!track) {
       clearQueue();
+      return;
+    }
+    setCollapsedVideo(snapshot.collapsedVideo);
+    // The queue never changed, so its source stays loaded.
+    if (snapshot.queue === queue) {
+      moveInQueue(snapshot.currentIndex, snapshot.positionSeconds, false);
       return;
     }
     resetTransientPlaybackMode();
@@ -221,6 +290,28 @@ export function usePlayerQueueActions({
     setQueue(snapshot.queue);
     setCurrentIndex(snapshot.currentIndex);
     updatePlayingState(false);
+  });
+
+  /** Says whether the Compact bar leads back to the video whose sound plays; playback goes on untouched. */
+  const setVideoCollapsed = useStableCallback((collapsed: boolean) =>
+    setCollapsedVideo(collapsed ? nextCollapsedVideo(collapsedVideo, null) : null),
+  );
+
+  /**
+   * Ends a video that took over from its sound here. The queue the video
+   * replaced when it shrank into the Compact bar comes back, unless files from
+   * elsewhere have joined the queue since; otherwise the queue stays, paused
+   * where the video stopped.
+   */
+  const closeVideo = useStableCallback((locationId: number, positionSeconds: number) => {
+    const before = collapsedVideo?.before;
+    if (before && isOnlyFromVideo(queue)) {
+      restoreQueue(before);
+      return;
+    }
+    setCollapsedVideo(null);
+    const index = queue.findIndex((track) => track.locationId === locationId);
+    if (index >= 0) moveInQueue(index, positionSeconds, false);
   });
 
   const selectLocation = useStableCallback((locationId: number) => {
@@ -319,6 +410,9 @@ export function usePlayerQueueActions({
     clearQueue,
     queueSnapshot,
     restoreQueue,
+    opensVideo: collapsedVideo !== null,
+    setVideoCollapsed,
+    closeVideo,
     selectLocation,
   };
 }

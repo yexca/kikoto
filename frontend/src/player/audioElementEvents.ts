@@ -70,6 +70,10 @@ export function audioElementEventProps(
     setEndedQueueItemId,
   } = engine;
 
+  const announceSound = (audio: HTMLAudioElement) => {
+    for (const listener of refs.soundStartListenersRef.current) listener(audio.currentTime);
+  };
+
   const handleEnded = () => {
     const audio = refs.audioRef.current;
     setIsBuffering(false);
@@ -107,9 +111,10 @@ export function audioElementEventProps(
     onLoadStart: () => setIsBuffering(true),
     onWaiting: () => setIsBuffering(true),
     onCanPlay: () => setIsBuffering(false),
-    onPlaying: () => {
+    onPlaying: (event) => {
       setIsBuffering(false);
       if (refs.isPlayingRef.current) refs.listenerIntentInstanceRef.current = currentPlaybackInstanceKey;
+      announceSound(event.currentTarget);
     },
     onEmptied: () => setIsBuffering(false),
     onTimeUpdate: (event) => {
@@ -170,6 +175,9 @@ export function audioElementEventProps(
       commitCurrentTime(nextTime);
       refs.nativeMediaSyncRef.current();
       saveProgress(false, true);
+      if (!event.currentTarget.paused && event.currentTarget.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        announceSound(event.currentTarget);
+      }
     },
     onEnded: handleEnded,
     onError: () => onError(),

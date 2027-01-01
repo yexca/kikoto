@@ -20,13 +20,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type ImageZoom, ZoomableImage } from "@/components/zoomable-image";
 import { countTextLines, formatLyricsTime, lyricsView } from "@/features/work-detail/dialogs/textPreviewModel";
 import { WorkVideoPlayer } from "@/features/work-detail/media/WorkVideoPlayer";
-import type { VideoSubtitle } from "@/player/video/videoSubtitles";
+import type { WorkVideo } from "@/features/work-detail/media/workVideos";
 import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
 import { isWholeImagePreview } from "@/features/work-detail/media/workImageURLs";
 import { useThumbnailRetry } from "@/features/work-detail/media/useThumbnailRetry";
 import i18n from "@/i18n";
 import { TextTooLargeError, api, assetURL, type TimedLyricsResult } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import type { QueueStart } from "@/player/PlayerProvider";
 import { startLoad } from "@/lib/effectScope";
 import { cn } from "@/lib/tailwindClassNames";
 
@@ -46,24 +47,14 @@ export type FilePreviewState =
       /** A local or cached image's screen-sized preview, shown until zooming in loads `url`. */
       previewUrl?: string;
     })
-  | (FilePreviewBase & {
-      kind: "video";
-      /** The file's name without its extension, and the folder it is in. */
-      name: string;
-      folder: string;
-      url: string;
-      durationSeconds: number | null;
-      canTranscode: boolean;
-      /** Same-name WebVTT and SRT files beside the video. */
-      subtitles?: VideoSubtitle[];
-    })
+  | (FilePreviewBase & WorkVideo & { kind: "video" })
   | (FilePreviewBase & { kind: "text"; url?: string });
 
 /** Plays the sound of the videos among a request's files, in the global player with the folder as its queue. */
 export type VideoListening = {
   /** The videos that have a sound to play. */
   locationIds: ReadonlySet<number>;
-  play: (locationId: number, startPositionSeconds: number) => void;
+  play: (locationId: number, start: QueueStart) => void;
 };
 
 /** A file to show and the sibling files the viewer can step through. */
@@ -198,10 +189,7 @@ export function FilePreviewDialog({
         onSelect={(position) => setIndex(items.findIndex((item) => samePreview(item, videos[position])))}
         onListen={
           listening?.locationIds.has(preview.locationId)
-            ? (position) => {
-                onClose();
-                listening.play(preview.locationId, position);
-              }
+            ? (start) => listening.play(preview.locationId, start)
             : undefined
         }
         onClose={onClose}

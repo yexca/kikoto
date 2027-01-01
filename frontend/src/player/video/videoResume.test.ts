@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  readVideoResumePosition,
-  resumableVideoPosition,
-  writeVideoResumePosition,
-} from "@/features/work-detail/media/videoResume";
 import { accountScopeKey, clientStore } from "@/lib/clientStorage";
+
+import { readVideoResumePosition, resumableVideoPosition, writeVideoResumePosition } from "./videoResume";
 
 /** A store over memory that also exposes the raw values it holds. */
 function memoryStorage() {

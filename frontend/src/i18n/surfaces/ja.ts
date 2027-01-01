@@ -2593,6 +2593,7 @@ export const surfaceJapanese = {
     collapse: "プレーヤーを折りたたむ",
     openWork: "作品詳細を開く",
     openWorkTitle: "ダブルクリックで作品詳細を開く",
+    watchVideo: "動画を見る",
     openRecordFolder: "記録のフォルダーを開く",
     openRecordFolderTitle: "ダブルクリックで記録のフォルダーを開く",
     chooseSource: "再生ソースを選択",

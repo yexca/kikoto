@@ -2463,6 +2463,7 @@ export const surfaceHans = {
     collapse: "收起播放器",
     openWork: "打开作品详情",
     openWorkTitle: "双击打开作品详情",
+    watchVideo: "看视频",
     openRecordFolder: "打开记录文件夹",
     openRecordFolderTitle: "双击打开记录文件夹",
     chooseSource: "选择播放来源",

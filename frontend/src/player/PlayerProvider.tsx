@@ -19,6 +19,8 @@ import type {
   PlaybackModeScope,
   PlayerTrack,
   PlayMode,
+  QueueSnapshot,
+  QueueStart,
   SleepTimerState,
 } from "./playerTypes";
 import { usePlaybackMode, type PlaybackModeChange, type PlaybackModeChangeOptions } from "./usePlaybackMode";
@@ -29,7 +31,7 @@ import { usePlaybackRecovery } from "./usePlaybackRecovery";
 import { usePlaybackSourcePreferences } from "./usePlaybackSourcePreferences";
 import { usePlaybackSource } from "./usePlaybackSource";
 import { usePlayerKeyboardShortcuts } from "./usePlayerKeyboardShortcuts";
-import { usePlayerQueueActions, type QueueSnapshot } from "./usePlayerQueueActions";
+import { usePlayerQueueActions } from "./usePlayerQueueActions";
 import { usePersistPlayerQueue, useRestoredPlayerQueue, useRestoredQueueRevalidation } from "./usePlayerQueueStorage";
 import { useQueueDisplayNameRefresh } from "./useQueueDisplayNameRefresh";
 import { usePlaybackSeekPreferences, usePlayerSeeking } from "./usePlayerSeeking";
@@ -48,9 +50,10 @@ export type {
   PlayerTrack,
   PlayerTrackLocation,
   PlayMode,
+  QueueSnapshot,
+  QueueStart,
   SleepTimerState,
 } from "./playerTypes";
-export type { QueueSnapshot } from "./usePlayerQueueActions";
 
 type PlayerContextValue = {
   queue: PlayerTrack[];
@@ -62,7 +65,8 @@ type PlayerContextValue = {
   playbackRate: number;
   sleepTimer: SleepTimerState;
   mode: PlayMode;
-  playQueue: (tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => void;
+  /** Plays tracks from one of them; the current queue itself moves there without loading again. */
+  playQueue: (tracks: PlayerTrack[], locationId: number, start?: number | QueueStart) => void;
   selectTrack: (index: number) => void;
   togglePlay: () => void;
   /** Plays the current track from where it stands. */
@@ -100,6 +104,13 @@ type PlayerContextValue = {
   queueSnapshot: () => QueueSnapshot;
   /** Puts back a queue from queueSnapshot, paused at its item and position. */
   restoreQueue: (snapshot: QueueSnapshot) => void;
+  /** Whether the Compact bar opens the current video instead of the full view, as after it shrank into the bar. */
+  opensVideo: boolean;
+  setVideoCollapsed: (collapsed: boolean) => void;
+  /** Ends a video that took over from its sound here, where it stopped. */
+  closeVideo: (locationId: number, positionSeconds: number) => void;
+  /** Calls back with the position each time the current track starts to sound, also after a seek; returns the way to stop. */
+  onSoundStart: (listener: (positionSeconds: number) => void) => () => void;
   selectLocation: (locationId: number) => void;
   /** Whether this account lets the Now Playing source label switch locations. */
   sourceSwitchingEnabled: boolean;
@@ -139,7 +150,7 @@ type LibraryPlayerContextValue = {
   restoredAtStart: boolean;
   currentLocationId: number | null;
   currentPlaybackKey: string | null;
-  playQueue: (tracks: PlayerTrack[], locationId: number, startPositionSeconds?: number) => void;
+  playQueue: (tracks: PlayerTrack[], locationId: number, start?: number | QueueStart) => void;
   playNext: (track: PlayerTrack) => void;
   appendQueue: (tracks: PlayerTrack[]) => void;
   lyricsPreferenceOverrides: Record<string, number | null>;
@@ -269,6 +280,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     clearQueue,
     queueSnapshot,
     restoreQueue,
+    opensVideo,
+    setVideoCollapsed,
+    closeVideo,
     selectLocation,
   } = usePlayerQueueActions({
     engine,
@@ -281,7 +295,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     resetLocationFailures,
     resetTransientPlaybackMode,
     clearSleepTimer,
+    seekTo,
   });
+  const onSoundStart = useCallback(
+    (listener: (positionSeconds: number) => void) => {
+      const listeners = refs.soundStartListenersRef.current;
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    [refs],
+  );
 
   const hasTrack = currentTrack !== null;
   const play = useCallback(
@@ -388,6 +411,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       clearQueue,
       queueSnapshot,
       restoreQueue,
+      opensVideo,
+      setVideoCollapsed,
+      closeVideo,
+      onSoundStart,
       selectLocation,
       sourceSwitchingEnabled,
       setSleepTimerMinutes,
@@ -441,6 +468,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       clearQueue,
       queueSnapshot,
       restoreQueue,
+      opensVideo,
+      setVideoCollapsed,
+      closeVideo,
+      onSoundStart,
       selectLocation,
       sourceSwitchingEnabled,
       setSleepTimerMinutes,

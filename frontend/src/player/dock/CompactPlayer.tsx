@@ -1,4 +1,4 @@
-import { Minimize2, SkipForward } from "lucide-react";
+import { Minimize2, SkipForward, Video } from "lucide-react";
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -36,11 +36,14 @@ export function CompactPlayer({
   player,
   track,
   isMobile,
+  onWatchVideo,
   onDockModeChange,
 }: {
   player: ReturnType<typeof usePlayer>;
   track: PlayerTrack;
   isMobile: boolean;
+  /** Opens the video that shrank into the bar, in place of the full view. */
+  onWatchVideo?: () => void;
   onDockModeChange: (mode: DockMode) => void;
 }) {
   const { t } = useTranslation();
@@ -51,6 +54,7 @@ export function CompactPlayer({
   // Mirrors the playback clock for the scrub origin without re-rendering the bar on every update.
   const currentTimeRef = useRef(0);
   const busy = player.isPlaying && player.isBuffering;
+  const open = onWatchVideo ?? (() => onDockModeChange("full"));
 
   useEffect(() => {
     gestureRef.current = null;
@@ -145,7 +149,7 @@ export function CompactPlayer({
     const flick =
       distance >= SWIPE_FLICK_DISTANCE &&
       distance / Math.max(1, performance.now() - state.startedAt) >= SWIPE_FLICK_VELOCITY;
-    if (state.offsetY < 0 && (distance >= SWIPE_UP_DISTANCE || flick)) onDockModeChange("full");
+    if (state.offsetY < 0 && (distance >= SWIPE_UP_DISTANCE || flick)) open();
     else if (state.offsetY > 0 && (distance >= SWIPE_DOWN_DISTANCE || flick)) onDockModeChange("mini");
   };
 
@@ -217,10 +221,18 @@ export function CompactPlayer({
                 suppressClickRef.current = false;
                 return;
               }
-              onDockModeChange("full");
+              open();
             }}
+            title={onWatchVideo && t("player.watchVideo")}
           >
-            <CoverImage track={track} className="h-11 w-[3.625rem] rounded-lg shadow-sm" />
+            <span className="relative shrink-0">
+              <CoverImage track={track} className="h-11 w-[3.625rem] rounded-lg shadow-sm" />
+              {onWatchVideo && (
+                <span className="dark absolute bottom-0.5 right-0.5 rounded bg-scrim/60 p-0.5 text-foreground">
+                  <Video aria-hidden="true" className="h-3 w-3" />
+                </span>
+              )}
+            </span>
             <OverflowMarqueeLines
               className="flex-1"
               paused={Boolean(gesture?.axis)}

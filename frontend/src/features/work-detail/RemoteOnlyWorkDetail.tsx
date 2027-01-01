@@ -58,6 +58,7 @@ import { useRemoteFetchWorkspace } from "@/features/work-detail/workflows/useRem
 import i18n from "@/i18n";
 import { api, type LibrarySource, type ListeningStatus, type RemoteWorkDetail } from "@/lib/api";
 import { useLibraryPlayer } from "@/player/PlayerProvider";
+import type { DirectoryPlayFolder } from "@/features/work-detail/directory/DirectoryFileRows";
 
 function RemoteOnlyDetailOverlays({
   manageOpen,
@@ -309,12 +310,12 @@ export function RemoteOnlyWorkDetailController({
     }
   };
 
-  const playRemoteTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
+  const playRemoteTracks: DirectoryPlayFolder = (tracks, locationId, start) => {
     if (!detail || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => toRemotePreviewPlayerTrack(track, detail)),
       locationId,
-      startPositionSeconds,
+      start,
     );
   };
 
@@ -323,12 +324,12 @@ export function RemoteOnlyWorkDetailController({
     queuePlayerTrack(player, toast, toRemotePreviewPlayerTrack(track, detail), next);
   };
 
-  const playMaterializedTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
+  const playMaterializedTracks: DirectoryPlayFolder = (tracks, locationId, start) => {
     if (!trackedWork || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => toPlayerTrack(track, trackedWork)),
       locationId,
-      startPositionSeconds,
+      start,
     );
   };
 

@@ -9,7 +9,14 @@ import { startLoad } from "@/lib/effectScope";
 import { isConnectionFailure } from "@/lib/failure";
 import { cn } from "@/lib/tailwindClassNames";
 import { videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer, usePlayerTime, type PlaybackMode, type QueueSnapshot } from "@/player/PlayerProvider";
+import {
+  usePlayer,
+  usePlayerTime,
+  type PlaybackMode,
+  type QueueSnapshot,
+  type QueueStart,
+} from "@/player/PlayerProvider";
+import { type ReturnedVideo, useVideoSound } from "@/player/video/useVideoSound";
 import { pausesHiddenVideo, useVideoBackgroundPlayback } from "@/player/video/videoBackgroundPlayback";
 import { useVideoCompatibility } from "@/player/video/videoCompatibility";
 import { VideoPlayerFrame } from "@/player/video/VideoPlayerFrame";
@@ -22,6 +29,7 @@ import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback } from "@/player/videoPlaybackModel";
 
 import { recordItemActions } from "./recordItemActions";
+import { recordTrackLocationId } from "./recordPlayerTrack";
 import { RecordProgressTracker, resumePosition } from "./recordProgress";
 import { baseName, parentPath } from "./recordsModel";
 
@@ -45,10 +53,10 @@ type RecordMediaPlayerProps = {
   canSaveProgress: boolean;
   favorite: boolean;
   onStep: (id: number) => void;
-  /** Plays the video's sound in the global player from `position`; the player closes. */
-  onListen: (position: number) => void;
-  /** Plays the video's sound in the global player from `position` while the page is hidden; the player stays. */
-  onBackgroundListen: (position: number) => void;
+  /** Starts the video's sound in the global player. */
+  onListen: (start: QueueStart) => void;
+  /** Set for a video opened from its sound in the global player. */
+  returned?: ReturnedVideo;
   /** Marks the video as a favorite or takes the mark away; absent for a viewer who may not. */
   onFavorite?: () => void;
   /** Shows the video's details, its whole name among them. */
@@ -64,14 +72,18 @@ type RecordMediaPlayerProps = {
  * player. It continues from a saved position, plays what the server's
  * playback info chooses (the file itself, a remux, or a transcode), saves
  * progress while the video plays, and steps through the folder's videos. It enters fullscreen only from its controls, and keeps it from one
- * video to the next. Play as audio hands the video's sound to the global
- * player from the moment it reached; Details and Delete are behind More.
+ * video to the next. Its sound moves to and from the global player
+ * (`useVideoSound`); Details and Delete are behind More.
  */
 export function RecordMediaPlayer(props: RecordMediaPlayerProps) {
   const { t } = useTranslation();
-  const { asset, onClose } = props;
+  const { asset, returned, onClose } = props;
   return (
-    <VideoPlayerFrame label={t("videoPlayback.playerLabel", { name: baseName(asset.name) })} onClose={onClose}>
+    <VideoPlayerFrame
+      label={t("videoPlayback.playerLabel", { name: baseName(asset.name) })}
+      returned={returned !== undefined}
+      onClose={onClose}
+    >
       <RecordVideoView key={asset.id} {...props} />
     </VideoPlayerFrame>
   );
@@ -91,7 +103,7 @@ function RecordVideoView({
   favorite,
   onStep,
   onListen,
-  onBackgroundListen,
+  returned,
   onFavorite,
   onInfo,
   onDelete,
@@ -100,10 +112,12 @@ function RecordVideoView({
   const { t } = useTranslation();
   const stage = useRef<VideoStageHandle | null>(null);
   const tracker = useRef<RecordProgressTracker | null>(null);
-  // Where playback starts; null until the saved position is known.
+  // Where playback starts; null until the saved position is known. A video
+  // back from the global player goes on from its sound instead.
+  const [fromSound] = useState(returned?.start ?? null);
   const [initialProgress] = useState(knownProgress);
   const [startAt, setStartAt] = useState<number | null>(
-    initialProgress ? (resumePosition(initialProgress) ?? 0) : null,
+    fromSound ? fromSound.position : initialProgress ? (resumePosition(initialProgress) ?? 0) : null,
   );
   const [error, setError] = useState<{ busy: boolean; cause?: unknown } | null>(null);
   const compatibility = useVideoCompatibility();
@@ -115,12 +129,12 @@ function RecordVideoView({
   const playback = error ? null : prepared;
 
   useEffect(() => {
-    if (initialProgress) return;
+    if (fromSound || initialProgress) return;
     return startLoad((signal) => api.getRecordProgress(asset.id, signal), {
       onSuccess: (progress) => setStartAt(resumePosition(progress) ?? 0),
       onError: () => setStartAt(0),
     });
-  }, [initialProgress, asset.id]);
+  }, [fromSound, initialProgress, asset.id]);
 
   // Ask how the video plays while the saved position is read.
   useEffect(() => {
@@ -152,16 +166,8 @@ function RecordVideoView({
     );
   }, [asset.id, playbackMode, retryToken]);
 
-  // A video takes over from the global audio player when it starts, and
-  // pauses when that player starts again; the audio stays paused after the
-  // player closes.
   const player = usePlayer();
-  const pauseAudio = useStableCallback(() => {
-    if (player.isPlaying) player.pause();
-  });
-  useEffect(() => {
-    if (player.isPlaying) stage.current?.pause();
-  }, [player.isPlaying]);
+  const sound = useVideoSound({ stage, locationId: recordTrackLocationId(asset.id), onListen, returned });
 
   // Where the system pauses a video in a hidden page, its sound continues in
   // the global player, unless the viewer turned that off. Back on the page,
@@ -174,11 +180,11 @@ function RecordVideoView({
   const soundPositionRef = useRef(0);
   const queueBeforeRef = useRef<QueueSnapshot | null>(null);
   const continueInBackground = (position: number) => {
-    if (!offersBackground || !backgroundPlayback) return;
+    if (!offersBackground || !backgroundPlayback || !sound.settled()) return;
     soundPositionRef.current = position;
     if (!handedOff) queueBeforeRef.current = player.queueSnapshot();
     setHandedOff({ from: position });
-    onBackgroundListen(position);
+    onListen({ positionSeconds: position, sounding: true });
   };
   const takeBack = useStableCallback(() => {
     if (document.visibilityState !== "visible") return;
@@ -237,8 +243,6 @@ function RecordVideoView({
     [subtitle],
   );
 
-  const listen = () => onListen(stage.current?.currentTime() ?? 0);
-
   const playing = startAt !== null;
 
   // Switching keeps the position and play state, as a failure recovery does.
@@ -255,9 +259,15 @@ function RecordVideoView({
     setRetryToken((value) => value + 1);
   };
 
-  const actions: VideoPlayerAction[] = [
-    { key: "listen", label: t("records.player.listen"), icon: <Headphones />, onSelect: listen },
-  ];
+  const actions: VideoPlayerAction[] = [];
+  if (sound.listen) {
+    actions.push({
+      key: "listen",
+      label: t("records.player.listen"),
+      icon: <Headphones />,
+      onSelect: sound.listen,
+    });
+  }
   if (onFavorite) {
     actions.push({
       key: "favorite",
@@ -271,6 +281,7 @@ function RecordVideoView({
   return (
     <VideoPlayerView
       stage={stage}
+      sound={sound}
       playable={playing && playback !== null}
       title={baseName(asset.name)}
       meta={parentPath(asset.relativePath ?? "")}
@@ -291,17 +302,16 @@ function RecordVideoView({
         }),
       }}
       playlist={playlist}
-      resumedFrom={error ? null : startAt || null}
+      resumedFrom={error || fromSound ? null : startAt || null}
       onPrevious={previousId === null ? null : () => onStep(previousId)}
       onNext={nextId === null ? null : () => onStep(nextId)}
       playback={playing ? playback : null}
-      start={playing ? { position: startAt, playing: true } : null}
+      start={playing ? { position: startAt, playing: fromSound?.playing ?? true } : null}
       subtitles={sidecars}
       fallbackDuration={asset.durationSeconds ?? 0}
       aspectRatio={asset.width && asset.height ? asset.width / asset.height : undefined}
       poster={asset.thumbnailUrl}
       onFailure={failVideo}
-      onPlay={pauseAudio}
       onPosition={trackVideo}
       onHiddenPause={continueInBackground}
       backgroundPlayback={

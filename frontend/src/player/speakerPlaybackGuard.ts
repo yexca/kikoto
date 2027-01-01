@@ -46,6 +46,10 @@ export function createSpeakerPlaybackGuard({
       confirmed = false;
       if (!current) dismissConfirmation();
     },
+    /** Counts the speaker as confirmed for a sound that already plays through it. */
+    accept() {
+      confirmed = true;
+    },
     confirm() {
       confirmed = true;
       dismissConfirmation();

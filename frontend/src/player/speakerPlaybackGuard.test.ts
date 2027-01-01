@@ -42,6 +42,16 @@ describe("speaker playback guard", () => {
     expect(guard.allowStart()).toBe(true);
   });
 
+  it("asks nothing for a sound that already played through the speaker", () => {
+    const { guard, requestConfirmation, replay } = setup();
+    guard.initializeOutput(true);
+
+    guard.accept();
+    expect(guard.allowStart()).toBe(true);
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    expect(replay).not.toHaveBeenCalled();
+  });
+
   it("asks again after an output connects and disconnects", () => {
     const { guard, dismissConfirmation } = setup();
     guard.initializeOutput(true);

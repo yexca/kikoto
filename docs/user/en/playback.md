@@ -250,6 +250,16 @@ Playback is handled by a global browser audio player.
 - On a phone, swiping the Compact bar up opens the full view and swiping it
   down shrinks it to Mini; a sideways drag still seeks. Tapping Mini restores
   the Compact bar, and dragging Mini moves it to the nearer screen side.
+- On a phone held upright, swiping a video player's picture or the bar above it
+  down, or selecting the handle there, shrinks it into the Compact bar. Its
+  sound plays on, and a video mark on the cover shows that selecting the bar or
+  swiping it up opens the video again from where the sound reached. Closing the
+  video ends it and brings back the queue it replaced, paused where it was,
+  unless you have added tracks from elsewhere since. A video that was paused or
+  muted leaves its sound paused, and a video without sound closes.
+- While the current track is the sound of a video, **Watch video** on the cover
+  in the full view opens that video from the same moment. It needs a connection
+  to the server.
 - Queue rows can be reordered by dragging their handle; the list scrolls near
   its edges and Escape cancels the drag. A focused handle also moves its row
   with the Up and Down arrow keys. Move-up, move-down, and remove remain in an

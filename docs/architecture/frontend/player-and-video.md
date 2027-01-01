@@ -157,6 +157,27 @@ a line at the foot of the player, over the details on a phone held upright and
 above the bottom controls elsewhere, that leaves some seconds after playback
 starts.
 
+An open video and the global player share one sound, which `useVideoSound`
+moves between them: the one that has it goes on until the other reports that it
+sounds, and the other first seeks to where it reached when the two are more
+than 0.75 seconds apart. **Play as audio** moves it to the full view. On a phone
+held upright, dragging the picture or the bar down (`useVideoCollapseDrag`), or
+the bar's handle, moves it to the Compact bar. Either way the frame goes
+`away`, out of view and out of the focus order, until the sound has moved, and
+then leaves. A video without a sound closes instead, and a paused or muted one
+leaves the queue paused.
+
+The queue a shrunk video made carries `collapsedVideo`, the queue it replaced.
+While it does, and the current track is a video, the Compact bar and its swipe
+lead to the video, and otherwise to the full view, whose cover offers the video
+of any video track. `GlobalPlayer` in the app opens it over whatever page shows,
+with the work or Record player over the queue's videos of the same folder. A
+queue request for the queue that already plays moves inside it, so the sound
+does not reload. Closing such a video calls `closeVideo`, which restores the
+replaced queue while the present one holds only files kept together, and
+otherwise keeps it, paused at the video's position. A start that continues a
+sound already on the device's speaker needs no speaker confirmation.
+
 The stage owns the `<video>` element, its controls, shortcuts, subtitle
 tracks, playback rate, and fullscreen, and the source that playback info
 chose, which it attaches as an HLS playlist natively on iOS and iPadOS and
@@ -191,7 +212,8 @@ track is selected. Every track loads through the API transport as an object
 URL, so native shells need no subtitle asset route. Work video resume
 positions live in account-scoped browser storage, keyed by location id and
 holding only positions; the stage reports a position only after its start
-position applies, so a still-loading element never replaces it.
+position applies, so a still-loading element never replaces it. The global
+player writes the same position while it plays the sound of a work video.
 
 A fullscreen video wider than it is tall locks the screen to landscape until
 fullscreen ends (`player/video/videoFullscreenOrientation`),

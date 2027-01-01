@@ -44,9 +44,10 @@ import { assetURL } from "@/lib/api";
 import { cn } from "@/lib/tailwindClassNames";
 import { type LyricsChoice, lyricsChoiceDisplayLabel } from "@/player/lyricsMatching";
 import { lyricsLanguageLabelKey } from "@/lib/lyricsLanguage";
-import { preferredLyricsMediaItemID, useLibraryPlayer } from "@/player/PlayerProvider";
+import { preferredLyricsMediaItemID, useLibraryPlayer, type QueueStart } from "@/player/PlayerProvider";
 
-export type DirectoryPlayFolder = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+/** Plays a folder's tracks from one of them, at a position or as a video hands its sound over. */
+export type DirectoryPlayFolder = (tracks: TreeTrack[], locationId: number, start?: number | QueueStart) => void;
 
 export type DirectoryFileHandlers = {
   onPlayFolder?: DirectoryPlayFolder;
@@ -121,7 +122,7 @@ function openFile(
       ...filePreviewRequest(state.preview, previewSiblings),
       listening: onPlayFolder && {
         locationIds: new Set(tracks.map((track) => track.locationId)),
-        play: (locationId, position) => onPlayFolder(tracks, locationId, position),
+        play: (locationId, start) => onPlayFolder(tracks, locationId, start),
       },
     });
     return;

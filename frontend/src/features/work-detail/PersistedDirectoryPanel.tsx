@@ -23,6 +23,7 @@ import {
   SourceDirectoryPanel,
   TrackedUnforkedPanel,
 } from "@/features/work-detail/directory/SourceDirectoryPanels";
+import type { DirectoryPlayFolder } from "@/features/work-detail/directory/DirectoryFileRows";
 
 export type PersistedDirectoryPanelProps = {
   /** The DLTree sources that list the shown work, named here while it has no file source. */
@@ -70,8 +71,8 @@ export type PersistedDirectoryPanelProps = {
   onRetry: () => void;
   onSelectRemote: (remote: RemoteSourceAvailability) => void;
   onOpenCleanupRun: () => void;
-  onPlayLocal: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
-  onPlayRemote: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+  onPlayLocal: DirectoryPlayFolder;
+  onPlayRemote: DirectoryPlayFolder;
   onQueue: (track: TreeTrack, next: boolean) => void;
   onPreview: (request: FilePreviewRequest) => void;
 };

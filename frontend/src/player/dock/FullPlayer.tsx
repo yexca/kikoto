@@ -10,6 +10,7 @@ import {
   SkipBack,
   SkipForward,
   Timer,
+  Video,
 } from "lucide-react";
 import {
   useEffect,
@@ -61,6 +62,7 @@ export function FullPlayer({
   isMobile,
   lyrics,
   screenLyrics,
+  onWatchVideo,
   onDockModeChange,
 }: {
   player: ReturnType<typeof usePlayer>;
@@ -68,6 +70,8 @@ export function FullPlayer({
   isMobile: boolean;
   lyrics: PlayerLyricsState;
   screenLyrics: ReturnType<typeof useScreenLyrics>;
+  /** Opens the video whose sound plays; absent for an audio file. */
+  onWatchVideo?: () => void;
   onDockModeChange: (mode: DockMode, options?: { persist?: boolean }) => void;
 }) {
   const { t } = useTranslation();
@@ -252,6 +256,12 @@ export function FullPlayer({
     <div className="p-5 text-sm text-muted-foreground">{t("player.noLyrics")}</div>
   );
 
+  // A paused track draws its cover smaller.
+  const coverScale = cn(
+    "transition-[scale] duration-500 [transition-timing-function:cubic-bezier(0.2,0.9,0.3,1.15)] motion-reduce:transition-none",
+    player.isPlaying ? "[scale:1]" : "[scale:0.86] motion-reduce:[scale:1]",
+  );
+
   // Phones cover the page; the desktop panel floats with the compact dock, below dialogs.
   return (
     <section
@@ -395,23 +405,39 @@ export function FullPlayer({
               </div>
             ) : (
               <div className="player-art-stage grid min-h-0 w-full flex-1 place-items-center py-2">
-                <button
-                  type="button"
-                  data-player-cover-shell
-                  className="player-art touch-manipulation rounded-[var(--player-radius-cover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={handleCoverClick}
-                  onDoubleClick={isMobile ? undefined : openWorkDetail}
-                  title={t(track.record ? "player.openRecordFolderTitle" : "player.openWorkTitle")}
-                  aria-label={t(track.record ? "player.openRecordFolder" : "player.openWork")}
-                >
-                  <CoverImage
-                    track={track}
-                    className={cn(
-                      "h-full w-full rounded-[var(--player-radius-cover)] shadow-[0_22px_44px_-18px_rgb(0_0_0/0.55)] transition-[scale] duration-500 [transition-timing-function:cubic-bezier(0.2,0.9,0.3,1.15)] motion-reduce:transition-none",
-                      player.isPlaying ? "[scale:1]" : "[scale:0.86] motion-reduce:[scale:1]",
-                    )}
-                  />
-                </button>
+                <div className="player-art relative">
+                  <button
+                    type="button"
+                    data-player-cover-shell
+                    className="h-full w-full touch-manipulation rounded-[var(--player-radius-cover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={handleCoverClick}
+                    onDoubleClick={isMobile ? undefined : openWorkDetail}
+                    title={t(track.record ? "player.openRecordFolderTitle" : "player.openWorkTitle")}
+                    aria-label={t(track.record ? "player.openRecordFolder" : "player.openWork")}
+                  >
+                    <CoverImage
+                      track={track}
+                      className={cn(
+                        "h-full w-full rounded-[var(--player-radius-cover)] shadow-[0_22px_44px_-18px_rgb(0_0_0/0.55)]",
+                        coverScale,
+                      )}
+                    />
+                  </button>
+                  {onWatchVideo && (
+                    // Shrinks with the picture, so the button keeps its corner.
+                    <div className={cn("pointer-events-none absolute inset-0", coverScale)}>
+                      <button
+                        type="button"
+                        data-player-no-drag
+                        className="dark pointer-events-auto absolute bottom-2.5 right-2.5 flex h-11 items-center gap-2 rounded-full bg-scrim/60 px-4 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-scrim/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={onWatchVideo}
+                      >
+                        <Video aria-hidden="true" className="h-4 w-4" />
+                        {t("player.watchVideo")}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

@@ -1,79 +1,9 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import type { MediaItem, MediaLyricsChoice, VideoPlaybackInfo } from "../../src/lib/api";
+import type { VideoPlaybackInfo } from "../../src/lib/api";
 import type { ApiErrorBody } from "./fixtures/api";
-import { mediaFixture, mockApplication, silentWav, work } from "./fixtures/player-library";
-
-/** A video whose location carries the lyrics choices the server ranks for it. */
-function videoFixture(id: number, title: string, lyricsChoices?: MediaLyricsChoice[]): MediaItem {
-  const item = mediaFixture(id, title, `${work.primaryCode}/${title}`, "file");
-  return {
-    ...item,
-    kind: "video",
-    durationSeconds: 180,
-    hasAudio: true,
-    locations: item.locations.map((location) => ({
-      ...location,
-      durationSeconds: 180,
-      streamUrl: `/api/media/${id}/stream`,
-      lyricsChoices,
-    })),
-  };
-}
-
-async function mockLocalVideo(page: Page, otherItems: MediaItem[] = [], lyricsChoices?: MediaLyricsChoice[]) {
-  await mockApplication(page, undefined, false, 1, 0, [videoFixture(1, "example.avi", lyricsChoices), ...otherItems]);
-  // Exercise the native-HLS branch through browser capability APIs. A generated
-  // WAV supplies real media timing; this tests recovery, not codec decoding.
-  await page.addInitScript(() => {
-    for (const name of ["MediaSource", "ManagedMediaSource", "WebKitMediaSource"]) {
-      Object.defineProperty(window, name, { configurable: true, value: undefined });
-    }
-    const canPlayType = HTMLMediaElement.prototype.canPlayType;
-    HTMLMediaElement.prototype.canPlayType = function (type) {
-      return type === "application/vnd.apple.mpegurl" ? "probably" : canPlayType.call(this, type);
-    };
-  });
-  const media = silentWav(180);
-  const serveMedia = (route: Route) => {
-    const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
-    const start = range ? Number(range[1]) : 0;
-    const end = range?.[2] ? Math.min(Number(range[2]), media.length - 1) : media.length - 1;
-    return route.fulfill({
-      status: range ? 206 : 200,
-      contentType: "audio/wav",
-      headers: {
-        "Accept-Ranges": "bytes",
-        ...(range ? { "Content-Range": `bytes ${start}-${end}/${media.length}` } : {}),
-      },
-      body: media.subarray(start, end + 1),
-    });
-  };
-  await page.route(/\/api\/media\/\d+\/stream/, serveMedia);
-  await page.route("**/api/media/1/native-hls.wav", serveMedia);
-}
-
-async function mockDirectPlayback(page: Page) {
-  await page.route(/\/api\/media\/\d+\/playback/, (route) => {
-    const id = /\/api\/media\/(\d+)\//.exec(route.request().url())?.[1];
-    return route.fulfill({
-      json: {
-        delivery: "direct",
-        url: `/api/media/${id}/stream`,
-        durationSeconds: 180,
-        seekable: true,
-      } satisfies VideoPlaybackInfo,
-    });
-  });
-}
-
-const currentTime = (element: HTMLVideoElement) => element.currentTime;
-
-async function openVideo(page: Page) {
-  await page.goto(`/${work.primaryCode}`);
-  await page.getByText("example.avi", { exact: true }).click();
-  return page.getByLabel("Video preview, duration 3:00", { exact: true });
-}
+import { mediaFixture, work } from "./fixtures/player-library";
+import { currentTime, mockDirectPlayback, mockLocalVideo, openVideo, videoFixture } from "./fixtures/work-video";
 
 async function closePlayer(page: Page) {
   await page.getByRole("button", { name: "Close player", exact: true }).click();

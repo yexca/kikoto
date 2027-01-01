@@ -2553,6 +2553,7 @@ export const surfaceEnglish = {
     collapse: "Collapse player",
     openWork: "Open work detail",
     openWorkTitle: "Double-click to open work detail",
+    watchVideo: "Watch video",
     openRecordFolder: "Open Record folder",
     openRecordFolderTitle: "Double-click to open the Record folder",
     chooseSource: "Choose playback source",

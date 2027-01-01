@@ -18,6 +18,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import type { TreeNode, TreeTrack } from "@/features/work-detail/media/mediaTreeModel";
 import type { FilePreviewRequest } from "@/features/work-detail/dialogs/FilePreviewDialog";
 import { DirectoryExplorer } from "@/features/work-detail/directory/DirectoryExplorer";
+import type { DirectoryPlayFolder } from "@/features/work-detail/directory/DirectoryFileRows";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { nodeAtPath, treeHasDisplayNames } from "@/features/work-detail/directory/directoryModel";
@@ -127,7 +128,7 @@ function SourceDirectoryContent({
   currentLocationId: number | null;
   currentPlaybackKey: string | null;
   emptyLabel: string;
-  onPlayFolder?: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+  onPlayFolder?: DirectoryPlayFolder;
   onPlayNext?: (track: TreeTrack) => void;
   onAppendQueue?: (track: TreeTrack) => void;
   onPreview?: (request: FilePreviewRequest) => void;
@@ -266,7 +267,7 @@ export function SourceDirectoryPanel({
   selectionModal?: ReactNode;
   loadingMessage?: string;
   emptyState?: ReactNode;
-  onPlayFolder?: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+  onPlayFolder?: DirectoryPlayFolder;
   onPlayNext?: (track: TreeTrack) => void;
   onAppendQueue?: (track: TreeTrack) => void;
   onPreview?: (request: FilePreviewRequest) => void;

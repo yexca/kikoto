@@ -9,7 +9,8 @@ import { localStore } from "@/lib/clientStorage";
 import { startLoad } from "@/lib/effectScope";
 import { isConnectionFailure } from "@/lib/failure";
 import { playbackURL, videoPlaybackCapabilities } from "@/player/mediaPlayback";
-import { usePlayer, type PlaybackMode } from "@/player/PlayerProvider";
+import type { PlaybackMode, QueueStart } from "@/player/PlayerProvider";
+import { type ReturnedVideo, useVideoSound } from "@/player/video/useVideoSound";
 import { formatVideoDuration } from "@/player/video/videoControlsModel";
 import { VideoPlayerFrame } from "@/player/video/VideoPlayerFrame";
 import { VideoPlayerStatus } from "@/player/video/VideoPlayerStatus";
@@ -18,12 +19,8 @@ import type { VideoStageFailure, VideoStageHandle, VideoStagePosition } from "@/
 import { useVideoCompatibility, videoPlaybackForce } from "@/player/video/videoCompatibility";
 import type { VideoSubtitle } from "@/player/video/videoSubtitles";
 import { prepareVideoPlayback, videoPlaybackFailureKey } from "@/player/videoPlaybackModel";
+import { readVideoResumePosition, videoResumeStorageKey, writeVideoResumePosition } from "@/player/video/videoResume";
 import { formatBytes } from "@/features/work-detail/media/mediaTreeModel";
-import {
-  readVideoResumePosition,
-  videoResumeStorageKey,
-  writeVideoResumePosition,
-} from "@/features/work-detail/media/videoResume";
 import {
   chooseVideoAudioStream,
   chosenVideoAudioStream,
@@ -32,22 +29,7 @@ import {
   videoAudioTrackChoices,
   videoAudioTrackLabel,
 } from "@/features/work-detail/media/videoAudioTracks";
-
-/** A work video the file viewer plays. */
-export type WorkVideo = {
-  locationId: number;
-  /** The file's name without its extension. */
-  name: string;
-  /** The folder it is in, from the work's own; empty for one beside no folder. */
-  folder: string;
-  sizeBytes?: number | null;
-  /** The file itself, played as it is when the server cannot convert it. */
-  url: string;
-  durationSeconds: number | null;
-  canTranscode: boolean;
-  /** Same-name subtitle files beside the video. */
-  subtitles?: VideoSubtitle[];
-};
+import type { WorkVideo } from "@/features/work-detail/media/workVideos";
 
 const noSubtitles: VideoSubtitle[] = [];
 // While playing, the stored resume position follows the video in steps of this many seconds.
@@ -66,8 +48,10 @@ type WorkVideoPlayerProps = {
   videos: readonly WorkVideo[];
   index: number;
   onSelect: (index: number) => void;
-  /** Plays a video's sound in the global player from `position`; absent for a video that has none to play. */
-  onListen?: (position: number) => void;
+  /** Starts the video's sound in the global player; absent for a video that has none to play. */
+  onListen?: (start: QueueStart) => void;
+  /** Set for a video opened from its sound in the global player. */
+  returned?: ReturnedVideo;
   onClose: () => void;
 };
 
@@ -80,28 +64,33 @@ function videoKey(video: WorkVideo) {
  * Record player. It continues from the position this browser stored, plays what the server's playback info chooses, prepares a file the
  * browser cannot play again as a conversion, and offers the audio tracks of a
  * video with several. It enters fullscreen only from its controls, and keeps
- * it from one video to the next.
+ * it from one video to the next. Its sound moves to and from the global player
+ * (`useVideoSound`).
  */
 export function WorkVideoPlayer(props: WorkVideoPlayerProps) {
   const { t } = useTranslation();
   const video = props.videos[props.index];
   return (
-    <VideoPlayerFrame label={t("videoPlayback.playerLabel", { name: video.name })} onClose={props.onClose}>
+    <VideoPlayerFrame
+      label={t("videoPlayback.playerLabel", { name: video.name })}
+      returned={props.returned !== undefined}
+      onClose={props.onClose}
+    >
       <WorkVideoView key={videoKey(video)} {...props} />
     </VideoPlayerFrame>
   );
 }
 
 /** One video of the player, remounted per video so each starts with its own position. */
-function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerProps) {
+function WorkVideoView({ videos, index, onSelect, onListen, returned }: WorkVideoPlayerProps) {
   const { t, i18n } = useTranslation();
   const video = videos[index];
   const { locationId, url: fallbackUrl, durationSeconds, canTranscode } = video;
   const subtitles = video.subtitles ?? noSubtitles;
   const principalID = useAuth().user?.id ?? null;
   const resumeStorageKey = videoResumeStorageKey(principalID);
-  const player = usePlayer();
   const stage = useRef<VideoStageHandle | null>(null);
+  const sound = useVideoSound({ stage, locationId, onListen, returned });
   const [playback, setPlayback] = useState<VideoPlaybackInfo | null>(null);
   const compatibility = useVideoCompatibility();
   const playbackMode = compatibility.mode;
@@ -111,6 +100,8 @@ function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerPro
   const [audioTracks, setAudioTracks] = useState<VideoAudioTrack[]>([]);
   const [error, setError] = useState<{ message: string; cause?: unknown } | null>(null);
   const [stored] = useState(() => readVideoResumePosition(localStore, resumeStorageKey, locationId));
+  // A video back from the global player goes on from its sound instead of the stored position.
+  const [start] = useState(() => returned?.start ?? { position: stored ?? 0, playing: true });
   const writtenRef = useRef<number | null>(stored);
 
   const displayedDuration = playback?.durationSeconds || durationSeconds || 0;
@@ -171,11 +162,6 @@ function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerPro
     );
   }, [audioStream, canTranscode, durationSeconds, fallbackUrl, locationId, playbackMode, principalID, retryToken]);
 
-  // The video takes over from the global audio player, and pauses when that player starts again.
-  useEffect(() => {
-    if (player.isPlaying) stage.current?.pause();
-  }, [player.isPlaying]);
-
   // A file the browser cannot play, or a remux it cannot decode, is prepared again as a conversion.
   const fail = (failure: VideoStageFailure) => {
     const convertible = failure === "transcode" || (failure === "direct" && canTranscode);
@@ -203,12 +189,12 @@ function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerPro
   };
 
   const source = error ? null : playback;
-  const listen = onListen && (() => onListen(stage.current?.currentTime() ?? 0));
   const stepTo = (target: number) => (videos[target] ? () => onSelect(target) : null);
 
   return (
     <VideoPlayerView
       stage={stage}
+      sound={sound}
       playable={source !== null}
       title={video.name}
       meta={[video.folder, typeof video.sizeBytes === "number" ? formatBytes(video.sizeBytes) : ""]
@@ -217,7 +203,9 @@ function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerPro
       index={index}
       total={videos.length}
       actions={
-        listen ? [{ key: "listen", label: t("libraryDetail.playAsAudio"), icon: <Headphones />, onSelect: listen }] : []
+        sound.listen
+          ? [{ key: "listen", label: t("libraryDetail.playAsAudio"), icon: <Headphones />, onSelect: sound.listen }]
+          : []
       }
       playlist={
         videos.length > 1
@@ -232,15 +220,14 @@ function WorkVideoView({ videos, index, onSelect, onListen }: WorkVideoPlayerPro
             }
           : undefined
       }
-      resumedFrom={error ? null : stored}
+      resumedFrom={error || returned?.start ? null : stored}
       onPrevious={stepTo(index - 1)}
       onNext={stepTo(index + 1)}
       playback={source}
-      start={{ position: stored ?? 0, playing: true }}
+      start={start}
       subtitles={subtitles}
       fallbackDuration={durationSeconds ?? 0}
       onFailure={fail}
-      onPlay={player.pause}
       onPosition={notePosition}
       audioTrack={
         audioTracks.length > 0

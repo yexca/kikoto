@@ -601,15 +601,17 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
   - On a phone held upright, the picture stands at the top in its own shape.
     Below it are the video's name, its folder and size, **Play as audio**, the
     audio track when the video has several, and **Videos in this folder**,
-    where selecting a video plays it.
+    where selecting a video plays it. Swiping the picture or the bar above it
+    down shrinks the player into the
+    [Compact bar](playback.md#current-behavior), where the sound plays on.
   - On a computer, on a phone held sideways, and in fullscreen, the picture
     takes the whole player. The name, the video's place among the folder's
     videos, **Play as audio**, and a button for **Videos in this folder** lie
     over its top and fade with the controls. On a computer, a keyboard button
     beside them lists the shortcuts.
-  - **Play as audio** closes the player and continues the sound in the global
-    audio player from the same moment, with the folder's tracks queued in
-    order.
+  - **Play as audio** opens the full view of the global audio player, which
+    continues the sound from the same moment with the folder's tracks queued in
+    order. **Watch video** there leads back.
   - Previous video, back, play or pause, forward, and next video sit in the
     middle of the picture, and the seek bar with the buffered part, the time,
     Subtitles, **Settings**, Mute, and Full screen run along the bottom.
@@ -653,11 +655,12 @@ An official bundle, such as a complete pack (`コンプリートパック`) or a
     one or turns them off, marks an embedded subtitle that is still loading,
     and loads one again when it is chosen after a failed load. Subtitles move
     up above the bottom controls while those show.
-  - When a local or cached video stopped part way through, it continues from
-    that time when you open it again. A line at the bottom of the player says
-    so for a few seconds, with **Start over** beside it. The browser keeps the
-    position per file and account on this device, from 10 seconds in until the
-    last 15 seconds or the last 5 percent of the video, whichever is longer.
+  - When a local or cached video, or its sound in the audio player, stopped
+    part way through, the video continues from that time when you open it
+    again. A line at the bottom of the player says so for a few seconds, with
+    **Start over** beside it. The browser keeps the position per file and
+    account on this device, from 10 seconds in until the last 15 seconds or the
+    last 5 percent of the video, whichever is longer.
   - In the player, Space or K plays and pauses, J and L go back
     and forward 10 seconds, the left and right arrows go back and forward 5
     seconds, F switches fullscreen, M mutes, and Shift+, and Shift+. lower and

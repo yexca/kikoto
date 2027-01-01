@@ -2583,6 +2583,7 @@ export const surfaceKorean = {
     collapse: "플레이어 접기",
     openWork: "작품 상세 열기",
     openWorkTitle: "두 번 클릭하여 작품 상세 열기",
+    watchVideo: "동영상 보기",
     openRecordFolder: "기록 폴더 열기",
     openRecordFolderTitle: "두 번 클릭하여 기록 폴더 열기",
     chooseSource: "재생 소스 선택",

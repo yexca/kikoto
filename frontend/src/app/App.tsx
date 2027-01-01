@@ -20,9 +20,9 @@ import { Button } from "@/components/ui/button";
 import { LoginPage } from "@/pages/LoginPage";
 import { SetupPage } from "@/pages/SetupPage";
 import { cx } from "@/lib/classNames";
-import { PlayerDock } from "@/player/dock/PlayerDock";
 import { PlayerProvider } from "@/player/PlayerProvider";
 import { AppSidebar } from "@/app/AppSidebar";
+import { GlobalPlayer } from "@/app/GlobalPlayer";
 import type { AccountDestination } from "@/app/header/AccountPanel";
 import { HeaderActions } from "@/app/HeaderActions";
 import { NotFoundPage } from "@/components/NotFoundPage";
@@ -640,7 +640,7 @@ function AuthenticatedApp() {
             </nav>
           </footer>
         )}
-        {!mobileRuntime.keyboardOpen && <PlayerDock />}
+        <GlobalPlayer keyboardOpen={mobileRuntime.keyboardOpen} offline={offlineMode.offline} />
         {loginOpen && <LoginOverlay onClose={() => setLoginOpen(false)} />}
       </div>
     </PlayerProvider>

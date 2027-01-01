@@ -9,7 +9,7 @@ import { Notice } from "@/components/ui/notice";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import type { RecordAsset, RecordFolder, RecordProgress, RecordRoot } from "@/lib/api";
-import { useLibraryPlayer } from "@/player/PlayerProvider";
+import { useLibraryPlayer, type QueueStart } from "@/player/PlayerProvider";
 import { RECORD_PROGRESS_SAVED_EVENT, type RecordProgressSavedDetail } from "@/player/recordTrackProgress";
 
 import { RecordDeleteDialog, type RecordDeleteTarget } from "./RecordDeleteDialog";
@@ -17,6 +17,7 @@ import { RecordSection, RecordSectionMore } from "./RecordGrid";
 import { recordPlaylistItem } from "./recordPlaylist";
 import { RecordInfoDialog, type RecordInfoTarget } from "./RecordInfoDialog";
 import { RecordItems, type RecordItemHandlers } from "./RecordItems";
+import { RECORD_FOLDER_CHANGED_EVENT } from "./QueuedRecordVideo";
 import { RecordMediaPlayer } from "./RecordMediaPlayer";
 import { RecordPhotoViewer } from "./RecordPhotoViewer";
 import { RecordPhoneTitle, RecordPhoneToolbar } from "./RecordPhoneHeader";
@@ -170,19 +171,25 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
     window.addEventListener(RECORD_PROGRESS_SAVED_EVENT, saved);
     return () => window.removeEventListener(RECORD_PROGRESS_SAVED_EVENT, saved);
   }, [rememberProgress]);
+  // A video opened from the global player over this page changed its folder.
+  const reloadChanged = useStableCallback(reloadTree);
+  useEffect(() => {
+    window.addEventListener(RECORD_FOLDER_CHANGED_EVENT, reloadChanged);
+    return () => window.removeEventListener(RECORD_FOLDER_CHANGED_EVENT, reloadChanged);
+  }, [reloadChanged]);
 
   const openFolderCrumb = trail.length > 0 ? trail[trail.length - 1] : undefined;
   const folderName = openFolderCrumb?.name ?? t("nav.record");
   const tracksOf = (items: readonly RecordAsset[]) =>
     items.map((item) => recordPlayerTrack(item, folderName, progress.get(item.id) ?? item.progress));
-  // Plays `items` in the global player from `id`, at `position` or where it was left.
-  const playTracks = useStableCallback((items: readonly RecordAsset[], id: number, position?: number) => {
+  // Plays `items` in the global player from `id`, at `start` or where it was left.
+  const playTracks = useStableCallback((items: readonly RecordAsset[], id: number, start?: QueueStart) => {
     const item = items.find((candidate) => candidate.id === id);
     if (!item) return;
     player.playQueue(
       tracksOf(items),
       recordTrackLocationId(id),
-      position ?? resumePosition(progress.get(id) ?? item.progress) ?? 0,
+      start ?? resumePosition(progress.get(id) ?? item.progress) ?? 0,
     );
   });
   // Counts the plays this page starts; a section read finishing after a later one does nothing.
@@ -193,19 +200,19 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
    * something else plays by then; a file not listed yet plays once the
    * section is read.
    */
-  const playSection = useStableCallback((name: "audio" | "videos", id: number, position?: number) => {
+  const playSection = useStableCallback((name: "audio" | "videos", id: number, start?: QueueStart) => {
     const section = sections?.[name];
     if (!section) return;
     const request = ++playRequestRef.current;
     if (!section.items.some((item) => item.id === id)) {
       void readWhole(name)
         .then((whole) => {
-          if (whole && request === playRequestRef.current) playTracks(whole, id, position);
+          if (whole && request === playRequestRef.current) playTracks(whole, id, start);
         })
         .catch(() => undefined);
       return;
     }
-    playTracks(section.items, id, position);
+    playTracks(section.items, id, start);
     if (!section.next) return;
     const queued = new Set(section.items.map((item) => item.id));
     void readWhole(name)
@@ -222,10 +229,6 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
   const playAudio = useStableCallback((id: number) => playSection("audio", id));
   // A video tile plays its sound from where the video was left.
   const listenToVideoTile = useStableCallback((id: number) => playSection("videos", id));
-  const listenToVideo = (id: number, position: number) => {
-    closeOverlay();
-    playSection("videos", id, position);
-  };
 
   const openContinue = (asset: RecordAsset) => {
     if (asset.kind === "audio") {
@@ -542,8 +545,7 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
           favorite={favoriteIds.files.has(overlayVideo.id)}
           onFavorite={favoriteOverlay}
           onStep={stepOverlay}
-          onListen={(position) => listenToVideo(overlayVideo.id, position)}
-          onBackgroundListen={(position) => playSection("videos", overlayVideo.id, position)}
+          onListen={(start) => playSection("videos", overlayVideo.id, start)}
           onInfo={() => inspectAsset(overlayVideo)}
           onDelete={canDelete ? () => reviewDelete(overlayVideo) : undefined}
           onClose={closeOverlay}

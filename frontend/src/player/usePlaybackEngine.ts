@@ -49,6 +49,10 @@ function createPlaybackRefs() {
     nativeMediaSyncRef: { current: () => {} },
     // Returns false to hold a start; the guard owns any follow-up, such as a confirmation.
     playbackStartGuardRef: { current: (() => true) as () => boolean },
+    // Counts the speaker as confirmed, for a sound another player already plays there.
+    acceptSpeakerRef: { current: () => {} },
+    // Called with the position each time the element starts to sound, also after a seek.
+    soundStartListenersRef: { current: new Set<(positionSeconds: number) => void>() },
     // Runs when playback is requested, while the gesture that requested it still counts.
     playRequestRef: { current: () => {} },
     // The element volume is the product of these: the sleep timer's fade and

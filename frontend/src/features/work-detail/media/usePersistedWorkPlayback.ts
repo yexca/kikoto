@@ -6,7 +6,7 @@ import { toPlayerTrack, toRemotePreviewPlayerTrack, type TreeTrack } from "@/fea
 import { queuePlayerTrack } from "@/features/work-detail/media/queuePlayerTrack";
 import { api, type RemoteWorkDetail, type WorkDetail } from "@/lib/api";
 import { toResolvedPlayerTrack } from "@/player/playbackQueueTracks";
-import { useLibraryPlayer } from "@/player/PlayerProvider";
+import { useLibraryPlayer, type QueueStart } from "@/player/PlayerProvider";
 
 /**
  * Playback from a persisted work's detail: its local tracks, the selected
@@ -41,13 +41,13 @@ export function usePersistedWorkPlayback({
   const [isResuming, setIsResuming] = useState(false);
   const titled = <T extends object>(track: T) => (displayTitle ? { ...track, workTitle: displayTitle } : track);
 
-  const playTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
+  const playTracks = (tracks: TreeTrack[], locationId: number, start?: number | QueueStart) => {
     if (!localDirectoryWork || tracks.length === 0) return;
     onPlay();
     player.playQueue(
       tracks.map((track) => titled(toPlayerTrack(track, localDirectoryWork, coverUrl))),
       locationId,
-      startPositionSeconds,
+      start,
     );
   };
 
@@ -72,12 +72,12 @@ export function usePersistedWorkPlayback({
     }
   };
 
-  const playRemoteTracks = (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => {
+  const playRemoteTracks = (tracks: TreeTrack[], locationId: number, start?: number | QueueStart) => {
     if (!selectedRemoteDetail || tracks.length === 0) return;
     player.playQueue(
       tracks.map((track) => titled(toRemotePreviewPlayerTrack(track, selectedRemoteDetail))),
       locationId,
-      startPositionSeconds,
+      start,
     );
   };
 

@@ -25,6 +25,7 @@ import { attachPlaybackSource, type PlaybackSourceFailure } from "@/player/attac
 import { usePlaybackSeekPreferences } from "@/player/mediaControls";
 import { retriesRemuxAsTranscode } from "@/player/videoPlaybackModel";
 
+import { videoCollapseZone } from "./useVideoCollapseDrag";
 import { useVideoSubtitleTracks } from "./useVideoSubtitleTracks";
 import { pausedByHiddenPage } from "./videoBackgroundPlayback";
 import type { VideoCompatibilityControl } from "./videoCompatibility";
@@ -72,6 +73,11 @@ export type VideoStageHandle = {
   seekTo: (position: number) => void;
   /** Where playback stands, or the position the next source starts at. */
   currentTime: () => number;
+  /**
+   * `playing` also holds while a source loads, `muted` for a volume of zero,
+   * and `sounding` only while the video can be heard.
+   */
+  sound: () => { playing: boolean; muted: boolean; sounding: boolean };
 };
 
 // A stable empty list, so the subtitle tracks do not treat each render as new playback info.
@@ -362,13 +368,26 @@ export function VideoStage({
       if (pendingRef.current) return pendingRef.current.position;
       return video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
     },
+    sound: () => {
+      const video = videoRef.current;
+      const muted = video !== null && (video.muted || video.volume === 0);
+      return {
+        playing: startedRef.current ? wantsPlaybackRef.current : (firstStart()?.playing ?? false),
+        muted,
+        sounding: video !== null && !muted && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA,
+      };
+    },
   }));
 
   return (
     <div
       ref={stageRef}
+      {...(stacked && videoCollapseZone)}
       // The least height leaves room for the controls of a very wide picture.
-      className={cn("relative", stacked ? "max-h-[60dvh] min-h-52 w-full shrink-0" : "min-h-0 flex-1")}
+      className={cn(
+        "relative",
+        stacked ? "max-h-[60dvh] min-h-52 w-full shrink-0 touch-pan-x touch-pinch-zoom" : "min-h-0 flex-1",
+      )}
       style={stacked ? { aspectRatio: shownRatio } : undefined}
     >
       <div className="absolute inset-0 [container:video/size]" style={{ "--video-ratio": shownRatio } as CSSProperties}>

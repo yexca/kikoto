@@ -23,6 +23,19 @@
 </details>
 
 <details>
+<summary><strong>Video player</strong></summary>
+
+- On a phone, swipe a video down and it shrinks into the player bar with its
+  sound still playing. Tap the bar to watch again from where the sound reached.
+  This works for videos in the Library and in Record.
+- **Play as audio** opens the full audio player, and **Watch video** on its
+  cover leads back. There was no way back to the picture.
+- A Library video you listened to as audio continues from where the sound
+  stopped.
+
+</details>
+
+<details>
 <summary><strong>Tag languages</strong></summary>
 
 - Works outside the library, in **Listed** and in an OpenList source, show

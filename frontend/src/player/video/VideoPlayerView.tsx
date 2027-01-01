@@ -5,8 +5,9 @@ import { ActionMenu, type ActionMenuItem, type ActionMenuSubject } from "@/compo
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 
 import { VideoPlayerDetails } from "./VideoPlayerDetails";
+import type { VideoSound } from "./useVideoSound";
 import { useVideoPlayerFrame } from "./VideoPlayerFrame";
-import { type VideoPlayerAction, VideoPlayerCloseButton, VideoPlayerHeader } from "./VideoPlayerHeader";
+import { type VideoPlayerAction, VideoPlayerBar, VideoPlayerHeader } from "./VideoPlayerHeader";
 import { type VideoPlaylist, VideoPlaylistButton } from "./VideoPlaylist";
 import { VideoResumedNotice } from "./VideoResumedNotice";
 import { VideoShortcutsButton } from "./VideoShortcutsButton";
@@ -19,7 +20,7 @@ export type VideoPlayerMore = { label: string; subject: ActionMenuSubject; items
  * One video in a full-screen player, laid out by the space it has. Where the
  * picture takes the whole player, a header with the title and actions lies
  * over it and fades with its controls. On a phone held upright the picture
- * keeps its own shape under a bar with close, and the title, the actions with
+ * keeps its own shape under a bar with close and a handle, and the title, the actions with
  * their names, and the folder's videos stand below it. The stage keeps its
  * place in both, so turning the phone or entering fullscreen never restarts
  * the video. A video that continues from a saved position says so at the foot
@@ -27,6 +28,7 @@ export type VideoPlayerMore = { label: string; subject: ActionMenuSubject; items
  */
 export function VideoPlayerView({
   stage,
+  sound,
   playable,
   title,
   meta,
@@ -39,10 +41,13 @@ export function VideoPlayerView({
   audioTrack,
   onPrevious,
   onNext,
+  onPosition,
   children,
   ...stageProps
 }: {
   stage: RefObject<VideoStageHandle | null>;
+  /** What moves the video's sound to and from the global player. */
+  sound: VideoSound;
   title: string;
   meta?: string;
   /** The video's zero-based place in the list it steps through, or null while it is unknown. */
@@ -57,7 +62,7 @@ export function VideoPlayerView({
   onPrevious: (() => void) | null;
   onNext: (() => void) | null;
   children?: ReactNode;
-} & Omit<VideoStageProps, "ref" | "header" | "steps" | "notice" | "onPlaying">) {
+} & Omit<VideoStageProps, "ref" | "header" | "steps" | "notice" | "onPlay" | "onPlaying">) {
   const { t } = useTranslation();
   const { root, stacked, keys, leaveFullscreen } = useVideoPlayerFrame();
   const phone = useMobileNavigationLayout();
@@ -122,13 +127,7 @@ export function VideoPlayerView({
 
   return (
     <>
-      {stacked && (
-        <div className="flex shrink-0 items-center gap-1 px-2">
-          <VideoPlayerCloseButton />
-          <p className="min-w-0 flex-1 truncate text-center text-xs tabular-nums text-muted-foreground">{position}</p>
-          {moreMenu ?? <span className="w-11" />}
-        </div>
-      )}
+      {stacked && <VideoPlayerBar position={position}>{moreMenu}</VideoPlayerBar>}
       <VideoStage
         {...stageProps}
         ref={stage}
@@ -136,7 +135,15 @@ export function VideoPlayerView({
         audioTrack={audioTrack}
         steps={several ? { onPrevious, onNext } : undefined}
         notice={stacked ? undefined : notice}
-        onPlaying={() => setStarted(true)}
+        onPlay={sound.onPlay}
+        onPlaying={() => {
+          setStarted(true);
+          sound.onPlaying();
+        }}
+        onPosition={(report) => {
+          onPosition?.(report);
+          sound.onPosition(report);
+        }}
         header={
           stacked ? null : (
             <VideoPlayerHeader title={title} position={position} actions={actions}>

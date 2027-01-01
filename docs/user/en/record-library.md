@@ -172,9 +172,12 @@ otherwise. A `.vtt` or `.srt` file with the same name as the video shows as
 its subtitles; `.srt` files must be UTF-8. Text subtitles inside the video are
 offered too.
 
-**Play as audio** closes the player and continues the video's sound in the
-global audio player from the same moment, with the folder's other videos queued
-after it as sound. The heart beside it marks the video as a
+**Play as audio** opens the full view of the global audio player, which
+continues the video's sound from the same moment with the folder's other videos
+queued after it as sound. **Watch video** there leads back. On a phone held
+upright, swiping the picture or the bar above it down shrinks the player into
+the [Compact bar](playback.md#current-behavior), which queues the videos the
+same way. The heart beside **Play as audio** marks the video as a
 [favorite](#favorites). **More actions**, at the top right, holds
 [**Details**](#details) and **Delete**.
 

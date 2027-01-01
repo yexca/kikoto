@@ -122,8 +122,9 @@ Record audio plays in the global audio player. A Record track carries `record`
 locations, the `record` location type, the folder's name as its subtitle, and
 the asset's thumbnail as its cover, which for an audio file is its embedded
 cover art and otherwise absent. Selecting an audio row queues the folder's
-audio files; **Play as audio** in the video player queues the folder's videos
-as sound from the position the video reached and closes the overlay.
+audio files; **Play as audio** in the video player, and shrinking it into the
+Compact bar, queue the folder's videos as sound from the position the video
+reached, as the [video player](player-and-video.md#video-player) describes.
 Background playback does the same while the overlay stays open: where
 `pausesHiddenVideo` holds (Android and iOS WebKit), a pause the system makes
 within moments of the page hiding (`pausedByHiddenPage`) queues the sound

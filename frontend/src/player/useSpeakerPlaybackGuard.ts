@@ -51,9 +51,12 @@ export function useSpeakerPlaybackGuard({ refs, play }: { refs: PlaybackRefs; pl
 
   useEffect(() => {
     const startGuardRef = refs.playbackStartGuardRef;
+    const acceptSpeakerRef = refs.acceptSpeakerRef;
     startGuardRef.current = guard.allowStart;
+    acceptSpeakerRef.current = guard.accept;
     return () => {
       startGuardRef.current = allowPlaybackStart;
+      acceptSpeakerRef.current = () => {};
     };
   }, [guard, refs]);
 

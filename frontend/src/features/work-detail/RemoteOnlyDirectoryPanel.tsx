@@ -12,6 +12,7 @@ import {
   SourceDirectoryPanel,
   TrackedUnforkedPanel,
 } from "@/features/work-detail/directory/SourceDirectoryPanels";
+import type { DirectoryPlayFolder } from "@/features/work-detail/directory/DirectoryFileRows";
 import i18n from "@/i18n";
 import { remoteOnlyDirectoryLoading } from "@/features/work-detail/remoteOnlyWorkDetailModel";
 
@@ -42,8 +43,8 @@ type RemoteOnlyDirectoryPanelProps = {
   onActiveKeyChange: (key: string) => void;
   onRetry: () => void;
   onSelectRemote: (remote: RemoteSourceAvailability) => void;
-  onPlayRemote: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
-  onPlayMaterialized: (tracks: TreeTrack[], locationId: number, startPositionSeconds?: number) => void;
+  onPlayRemote: DirectoryPlayFolder;
+  onPlayMaterialized: DirectoryPlayFolder;
   onQueueRemote: (track: TreeTrack, next: boolean) => void;
   onQueueMaterialized: (track: TreeTrack, next: boolean) => void;
   onPreview: (request: FilePreviewRequest) => void;

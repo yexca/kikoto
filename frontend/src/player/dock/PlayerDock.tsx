@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { TimedLyricLine } from "@/lib/timedLyrics";
 import { usePlayer, usePlayerTime } from "@/player/PlayerProvider";
+import { onShowPlayer } from "@/player/playerEvents";
 import { persistDockMode, restoreDockMode } from "@/player/playerPersistence";
 import type { DockMode, PlayerTrack } from "@/player/playerTypes";
 import { playerTrackArtist } from "@/player/playerTrackArtist";
@@ -18,8 +19,15 @@ const MOBILE_PLAYER_QUERY = "(max-width: 1023px)";
 /**
  * Global player surface: a Mini bubble, a Compact bar, or the full Now Playing view.
  * The dock does not read the playback clock; the leaves that show it do.
+ * While a video's sound plays, the full view offers the video, and the Compact
+ * bar opens it where the video shrank into the bar.
  */
-export function PlayerDock() {
+export function PlayerDock({
+  onWatchVideo,
+}: {
+  /** Opens the current track's video; absent while no video can play. */
+  onWatchVideo?: () => void;
+}) {
   const player = usePlayer();
   const isMobile = useIsMobilePlayer();
   const [dockMode, setDockModeState] = useState<DockMode>(() => restoreDockMode(isMobile));
@@ -56,6 +64,9 @@ export function PlayerDock() {
     [isMobile],
   );
 
+  // A view a video asked for is not the listener's own choice, so it is not kept.
+  useEffect(() => onShowPlayer((mode) => setDockMode(mode, { persist: false })), [setDockMode]);
+
   useEffect(() => {
     if (dockLayoutRef.current === isMobile) return;
     dockLayoutRef.current = isMobile;
@@ -71,13 +82,21 @@ export function PlayerDock() {
     };
   }, [track, dockMode]);
 
+  const watchVideo = track?.kind === "video" ? onWatchVideo : undefined;
+
   return (
     <>
       {screenLyricsSync}
       {!track ? null : dockMode === "mini" ? (
         <MiniPlayer player={player} track={track} isMobile={isMobile} onDockModeChange={setDockMode} />
       ) : dockMode === "compact" ? (
-        <CompactPlayer player={player} track={track} isMobile={isMobile} onDockModeChange={setDockMode} />
+        <CompactPlayer
+          player={player}
+          track={track}
+          isMobile={isMobile}
+          onWatchVideo={player.opensVideo ? watchVideo : undefined}
+          onDockModeChange={setDockMode}
+        />
       ) : (
         <FullPlayer
           player={player}
@@ -85,6 +104,7 @@ export function PlayerDock() {
           isMobile={isMobile}
           lyrics={lyrics}
           screenLyrics={screenLyrics}
+          onWatchVideo={watchVideo}
           onDockModeChange={setDockMode}
         />
       )}
