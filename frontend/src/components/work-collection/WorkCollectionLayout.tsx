@@ -31,6 +31,7 @@ export {
   workCollectionClassName,
   workCollectionColumnOptions,
   workCollectionStyle,
+  workRowColumnsClassName,
 } from "@/components/work-collection/workCollectionLayoutModel";
 export type {
   WorkCardMode,

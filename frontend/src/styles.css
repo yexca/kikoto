@@ -1525,3 +1525,31 @@ html[data-native-app="true"] .theme-shell-surface {
     transition: visibility 0s linear 140ms;
   }
 }
+
+/* A row of simple cards that moves sideways clips what its cards open below
+   them. While one may be open, the row reaches further down without moving
+   what follows it. Only the cards take the pointer, so the longer row neither
+   covers the cards under it nor stays hovered. */
+@media (hover: hover) and (pointer: fine) {
+  @container (min-width: 64rem) {
+    .work-row-simple {
+      --work-row-reach: 28rem;
+      pointer-events: none;
+    }
+
+    .work-row-simple > * {
+      pointer-events: auto;
+    }
+
+    .work-row-simple:hover,
+    .work-row-simple:focus-within {
+      margin-bottom: calc(-1 * var(--work-row-reach));
+      padding-bottom: var(--work-row-reach);
+    }
+
+    .work-row-simple:has([aria-expanded="true"]) {
+      margin-bottom: calc(-1 * var(--work-row-reach));
+      padding-bottom: var(--work-row-reach);
+    }
+  }
+}

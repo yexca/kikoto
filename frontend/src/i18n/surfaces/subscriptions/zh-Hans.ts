@@ -29,6 +29,8 @@ export const subscriptionsHans = {
         listen_again: "再听一次",
       },
       drawAgainColumn: "重新抽取“{{column}}”",
+      moveColumnLeft: "向左滚动“{{column}}”",
+      moveColumnRight: "向右滚动“{{column}}”",
       preparing: "推荐仍在准备中。",
       failed: "无法抽取推荐。",
       columnFailed: "无法抽取这一列。",

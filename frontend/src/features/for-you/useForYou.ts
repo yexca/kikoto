@@ -18,8 +18,9 @@ import {
   otherColumnWorkIds,
   patchForYouColumns,
   type ForYouColumnState,
+  type WorksInRow,
 } from "./forYouModel";
-import { claimForYouShowing } from "./forYouShowings";
+import { claimForYouShowings } from "./forYouShowings";
 import { readForYouSnapshot, writeForYouSnapshot } from "./forYouSnapshotStore";
 
 /** Whether the first draw is still loading, failed, or waits for recommendations to finish preparing. */
@@ -120,12 +121,21 @@ export function useForYou(storageScope: string) {
     },
     [demoMode, draw],
   );
-  // The view calls this while a column's works are in view; the first call for
-  // a draw of the column reports them as shown.
+  // The view calls this while a column is in view, with the works its row has
+  // in view; each work of a draw is reported as shown the first time.
   const reportShown = useCallback(
-    (column: ForYouColumn, { drawId, items }: Pick<ForYouColumnState, "drawId" | "items">) => {
-      if (!drawId || !claimForYouShowing(storageScope, drawId, column)) return;
-      const events = items.map((item, index) => forYouEvent("impression", column, item, index + 1, algorithmVersion));
+    (
+      column: ForYouColumn,
+      { drawId, items }: Pick<ForYouColumnState, "drawId" | "items">,
+      { first, last }: WorksInRow,
+    ) => {
+      if (!drawId) return;
+      const inView = items.slice(first, last + 1).map((item) => item.work.id);
+      const shown = claimForYouShowings(storageScope, drawId, column, inView);
+      if (shown.length === 0) return;
+      const events = items.flatMap((item, index) =>
+        shown.includes(item.work.id) ? [forYouEvent("impression", column, item, index + 1, algorithmVersion)] : [],
+      );
       void api.recordRecommendationEvents(events).catch(() => undefined);
     },
     [algorithmVersion, storageScope],

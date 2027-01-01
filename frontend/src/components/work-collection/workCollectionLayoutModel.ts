@@ -103,6 +103,36 @@ const autoColumns = {
   cover: { maximum: 7, minWidth: "11rem" },
 } satisfies Record<string, AutoColumns>;
 
+// Each step is where `autoColumns` fits one more card: that many minimum
+// widths with a 1rem gap between them.
+const autoRowColumns = {
+  regular: "[--row-columns:3] @min-[67rem]:[--row-columns:4] @min-[84rem]:[--row-columns:5]",
+  cover: "[--row-columns:5] @min-[71rem]:[--row-columns:6] @min-[83rem]:[--row-columns:7]",
+};
+
+const chosenRowColumns: Record<number, string> = {
+  3: "[--row-columns:3]",
+  4: "[--row-columns:4]",
+  5: "[--row-columns:5]",
+  6: "[--row-columns:6]",
+  7: "[--row-columns:7]",
+  8: "[--row-columns:8]",
+};
+
+/**
+ * Sets `--row-columns`, how many whole cards are in view where a wide
+ * collection is one row that moves sideways: as many as a row of its grid
+ * holds. The row sits in a container at least 64rem wide, where row cards and
+ * tiles do not occur.
+ */
+export function workRowColumnsClassName(
+  desktopColumns: WorkCollectionColumnSetting,
+  cardLayout: CompactWorkCardLayout | null,
+) {
+  if (desktopColumns !== "auto") return chosenRowColumns[desktopColumns];
+  return cardLayout === "cover" ? autoRowColumns.cover : autoRowColumns.regular;
+}
+
 export function workCollectionClassName() {
   return "grid gap-3 sm:gap-4 [grid-template-columns:var(--mobile-grid-template)] lg:[grid-template-columns:var(--desktop-grid-template)]";
 }

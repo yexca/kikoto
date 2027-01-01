@@ -1444,8 +1444,8 @@ test("For you reports a column's works once, when the column is on screen", asyn
 });
 
 test("@desktop For you reports a column below the fold once its works are scrolled into view", async ({ page }) => {
-  // Simple cards stack the three columns, each most of a screen tall.
-  await page.setViewportSize({ width: 1600, height: 900 });
+  // Simple cards stack the three columns, each one row that fills most of this window.
+  await page.setViewportSize({ width: 1600, height: 600 });
   const events: RecommendationEventInput[] = [];
   const server: SubscriptionServer = {
     requests: [],
@@ -1455,7 +1455,7 @@ test("@desktop For you reports a column below the fold once its works are scroll
     recommendationEvents: events,
   };
   await mockSubscriptions(page, server);
-  // Each report holds the whole column, so its first work stands for it.
+  // Each report holds the works the row starts with, so the first one stands for it.
   const reported = () => events.filter((event) => event.rank === 1).map((event) => event.contextId);
   const works = (name: string) => page.getByRole("region", { name }).getByRole("list").first();
   /** Scrolls so that `visible` pixels of the works show at the bottom of the window, and lets it settle. */
@@ -1468,7 +1468,7 @@ test("@desktop For you reports a column below the fold once its works are scroll
   await page.goto("/for-you");
   await expect(page.getByText("Example Work 1 from draw 1")).toBeVisible();
   await expect.poll(reported).toEqual(["maybe_like"]);
-  expect(events).toHaveLength(6);
+  expect(events).toHaveLength(4);
 
   // The heading and the edge of the first cards are not the works, and neither
   // is what the page header covers: with just over half of its works left in the
@@ -1481,7 +1481,7 @@ test("@desktop For you reports a column below the fold once its works are scroll
   });
   await expect.poll(reported).toEqual(["maybe_like", "listen_again"]);
 
-  await reveal("Try new", 600);
+  await reveal("Try new", 400);
   await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new"]);
 
   // Scrolling back shows no new draw. One that arrives while its column is out
@@ -1492,14 +1492,63 @@ test("@desktop For you reports a column below the fold once its works are scroll
     release = resolve;
   });
   await page.getByRole("button", { name: "Draw Maybe like again" }).click();
-  await reveal("Listen again", 600);
+  await reveal("Listen again", 400);
   release();
   await expect(page.getByText("Example Work 1 from draw 2")).toBeAttached();
   await page.getByRole("button", { name: "Draw Listen again again" }).click();
   await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new", "listen_again"]);
-  await reveal("Maybe like", 600);
+  await reveal("Maybe like", 400);
   await expect.poll(reported).toEqual(["maybe_like", "listen_again", "try_new", "listen_again", "maybe_like"]);
-  expect(events).toHaveLength(30);
+  expect(events).toHaveLength(20);
+});
+
+test("@desktop For you keeps each column in one row that moves to the works past its end", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const events: RecommendationEventInput[] = [];
+  const server: SubscriptionServer = {
+    requests: [],
+    feedQueries: [],
+    forYouDraws: [],
+    forYouWorks: 6,
+    recommendationEvents: events,
+  };
+  await mockSubscriptions(page, server);
+  const maybeLike = page.getByRole("region", { name: "Maybe like" });
+  const work = (ordinal: number) => maybeLike.getByRole("listitem", { name: `Example Work ${ordinal} from draw 1` });
+  const left = maybeLike.getByRole("button", { name: "Scroll Maybe like left" });
+  const right = maybeLike.getByRole("button", { name: "Scroll Maybe like right" });
+  const reported = () =>
+    events.filter((event) => event.contextId === "maybe_like").map((event) => `${event.rank}: ${event.workId}`);
+
+  // Maybe like draws works 1, 4, 7, 10, 13, and 16; four whole cards fit.
+  await page.goto("/for-you");
+  await expect(work(10)).toBeInViewport({ ratio: 0.99 });
+  await expect(work(13)).not.toBeInViewport();
+  const tops = await maybeLike
+    .getByRole("listitem")
+    .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await expect(left).toBeDisabled();
+  // A work past the row's end has not been shown.
+  await expect.poll(reported).toEqual(["1: 1", "2: 4", "3: 7", "4: 10"]);
+
+  await right.click();
+  await expect(work(16)).toBeInViewport({ ratio: 0.99 });
+  await expect(right).toBeDisabled();
+  await expect(left).toBeEnabled();
+  await expect.poll(reported).toEqual(["1: 1", "2: 4", "3: 7", "4: 10", "5: 13", "6: 16"]);
+
+  // The details a card opens over the next column are not cut at the row's edge.
+  await work(16).hover();
+  await expect(work(16).getByRole("button", { name: "Mark: Unmarked" })).toBeInViewport({ ratio: 0.99 });
+
+  // Coming back from a work finds the row where it was left.
+  await work(16).getByRole("link", { name: "Example Work 16 from draw 1" }).click();
+  await expect(page).not.toHaveURL(/\/for-you$/);
+  await page.goBack();
+  await expect(work(16)).toBeInViewport({ ratio: 0.99 });
+  await left.click();
+  await expect(work(1)).toBeInViewport({ ratio: 0.99 });
 });
 
 test("For you leaves showings to a server that records them at the draw", async ({ page }) => {

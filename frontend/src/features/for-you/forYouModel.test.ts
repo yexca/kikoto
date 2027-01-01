@@ -18,6 +18,7 @@ import {
   parseForYouSnapshot,
   patchForYouColumns,
   worksCountAsShown,
+  worksInRow,
 } from "./forYouModel";
 
 const t = i18n.getFixedT("en") as TFunction;
@@ -119,6 +120,19 @@ describe("For you model", () => {
     expect(worksCountAsShown(300, 3600, 600)).toBe(true);
     // A hidden column has no height.
     expect(worksCountAsShown(0, 0, 800)).toBe(false);
+  });
+
+  it("finds the works a moved row has in view, and every work of a grid", () => {
+    const list = { left: 100, right: 400 };
+    const works = (offset: number) =>
+      Array.from({ length: 5 }, (_, index) => ({ left: offset + index * 100, right: offset + index * 100 + 90 }));
+    expect(worksInRow(list, works(100))).toEqual({ first: 0, last: 2 });
+    // While the row moves, a work counts once its middle is in view.
+    expect(worksInRow(list, works(50))).toEqual({ first: 1, last: 3 });
+    expect(worksInRow(list, works(-100))).toEqual({ first: 2, last: 4 });
+    const grid = [...works(100).slice(0, 3), ...works(100).slice(0, 2)];
+    expect(worksInRow(list, grid)).toEqual({ first: 0, last: 4 });
+    expect(worksInRow(list, [])).toEqual({ first: 0, last: -1 });
   });
 
   it("rejects a stored value this version did not write", () => {

@@ -84,6 +84,21 @@ export function worksCountAsShown(visible: number, works: number, screen: number
   return visible > 0 && visible >= Math.min(works, screen) / 2;
 }
 
+/** The works of a column in view sideways, by their positions from 0; `last` is below `first` when none is. */
+export type WorksInRow = { first: number; last: number };
+
+/** The works whose middle lies within the list's edges. A grid holds all of its works, a row that moves only some. */
+export function worksInRow(
+  list: { left: number; right: number },
+  works: readonly { left: number; right: number }[],
+): WorksInRow {
+  const inView = works.map(({ left, right }) => {
+    const middle = (left + right) / 2;
+    return middle >= list.left && middle <= list.right;
+  });
+  return { first: Math.max(0, inView.indexOf(true)), last: inView.lastIndexOf(true) };
+}
+
 /** What the For you surface reports about a card, at its position from 1. */
 export function forYouEvent(
   eventType: "impression" | "open",

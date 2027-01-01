@@ -1,4 +1,4 @@
-import { Compass, Repeat, Shuffle, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, Repeat, Shuffle, Sparkles, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,6 +19,7 @@ import { dlsiteTagBadges, userTagBadges, type WorkCardViewModel } from "@/compon
 import {
   workCollectionClassName,
   workCollectionStyle,
+  workRowColumnsClassName,
   type WorkCollectionColumnSetting,
 } from "@/components/work-collection/WorkCollectionLayout";
 import { WorkSectionHeading } from "@/components/work-collection/WorkSectionHeading";
@@ -30,11 +31,12 @@ import { cn } from "@/lib/tailwindClassNames";
 import { workCodeRoute } from "@/lib/workDetailNavigation";
 
 import { readForYouColumnPreference, writeForYouColumnPreference } from "./forYouColumnPreference";
-import { forYouEvent, type ForYouColumnState } from "./forYouModel";
+import { forYouEvent, type ForYouColumnState, type WorksInRow } from "./forYouModel";
 import { ForYouReasonLabel } from "./ForYouReasonLabel";
 import { ForYouTemperaturePicker } from "./ForYouTemperaturePicker";
 import { useForYou } from "./useForYou";
 import { useWorksOnScreen } from "./useWorksOnScreen";
+import { useWorksRow } from "./useWorksRow";
 
 const COLUMN_ICONS: Record<ForYouColumn, LucideIcon> = {
   maybe_like: Sparkles,
@@ -50,13 +52,24 @@ const worksClassName =
 const sideBySideListClassName =
   "@5xl:[--mobile-grid-template:minmax(0,1fr)] @5xl:[--desktop-grid-template:minmax(0,1fr)]";
 
+// Stacked, each column is one row of whole cards that moves sideways. The
+// padding leaves the cards at its ends room for their shadow and focus ring.
+const rowListClassName = cn(
+  "scrollbar-hidden @5xl:[--desktop-grid-template:none] @5xl:grid-flow-col",
+  "@5xl:auto-cols-[calc((100%-(var(--row-columns)-1)*1rem)/var(--row-columns))]",
+  "@5xl:-mx-3 @5xl:-mb-3 @5xl:-mt-1 @5xl:px-3 @5xl:pb-3 @5xl:pt-1",
+  "@5xl:overflow-x-auto @5xl:overflow-y-hidden @5xl:overscroll-x-contain",
+  "@5xl:snap-x @5xl:snap-mandatory @5xl:scroll-px-3 @5xl:*:snap-start",
+  "@5xl:scroll-smooth @5xl:motion-reduce:scroll-auto",
+);
+
 /**
  * For you: three small draws from the local library, Maybe like, Try new,
  * and Listen again, under one temperature. Narrow views switch between the
  * columns. Wide views put row cards in three columns side by side; a third of
  * the width is too narrow for full or simple cards and too short a run for
- * mini covers, so those modes stack the three columns as sections in
- * the card grid.
+ * mini covers, so those modes stack the three columns as sections of one row
+ * each, which moves sideways to the works past its end.
  * Cards offer the Library's own actions. A column whose works come into view
  * reports them as shown, and opening one records an open, so later draws
  * rotate. The draw stays as drawn for the browser session.
@@ -182,7 +195,15 @@ function ForYouDraws({
                 showFailure={forYou.status !== "failed"}
                 className={shown === column ? undefined : "hidden @5xl:block"}
                 cardLayout={cardLayout}
-                listClassName={sideBySide ? sideBySideListClassName : undefined}
+                listClassName={
+                  sideBySide
+                    ? sideBySideListClassName
+                    : cn(
+                        rowListClassName,
+                        workRowColumnsClassName(desktopColumns, cardLayout),
+                        cardLayout === "simple" && "work-row-simple",
+                      )
+                }
                 canMark={canMark}
                 onShown={forYou.reportShown}
                 onDrawAgain={() => void forYou.drawColumn(column)}
@@ -217,8 +238,8 @@ function ForYouColumnSection({
   cardLayout: CompactWorkCardLayout | null;
   listClassName?: string;
   canMark: boolean;
-  /** Called while the column's works are in view, again for each change of them. */
-  onShown: (column: ForYouColumn, state: ForYouColumnState) => void;
+  /** Called while the column is in view, again for each change of its works or of the ones its row has in view. */
+  onShown: (column: ForYouColumn, state: ForYouColumnState, inView: WorksInRow) => void;
   onDrawAgain: () => void;
   onOpen: (item: ForYouItem, rank: number) => void;
   onPatch: (workId: number, patch: Partial<Work>) => void;
@@ -230,9 +251,11 @@ function ForYouColumnSection({
   const loading = state.drawing && state.items.length === 0;
   const [works, setWorks] = useState<HTMLElement | null>(null);
   const onScreen = useWorksOnScreen(works);
+  const row = useWorksRow(works, column, state.items.map((item) => item.work.id).join());
+  const inView = row.inView;
   useEffect(() => {
-    if (onScreen) onShown(column, state);
-  }, [column, onScreen, onShown, state]);
+    if (onScreen && inView) onShown(column, state, inView);
+  }, [column, inView, onScreen, onShown, state]);
   return (
     <section id={`for-you-${column}`} aria-labelledby={headingId} className={cn("min-w-0", className)}>
       {/* Hidden while the tabs name the column; it still names the section. */}
@@ -241,7 +264,17 @@ function ForYouColumnSection({
         className="hidden @5xl:block"
         icon={<Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
         title={title}
-        action={<DrawAgainButton column={column} drawing={state.drawing} onClick={onDrawAgain} />}
+        action={
+          <>
+            {(row.canMoveLeft || row.canMoveRight) && (
+              <>
+                <MoveRowButton column={column} to="left" disabled={!row.canMoveLeft} onClick={row.moveLeft} />
+                <MoveRowButton column={column} to="right" disabled={!row.canMoveRight} onClick={row.moveRight} />
+              </>
+            )}
+            <DrawAgainButton column={column} drawing={state.drawing} onClick={onDrawAgain} />
+          </>
+        }
       />
       {state.failed && showFailure && (
         <FailureNotice
@@ -288,6 +321,38 @@ function ForYouColumnSection({
         </ol>
       )}
     </section>
+  );
+}
+
+/** Moves a column's row by the works in view. */
+function MoveRowButton({
+  column,
+  to,
+  disabled,
+  onClick,
+}: {
+  column: ForYouColumn;
+  to: "left" | "right";
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const Icon = to === "left" ? ChevronLeft : ChevronRight;
+  const label = t(to === "left" ? "subscriptions.forYou.moveColumnLeft" : "subscriptions.forYou.moveColumnRight", {
+    column: t(`subscriptions.forYou.columns.${column}`),
+  });
+  return (
+    <Button
+      variant="toolbar"
+      size="icon-sm"
+      className="shrink-0"
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </Button>
   );
 }
 

@@ -29,6 +29,8 @@ export const subscriptionsJapanese = {
         listen_again: "もう一度聴く",
       },
       drawAgainColumn: "「{{column}}」を引き直す",
+      moveColumnLeft: "「{{column}}」を左へスクロール",
+      moveColumnRight: "「{{column}}」を右へスクロール",
       preparing: "おすすめを準備しています。",
       failed: "あなた向けの作品を選べませんでした。",
       columnFailed: "この列を選べませんでした。",

@@ -29,6 +29,8 @@ export const subscriptionsKorean = {
         listen_again: "다시 들어 보기",
       },
       drawAgainColumn: "{{column}} 다시 뽑기",
+      moveColumnLeft: "{{column}} 왼쪽으로 스크롤",
+      moveColumnRight: "{{column}} 오른쪽으로 스크롤",
       preparing: "추천을 준비하고 있습니다.",
       failed: "맞춤 추천을 뽑지 못했습니다.",
       columnFailed: "이 열을 뽑지 못했습니다.",

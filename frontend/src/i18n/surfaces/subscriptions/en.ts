@@ -29,6 +29,8 @@ export const subscriptionsEnglish = {
         listen_again: "Listen again",
       },
       drawAgainColumn: "Draw {{column}} again",
+      moveColumnLeft: "Scroll {{column}} left",
+      moveColumnRight: "Scroll {{column}} right",
       preparing: "Recommendations are still being prepared.",
       failed: "For you could not be drawn.",
       columnFailed: "This column could not be drawn.",

@@ -43,8 +43,8 @@ account menu behind your avatar. Links to `/discover?view=for-you` open it.
   Each draw is random, and works shown recently that you neither opened nor
   played are drawn less often for three days, so the columns rotate. A
   column's works count as shown once about half of them, or half a screen of
-  them, is in view. A column you do not scroll to, or one a narrow window
-  hides, does not count.
+  them, is in view. A column you do not scroll to, one a narrow window
+  hides, and a work past the end of its row do not count.
 - Before you have rated, favorited, or marked anything, **Maybe like** follows
   the DLsite rating and sales, and **Listen again** waits for works you play.
 - On a narrow window or a phone, the switch under the temperature chooses the
@@ -61,7 +61,9 @@ For you shows works as [Discover](discover.md#cards-and-display-options)
 does, and the two share one **Display options** choice. With **Compact**
 cards on a wide screen, the three columns stand side by side. **Simple**,
 **Full**, and **Mini** cards are too wide or too small for a third of the
-page, so the columns follow one another, each in the card grid.
+page, so the columns follow one another, each in one row. When a column holds
+more works than its row fits, the arrows beside its shuffle button move the
+row, which also scrolls sideways by touch or trackpad.
 
 ## Settings
 

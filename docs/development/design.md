@@ -296,7 +296,9 @@ for an event, a warning badge for a failed check, and a dot only for unread.
 Groups of cards share one section heading (title, a count badge where the
 count tells something, hairline, and an optional action at the end), and the
 page toolbar keeps the same controls
-in place on every view, disabling one a view does not offer. A work without
+in place on every view, disabling one a view does not offer. On a wide screen a
+For you column stacked above another keeps to one row of whole cards; arrows in
+its heading, shown only while works lie past an end, move the row sideways. A work without
 metadata shows its code on a placeholder cover and no metric line; every card
 leaves out a rating or sales figure it does not know.
 

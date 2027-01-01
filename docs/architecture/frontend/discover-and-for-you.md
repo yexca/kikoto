@@ -171,7 +171,14 @@ The For you page (`/for-you`, for accounts with `library:read`) composes
 Discover's display choice; the display options and the settings icon sit at
 the end of the temperature's row. It shows its three columns side by
 side on a wide screen with row cards, and one after another with full,
-simple, or mini cards, and a labelled random sample in the demo. Below the
+simple, or mini cards, and a labelled random sample in the demo. One after
+another, each column is a single row of as many whole cards as a row of the
+card grid holds (`workRowColumnsClassName`). The row scrolls sideways and
+snaps to whole cards, and the column heading holds two arrows that move it
+while works lie past either end. `useWorksRow` measures the works in view and
+keeps the row's position for the draw, so coming back from a work finds it in
+place. While a simple card may have its details open, the row reaches down over
+the next column, since a sideways scroller clips what hangs below it. Below the
 three-column width, tabs choose the one column shown and replace its heading,
 with that column's shuffle button beside them. Its settings are a dialog, a
 sheet on phones, of one scrolling panel: the recommendation tuning of
@@ -186,15 +193,17 @@ server-and-user-scoped session storage, with memory as the fallback, and
 opening For you again in the same tab shows it without drawing; saved user
 preferences clear it.
 
-A column reports all its works as shown once they are scrolled into view: when
+A column reports its works as shown once they are scrolled into view: when
 half of its list is visible, or the list fills half of the usable screen,
-whichever is less, so a column taller than the screen counts too. Only the list
+whichever is less, so a column taller than the screen counts too. A column
+that is one row reports only the works whose middle is in view, and the others
+as the row moves to them. Only the list
 of works counts, not the heading, and neither does what the fixed bars cover:
 the list's scroll margin holds the bars at the top, and the page's scroll
 padding the navigation and player at the bottom. A column its tab hides is
 never in view. A new draw is reported at once where its column is in view, and
-otherwise when it is scrolled to. The report is claimed by draw and column in
+otherwise when it is scrolled to. The report is claimed by draw, column, and work in
 the same session storage before it is sent, so scrolling back, a restored draw,
-a tab switched back to, or a failed report never reports a draw twice. A draw
+a tab switched back to, or a failed report never reports a work of a draw twice. A draw
 without a `drawId` is not reported; see
 [Recommendation Catalog And Generations](../data-model/recommendations.md).
