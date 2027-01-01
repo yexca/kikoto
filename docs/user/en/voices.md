@@ -23,8 +23,9 @@ Voice pages present persisted person and credit data.
   the latest work's cover.
 - Keeps search, one-tap view chips, and the page-size action on one wrapping
   toolbar row. The chips are `All voices`, `Favorite`, `Tagged`,
-  `Available`, `Local`, `Remote`, and `Missing`, and the pressed chip names
-  the current view. On a phone the chips scroll sideways with page size at
+  `Attention`, and `Never`, and the pressed chip names the current view.
+  `Attention` lists voice actors whose catalog needs another refresh, and
+  `Never` those whose catalog was never pulled. On a phone the chips scroll sideways with page size at
   the row's end. The app header there follows the page name with how many voice
   actors the view lists and **Search**, which turns the header into the search
   field and moves the name and count to the start of the row; **Cancel** clears

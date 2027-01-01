@@ -404,6 +404,7 @@ func TestCircleFiltersReturnCompleteCirclesAndTotals(t *testing.T) {
 		{"filter=remote", 54, 54, 2},
 		{"filter=missing", 27, 0, 4},
 		{"filter=attention", 1, 1, 5},
+		{"filter=never", 107, 80, 1},
 		{"q=Example%20Circle%20107", 1, 1, 107},
 		{"q=Example%20Work%20106", 1, 1, 106},
 		{"q=Example%20Work%2010&filter=local", 2, 2, 101},

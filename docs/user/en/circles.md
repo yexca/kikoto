@@ -11,8 +11,9 @@ Circles represent makers, circles, and related party catalog state.
   tags.
 - Keeps search, one-tap view chips, and the page-size action on one wrapping
   toolbar row. The chips are `All circles`, `Favorite`, `Tagged`,
-  `Available`, `Local`, `Remote`, `Missing`, and `Attention`, and the
-  pressed chip names the current view. On a phone the chips scroll sideways
+  `Attention`, and `Never`, and the pressed chip names the current view.
+  `Attention` lists circles whose catalog needs another refresh, and `Never`
+  those whose catalog was never pulled. On a phone the chips scroll sideways
   with page size at the row's end. The app header there follows the page name
   with how many circles the view lists and **Search**, which turns the header
   into the search field and moves the name and count to the start of the row;

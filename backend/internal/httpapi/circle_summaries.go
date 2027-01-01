@@ -160,7 +160,7 @@ func (s *Server) circleSummaryPage(ctx context.Context, userID int64, query, fil
 	// unless the filter or the query depends on them.
 	filter = strings.ToLower(strings.TrimSpace(filter))
 	switch filter {
-	case "favorite", "tagged", "attention", "stale":
+	case "favorite", "tagged", "attention", "stale", "never":
 		items = filterCircleSummaries(items, "", filter)
 	}
 	if needle := searchtext.Fold(query); needle != "" {
@@ -302,6 +302,8 @@ func circleSummaryMatchesQuery(item circleSummary, needle string) bool {
 	return strings.Contains(strings.ToLower(item.LatestWork.PrimaryCode), needle) || searchtext.Contains(item.LatestWork.Title, needle)
 }
 
+// circleSummaryMatchesFilter also answers available, local, remote, and
+// missing, which clients before API level 4 offer as views.
 func circleSummaryMatchesFilter(item circleSummary, filter string) bool {
 	switch filter {
 	case "favorite":
@@ -318,6 +320,8 @@ func circleSummaryMatchesFilter(item circleSummary, filter string) bool {
 		return item.MissingWorks > 0
 	case "attention", "stale":
 		return item.SyncState == catalogSyncAttention
+	case "never":
+		return item.SyncState == catalogSyncNever
 	default:
 		return true
 	}

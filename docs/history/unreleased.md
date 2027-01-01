@@ -66,6 +66,9 @@
 <details>
 <summary><strong>Voice actors</strong></summary>
 
+- The Voice actors list filters by catalog state: **Attention** for a catalog
+  that needs another refresh, and **Never** for one that was never pulled. They
+  replace **Available**, **Local**, **Remote**, and **Missing**.
 - Remote works on a voice actor's page show their tags in your preferred
   metadata language, or in the source's fallback language with **Origin**, as
   remote browsing and work detail do. They showed the source's own tag names,
@@ -104,6 +107,9 @@
 <details>
 <summary><strong>Circles</strong></summary>
 
+- **Never** in the Circles list shows the circles whose catalog was never
+  pulled. The **Available**, **Local**, **Remote**, and **Missing** filters are
+  gone.
 - When a circle's latest work has several language editions, the circle's page
   and the Circles list name the same one.
 

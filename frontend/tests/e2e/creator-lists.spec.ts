@@ -382,10 +382,11 @@ test("circle list uses cover tiles, one-tap filters, and shared pagination", asy
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   const filters = page.getByRole("group", { name: "Circles filters" });
+  await expect(filters.getByRole("button")).toHaveText(["All circles", "Favorite", "Tagged", "Attention", "Never"]);
   await expect(filters.getByRole("button", { name: "All circles" })).toHaveAttribute("aria-pressed", "true");
-  await filters.getByRole("button", { name: "Missing" }).click();
-  await expect(page).toHaveURL(/filter=missing/);
-  await expect(filters.getByRole("button", { name: "Missing" })).toHaveAttribute("aria-pressed", "true");
+  await filters.getByRole("button", { name: "Attention" }).click();
+  await expect(page).toHaveURL(/filter=attention/);
+  await expect(filters.getByRole("button", { name: "Attention" })).toHaveAttribute("aria-pressed", "true");
   await expect(filters.getByRole("button", { name: "All circles" })).toHaveAttribute("aria-pressed", "false");
 
   // A phone's search takes the header over, and Cancel clears it and gives the header back.
@@ -401,8 +402,8 @@ test("circle list uses cover tiles, one-tap filters, and shared pagination", asy
   await expect(page).not.toHaveURL(/q=Example/);
 
   // The last view sits past the row's edge and comes into view when a link opens it.
-  await page.goto("/circles?filter=attention&pageSize=24");
-  await expect(filters.getByRole("button", { name: "Attention" })).toBeInViewport({ ratio: 1 });
+  await page.goto("/circles?filter=never&pageSize=24");
+  await expect(filters.getByRole("button", { name: "Never" })).toBeInViewport({ ratio: 1 });
 
   await page.getByRole("button", { name: "Items per page: 24" }).click();
   await expect(page.getByRole("menu", { name: "Items per page" })).toBeVisible();
@@ -428,7 +429,8 @@ test("voice list keeps latest work, tags, and availability visible on mobile", a
   await expect(page.locator("header").getByRole("paragraph")).toHaveText("3030 Voice actors");
   await expect(page.getByRole("navigation", { name: "Voice actor pages" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await expect(page.getByRole("button", { name: "All voices" })).toBeVisible();
+  const filters = page.getByRole("group", { name: "Voice actors filters" });
+  await expect(filters.getByRole("button")).toHaveText(["All voices", "Favorite", "Tagged", "Attention", "Never"]);
   const pageSizeButton = page.getByRole("button", { name: "Items per page: 24" });
   await expect(pageSizeButton).toBeVisible();
   await pageSizeButton.click();

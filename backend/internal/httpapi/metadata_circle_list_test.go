@@ -81,6 +81,36 @@ func TestMetadataCirclesAreOrganizedByMakerCodeWithLatestCover(t *testing.T) {
 	}
 }
 
+func TestVoicesFilterByCatalogSyncState(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t)
+	metadataReviewExec(t, db, "INSERT INTO work(id,primary_code,title) VALUES (1,?,'Example Work')", testfixture.WorkCode(testfixture.PrefixRJ, 0))
+	metadataReviewExec(t, db, "INSERT INTO person(id,display_name) VALUES (1,'Example Voice 1'),(2,'Example Voice 2'),(3,'Example Voice 3'),(4,'Example Voice 4')")
+	metadataReviewExec(t, db, "INSERT INTO work_credit(work_id,person_id,role,source) SELECT 1,id,'voice_actor','test' FROM person")
+	// Voice 1 was never pulled, voice 2 is fresh, voice 3 was pulled too long
+	// ago, and the only pull of voice 4 failed.
+	metadataReviewExec(t, db, `INSERT INTO voice_catalog_refresh_state(person_id,query_json,last_status,complete,last_attempt_at,last_success_at) VALUES
+		(2,'["Example Voice 2"]','succeeded',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+		(3,'["Example Voice 3"]','succeeded',1,'2020-01-01 00:00:00','2020-01-01 00:00:00'),
+		(4,'["Example Voice 4"]','failed',0,CURRENT_TIMESTAMP,NULL)`)
+	s := NewServer(db, config.Config{})
+	for filter, want := range map[string][]int64{"never": {1}, "attention": {3, 4}} {
+		response := httptest.NewRecorder()
+		s.listVoices(response, httptest.NewRequest(http.MethodGet, "/api/voices?sort=id&filter="+filter, nil))
+		var page voiceSummaryPage
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		ids := []int64{}
+		for _, voice := range page.Voices {
+			ids = append(ids, voice.PersonID)
+		}
+		if page.Total != len(want) || !reflect.DeepEqual(ids, want) {
+			t.Errorf("filter %s = %v of %d, want %v", filter, ids, page.Total, want)
+		}
+	}
+}
+
 func TestVoicesSortByPersonIDOnlyWhenRequested(t *testing.T) {
 	t.Parallel()
 	db := openMigratedTestDB(t)

@@ -14,18 +14,16 @@ import { VoiceDetailPage } from "@/pages/voice/VoiceDetailPage";
 
 type CreatorKind = "circle" | "voice";
 
-type VoiceFilter = "all" | "favorite" | "tagged" | "available" | "local" | "remote" | "missing";
+type VoiceFilter = "all" | "favorite" | "tagged" | "attention" | "never";
 
 const voicePageSizeOptions = [24, 48, 96] as const;
 
-const voiceFilterOptions: readonly { value: VoiceFilter; label: string }[] = [
-  { value: "all", label: "All voices" },
-  { value: "favorite", label: "Favorite" },
-  { value: "tagged", label: "Tagged" },
-  { value: "available", label: "Available" },
-  { value: "local", label: "Local" },
-  { value: "remote", label: "Remote" },
-  { value: "missing", label: "Missing" },
+const voiceFilterOptions: readonly { value: VoiceFilter; labelKey: string }[] = [
+  { value: "all", labelKey: "creatorBrowse.allVoices" },
+  { value: "favorite", labelKey: "creatorBrowse.favorite" },
+  { value: "tagged", labelKey: "creatorBrowse.tagged" },
+  { value: "attention", labelKey: "sync.attention" },
+  { value: "never", labelKey: "sync.never" },
 ];
 
 const voiceFilters: readonly VoiceFilter[] = voiceFilterOptions.map((option) => option.value);
@@ -113,23 +111,7 @@ const VoiceCard = memo(function VoiceCard({
 
 function VoiceListPage({ active }: { active: boolean }) {
   const { t } = useTranslation();
-  const filterOptions = voiceFilterOptions.map((option) => ({
-    ...option,
-    label:
-      option.value === "all"
-        ? t("creatorBrowse.allVoices")
-        : option.value === "favorite"
-          ? t("creatorBrowse.favorite")
-          : option.value === "tagged"
-            ? t("creatorBrowse.tagged")
-            : option.value === "available"
-              ? t("content.available")
-              : option.value === "local"
-                ? t("detailActions.local")
-                : option.value === "remote"
-                  ? t("detailActions.remote")
-                  : t("detailActions.missing"),
-  }));
+  const filterOptions = voiceFilterOptions.map(({ value, labelKey }) => ({ value, label: t(labelKey) }));
   return (
     <CreatorListPage<VoiceSummary, VoiceFilter>
       active={active}

@@ -14,18 +14,14 @@ import { CircleDetailPage } from "@/pages/circle/CircleDetailPage";
 
 const circlePageSizeOptions = [24, 48, 96] as const;
 
-type CircleFilter =
-  "all" | "favorite" | "tagged" | "available" | "local" | "remote" | "missing" | "attention" | "stale";
+type CircleFilter = "all" | "favorite" | "tagged" | "attention" | "never" | "stale";
 
-const circleFilterOptions: readonly { value: CircleFilter; label: string }[] = [
-  { value: "all", label: "All circles" },
-  { value: "favorite", label: "Favorite" },
-  { value: "tagged", label: "Tagged" },
-  { value: "available", label: "Available" },
-  { value: "local", label: "Local" },
-  { value: "remote", label: "Remote" },
-  { value: "missing", label: "Missing" },
-  { value: "attention", label: "Attention" },
+const circleFilterOptions: readonly { value: CircleFilter; labelKey: string }[] = [
+  { value: "all", labelKey: "creatorBrowse.allCircles" },
+  { value: "favorite", labelKey: "creatorBrowse.favorite" },
+  { value: "tagged", labelKey: "creatorBrowse.tagged" },
+  { value: "attention", labelKey: "sync.attention" },
+  { value: "never", labelKey: "sync.never" },
 ];
 
 const circleFilters: readonly CircleFilter[] = [...circleFilterOptions.map((option) => option.value), "stale"];
@@ -102,25 +98,7 @@ const CircleCard = memo(function CircleCard({
 
 function CircleListPage({ active }: { active: boolean }) {
   const { t } = useTranslation();
-  const filterOptions = circleFilterOptions.map((option) => ({
-    ...option,
-    label:
-      option.value === "all"
-        ? t("creatorBrowse.allCircles")
-        : option.value === "favorite"
-          ? t("creatorBrowse.favorite")
-          : option.value === "tagged"
-            ? t("creatorBrowse.tagged")
-            : option.value === "available"
-              ? t("content.available")
-              : option.value === "local"
-                ? t("detailActions.local")
-                : option.value === "remote"
-                  ? t("detailActions.remote")
-                  : option.value === "missing"
-                    ? t("detailActions.missing")
-                    : t("sync.attention"),
-  }));
+  const filterOptions = circleFilterOptions.map(({ value, labelKey }) => ({ value, label: t(labelKey) }));
   return (
     <CreatorListPage<CircleSummary, CircleFilter>
       active={active}
