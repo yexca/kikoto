@@ -61,14 +61,14 @@ function OutageBanner() {
   return (
     <div
       ref={setBar}
-      className="sticky top-[calc(var(--header-height)+var(--safe-area-top))] z-30 border-b border-warning-border bg-warning-surface py-2 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] text-sm text-warning-foreground lg:top-[var(--header-height)] lg:px-6"
+      className="sticky top-[calc(var(--header-height)+var(--safe-area-top))] z-30 border-b bg-card py-2 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] text-sm lg:top-[var(--header-height)] lg:px-6"
       role="status"
       data-toast-avoid
     >
       <div className="flex items-center gap-2">
-        <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <WifiOff className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         <span className="min-w-0 flex-1">{t("failure.outage")}</span>
-        <Button variant="outline" size="sm" className="text-foreground" disabled={retrying} onClick={retryServerNow}>
+        <Button variant="outline" size="sm" disabled={retrying} onClick={retryServerNow}>
           <RefreshCw className={`h-4 w-4 ${retrying ? "animate-spin" : ""}`} aria-hidden="true" />
           {t(retrying ? "failure.outageRetrying" : "failure.outageRetry")}
         </Button>

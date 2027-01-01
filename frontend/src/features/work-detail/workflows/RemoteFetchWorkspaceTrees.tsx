@@ -189,7 +189,7 @@ function RemoteFetchResultNodeView({
                     </label>
                   )}
                   {targetConflictText(item) && (
-                    <div className="text-destructive sm:col-span-2">{targetConflictText(item)}</div>
+                    <div className="text-error-foreground sm:col-span-2">{targetConflictText(item)}</div>
                   )}
                 </div>
               )}

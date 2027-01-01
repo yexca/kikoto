@@ -3,6 +3,7 @@ import { Activity, ExternalLink, GitFork, HardDriveDownload, Loader2, RefreshCw,
 import { openWorkDetail, type WorkDetailIntent } from "@/lib/workDetailNavigation";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import i18n, { intlLocaleFor } from "@/i18n";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { formatTimestamp, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
@@ -114,11 +115,7 @@ export function AvailabilityWatchFamilyDialog({
           </div>
           <Badge variant={stateBadgeVariant(target)}>{watchTargetStateLabel(target)}</Badge>
         </div>
-        {target.lastError && (
-          <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-            {watchTargetError(target)}
-          </p>
-        )}
+        {target.lastError && <Notice tone="warning">{watchTargetError(target)}</Notice>}
 
         <dl className="grid gap-x-6 gap-y-3 rounded-md border bg-muted/25 px-3 py-2.5 sm:grid-cols-3">
           {facts.map(([term, detail]) => (

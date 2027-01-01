@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import type { CompactWorkCardLayout } from "@/components/work-card/CompactWorkCard";
 import { ListedOnlySwitch, type ListedOnlyFilter } from "@/components/work-collection/ListedOnlySwitch";
@@ -424,21 +425,20 @@ export function RankingsView({
         }
       />
       {stale && recorded?.snapshot && (
-        <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning-border bg-warning-surface px-3 py-1.5 text-xs text-warning-foreground"
-          role="status"
-        >
-          <span>{t(`subscriptions.rankings.stale.${stale}`, { time: time(recorded.snapshot.pulledAt) })}</span>
-          {canOpenRuns && latestRunId && (
-            <button
-              type="button"
-              className="font-medium underline-offset-2 hover:underline"
-              onClick={() => onOpenRun(latestRunId)}
-            >
-              {t("subscriptions.rankings.viewRun")}
-            </button>
-          )}
-        </div>
+        <Notice role="status" tone="warning" size="compact" className="px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>{t(`subscriptions.rankings.stale.${stale}`, { time: time(recorded.snapshot.pulledAt) })}</span>
+            {canOpenRuns && latestRunId && (
+              <button
+                type="button"
+                className="font-medium underline-offset-2 hover:underline"
+                onClick={() => onOpenRun(latestRunId)}
+              >
+                {t("subscriptions.rankings.viewRun")}
+              </button>
+            )}
+          </div>
+        </Notice>
       )}
       <ShownWorksActionStatus actions={actions} onOpenRun={onOpenRun} />
       {current && error !== null && (

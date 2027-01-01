@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, ChevronDown, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/i18n/format";
@@ -131,13 +132,9 @@ export function DatabaseCleanupSection({
       }
     >
       {overview && !overview.dataRootAvailable && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-md bg-warning-surface px-3 py-2.5 text-xs text-warning-foreground"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{t("cleanup.database.dataRootUnavailable")}</span>
-        </div>
+        <Notice role="status" tone="warning" size="compact">
+          {t("cleanup.database.dataRootUnavailable")}
+        </Notice>
       )}
       {databaseCleanupGroups.map((group) => {
         const groupCleanable = group.tasks.filter(cleanable);

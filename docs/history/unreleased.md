@@ -62,6 +62,19 @@
 </details>
 
 <details>
+<summary><strong>Notices and labels</strong></summary>
+
+- Warnings, errors, and progress notices share one quiet look in every theme: a
+  plain surface and text, with the color only in the icon. They filled the box,
+  its border, and its text with yellow or red.
+- Status labels use a soft tint without an outline.
+- A work without a source, and an edition already in your library, are shown as
+  information instead of a warning. A tracked source without a folder could say
+  **No source linked** three times.
+
+</details>
+
+<details>
 <summary><strong>Loading speed</strong></summary>
 
 - Circle and voice actor pages open much faster in a large library. They looked

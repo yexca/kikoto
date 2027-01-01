@@ -380,7 +380,7 @@ export function ManagedMediaCacheSection({
                       <span
                         className={cn(
                           "whitespace-nowrap text-xs font-semibold tabular-nums",
-                          orphanMode && "text-destructive",
+                          orphanMode && "text-warning-foreground",
                         )}
                       >
                         {formatByteSize(group.bytes)}
@@ -407,7 +407,7 @@ export function ManagedMediaCacheSection({
                           <span
                             className={cn(
                               "whitespace-nowrap text-xs font-medium tabular-nums",
-                              orphanMode && "text-destructive",
+                              orphanMode && "text-warning-foreground",
                             )}
                           >
                             {formatByteSize(row.bytes)}
@@ -490,7 +490,7 @@ function InlineMetric({
   return (
     <div className="min-w-0">
       <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className={cn("mt-0.5 truncate text-base font-semibold tabular-nums", warning && "text-destructive")}>
+      <div className={cn("mt-0.5 truncate text-base font-semibold tabular-nums", warning && "text-warning-foreground")}>
         {value}
       </div>
       <div className="truncate text-xs text-muted-foreground">{detail}</div>

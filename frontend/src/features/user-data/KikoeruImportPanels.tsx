@@ -445,7 +445,7 @@ export function KikoeruRiskDialog({
             <li key={point}>{t(`personal.userData.kikoeru.risk.${kind}Points.${point}`)}</li>
           ))}
         </ul>
-        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5 text-sm text-warning-foreground">
+        <div className="mt-4 flex items-start gap-2.5 rounded-md border bg-card px-3 py-2.5 text-sm font-medium">
           <Checkbox id={checkboxId} checked={understood} onCheckedChange={setUnderstood} className="mt-0.5" />
           <label htmlFor={checkboxId} className="cursor-pointer">
             {t("personal.userData.kikoeru.risk.acknowledge")}

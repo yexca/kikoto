@@ -36,13 +36,13 @@ module.exports = {
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",
           foreground: "hsl(var(--success-foreground) / <alpha-value>)",
-          surface: "hsl(var(--success-surface) / <alpha-value>)",
+          surface: "hsl(var(--success) / calc(<alpha-value> * 0.12))",
           border: "hsl(var(--success-border) / <alpha-value>)",
         },
         warning: {
           DEFAULT: "hsl(var(--warning) / <alpha-value>)",
           foreground: "hsl(var(--warning-foreground) / <alpha-value>)",
-          surface: "hsl(var(--warning-surface) / <alpha-value>)",
+          surface: "hsl(var(--warning) / calc(<alpha-value> * 0.12))",
           border: "hsl(var(--warning-border) / <alpha-value>)",
         },
         // Info is a strength of the primary color, so notices, running work, and pending edits
@@ -58,7 +58,7 @@ module.exports = {
         error: {
           DEFAULT: "hsl(var(--error) / <alpha-value>)",
           foreground: "hsl(var(--error-foreground) / <alpha-value>)",
-          surface: "hsl(var(--error-surface) / <alpha-value>)",
+          surface: "hsl(var(--error) / calc(<alpha-value> * 0.12))",
           border: "hsl(var(--error-border) / <alpha-value>)",
         },
         // What a file workspace pane may do: the edited folder, another local folder, a read-only

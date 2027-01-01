@@ -1,3 +1,4 @@
+import { MetadataSyncNotice } from "./metadata/MetadataSyncNotice";
 import { WorkDescription } from "./metadata/WorkDescription";
 import {
   api,
@@ -14,7 +15,6 @@ import {
   type ActiveSourceInfoModel,
   detailReturnTarget,
   formatCount,
-  formatDateTime,
   openDetailTagSearch,
 } from "@/features/work-detail/workDetailHelpers";
 import { PageHeaderDetail, usePageHeaderBack } from "@/components/pageHeader";
@@ -25,8 +25,6 @@ import {
   ChevronsUpDown,
   CircleUserRound,
   ExternalLink,
-  Link2,
-  RefreshCw,
   Star,
   UsersRound,
 } from "lucide-react";
@@ -44,7 +42,6 @@ import {
   workVersionAvailableForScope,
 } from "@/features/work-detail/workVersionModel";
 import type { WorkPreview } from "@/features/work-detail/workDetailShared";
-import { metadataSourceGroups } from "@/features/work-detail/metadataPresentationModel";
 import type { UserTagRowLayout } from "@/components/UserTagRow";
 import {
   type DirectoryEditionInput,
@@ -1236,84 +1233,6 @@ function CollapsibleDetailTitle({ title, leading }: { title: string; leading?: R
           aria-hidden="true"
         />
       )}
-    </div>
-  );
-}
-
-function MetadataSyncNotice({
-  sync,
-  canSync,
-  busy,
-  onSync,
-  onLink,
-}: {
-  sync?: WorkMetadataSyncStatus;
-  canSync: boolean;
-  busy: boolean;
-  onSync?: () => void;
-  onLink?: () => void;
-}) {
-  const status = sync?.status;
-  const checkedAt = sync?.checkedAt ?? "";
-  if (status !== "not_synced" && status !== "not_found" && status !== "remote_fallback") return null;
-  const unavailable = status === "not_found";
-  const filled = status === "remote_fallback";
-  const sourceGroups = metadataSourceGroups(sync?.fields);
-  return (
-    <div
-      className={`rounded-lg border p-3 text-sm sm:col-span-2 ${
-        unavailable ? "border-warning-border bg-warning-surface text-warning-foreground" : "bg-muted/50 text-foreground"
-      }`}
-      data-testid="metadata-sync-notice"
-      role="status"
-      aria-live="polite"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-medium">
-            {filled
-              ? i18n.t("libraryDetail.metadataRemoteFallback")
-              : unavailable
-                ? i18n.t("libraryDetail.metadataUnavailable")
-                : i18n.t("libraryDetail.metadataNotSynced")}
-          </div>
-          <p className="mt-1 text-xs opacity-80">
-            {filled
-              ? i18n.t("libraryDetail.metadataRemoteFallbackDescription", { source: sync?.source ?? "" })
-              : unavailable
-                ? i18n.t("libraryDetail.metadataNotRecorded")
-                : i18n.t("libraryDetail.metadataNotSynced")}
-          </p>
-          {sourceGroups.map((group) => (
-            <p key={group.source} className="mt-1 text-xs opacity-80">
-              {i18n.t("libraryDetail.metadataFieldSources", {
-                source: group.source,
-                fields: group.fields
-                  .map((field) => i18n.t(`libraryDetail.metadataFields.${field}`, { defaultValue: "" }))
-                  .filter(Boolean)
-                  .join(i18n.t("libraryDetail.metadataFieldSeparator")),
-              })}
-            </p>
-          ))}
-          {checkedAt && (
-            <div className="mt-1 text-xs opacity-70">
-              {i18n.t("common.checking")} {formatDateTime(checkedAt)}
-            </div>
-          )}
-        </div>
-        {(unavailable || filled) && onLink && (
-          <Button variant="outline" size="sm" onClick={onLink}>
-            <Link2 className="h-4 w-4" />
-            {i18n.t("libraryDetail.useOtherWorkMetadata")}
-          </Button>
-        )}
-        {!unavailable && canSync && onSync && (
-          <Button variant="outline" size="sm" onClick={onSync} disabled={busy}>
-            <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-            {busy ? i18n.t("sheets.refreshingVoiceMetadata") : i18n.t("sheets.metadataRefresh")}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

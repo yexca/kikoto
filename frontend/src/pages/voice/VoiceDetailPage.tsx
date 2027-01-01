@@ -936,7 +936,7 @@ function RemoteSourceWarning({ count, onOpen }: { count: number; onOpen?: () => 
     </>
   );
   const className =
-    "inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-surface px-2 py-0.5 text-2xs font-medium text-warning-foreground";
+    "inline-flex items-center gap-1 rounded-full bg-warning-surface px-2 py-0.5 text-2xs font-medium text-warning-foreground";
   return onOpen ? (
     <button type="button" className={`${className} hover:opacity-80`} title={label} aria-label={label} onClick={onOpen}>
       {content}

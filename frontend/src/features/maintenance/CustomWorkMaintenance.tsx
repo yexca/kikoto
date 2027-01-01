@@ -18,6 +18,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { useLatestLoad } from "@/hooks/useLatestLoad";
@@ -176,9 +177,7 @@ export function CustomWorkAddDialog({ onClose, onCreated }: { onClose: () => voi
                 <span className="block text-muted-foreground">{t("customWorks.newName")}</span>
                 <p className="break-all font-medium">{t("customWorks.newNameValue", { name: selected.name.trim() })}</p>
               </div>
-              <p className="rounded-md border border-warning-border bg-warning-surface p-2 text-warning-foreground">
-                {t("customWorks.renameWarning")}
-              </p>
+              <Notice tone="warning">{t("customWorks.renameWarning")}</Notice>
               {failure !== null && (
                 <FailureNotice
                   size="line"

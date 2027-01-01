@@ -245,7 +245,7 @@ function PreviewColumn({
   const { t } = useTranslation();
   return (
     <section
-      className={`rounded-md border p-3 ${fetched ? "border-primary/50 bg-primary/5" : expected ? "border-emerald-500/50 bg-emerald-500/5" : "bg-card"}`}
+      className={`rounded-md border p-3 ${expected ? "border-info-border bg-info-surface" : fetched ? "bg-muted/50" : "bg-card"}`}
     >
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
       <p className="truncate text-sm font-medium">{values.title || "—"}</p>

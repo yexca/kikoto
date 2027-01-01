@@ -3,11 +3,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { usePendingAction } from "@/hooks/usePendingAction";
 import { api, type WorkflowRunDetail } from "@/lib/api";
 import { openMetadataIssues } from "@/lib/metadataMaintenance";
-import { cn } from "@/lib/tailwindClassNames";
 import { openWorkflowPath } from "@/lib/workflowLinks";
 
 import { RunServerMessage } from "./RunOverview";
@@ -88,23 +88,18 @@ export function RunConclusion({
     );
 
   return (
-    <section
+    <Notice
+      as="section"
       aria-label={t("runFailure.label")}
-      className={cn(
-        "min-w-0 space-y-3 rounded-lg border px-3.5 py-3",
-        failed ? "border-error-border bg-error-surface" : "border-warning-border bg-warning-surface",
-      )}
+      tone={failed ? "error" : "warning"}
+      title={reason || t(failed ? "runFailure.failed" : "runFailure.partial")}
+      className="py-3"
     >
-      <div className="space-y-1">
-        <p className={cn("text-sm font-semibold", failed ? "text-error-foreground" : "text-warning-foreground")}>
-          {reason || t(failed ? "runFailure.failed" : "runFailure.partial")}
-        </p>
-        {facts.length > 0 && <p className="break-words text-sm">{facts.join(" · ")}</p>}
-        <RunServerMessage text={stepError} open />
-        {reason && <p className="text-sm text-muted-foreground">{runFailureAdvice(run, t)}</p>}
-      </div>
+      {facts.length > 0 && <p>{facts.join(" · ")}</p>}
+      <RunServerMessage text={stepError} open />
+      {reason && <p className="text-muted-foreground">{runFailureAdvice(run, t)}</p>}
       {startedRunId !== null && (
-        <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm">
+        <p role="status" className="flex flex-wrap items-center gap-x-2">
           {t("runFailure.retryStarted", { id: startedRunId })}
           <Button size="sm" variant="ghost" onClick={() => onOpenRun(startedRunId)}>
             {t("workflowPage.viewRun")}
@@ -112,7 +107,7 @@ export function RunConclusion({
         </p>
       )}
       {(retryable || path || metadataIssues) && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pt-2">
           {retryable && (
             <Button size="sm" disabled={pending !== null} aria-busy={pending !== null} onClick={() => void retry()}>
               {pending && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -131,6 +126,6 @@ export function RunConclusion({
           )}
         </div>
       )}
-    </section>
+    </Notice>
   );
 }

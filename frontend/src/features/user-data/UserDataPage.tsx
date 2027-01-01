@@ -7,6 +7,7 @@ import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSect
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -387,13 +388,9 @@ function ImportPreviewPanel({ state, onRetry }: { state: UserDataImportState; on
 
   if (state.result) {
     return (
-      <div
-        role="status"
-        className="flex items-start gap-2 rounded-md bg-success-surface px-3 py-3 text-sm text-success-foreground"
-      >
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>{t("personal.userData.imported", state.result)}</span>
-      </div>
+      <Notice role="status" tone="success">
+        {t("personal.userData.imported", state.result)}
+      </Notice>
     );
   }
   if (state.importing.status === "error") {
@@ -450,19 +447,21 @@ function ImportPreviewPanel({ state, onRetry }: { state: UserDataImportState; on
         ))}
       </dl>
       {result.missingCodes.length > 0 && (
-        <details className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-          <summary className="cursor-pointer font-medium">
-            {t("personal.userData.missingCodes", { count: result.missingCodes.length })}
-          </summary>
-          <p className="mt-1 text-xs">{t("personal.userData.missingCodesHint")}</p>
-          <ul className="app-scrollbar mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto font-mono text-xs">
-            {result.missingCodes.map((code) => (
-              <li key={code} className="rounded border border-warning-border px-1.5 py-0.5">
-                {code}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Notice tone="warning">
+          <details>
+            <summary className="cursor-pointer font-medium">
+              {t("personal.userData.missingCodes", { count: result.missingCodes.length })}
+            </summary>
+            <p className="mt-1 text-xs text-muted-foreground">{t("personal.userData.missingCodesHint")}</p>
+            <ul className="app-scrollbar mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto font-mono text-xs">
+              {result.missingCodes.map((code) => (
+                <li key={code} className="rounded bg-muted px-1.5 py-0.5">
+                  {code}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </Notice>
       )}
       {result.unmatchedProgress > 0 && (
         <p className="text-xs text-muted-foreground">{t("personal.userData.unmatchedProgressHint")}</p>

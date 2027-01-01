@@ -9,6 +9,7 @@ import { DemoLyricsTaskNotice } from "@/components/DemoReadOnlyNotice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { FloatingSelect, type FloatingSelectOption } from "@/components/ui/floating-select";
+import { Notice } from "@/components/ui/notice";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { groupAudioByFolder, type LyricsManagerAudio } from "@/features/work-detail/lyrics/lyricsManagerModel";
@@ -363,11 +364,7 @@ export function TranscriptionPanel({
             onRetry={() => void loadServices()}
           />
         )}
-        {noService && (
-          <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-            {t("asrTranscription.noService")}
-          </p>
-        )}
+        {noService && <Notice tone="warning">{t("asrTranscription.noService")}</Notice>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div role="tablist" aria-label={t("asrTranscription.filter")} className={segmentedListClassName()}>
@@ -713,7 +710,7 @@ function LyricsLanguageChips({ lyrics, origin }: { lyrics: ReadonlyMap<string, n
       {languages.map(([language, labelKey]) => (
         <span
           key={language || "fallback"}
-          className="rounded border border-success-border bg-success-surface px-1.5 text-2xs leading-5 text-success-foreground"
+          className="rounded bg-success-surface px-1.5 text-2xs leading-5 text-success-foreground"
         >
           {t(labelKey)}
         </span>

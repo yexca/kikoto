@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { FloatingSelect } from "@/components/ui/floating-select";
+import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { WorkCoverThumbnail } from "@/components/work-card/WorkCoverThumbnail";
@@ -438,13 +439,9 @@ export function LocalWorkCleanupSection({ readOnly, canForget }: { readOnly: boo
           />
           <DialogBody className="space-y-3">
             {unrated > 0 && (
-              <p
-                role="status"
-                className="flex items-start gap-2 rounded-md bg-warning-surface px-3 py-2.5 text-xs text-warning-foreground"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{t("cleanup.ratedWorks.unratedNotice", { count: unrated })}</span>
-              </p>
+              <Notice role="status" tone="warning" size="compact">
+                {t("cleanup.ratedWorks.unratedNotice", { count: unrated })}
+              </Notice>
             )}
             <div className="space-y-2">
               <OptionCheckbox

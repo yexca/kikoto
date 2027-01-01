@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { DemoRecordNotice } from "@/components/DemoReadOnlyNotice";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { usePageTitle } from "@/components/pageTitle";
+import { Notice } from "@/components/ui/notice";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import type { RecordAsset, RecordFolder, RecordProgress, RecordRoot } from "@/lib/api";
@@ -441,12 +442,9 @@ export function RecordsBrowser({ librarySettingsPath }: { librarySettingsPath: s
       {phoneTitle}
       {demo && <DemoRecordNotice />}
       {root.state === "marker_missing" && (
-        <p
-          role="status"
-          className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground"
-        >
+        <Notice role="status" tone="warning">
           {t("records.markerMissingNotice")}
-        </p>
+        </Notice>
       )}
       {/* The phone header names the open folder, so a phone draws no heading. */}
       {phone && trail.length > 0 && <h2 className="sr-only">{folderName || t("records.unknownFolder")}</h2>}

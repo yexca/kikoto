@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -447,15 +448,19 @@ function RunProgress({ run, rootPath }: { run: OpenListIndexRun; rootPath: strin
             });
   const number = (value: number) => formatNumber(value, resolvedLocale);
   return (
-    <div className="grid min-w-0 gap-1.5 rounded-md border border-info-border bg-info-surface px-3 py-2 text-xs text-info-foreground">
-      <div className="flex min-w-0 items-center gap-2">
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-        <span className="min-w-0 truncate font-medium" title={label}>
+    <Notice
+      tone="info"
+      icon={Loader2}
+      spin
+      size="compact"
+      title={
+        <span className="block truncate" title={label}>
           {label}
         </span>
-      </div>
+      }
+    >
       <div
-        className="h-1.5 overflow-hidden rounded-full bg-background/60"
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
@@ -467,7 +472,7 @@ function RunProgress({ run, rootPath }: { run: OpenListIndexRun; rootPath: strin
           style={{ width: `${Math.round((progress ?? 0) * 100)}%` }}
         />
       </div>
-      <p className="tabular-nums">
+      <p className="tabular-nums text-muted-foreground">
         {t("openListIndex.runCounts", {
           listed: number(run.dirsListed),
           pending: number(run.dirsPending),
@@ -475,6 +480,6 @@ function RunProgress({ run, rootPath }: { run: OpenListIndexRun; rootPath: strin
           works: number(run.worksFound),
         })}
       </p>
-    </div>
+    </Notice>
   );
 }

@@ -1,9 +1,10 @@
-import { Loader2, RotateCcw, Settings2 } from "lucide-react";
+import { Loader2, RotateCcw, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { formatBytes, formatTimestamp, parseWorkflowTimestamp } from "@/features/workflows/runPresentation";
 import { parseJSONRecord, workflowCopy } from "@/features/workflows/workflowPageModel";
@@ -173,13 +174,10 @@ export function CandidateReviewCard({
       )}
 
       {originBlocked && (
-        <div className="min-w-0 rounded-md border border-warning-border bg-warning-surface p-3 text-sm">
-          <div className="font-medium text-warning-foreground">{workflowCopy("outboundOriginBlocked")}</div>
-          <div className="mt-1 break-all font-mono text-xs text-warning-foreground">
-            {blockedOrigin || workflowCopy("originNotRecorded")}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">{workflowCopy("originBlockedDescription")}</p>
-        </div>
+        <Notice tone="warning" title={workflowCopy("outboundOriginBlocked")}>
+          <div className="break-all font-mono text-xs">{blockedOrigin || workflowCopy("originNotRecorded")}</div>
+          <p className="text-xs text-muted-foreground">{workflowCopy("originBlockedDescription")}</p>
+        </Notice>
       )}
 
       {candidate.type !== "local_fetch_merge_cleanup" &&
@@ -285,10 +283,13 @@ export function CandidateReviewCard({
         </div>
       )}
       {confirmDeleteOldFiles && (
-        <div className="rounded-md border border-error-border bg-error-surface p-3">
-          <div className="text-sm font-semibold text-error-foreground">{workflowCopy("deleteOldLocalFilesTitle")}</div>
-          <div className="mt-1 text-sm text-muted-foreground">{workflowCopy("deleteOldLocalFilesDescription")}</div>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <Notice
+          tone="error"
+          icon={Trash2}
+          title={workflowCopy("deleteOldLocalFilesTitle")}
+          description={workflowCopy("deleteOldLocalFilesDescription")}
+        >
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmDeleteOldFiles(false)}>
               {workflowCopy("cancel")}
             </Button>
@@ -303,24 +304,27 @@ export function CandidateReviewCard({
               {workflowCopy("deleteFiles")}
             </Button>
           </div>
-        </div>
+        </Notice>
       )}
       {archiveDeleteStep > 0 && (
-        <div className="rounded-md border border-error-border bg-error-surface p-3">
-          <div className="text-sm font-semibold text-error-foreground">
-            {archiveDeleteStep === 1 ? workflowCopy("reviewArchivedDirectories") : workflowCopy("finalConfirmation")}
-          </div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            {archiveDeleteStep === 1 ? workflowCopy("archivePermanentlyRemoved") : workflowCopy("cannotUndoKeep")}
-          </div>
-          <div className="mt-2 space-y-1 text-xs">
+        <Notice
+          tone="error"
+          icon={Trash2}
+          title={
+            archiveDeleteStep === 1 ? workflowCopy("reviewArchivedDirectories") : workflowCopy("finalConfirmation")
+          }
+          description={
+            archiveDeleteStep === 1 ? workflowCopy("archivePermanentlyRemoved") : workflowCopy("cannotUndoKeep")
+          }
+        >
+          <div className="space-y-1 text-xs">
             {archivedRoots.map((root) => (
               <div key={root.folderId} className="truncate" title={root.archivePath}>
                 {root.archivePath}
               </div>
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setArchiveDeleteStep(0)}>
               {workflowCopy("cancel")}
             </Button>
@@ -341,7 +345,7 @@ export function CandidateReviewCard({
               </Button>
             )}
           </div>
-        </div>
+        </Notice>
       )}
     </div>
   );

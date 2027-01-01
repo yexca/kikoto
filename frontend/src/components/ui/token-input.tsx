@@ -160,7 +160,7 @@ export function TokenInput({
                   editable ? "pl-2 pr-0.5" : "px-2",
                   valid
                     ? "border-transparent bg-secondary text-secondary-foreground"
-                    : "border-error-border bg-error-surface text-error-foreground",
+                    : "border-transparent bg-error-surface text-error-foreground",
                   itemClassName,
                 )}
               >

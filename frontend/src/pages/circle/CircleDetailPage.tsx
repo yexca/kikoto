@@ -1,4 +1,4 @@
-import { CircleAlert, ExternalLink, Image, RefreshCw, Rss } from "lucide-react";
+import { ExternalLink, Image, RefreshCw, Rss } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -6,6 +6,7 @@ import { FailureNotice } from "@/components/failure/FailureNotice";
 import { segmentedItemClassName, segmentedListClassName } from "@/components/ui/segmented";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
 import { toastFromError, useToast } from "@/components/ui/toast";
 import { UserTagRow } from "@/components/UserTagRow";
 import { BrowseLoadingIndicator } from "@/components/collection/BrowseLoadingIndicator";
@@ -782,15 +783,12 @@ export function CircleDetailPage({
 
         {failureNotice}
         {circle.worksMeta.truncated && (
-          <div className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {t("creatorBrowse.catalogWorksPartial", {
-                loaded: circle.worksMeta.loaded,
-                total: circle.worksMeta.total,
-              })}
-            </span>
-          </div>
+          <Notice tone="warning">
+            {t("creatorBrowse.catalogWorksPartial", {
+              loaded: circle.worksMeta.loaded,
+              total: circle.worksMeta.total,
+            })}
+          </Notice>
         )}
 
         {isSeriesView ? (

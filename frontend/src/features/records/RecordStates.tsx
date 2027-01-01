@@ -20,15 +20,11 @@ export function RecordNotice({
   children?: ReactNode;
 }) {
   return (
-    <section
-      className={`mx-auto flex max-w-2xl flex-col items-start gap-4 rounded-lg border p-6 ${
-        tone === "warning" ? "border-warning-border bg-warning-surface" : "bg-card"
-      }`}
-    >
+    <section className="mx-auto flex max-w-2xl flex-col items-start gap-4 rounded-lg border bg-card p-6">
       <div className="flex items-start gap-3">
         <span
           className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full ${
-            tone === "warning" ? "bg-card text-warning-foreground" : "bg-muted text-muted-foreground"
+            tone === "warning" ? "bg-warning-surface text-warning-foreground" : "bg-muted text-muted-foreground"
           }`}
           aria-hidden="true"
         >

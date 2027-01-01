@@ -1,7 +1,8 @@
-import { AlertTriangle, CloudDownload } from "lucide-react";
+import { CloudDownload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { useToast } from "@/components/ui/toast";
 import type { FetchComposeTarget, FolderEditResource } from "@/features/work-detail/folder-edit/folderEditModel";
 import { FolderWorkspaceView } from "@/features/work-detail/folder-edit/FolderWorkspaceView";
@@ -53,20 +54,13 @@ export function FetchComposeDialog({
         ? t("fetchCompose.localHint")
         : t("fetchCompose.remoteHint", { source: resource.sourceName });
   const notice = workspace.fetchRoot?.conflict ? (
-    <div
-      role="alert"
-      className="flex gap-2 rounded-md border border-warning-border bg-warning-surface px-2.5 py-2 text-xs text-warning-foreground"
-    >
-      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
-      <div className="min-w-0 space-y-1">
-        <div className="font-medium">{t("remoteFetch.fetchFolderReview")}</div>
-        {workspace.fetchRoot.rootPath && <div className="break-all font-mono">{workspace.fetchRoot.rootPath}</div>}
-        <div className="text-warning-foreground/80">{fetchRootConflictText(workspace.fetchRoot)}</div>
-        <Button variant="outline" size="sm" onClick={onOpenStandardFetch}>
-          {t("fetchCompose.openStandardFetch")}
-        </Button>
-      </div>
-    </div>
+    <Notice role="alert" tone="warning" size="compact" title={t("remoteFetch.fetchFolderReview")}>
+      {workspace.fetchRoot.rootPath && <div className="break-all font-mono">{workspace.fetchRoot.rootPath}</div>}
+      <div className="text-muted-foreground">{fetchRootConflictText(workspace.fetchRoot)}</div>
+      <Button variant="outline" size="sm" onClick={onOpenStandardFetch}>
+        {t("fetchCompose.openStandardFetch")}
+      </Button>
+    </Notice>
   ) : null;
   return (
     <FolderWorkspaceView

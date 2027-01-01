@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
 import type { OpenListIndexSummary } from "@/lib/api";
-import { cn } from "@/lib/tailwindClassNames";
 
 import { openListIndexLeft, openListIndexPhase } from "./openListIndexModel";
 
@@ -32,25 +32,15 @@ export function OpenListIndexNotice({
         ? t("openListIndex.notice.none")
         : t("openListIndex.notice.partial", { left });
   return (
-    <div
+    <Notice
       role="status"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm",
-        phase === "running"
-          ? "border-info-border bg-info-surface text-info-foreground"
-          : "border-warning-border bg-warning-surface text-warning-foreground",
-      )}
+      tone={phase === "running" ? "info" : "warning"}
+      icon={phase === "running" ? Loader2 : FolderSearch}
+      spin={phase === "running"}
+      action={onOpenIndex && <OpenIndexButton onOpenIndex={onOpenIndex} />}
     >
-      <span className="flex min-w-0 items-center gap-2">
-        {phase === "running" ? (
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-        ) : (
-          <FolderSearch className="h-4 w-4 shrink-0" aria-hidden="true" />
-        )}
-        <span className="min-w-0">{text}</span>
-      </span>
-      {onOpenIndex && <OpenIndexButton onOpenIndex={onOpenIndex} />}
-    </div>
+      {text}
+    </Notice>
   );
 }
 

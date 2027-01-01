@@ -12,6 +12,7 @@ import {
   type TrackedPresenceOption,
 } from "@/features/work-detail/source/sourceContextModel";
 import { Badge } from "@/components/ui/badge";
+import { Notice } from "@/components/ui/notice";
 import { formatDateTime } from "@/features/work-detail/workDetailHelpers";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { TreeNode, TreeTrack } from "@/features/work-detail/media/mediaTreeModel";
@@ -59,21 +60,16 @@ export function TrackedUnforkedPanel({
   presence?: NonNullable<WorkDetail["sourcePresence"]>[number] | null;
   remoteSources: RemoteSourceAvailability[];
 }) {
-  const candidates = remoteSources.filter((remote) => remoteSourceCanBrowse(remote.summary));
+  if (!presence) return <Notice className="p-4" title={i18n.t("libraryDetail.noSourceLinked")} />;
+  const canBrowse = remoteSources.some((remote) => remoteSourceCanBrowse(remote.summary));
   return (
-    <div className="rounded-md border border-warning-border bg-warning-surface p-4 text-sm text-warning-foreground">
-      <div className="font-medium">
-        {presence ? i18n.t("libraryDetail.trackedSourceNoFolder") : i18n.t("libraryDetail.noSourceLinked")}
-      </div>
-      <p className="mt-1 text-warning-foreground/80">
-        {presence ? i18n.t("libraryDetail.trackedSourceNoFolderDescription") : i18n.t("libraryDetail.noSourceLinked")}
-      </p>
-      {candidates.length === 0 && (
-        <Badge variant="warning" className="mt-3">
-          {i18n.t("libraryDetail.noSourceLinked")}
-        </Badge>
-      )}
-    </div>
+    <Notice
+      className="p-4"
+      title={i18n.t("libraryDetail.trackedSourceNoFolder")}
+      description={i18n.t("libraryDetail.trackedSourceNoFolderDescription")}
+    >
+      {!canBrowse && <Badge variant="outline">{i18n.t("libraryDetail.noSourceLinked")}</Badge>}
+    </Notice>
   );
 }
 
@@ -100,9 +96,11 @@ export function RemoteSourceStatePanel({ remote }: { remote: RemoteSourceAvailab
       );
     default:
       return (
-        <div className="rounded-md border border-warning-border bg-warning-surface p-4 text-sm font-medium text-warning-foreground">
-          {source} · {remoteSourceTabStatus(i18n.t, remote.summary).statusLabel}
-        </div>
+        <Notice
+          className="p-4"
+          tone="warning"
+          title={`${source} · ${remoteSourceTabStatus(i18n.t, remote.summary).statusLabel}`}
+        />
       );
   }
 }

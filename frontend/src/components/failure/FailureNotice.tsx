@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { useReloadAfterOutage, useServerReachability } from "@/hooks/useServerReachability";
 import { LOGIN_REQUEST_EVENT } from "@/lib/appEvents";
 import { failureKind, failureReason, type FailureKind } from "@/lib/failure";
@@ -93,26 +94,17 @@ export function FailureNotice({
 
   if (size === "line") {
     return (
-      <div
+      <Notice
         ref={root}
         role={held ? undefined : "alert"}
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm",
-          tone === "held" && "bg-muted/40 text-muted-foreground",
-          tone === "warning" && "border-warning-border bg-warning-surface text-warning-foreground",
-          tone === "error" && "border-error-border bg-error-surface text-error-foreground",
-          className,
-        )}
+        tone={tone === "held" ? "neutral" : tone}
+        icon={Icon}
+        action={actions}
+        className={cn(held && "text-muted-foreground", className)}
       >
-        <div className="flex min-w-0 flex-1 basis-56 items-start gap-2">
-          <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 break-words [overflow-wrap:anywhere]">
-            <span className="font-medium">{title}</span>
-            {why && <> {why}</>}
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden">{actions}</div>
-      </div>
+        <span className="font-medium">{title}</span>
+        {why && <> {why}</>}
+      </Notice>
     );
   }
 

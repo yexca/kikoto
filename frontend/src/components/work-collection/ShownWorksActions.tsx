@@ -2,6 +2,7 @@ import { DatabaseZap, Loader2, SearchCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
+import { Notice } from "@/components/ui/notice";
 import type { ShownWorksAction, ShownWorksActions } from "@/hooks/useShownWorksActions";
 import type { ShownWorksActionResult } from "@/lib/api";
 import { useMobileNavigationLayout } from "@/hooks/useMobileNavigationLayout";
@@ -64,23 +65,22 @@ export function ShownWorksActionStatus({
   });
   if (running.length === 0) return null;
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-info-border bg-info-surface px-3 py-1.5 text-xs text-info-foreground"
-      role="status"
-    >
-      {running.map(({ action, run }) => (
-        <span key={action} className="flex min-w-0 items-center gap-1.5">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-          <span className="min-w-0">{t(`subscriptions.actions.${action}.running`, { count: run.queued })}</span>
-          <button
-            type="button"
-            className="shrink-0 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => onOpenRun(run.runId)}
-          >
-            {t("subscriptions.actions.viewRun")}
-          </button>
-        </span>
-      ))}
-    </div>
+    <Notice role="status" tone="info" icon={null} size="compact" className="px-3 py-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {running.map(({ action, run }) => (
+          <span key={action} className="flex min-w-0 items-center gap-1.5">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-info" aria-hidden="true" />
+            <span className="min-w-0">{t(`subscriptions.actions.${action}.running`, { count: run.queued })}</span>
+            <button
+              type="button"
+              className="shrink-0 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => onOpenRun(run.runId)}
+            >
+              {t("subscriptions.actions.viewRun")}
+            </button>
+          </span>
+        ))}
+      </div>
+    </Notice>
   );
 }

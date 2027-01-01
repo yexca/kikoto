@@ -274,7 +274,7 @@ export function IdenticalBadge({
         </span>
       )}
       {deleting && (
-        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-error-border bg-error-surface px-1.5 text-2xs font-medium text-error-foreground">
+        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-error-surface px-1.5 text-2xs font-medium text-error-foreground">
           <Trash2 className="h-3 w-3" aria-hidden="true" />
           <span className="hidden sm:inline">{t("fileWorkspace.identical.deleting")}</span>
           <span className="sr-only sm:hidden">{t("fileWorkspace.identical.deleting")}</span>
@@ -473,8 +473,8 @@ function IdenticalSetCard({
         ))}
       </ul>
       {state.lost && (
-        <p className="flex gap-2 border-t border-error-border bg-error-surface px-3 py-2 text-xs text-error-foreground">
-          <Trash2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <p className="flex gap-2 border-t px-3 py-2 text-xs">
+          <Trash2 className="mt-px h-3.5 w-3.5 shrink-0 text-error" aria-hidden="true" />
           {t("fileWorkspace.identical.lost")}
         </p>
       )}
@@ -525,7 +525,7 @@ function CopyRow({
       )}
       {place === "target" ? (
         deleting ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-error-border bg-error-surface px-1.5 py-px text-2xs font-medium text-error-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-error-surface px-1.5 py-px text-2xs font-medium text-error-foreground">
             <Trash2 className="h-3 w-3" aria-hidden="true" />
             {t("fileWorkspace.identical.deleting")}
           </span>

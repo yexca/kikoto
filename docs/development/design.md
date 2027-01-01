@@ -72,15 +72,24 @@ steps. The design contract includes:
 - Page, card, popover, foreground, muted foreground, border, input, and focus
   roles.
 - Primary and secondary action roles.
-- Separate success, warning, info, and error roles, each with a subtle surface,
-  readable foreground, and border treatment. Info marks running work and
-  unsaved edits; it is a strength of the primary color, and its text leans
-  toward the foreground so it stays readable with any accent. A notice that
-  only describes the current view, such as a filter, a past ranking, or an
-  outcome, uses the muted surface and the normal text color. In a list, the
-  row shown in a side panel is tinted and a row with an unsaved edit carries
-  an info band, so a row can show both. Text a model wrote carries a quiet
-  outline mark with a sparkle, never a status color.
+- Separate success, warning, info, and error roles, each with a base color, a
+  subtle surface, a readable foreground, and a border. The surface is a faint
+  strength of the base color. Info marks running work and unsaved edits; it is
+  a strength of the primary color, and its text leans toward the foreground so
+  it stays readable with any accent. In a list, the row shown in a side panel
+  is tinted and a row with an unsaved edit carries an info band, so a row can
+  show both. Text a model wrote carries a quiet outline mark with a sparkle,
+  never a status color.
+- A notice never combines a status surface, border, and text. `Notice`
+  (`frontend/src/components/ui/notice.tsx`) draws it on the card surface with
+  the plain border and the normal text color, and only its icon takes the
+  status color. Its neutral tone, on the muted surface, is for a notice that
+  only describes the current view or a state that is not a problem, such as a
+  work without a source or an edition the library already has. Pages do not
+  build their own notice boxes.
+- A small label, such as a `Badge`, a count, or a chip, takes the role's subtle
+  surface and foreground without a visible border. The role's border is for a
+  control or a cell in that state, such as an invalid field.
 - A destructive action role reserved for irreversible commands. Error feedback
   is not automatically a destructive action.
 - A scrim role that darkens what lies behind a dialog, and the edges of a
@@ -394,9 +403,9 @@ to do. What it is decides the place:
 - `FailureNotice` (`frontend/src/components/failure/`) shows every failure in
   place: a title that names what failed, the reason, and Retry or another way
   on. `area` stands in for content that did not load; `line` sits beside
-  content that did, or in a form or dialog. It offers Retry only where trying
-  again can help, so not for a missing permission or a missing item. Pages do
-  not build their own error blocks.
+  content that did, or in a form or dialog, and is drawn as a `Notice`. It
+  offers Retry only where trying again can help, so not for a missing
+  permission or a missing item. Pages do not build their own error blocks.
 - A failure shown in place raises no toast, and neither does a background
   refresh that fails.
 - A toast for a failed action comes from `toastFromError(error, action)`: the
@@ -409,7 +418,8 @@ to do. What it is decides the place:
 - A toast's one action sits on its own line under the message, so the message
   keeps the toast's full width; its action and Dismiss stay 36 px tall.
 - Every toast sits on the popover surface in the normal text color; only its
-  icon and countdown bar take the success, warning, info, or error color.
+  icon and countdown bar take the success, warning, info, or error color. The
+  status bar for an outage follows the same rule on the card surface.
 - `failureReason` (`frontend/src/lib/failure.ts`) turns an error into its
   reason, from the stable error code and status. Raw browser messages and the
   server's own diagnostics never reach the interface; what stays in protected

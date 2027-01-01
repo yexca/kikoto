@@ -13,8 +13,8 @@
   "frontend/src/features/listening-history/ListeningHistoryPage.tsx": 803,
   "frontend/src/features/work-detail/folder-edit/folderEditModel.ts": 914,
   "frontend/src/features/work-detail/PersistedWorkDetail.tsx": 846,
-  "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1413,
-  "frontend/src/pages/circle/CircleDetailPage.tsx": 961,
+  "frontend/src/features/work-detail/WorkDetailLayout.tsx": 1332,
+  "frontend/src/pages/circle/CircleDetailPage.tsx": 959,
   "frontend/src/pages/LibraryPage.tsx": 905,
   "frontend/src/pages/MaintenancePage.tsx": 924,
   "frontend/src/pages/voice/VoiceDetailPage.tsx": 965

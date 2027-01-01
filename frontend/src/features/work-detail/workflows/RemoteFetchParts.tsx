@@ -1,10 +1,11 @@
-import { AlertTriangle, Archive, HardDrive, Loader2 } from "lucide-react";
+import { Archive, HardDrive, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import type { TreeNode } from "@/features/work-detail/media/mediaTreeModel";
 import {
   editionLocalRoots,
@@ -181,7 +182,7 @@ function RemoteFetchEditionOption({
           </span>
           {localRoots > 0 && (
             <span
-              className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-surface px-1.5 py-px font-medium text-warning-foreground"
+              className="inline-flex items-center gap-1 rounded-full bg-secondary px-1.5 py-px font-medium text-secondary-foreground"
               title={t("remoteFetch.localCount", { count: localRoots })}
             >
               <HardDrive className="h-3 w-3" aria-hidden="true" />
@@ -314,16 +315,9 @@ export function RemoteFetchRootConflictAlert({ plan }: { plan?: RemoteWorkSavePl
   const { t } = useTranslation();
   if (!plan?.fetchRoot.conflict) return null;
   return (
-    <div
-      role="alert"
-      className="flex gap-2 rounded-md border border-warning-border bg-warning-surface px-2.5 py-2 text-xs text-warning-foreground"
-    >
-      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
-      <div className="min-w-0">
-        <div className="font-medium">{t("remoteFetch.fetchFolderReview")}</div>
-        {plan.fetchRoot.rootPath && <div className="mt-0.5 break-all font-mono">{plan.fetchRoot.rootPath}</div>}
-        <div className="mt-1 text-warning-foreground/80">{fetchRootConflictText(plan.fetchRoot)}</div>
-      </div>
-    </div>
+    <Notice role="alert" tone="warning" size="compact" title={t("remoteFetch.fetchFolderReview")}>
+      {plan.fetchRoot.rootPath && <div className="break-all font-mono">{plan.fetchRoot.rootPath}</div>}
+      <div className="text-muted-foreground">{fetchRootConflictText(plan.fetchRoot)}</div>
+    </Notice>
   );
 }

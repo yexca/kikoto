@@ -63,11 +63,3 @@ export function Modal({
     </Dialog>
   );
 }
-
-export function ErrorPanel({ error }: { error: string }) {
-  return (
-    <div className="min-w-0 break-words rounded-md border border-error-border bg-error-surface px-3 py-2 text-sm text-error-foreground [overflow-wrap:anywhere]">
-      {error}
-    </div>
-  );
-}

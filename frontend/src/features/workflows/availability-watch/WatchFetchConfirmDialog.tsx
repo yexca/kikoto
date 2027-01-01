@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
 import { TokenInput } from "@/components/ui/token-input";
 import { SwitchControl } from "@/features/workflows/RunOptionControls";
 import { workflowCopy } from "@/features/workflows/workflowPageModel";
@@ -86,12 +87,12 @@ export function WatchFetchConfirmDialog({
       />
       <DialogBody className="space-y-4">
         {queued.length < targets.length && (
-          <p className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
+          <Notice tone="warning">
             {workflowCopy("watchView.fetchCapped", {
               count: WATCH_ACTION_MAX_TARGETS,
               rest: targets.length - queued.length,
             })}
-          </p>
+          </Notice>
         )}
         <section className="space-y-1.5">
           <h3 className="text-xs font-medium text-muted-foreground">{workflowCopy("watchView.fetchFrom")}</h3>

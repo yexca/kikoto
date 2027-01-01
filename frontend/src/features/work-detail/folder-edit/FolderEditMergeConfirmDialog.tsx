@@ -1,10 +1,11 @@
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DeleteAcknowledgeFooter } from "@/components/delete-review";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Dialog, DialogBody, DialogHeader } from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
 import {
   folderEditMergeCheckProgress,
   type FolderEditMergeCheckProgress,
@@ -126,17 +127,14 @@ export function FolderEditMergeConfirmDialog({
         )}
         {state.status === "done" &&
           (lost.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-md border border-success-border bg-success-surface px-3 py-2 text-success-foreground">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{t("folderEdit.mergeNoLoss")}</span>
-            </div>
+            <Notice tone="success">{t("folderEdit.mergeNoLoss")}</Notice>
           ) : (
-            <section className="space-y-2 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-warning-foreground">
-              <div className="flex items-start gap-2 font-medium">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{t("folderEdit.mergeLost", { count: lost.length, size: formatBytes(lostBytes) })}</span>
-              </div>
-              <ul className="app-scroll max-h-44 overflow-auto rounded border bg-background/70 px-2 py-1 text-xs text-foreground">
+            <Notice
+              as="section"
+              tone="warning"
+              title={t("folderEdit.mergeLost", { count: lost.length, size: formatBytes(lostBytes) })}
+            >
+              <ul className="app-scroll max-h-44 overflow-auto rounded border bg-background/70 px-2 py-1 text-xs">
                 {lost.slice(0, SHOWN_LOST_FILES).map((file) => (
                   <li key={file.path} className="flex gap-2 py-0.5">
                     <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>
@@ -151,8 +149,8 @@ export function FolderEditMergeConfirmDialog({
                   </li>
                 )}
               </ul>
-              <p className="text-xs">{t("folderEdit.mergeLostHint")}</p>
-            </section>
+              <p className="text-xs text-muted-foreground">{t("folderEdit.mergeLostHint")}</p>
+            </Notice>
           ))}
         {comparesRemote && <p className="text-xs text-muted-foreground">{t("folderEdit.mergeRemoteNote")}</p>}
       </DialogBody>

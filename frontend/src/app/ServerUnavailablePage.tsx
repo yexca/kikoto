@@ -38,7 +38,7 @@ export function ServerUnavailablePage({ onRetry }: { onRetry: () => Promise<void
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-5 p-6" role="alert" aria-labelledby="server-unavailable-title">
           <div>
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-lg bg-destructive/10 text-destructive">
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-full bg-warning-surface text-warning-foreground">
               <CloudOff className="h-5 w-5" aria-hidden="true" />
             </div>
             <h1 id="server-unavailable-title" className="text-xl font-semibold">

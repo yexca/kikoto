@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Clock3, FileText, Loader2 } from "lucide-react";
+import { Clock3, FileText, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/components/failure/FailureNotice";
+import { Notice } from "@/components/ui/notice";
 import { lyricsTimingCheck } from "@/features/work-detail/lyrics/lyricsManagerModel";
 import { formatTrackDuration } from "@/features/work-detail/media/mediaTreeModel";
 import { useStableCallback } from "@/hooks/useStableCallback";
@@ -168,13 +169,12 @@ function LyricsTimingWarning({
 }) {
   const { t } = useTranslation();
   return (
-    <p className="flex items-start gap-1.5 rounded border border-warning-border bg-warning-surface px-2 py-1 text-warning-foreground">
-      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+    <Notice tone="warning" size="compact" className="px-2 py-1">
       {t("lyricsManager.timingExceeds", {
         time: formatLyricsTime(lastLineSeconds),
         duration: formatLyricsTime(durationSeconds),
       })}
-    </p>
+    </Notice>
   );
 }
 

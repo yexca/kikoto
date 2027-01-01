@@ -604,7 +604,7 @@ export function ResultRow({
               />
             </label>
           )}
-          {conflictText && <div className="text-destructive">{conflictText}</div>}
+          {conflictText && <div className="text-error-foreground">{conflictText}</div>}
         </div>
       )}
     </div>

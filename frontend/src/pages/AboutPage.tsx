@@ -183,7 +183,7 @@ function Sleeve({ appUpdate }: { appUpdate: AppUpdate | null }) {
               target="_blank"
               rel="noreferrer"
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[var(--badge-radius)] border border-info-border bg-info-surface px-2 py-0.5 text-xs font-medium text-info-foreground transition-colors hover:border-info",
+                "inline-flex items-center gap-1.5 rounded-[var(--badge-radius)] border border-transparent bg-info-surface px-2 py-0.5 text-xs font-medium text-info-foreground transition-colors hover:border-info-border",
                 focusRing,
               )}
             >

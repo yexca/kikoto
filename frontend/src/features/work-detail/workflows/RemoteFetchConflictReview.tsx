@@ -53,15 +53,8 @@ export function RemoteFetchConflictReview({
   const title = open > 0 ? t("remoteFetch.conflictsOpen", { count: open }) : t("remoteFetch.conflictsSettled");
   const shown = showAll ? conflicts : conflicts.slice(0, SHOWN_CONFLICTS);
   return (
-    <section
-      ref={ref}
-      tabIndex={-1}
-      aria-label={title}
-      className={cn("rounded-lg border focus:outline-none", open > 0 && "border-error-border bg-error-surface/40")}
-    >
-      <p
-        className={cn("flex items-center gap-2 px-3 py-2.5 text-sm font-semibold", open > 0 && "text-error-foreground")}
-      >
+    <section ref={ref} tabIndex={-1} aria-label={title} className="rounded-lg border bg-card focus:outline-none">
+      <p className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold">
         {open > 0 ? (
           <AlertTriangle className="h-4 w-4 shrink-0 text-error" aria-hidden="true" />
         ) : (

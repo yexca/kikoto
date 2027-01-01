@@ -2,8 +2,8 @@ import { CircleAlert, Clock, Loader2, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import type { RemoteCardMetadata } from "@/lib/api";
-import { cn } from "@/lib/tailwindClassNames";
 
 /**
  * What a source tab says while the server still fills the cards of the page
@@ -36,27 +36,24 @@ export function RemoteCardMetadataNotice({
         })
       : t("library.cardMetadataFailed", { count: state.failed });
   const Icon = working ? Loader2 : paused ? Clock : CircleAlert;
+  // While the provider limits requests the page asks again by itself when the pause ends.
+  const retryable = working ? stalled : !paused;
   return (
-    <div
+    <Notice
       role="status"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm",
-        working
-          ? "border-info-border bg-info-surface text-info-foreground"
-          : "border-warning-border bg-warning-surface text-warning-foreground",
-      )}
+      tone={working ? "info" : "warning"}
+      icon={Icon}
+      spin={working && !stalled}
+      action={
+        retryable && (
+          <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t("library.retryRemoteSource")}
+          </Button>
+        )
+      }
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <Icon className={cn("h-4 w-4 shrink-0", working && !stalled && "animate-spin")} aria-hidden="true" />
-        <span className="min-w-0">{text}</span>
-      </span>
-      {/* While the provider limits requests the page asks again by itself when the pause ends. */}
-      {((working && stalled) || (!working && !paused)) && (
-        <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          {t("library.retryRemoteSource")}
-        </Button>
-      )}
-    </div>
+      {text}
+    </Notice>
   );
 }

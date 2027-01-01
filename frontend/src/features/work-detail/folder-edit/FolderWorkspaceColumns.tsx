@@ -18,6 +18,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { FailureNotice } from "@/components/failure/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Notice } from "@/components/ui/notice";
 import {
   fileWorkspacePlace,
   finalFolderPaths,
@@ -474,10 +475,9 @@ export function SelectionColumn({
         </div>
         {merging ? (
           // Merging deletes the whole folder, so it says so where the files are chosen.
-          <p className="flex gap-2 rounded-md border border-error-border bg-error-surface px-3 py-2 text-xs text-error-foreground">
-            <Trash2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Notice tone="error" icon={Trash2} size="compact">
             {t("fileWorkspace.mergeNote")}
-          </p>
+          </Notice>
         ) : (
           hint && <p className="text-xs text-muted-foreground">{hint}</p>
         )}
